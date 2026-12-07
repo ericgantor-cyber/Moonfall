@@ -363,6 +363,20 @@ int main(){
       if(OldRank<Milestone&&Found>=Milestone-1&&Before+BatchActions>=(Milestone-1)*4)++Crossed;
      assert(MasteryGain(OldRank,NewRank)==Crossed);
     }
+ // Mastery advice targets the next milestone only when its folios are available.
+ for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track)
+  for(int Found=0;Found<=10;++Found)
+   for(int Actions=0;Actions<=40;++Actions){
+    using namespace MoonfallProfessionProgress;
+    const auto Plan=PlanNextMastery(Track,Actions,Found);
+    const int Target=MasteryTrainingTarget(Track,Actions,Found);
+    assert(Target>=0&&Target<=12);
+    if(!Plan.Valid){assert(Target==0);continue;}
+    if(Plan.MissingFolios==0){
+     assert(Target==Plan.MissingActions);
+     assert(Progress(Track,Actions+Target,Found).Rank==Plan.TargetRank);
+    }else assert(Target==NextTrainingTarget(Track,Actions,Found));
+   }
  // Mastery unlocks are earned rank transitions, including banked training.
  for(int Old=1;Old<=10;++Old)for(int New=Old;New<=10;++New){
   int ExpectedGain=0;
