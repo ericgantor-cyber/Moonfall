@@ -17,12 +17,24 @@ PROFILES = (
     ("Moonstone", (0.25, 0.30, 0.42), 0.43, 0.0),
 )
 
+# World-space frequency per centimeter and bounded tint variation.
+DETAIL = {
+    "Basalt": (0.09, 0.18), "Sandstone": (0.055, 0.14),
+    "DarkWood": (0.11, 0.16), "ForgedSteel": (0.20, 0.035),
+    "AgedBronze": (0.12, 0.08), "Snow": (0.10, 0.04),
+    "GlacialIce": (0.035, 0.08), "ForestSoil": (0.16, 0.18),
+    "Moonstone": (0.07, 0.10),
+}
+
 def validate_profiles():
     names = set()
     for name, color, roughness, metallic in PROFILES:
         if name in names or not name.isalnum():
             raise ValueError("Invalid or duplicate material profile")
         names.add(name)
+        frequency, amplitude = DETAIL[name]
+        if not 0 < frequency <= 0.25 or not 0 <= amplitude <= 0.2:
+            raise ValueError("Invalid detail profile: " + name)
         if len(color) != 3 or not all(0 <= v <= 1 for v in color):
             raise ValueError("Invalid linear color: " + name)
         if not 0 <= roughness <= 1 or metallic not in (0.0, 1.0):
@@ -36,7 +48,7 @@ def main():
     edit = unreal.MaterialEditingLibrary
     assets.make_directory(PACKAGE)
     for name, color, roughness, metallic in PROFILES:
-        asset_name = "M_MF_Preview_" + name
+        asset_name = "M_MF_DetailPreview_" + name
         path = PACKAGE + "/" + asset_name
         if assets.does_asset_exist(path):
             unreal.log("Existing material preserved: " + path)
@@ -50,7 +62,33 @@ def main():
                 mat, unreal.MaterialExpressionVectorParameter, -450, -180)
             tint.set_editor_property("parameter_name", unreal.Name("Color"))
             tint.set_editor_property("default_value", unreal.LinearColor(*color, 1.0))
-            nodes = [(tint, unreal.MaterialProperty.MP_BASE_COLOR)]
+            frequency, amplitude = DETAIL[name]
+            position = edit.create_material_expression(
+                mat, unreal.MaterialExpressionWorldPosition, -900, -420)
+            detail = edit.create_material_expression(
+                mat, unreal.MaterialExpressionCustom, -600, -420)
+            detail.set_editor_property("description", "Bounded world-space surface variation")
+            detail.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+            # Fade variation when its spatial frequency is too high for the
+            # pixel footprint; avoid distant shimmer without extra textures.
+            anisotropy = 0.12 if name == "DarkWood" else 1.0
+            detail.set_editor_property("code", """
+float3 p = Position.xyz * %s * float3(1.0, 1.0, %s);
+float footprint = max(length(ddx(p)), length(ddy(p)));
+float fade = 1.0 - smoothstep(0.35, 1.2, footprint);
+float pattern = sin(p.x + 0.7 * sin(p.z)) * sin(p.y + 0.6 * cos(p.z));
+return 1.0 + pattern * fade * %s;
+""" % (frequency, anisotropy, amplitude))
+            entry = unreal.CustomInput()
+            entry.set_editor_property("input_name", unreal.Name("Position"))
+            detail.set_editor_property("inputs", [entry])
+            shaded = edit.create_material_expression(
+                mat, unreal.MaterialExpressionMultiply, -160, -180)
+            for source, target, pin in ((position, detail, "Position"),
+                                        (tint, shaded, "A"), (detail, shaded, "B")):
+                if not edit.connect_material_expressions(source, "", target, pin):
+                    raise RuntimeError("Detail connection failed: " + name + " " + pin)
+            nodes = [(shaded, unreal.MaterialProperty.MP_BASE_COLOR)]
             for index, (param, value, output) in enumerate((
                 ("Roughness", roughness, unreal.MaterialProperty.MP_ROUGHNESS),
                 ("Metallic", metallic, unreal.MaterialProperty.MP_METALLIC),
