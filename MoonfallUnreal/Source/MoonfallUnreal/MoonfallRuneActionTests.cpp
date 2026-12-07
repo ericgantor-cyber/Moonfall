@@ -127,6 +127,11 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
    int Funds=10000,Prep=0;
    const int NeedMid=FMath::Max(0,3*Count-Mid);
    const int NeedLow=FMath::Max(0,3*NeedMid-Low);
+   const Rune ExpectedPrep=NeedLow>0?Rune::Might:NeedMid>0?Rune::GreaterMight:Rune::Empty;
+   const int ExpectedCount=NeedLow>0?NeedLow:NeedMid;
+   if(Plan.NextPrerequisite!=ExpectedPrep||Plan.NextPrerequisiteCount!=ExpectedCount){
+    AddError(TEXT("First missing prerequisite mismatch"));return false;
+   }
    for(int I=0;I<NeedLow;++I){
     if(!ForgeRune(ChainBag,ChainProgress,Funds,Rune::Might)){AddError(TEXT("Base prerequisite failed"));return false;}
     ++Prep;
