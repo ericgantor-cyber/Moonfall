@@ -43,6 +43,48 @@ namespace MoonfallFishing
             return true;
         }
     };
+    struct FSchoolSupply {
+        int Ready=0;
+        double NextSeconds=-1.0;
+    };
+    inline FSchoolSupply SchoolSupply(const FSchoolStock& S,double Now){
+        FSchoolSupply P{};
+        if(!std::isfinite(Now)||Now<0.0)return P;
+        for(int I=0;I<SchoolCount;++I){
+            if(S.Used[I]<0||S.Used[I]>SchoolCapacity||!std::isfinite(S.RecoverAt[I])||S.RecoverAt[I]<0.0)continue;
+            P.Ready+=S.Remaining(I,Now);
+            if(S.Used[I]==SchoolCapacity&&S.RecoverAt[I]>Now){
+                const double Delay=S.RecoverAt[I]-Now;
+                if(P.NextSeconds<0.0||Delay<P.NextSeconds)P.NextSeconds=Delay;
+            }
+        }
+        return P;
+    }
+    struct FFishingSupplyAdvice {
+        int Province=-2,Ready=0;
+        double NextSeconds=-1.0;
+    };
+    // Each bank describes school stock, not guaranteed landed fish.
+    inline FFishingSupplyAdvice RecommendFishingSupply(const FSchoolStock (&Banks)[10],
+        double Now,unsigned Visited,int Missing,int Preferred=-2){
+        FFishingSupplyAdvice Best{};
+        if(Missing<=0||!std::isfinite(Now)||Now<0.0)return Best;
+        for(int Slot=0;Slot<10;++Slot){
+            const int Province=Slot-1;
+            if(Slot>0&&!(Visited&(1u<<Province)))continue;
+            const auto P=SchoolSupply(Banks[Slot],Now);
+            if(P.Ready<=0&&P.NextSeconds<0.0)continue;
+            const int Coverage=P.Ready<Missing?P.Ready:Missing;
+            const int BestCoverage=Best.Ready<Missing?Best.Ready:Missing;
+            const bool Here=Province==Preferred,There=Best.Province==Preferred;
+            const bool Better=Best.Province==-2||Coverage>BestCoverage||
+                (Coverage==BestCoverage&&(Coverage>0?
+                    (Here!=There?Here:P.Ready>Best.Ready):
+                    (P.NextSeconds<Best.NextSeconds||(P.NextSeconds==Best.NextSeconds&&Here&&!There))));
+            if(Better)Best={Province,P.Ready,P.NextSeconds};
+        }
+        return Best;
+    }
     // Trophy quality is a catch record, not a separate crafting item.
     constexpr int TrophyChance(int Catches,bool School,int Event,bool Bait=false) {
         return 2+(Rank(Catches)-1)/2+(School?4:0)+(Event==1?3:0)+(Bait?5:0);
