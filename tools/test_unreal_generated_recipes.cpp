@@ -138,7 +138,7 @@ int main(){
   // Corrupted stock must not become extra ingredients or overflow arithmetic.
   {
    MoonfallOceanGathering::FCollection Materials{};
-   MoonfallAquaticRewards::FSessionGear Gear{};
+   MoonfallAquaticRewards::FSessionGear CorruptionTestGear{};
    for(int I=0;I<4;++I)Materials.Harvested[I]=20;
    Materials.Fish[0]=20;
    for(int Bad:{-2147483647-1,-1,21,2147483647}){
@@ -147,18 +147,18 @@ int main(){
     assert(Ledger.RemainingMaterial(0,Materials)==-1);
     assert(Ledger.AvailableMaterials(Materials)==-1);
     assert(!O::BatchRequirements(Ledger,4,1,Materials).Valid);
-    assert(!O::Quote(Ledger,4,1,1,Materials,Gear).Ready());
-    assert(!Ledger.Craft(4,Materials,Gear)&&Ledger.Spent[0]==Bad);
+    assert(!O::Quote(Ledger,4,1,1,Materials,CorruptionTestGear).Ready());
+    assert(!Ledger.Craft(4,Materials,CorruptionTestGear)&&Ledger.Spent[0]==Bad);
     Ledger=O::FWorkshop{};
     Ledger.FishSpent[0]=Bad;
     assert(Ledger.RemainingFish(Materials)==-1);
     assert(!O::BatchRequirements(Ledger,4,1,Materials).Valid);
-    assert(!O::Quote(Ledger,4,1,1,Materials,Gear).Ready());
-    assert(!Ledger.Craft(4,Materials,Gear)&&Ledger.FishSpent[0]==Bad);
+    assert(!O::Quote(Ledger,4,1,1,Materials,CorruptionTestGear).Ready());
+    assert(!Ledger.Craft(4,Materials,CorruptionTestGear)&&Ledger.FishSpent[0]==Bad);
    }
    O::FWorkshop Ledger{};
-   assert(O::Quote(Ledger,4,1,1,Materials,Gear).Ready());
-   assert(Ledger.Craft(4,Materials,Gear));
+   assert(O::Quote(Ledger,4,1,1,Materials,CorruptionTestGear).Ready());
+   assert(Ledger.Craft(4,Materials,CorruptionTestGear));
    assert(Ledger.RemainingMaterial(0,Materials)==19&&Ledger.RemainingFish(Materials)==19);
   }
   assert(!O::BatchRequirements(W,-1,1,C).Valid);
