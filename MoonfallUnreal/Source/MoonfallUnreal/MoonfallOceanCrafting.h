@@ -855,4 +855,44 @@ namespace MoonfallOceanCrafting
             if(Learned&(1u<<Source))Consider(TreasureFormula(Family,Source));
         return Best;
     }
+    // When nothing can be crafted now, suggest a learned formula whose
+    // missing materials can be gathered from currently known, ready nodes.
+    inline int RecommendGatherableFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
+        const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,
+        double Now,unsigned Visited,unsigned Discoveries){
+        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return -1;
+        int Supply[4]{};
+        for(int I=0;I<4;++I){
+            const int Stock=W.RemainingMaterial(I,C);
+            if(Stock<0)return -1;
+            int Ready=C.MaterialRenewal(I,Now,-1).ReadyNodes;
+            for(int Province=0;Province<9;++Province)if(Visited&(1u<<Province))
+                Ready+=C.MaterialRenewal(I,Now,Province).ReadyNodes;
+            const int Capacity=MoonfallOceanGathering::MaxMaterialPerType-C.Material(I);
+            Supply[I]=Stock+(Ready<Capacity?Ready:Capacity);
+        }
+        int Best=-1,BestMissing=1000,BestOutput=0;
+        const auto Consider=[&](int R){
+            if(!Generated(R)||!FormulaKnown(R,Discoveries)||FormulaRank(R)>Rank)return;
+            const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
+            if(!Q.Valid||Q.Ready()||Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked||Q.OutputFull)return;
+            const auto Need=BatchRequirements(W,R,1,C);
+            if(!Need.Valid||(Need.FishMissing>0&&!C.CanCatch()))return;
+            int Missing=Need.FishMissing;
+            for(int I=0;I<4;++I){
+                if(Need.Required[I]>Supply[I])return;
+                Missing+=Need.Missing[I];
+            }
+            if(Missing<=0)return;
+            if(Missing<BestMissing||(Missing==BestMissing&&(Q.OutputPerCraft>BestOutput||
+                (Q.OutputPerCraft==BestOutput&&(Best<0||R<Best))))){
+                Best=R;BestMissing=Missing;BestOutput=Q.OutputPerCraft;
+            }
+        };
+        for(int Tier=1;Tier<=Rank;++Tier)Consider(AffordableRankFormula(Family,Tier,Supply));
+        const unsigned Learned=LearnedTreasureMask(Family,Rank,Discoveries);
+        for(int Source=0;Source<TreasureSources;++Source)
+            if(Learned&(1u<<Source))Consider(TreasureFormula(Family,Source));
+        return Best;
+    }
 }
