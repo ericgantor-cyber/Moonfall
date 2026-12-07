@@ -212,6 +212,16 @@ int main(){
     assert(Outside.Province==4&&Outside.Ready==32);
     const auto Shared=MoonfallFishing::PlanFishingItinerary(SharedRoute,0,(1u<<3)|(1u<<4),8,4,1u|(1u<<4));
     assert(Shared.Count==2&&Shared.Ready==8&&Shared.ExtraStops==0);
+    // Fast paths retain maximum coverage, minimum extra stops and stable ties.
+    const auto AllKnown=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,511u,321,3,1u);
+    assert(AllKnown.Count==10&&AllKnown.Ready==320&&AllKnown.ExtraStops==9);
+    const auto SinglePreferred=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,511u,5,3,0u);
+    assert(SinglePreferred.Count==1&&SinglePreferred.Provinces[0]==3&&SinglePreferred.Ready==5);
+    const auto SingleShared=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,511u,5,3,1u);
+    assert(SingleShared.Count==1&&SingleShared.Provinces[0]==-1&&SingleShared.ExtraStops==0);
+    const auto PartialShared=MoonfallFishing::PlanFishingItinerary(SharedRoute,0,(1u<<3)|(1u<<4),9,4,1u|(1u<<4));
+    assert(PartialShared.Count==1&&PartialShared.Provinces[0]==4&&PartialShared.ExtraStops==1);
+
 
    const auto Combined=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2,3,1u);
    assert(Combined.Province==-1&&Combined.Ready==32);
