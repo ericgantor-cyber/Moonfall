@@ -95,6 +95,7 @@ int main(){
      const int R=O::FormulaId(Family,Variant);
      const int Capacity=Family==0?O::ProvisionCapacity:Family==1?3:Family<4?O::BaitCapacity:O::FieldCapacity;
      const int Yield=Family==0?O::MealYield(R):Family==1?O::TonicYield(R):Family<4?O::BaitYield(R):O::FieldYield(R);
+     assert(O::EmptyStorageBatchLimit(R)==std::min(O::MaxBatchCrafts,Capacity/Yield));
      for(int Stock=0;Stock<=Capacity;++Stock){
       O::FWorkshop Ledger{};
       MoonfallAquaticRewards::FSessionGear Supplies{};
