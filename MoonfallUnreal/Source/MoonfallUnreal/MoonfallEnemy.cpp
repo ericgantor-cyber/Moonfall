@@ -123,7 +123,8 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
   && FMath::IsFinite(Now) && FMath::IsFinite(Health) && Health > 0.f
   && FMath::IsFinite(WindupEndsAt) && WindupEndsAt > Now
   && FMath::IsFinite(CurrentWindup) && CurrentWindup > 0.f
-  && FMath::IsFinite(CurrentAttackMultiplier) && FMath::IsFinite(CurrentAttackRangeMultiplier);
+  && FMath::IsFinite(CurrentAttackMultiplier) && CurrentAttackMultiplier>0.f
+  && FMath::IsFinite(CurrentAttackRangeMultiplier) && CurrentAttackRangeMultiplier>0.f;
  if (!bWindup) {
   if (AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
   return;
