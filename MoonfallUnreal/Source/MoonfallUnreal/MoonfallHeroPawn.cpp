@@ -466,9 +466,16 @@ void AMoonfallHeroPawn::ConfirmRunePanel(){
  if(!IsRunePanelOpen())return;
  const FString Blocker=GetRunePanelActionBlocker();
  if(!Blocker.IsEmpty()){RunePanelFeedback=Blocker;return;}
+ const int32 BeforeRank=bRuneForgeMode?GetJewelcraftingRank():0;
+ const int32 BeforeRecipes=bRuneForgeMode?GetUnlockedRuneRecipeCount():0;
  const bool Ok=bRuneForgeMode?CraftRuneBatch(RunePanelChoice,RuneForgeQuantity):
   ChangeBagRune(GetRunePanelBagIndex(),RunePanelInstance,RunePanelSocket,RunePanelChoice);
  RunePanelFeedback=Ok?(bRuneForgeMode?FString::Printf(TEXT("Crafted %d runes; saved"),RuneForgeQuantity):FString(TEXT("Saved successfully"))):FString(TEXT("Action failed; no change saved"));
+ if(Ok&&bRuneForgeMode&&GetJewelcraftingRank()>BeforeRank){
+  const int32 NewRecipes=GetUnlockedRuneRecipeCount()-BeforeRecipes;
+  RunePanelFeedback=NewRecipes>0?FString::Printf(TEXT("Saved | Rank %d | +%d recipes"),GetJewelcraftingRank(),NewRecipes):
+      FString::Printf(TEXT("Saved | Jewelcrafting rank %d"),GetJewelcraftingRank());
+ }
  // Preserve the selected recipe after crafting. Never silently switch to
  // a different output that a repeated confirmation could purchase.
  if(Ok&&bRuneForgeMode&&bRuneCraftableOnly)
