@@ -320,6 +320,7 @@ namespace MoonfallOceanCrafting
             --Provisions; return true;
         }
         int FirstAvailableFish(const MoonfallOceanGathering::FCollection& C) const {
+            if(C.Catches()<0)return -1;
             int FishId=-1;
             for(int I=0;I<3;++I) {
                 if(RemainingSpecies(I,C)<0) return -1;
@@ -350,6 +351,7 @@ namespace MoonfallOceanCrafting
             return Total>=0&&Total<=MoonfallOceanGathering::MaxSessionCatches&&Used>=0&&Used<=Total?Total-Used:-1;
         }
         int RemainingFish(const MoonfallOceanGathering::FCollection& C) const {
+            if(C.Catches()<0)return -1;
             int N=0;
             for(int I=0;I<3;++I){const int Stock=RemainingSpecies(I,C);if(Stock<0)return -1;N+=Stock;}
             return N;
