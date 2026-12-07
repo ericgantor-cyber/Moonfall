@@ -125,7 +125,8 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  // Retry material setup on the first live warning if construction-time
  // setup was unavailable; reuse the instance thereafter.
  UMaterialInstanceDynamic* CueMaterial=Cast<UMaterialInstanceDynamic>(AttackTellMarker->GetMaterial(0));
- if(!IsValid(CueMaterial)) CueMaterial=AttackTellMarker->CreateDynamicMaterialInstance(0);
+ if(!IsValid(CueMaterial)&&!AttackTellMarker->IsVisible())
+  CueMaterial=AttackTellMarker->CreateDynamicMaterialInstance(0);
  if (IsValid(CueMaterial)) {
   const FName ColorParameter(TEXT("Color"));
   FLinearColor ExistingColor;
@@ -1459,6 +1460,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   CommittedSwordAngle = -1;
   WindupEndsAt = -1.f;
   BossWarningEndTime = -1.f;
+  // Clear the presentation before damage, projectile or support callbacks.
+  RefreshAttackTellMarker(Now, Hero->bReduceMotion);
   // Heavy elite crushes demand recovery, leaving a counterattack window.
   // Preserve longer stagger recovery and cap invalid cooldown tuning.
   const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
