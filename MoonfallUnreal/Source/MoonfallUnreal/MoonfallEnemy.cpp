@@ -475,7 +475,26 @@ void AMoonfallEnemy::RefreshDivineOrnament()
  if(!IsValid(DivineOrnament))return;
  const bool bVisible=bBoss&&FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed();
  if(DivineOrnament->IsVisible()!=bVisible)DivineOrnament->SetVisibility(bVisible);
- if(!bVisible||DisplayedDivineOrnamentPhase==BossPhase)return;
+ if(!bVisible)return;
+ // Refresh only the private preview material, never authored shared assets.
+ // Use the existing AI clock and committed cast; no new tick or light.
+ if(ActorHasTag(FName(TEXT("MoonfallDivineAuraPreview"))) &&
+    DivineOrnament->GetNumMaterials()==1)
+ {
+  if(UMaterialInstanceDynamic* Aura=Cast<UMaterialInstanceDynamic>(DivineOrnament->GetMaterial(0)))
+  {
+   const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
+   const bool bClock=FMath::IsFinite(Now)&&Now>=0.f;
+   const AMoonfallHeroPawn* Viewer=CachedHero.Get();
+   const bool bMotion=IsValid(Viewer)&&!Viewer->bReduceMotion&&FMath::IsFinite(Viewer->Health)&&Viewer->Health>0.f;
+   const bool bTransition=bClock&&bMotion&&IsDivinePhaseTransition(Now);
+   const bool bCast=bClock&&bMotion&&!bTransition&&bDivineSignatureActive&&
+      FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now;
+   Aura->SetScalarParameterValue(FName(TEXT("SignatureActive")),bCast?1.f:0.f);
+   Aura->SetScalarParameterValue(FName(TEXT("TransitionActive")),bTransition?1.f:0.f);
+  }
+ }
+ if(DisplayedDivineOrnamentPhase==BossPhase)return;
  // Discrete, non-flashing phase silhouette. Only the ornament scales.
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
  DivineOrnament->SetRelativeScale3D(FVector(1.f+0.15f*float(Phase-1)));
@@ -892,6 +911,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   if (Health <= 0.0f) {
    RefreshDivineWings(false);
+   if(IsValid(DivineOrnament))DivineOrnament->SetVisibility(false);
    // Clear optional divine effects before death callbacks and animation.
    if (bBoss && GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig) &&
        MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))!=MoonfallDivineAbilities::God::None)
