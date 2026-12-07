@@ -1224,10 +1224,13 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[2]=TEXT("Close");
      if(RecipePage==4) Names[3]=FString::Printf(TEXT("Eat provision (+30%% HP) | %d"),IslandPreview->GetProvisions());
      if(MoonfallOceanCrafting::BatchRecipe(RecipePage)) {
-      const int32 Count=IslandPreview->GetOceanRecipeBatchCount(RecipePage);
-      const int32 Row=RecipePage==4?4:3;
-      Names[Row]=Count>=2?FString::Printf(TEXT("Craft x%d%s"),Count,
-          MoonfallOceanCrafting::BaitYield(RecipePage)>0?*FString::Printf(TEXT(" (+%d bait)"),Count*MoonfallOceanCrafting::BaitYield(RecipePage)):TEXT("")):FString(TEXT("Batch unavailable (need 2+)"));
+      const auto Quote=IslandPreview->GetOceanRecipeQuote(RecipePage);
+      for(int32 Row=MoonfallOceanCrafting::FirstBatchRow(RecipePage);Row<MoonfallOceanCrafting::DetailRowCount(RecipePage);++Row){
+       const int32 Count=MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Row);
+       Names[Row]=Count<=Quote.Available?FString::Printf(TEXT("Craft x%d | +%d%s"),Count,Count*Quote.OutputPerCraft,
+           MoonfallOceanCrafting::BaitYield(RecipePage)>0?TEXT(" bait"):TEXT(" output")):
+           FString::Printf(TEXT("Craft x%d | unavailable"),Count);
+      }
      }
     }
    }
@@ -1296,7 +1299,8 @@ void AMoonfallCombatHUD::DrawHUD()
     if (Row == Hero->ResidentContextSelection)
      DrawSelectionRail(X,Y,ActionH);
     DrawHoverFrame(X,Y,ActionW,ActionH);
-    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
+    const int32 BatchOption=bRecipeDetail?MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Row):0;
+    DrawText(Names[Row], (bRecipeDetail && ((Row==0 && !bRecipeReady)||(BatchOption>0&&BatchOption>IslandPreview->GetOceanRecipeBatchCount(RecipePage)))) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
         ? FLinearColor(0.64f,0.66f,0.72f) : FLinearColor::White,
         X + 11.f, Y + 4.f, nullptr, ActionW<225.f?0.62f:Pitch<40.f?0.75f:1.f);
    }
@@ -1354,10 +1358,19 @@ void AMoonfallCombatHUD::DrawHUD()
       Rank==5?FString(TEXT("Maximum rarity reached")):
       FString::Printf(TEXT("%s -> %s"),Ranks[Rank],Ranks[Rank+1]);
     const auto CraftQuote=IslandPreview->GetOceanRecipeQuote(RecipePage);
+    const int32 SelectedBatch=MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Hero->ResidentContextSelection);
+    const auto Batch=IslandPreview->GetOceanBatchPreview(RecipePage,SelectedBatch>0?SelectedBatch:1);
+    if(Batch.Ready&&SelectedBatch>0){
+     Reagents=FString::Printf(TEXT("x%d:"),SelectedBatch);
+     const TCHAR* MatNames[]={TEXT("kelp"),TEXT("pearl"),TEXT("coral"),TEXT("salt")};
+     for(int I=0;I<4;++I)if(Batch.MaterialCost[I]>0)Reagents+=FString::Printf(TEXT(" %d %s"),Batch.MaterialCost[I],MatNames[I]);
+     const int32 Fish=Batch.FishCost[0]+Batch.FishCost[1]+Batch.FishCost[2];
+     if(Fish>0)Reagents+=FString::Printf(TEXT(" %d fish"),Fish);
+    }
     Reagents+=FString::Printf(TEXT(" | R%d/%d"),CraftQuote.Rank,CraftQuote.Required);
     DrawText(Reagents,bRecipeReady?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,W<440.f?0.72f:0.88f);
     if (!(Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds()<Hero->ResidentFeedbackUntil))
-     DrawText(Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
+     DrawText(Batch.Ready&&SelectedBatch>0?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions)):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
    }
    if (Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds() < Hero->ResidentFeedbackUntil)
     DrawText(Hero->ResidentFeedbackMessage, FLinearColor(0.96f,0.78f,0.41f),
