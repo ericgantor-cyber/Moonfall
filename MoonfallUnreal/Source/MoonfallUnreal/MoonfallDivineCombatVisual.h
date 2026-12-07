@@ -71,15 +71,17 @@ inline Pose Sample(God G,Move M,float Remaining,float Duration,bool ReduceMotion
 }
 
 // Secondary ornament motion: bounded offsets only, never a combat transform.
-struct WingPose { float Fold=0.f, Span=1.f, Energy=0.f; };
-inline WingPose SampleWings(God G,Pose A,RecoveryPose R,bool ReduceMotion){
- if(ReduceMotion||!Moves(G))return {};
+inline bool ValidOrnamentLayers(Pose A,RecoveryPose R){
  for(float V:{A.Charge,A.Brace,A.Reach,A.Sweep,A.Lift,R.Release,R.Settle,R.Recoil})
-  if(!std::isfinite(V)||V<0.f||V>1.f)return {};
- // Reject overlapping layers instead of double-driving the wings.
+  if(!std::isfinite(V)||V<0.f||V>1.f)return false;
  const bool Anticipating=A.Charge>0.f||A.Brace>0.f||A.Reach>0.f||A.Sweep>0.f||A.Lift>0.f;
  const bool Recovering=R.Release>0.f||R.Settle>0.f||R.Recoil>0.f;
- if(Anticipating&&Recovering)return {};
+ return !(Anticipating&&Recovering);
+}
+struct WingPose { float Fold=0.f, Span=1.f, Energy=0.f; };
+inline WingPose SampleWings(God G,Pose A,RecoveryPose R,bool ReduceMotion){
+ if(ReduceMotion||!Moves(G)||!ValidOrnamentLayers(A,R))return {};
+ const bool Anticipating=A.Charge>0.f||A.Brace>0.f||A.Reach>0.f||A.Sweep>0.f||A.Lift>0.f;
  const int I=static_cast<int>(G)-1;
  constexpr float Fold[]={19.f,14.f,25.f,29.f};
  constexpr float Open[]={13.f,19.f,12.f,22.f};
@@ -89,6 +91,21 @@ inline WingPose SampleWings(God G,Pose A,RecoveryPose R,bool ReduceMotion){
            +Recoil[I]*R.Recoil,
          1.f-0.10f*A.Brace+0.12f*A.Lift+0.10f*R.Release-0.08f*R.Recoil,
          Energy>1.f?1.f:Energy};
+}
+
+
+// Crown expansion and continuous emission follow the same exclusive layers.
+// FlameMotion remains an independent accessibility gate in the renderer.
+struct CrownPose { float Scale=1.f, Energy=0.f; };
+inline CrownPose SampleCrown(God G,Pose A,RecoveryPose R,bool ReduceMotion){
+ if(ReduceMotion||!Moves(G)||!ValidOrnamentLayers(A,R))return {};
+ const int I=static_cast<int>(G)-1;
+ constexpr float Expansion[]={0.07f,0.09f,0.06f,0.12f};
+ constexpr float Compression[]={0.04f,0.03f,0.06f,0.07f};
+ constexpr float Release[]={0.75f,0.85f,0.70f,0.90f};
+ const float Energy=A.Charge+Release[I]*R.Release+0.1f*R.Settle;
+ return {1.f+Expansion[I]*(0.6f*A.Charge+0.4f*A.Lift+R.Release)
+           -Compression[I]*R.Recoil,Energy>1.f?1.f:Energy};
 }
 
 }
