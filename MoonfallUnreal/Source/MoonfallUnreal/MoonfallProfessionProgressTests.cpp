@@ -41,9 +41,32 @@ bool FMoonfallProfessionProgressTest::RunTest(const FString& Parameters)
   }
  for(int Found=0;Found<=10;++Found)for(int Actions=0;Actions<=100;++Actions){
   const int R=Progress(3,Actions,Found).Rank;
-  TestEqual(TEXT("Meal mastery follows discovered rank"),ProvisionHealPercent(R),30+3*((R-1)/3));
+  TestEqual(TEXT("Meal mastery follows discovered rank"),ProvisionHealPercent(R),30+5*((R-1)/3));
   TestEqual(TEXT("Tonic mastery follows discovered rank"),TonicDurationSeconds(Progress(4,Actions,Found).Rank),120+10*((R-1)/3));
  }
+ // All three profession training rates use the same read-only roadmap.
+ for(int Step=3;Step<=5;++Step)for(int Limit=1;Limit<=10;++Limit)
+  for(int Actions=0;Actions<=100;++Actions){
+   const auto M=MasteryRoadmap(Actions,Step,Limit);
+   const int Earned=FMath::Min(10,1+Actions/Step);
+   const int Rank=FMath::Min(Earned,Limit);
+   const int Target=Rank==10?0:Rank<4?4:Rank<7?7:10;
+   if(!M.Valid||M.CurrentRank!=Rank||M.TargetRank!=Target||M.BankedRanks!=Earned-Rank
+     ||M.ActionsLeft!=FMath::Max(0,(Target-1)*Step-Actions)
+     ||M.FoliosLeft!=FMath::Max(0,Target-Limit)){
+    AddError(TEXT("Mastery roadmap disagrees with earned rank or discovery ceiling"));return false;
+   }
+   if(Step<5&&Target>0){
+    const auto P=PlanRank(Step==3?0:3,Actions,Limit-1,Target);
+    if(M.ActionsLeft!=P.MissingActions||M.FoliosLeft!=P.MissingFolios){
+     AddError(TEXT("Mastery roadmap disagrees with existing profession planner"));return false;
+    }
+   }
+  }
+ TestFalse(TEXT("Invalid training cannot show a roadmap"),MasteryRoadmap(-1,5,10).Valid);
+ TestFalse(TEXT("Invalid step cannot show a roadmap"),MasteryRoadmap(0,0,10).Valid);
+ TestFalse(TEXT("Invalid research ceiling cannot show a roadmap"),MasteryRoadmap(0,5,11).Valid);
+ TestEqual(TEXT("Maximum lifetime training is safe"),MasteryRoadmap(std::numeric_limits<int>::max(),5,1).BankedRanks,9);
  for(int Rank=1;Rank<=10;++Rank){
   const int Recovery=FishingSchoolRecovery(Rank);
   MoonfallFishing::FSchoolStock Stock{};
