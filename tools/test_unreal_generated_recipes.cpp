@@ -55,5 +55,27 @@ int main(){
   assert(O::FormulaRank(Low)==1&&O::Quote(W,Low,10,10,C,Gear).Ready());
   assert(W.CookingCrafts==0&&W.Spent[0]==0&&C.Harvested[0]==1);
  }
+ // Compare the optimized selector with the authoritative quote for each output.
+ for(int Rank:{1,4,7,10})for(int Quantity:{1,3,5}){
+  Inventory Stock{};
+  for(int I=1;I<RuneCount;++I)Stock.Counts[I]=(I*7+Rank)%16;
+  ForgeProgress P{};P.Crafts=45;P.RecipeRankLimit=Rank;
+  for(int R=1;R<RuneCount;++R){
+   const auto Output=static_cast<Rune>(R);
+   const int Selected=G::Recommend(Output,Quantity,Stock,P,500);
+   int Expected=-1,Best=1000000;
+   for(int Id=R-1;Id<G::Count;Id+=G::OutputCount){
+    const auto F=G::Decode(Id);
+    if(F.Salvage>=Best)continue;
+    if(G::Inspect(Id,Quantity,Stock,P,500).Ready()){Expected=Id;Best=F.Salvage;}
+   }
+   assert(Selected==Expected);
+  }
+ }
+ {Inventory Empty{};ForgeProgress P{};P.Crafts=45;
+  assert(G::Recommend(Rune::Might,1,Empty,P,500)==-1);
+  assert(G::Recommend(Rune::Empty,1,Empty,P,500)==-1);
+  assert(G::Recommend(Rune::Might,6,Empty,P,500)==-1);
+ }
  return 0;
 }

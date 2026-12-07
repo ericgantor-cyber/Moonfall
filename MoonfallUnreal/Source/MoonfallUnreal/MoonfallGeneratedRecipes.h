@@ -87,6 +87,28 @@ namespace MoonfallGeneratedRecipes {
   Q.Available=P.Rank()<F.RequiredRank?0:N;
   return Q;
  }
+ // Explicit search within a single output bank, never the entire catalog.
+ // Prefer the lowest salvage cost, then the smallest stable formula ID.
+ inline int Recommend(Rune Output,int Quantity,const Inventory& Bag,const ForgeProgress& P,int Salvage){
+  if(!ValidRune(Output)||!Bag.Valid()||!P.Valid()||Salvage<0||Quantity<1||Quantity>MaxForgeBatch)return -1;
+  const auto Base=ForgeRecipe(Output);
+  const int Rank=P.Rank();
+  if(Rank<Base.RequiredRank||Quantity>MaxOwned-Bag.Counts[int(Output)]
+    ||(Base.Copies>0&&Bag.Counts[int(Base.Input)]<Base.Copies*Quantity))return -1;
+  int Eligible=0;
+  for(int I=1;I<=RuneFamilies;++I)
+   if(I!=int(BaseRune(Output))&&Bag.Counts[I]>=Quantity)++Eligible;
+  if(Eligible<3)return -1;
+  int Best=-1,BestCost=Base.Salvage+1;
+  for(int Id=int(Output)-1;Id<Count;Id+=OutputCount){
+   const auto F=Decode(Id);
+   if(F.RequiredRank>Rank||F.Salvage>=BestCost||F.Salvage*Quantity>Salvage)continue;
+   bool Has=true;
+   for(int I=0;I<3;++I)if(Bag.Counts[int(F.Catalyst[I])]<F.Copies[I]*Quantity){Has=false;break;}
+   if(Has){Best=Id;BestCost=F.Salvage;}
+  }
+  return Best;
+ }
  inline bool Craft(int Id,int Quantity,Inventory& Bag,ForgeProgress& P,int& Salvage){
   const auto Q=Inspect(Id,Quantity,Bag,P,Salvage);
   if(!Q.Ready()||Quantity>Q.Available)return false;

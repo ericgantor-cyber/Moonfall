@@ -2513,7 +2513,10 @@ void AMoonfallCombatHUD::DrawHUD()
         NextUnlock>Hero->GetRunecraftingRecipeRankLimit()?FString::Printf(TEXT("Find rank recipe | Dungeon treasure (%d/9)"),Hero->GetRunecraftingRecipeRankLimit()-1):
         FString::Printf(TEXT("Recipes %d/%d | R%d in %d crafts"),Unlocked,RuneCount-1,NextUnlock,Hero->GetCraftsUntilJewelcraftingRank(NextUnlock))):
         FString::Printf(TEXT("Recipes %d/%d unlocked"),Unlocked,RuneCount-1);
-    DrawText(Hero->bRuneFormulaMode?FString::Printf(TEXT("%d/%d | H: jump %d"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count,MoonfallGeneratedRecipes::StepSize(Hero->RuneFormulaStep)):UnlockLine,FLinearColor(0.78f,0.82f,0.94f),L+12.f,T+126.f,nullptr,Scale*0.72f);
+    DrawText(Hero->bRuneFormulaMode?(Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount?
+      FString::Printf(TEXT("%d/%d | SMART: choose rune"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count):
+      FString::Printf(TEXT("%d/%d | %s"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count,
+        Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount-1?TEXT("H: find craftable"):*FString::Printf(TEXT("Jump %d"),MoonfallGeneratedRecipes::StepSize(Hero->RuneFormulaStep)))):UnlockLine,FLinearColor(0.78f,0.82f,0.94f),L+12.f,T+126.f,nullptr,Scale*0.72f);
    }
    const Rune R=static_cast<Rune>(Hero->RunePanelChoice);
    DrawRect(FLinearColor(0.17f,0.20f,0.30f),L,T+138.f,PW,34.f);
@@ -2588,7 +2591,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const TCHAR* Action=Hero->bRuneForgeMode?TEXT("CRAFT"):ValidRune(R)?TEXT("SOCKET RUNE"):TEXT("REMOVE RUNE");
    const FString ActionLabel=Hero->bRuneForgeMode?FString::Printf(TEXT("CRAFT x%d"),Hero->RuneForgeQuantity):FString(Action);
    DrawText(bReady?ActionLabel:ActionLabel+TEXT(" - UNAVAILABLE"),FLinearColor::White,L+18.f,T+218.f,nullptr,Scale);
-   const FString Help=!Hero->RunePanelFeedback.IsEmpty()?Hero->RunePanelFeedback:!bReady?Blocker:(Hero->bRuneFormulaMode?FString(TEXT("H/R3: jump | Enter/A: craft")):Hero->bRuneForgeMode?FString(TEXT("Left/Right: qty | Enter/A: craft")):FString(TEXT("Enter/A: confirm | Esc/B: back | LB/RB: mode")));
+   const FString Help=!Hero->RunePanelFeedback.IsEmpty()?Hero->RunePanelFeedback:!bReady?Blocker:(Hero->bRuneFormulaMode?FString(TEXT("H/R3: browse mode | Enter/A: craft")):Hero->bRuneForgeMode?FString(TEXT("Left/Right: qty | Enter/A: craft")):FString(TEXT("Enter/A: confirm | Esc/B: back | LB/RB: mode")));
    // Combat integration deliberately suppresses ambiguous duplicate codes.
    if(!Hero->bRuneForgeMode&&Hero->InventoryItemCodes.IsValidIndex(Index)){
     const int32 Code=Hero->InventoryItemCodes[Index];int Copies=0;

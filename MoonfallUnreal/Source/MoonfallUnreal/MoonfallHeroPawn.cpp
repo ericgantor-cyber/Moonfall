@@ -401,8 +401,16 @@ void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
  if(!IsRunePanelOpen()||(Direction!=1&&Direction!=-1))return;
  using namespace MoonfallRuneSockets;
  if(bRuneFormulaMode){
-  RuneFormulaId=MoonfallGeneratedRecipes::Navigate(RuneFormulaId,Direction,RuneFormulaStep);
-  RunePanelChoice=int32(MoonfallGeneratedRecipes::Decode(RuneFormulaId).Output);RunePanelFeedback.Reset();return;
+  using namespace MoonfallGeneratedRecipes;
+  if(RuneFormulaStep==StepCount){
+   const int32 OutputIndex=(RuneFormulaId%OutputCount+OutputCount+Direction)%OutputCount;
+   const int32 Suggested=Recommend(static_cast<Rune>(OutputIndex+1),RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage);
+   RuneFormulaId=Suggested>=0?Suggested:OutputIndex;
+   RunePanelFeedback=Suggested>=0?TEXT("Craftable formula selected"):TEXT("No craftable formula for this rune");
+  }else{
+   RuneFormulaId=Navigate(RuneFormulaId,Direction,RuneFormulaStep);RunePanelFeedback.Reset();
+  }
+  RunePanelChoice=int32(Decode(RuneFormulaId).Output);return;
  }
  if(bRuneForgeMode&&bRuneCraftableOnly){
   RunePanelChoice=int32(NextCraftableForgeRecipe(RuneLedger.Bag,GetRunecraftingProgress(),Salvage,RunePanelChoice,Direction));
@@ -456,7 +464,18 @@ void AMoonfallHeroPawn::OpenRunePrerequisite(){
  if(!IsRunePanelOpen()||!bRuneForgeMode)return;
  using namespace MoonfallRuneSockets;
  if(!CanChangeRunes())return;
- if(bRuneFormulaMode){RuneFormulaStep=MoonfallGeneratedRecipes::NextStep(RuneFormulaStep);RunePanelFeedback.Reset();return;}
+ if(bRuneFormulaMode){
+  using namespace MoonfallGeneratedRecipes;
+  RuneFormulaStep=(RuneFormulaStep+1)%(StepCount+1);
+  RunePanelFeedback.Reset();
+  if(RuneFormulaStep==StepCount){
+   const auto F=Decode(RuneFormulaId);
+   const int32 Suggested=Recommend(F.Output,RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage);
+   if(Suggested>=0)RuneFormulaId=Suggested;
+   RunePanelFeedback=Suggested>=0?TEXT("Craftable formula selected"):TEXT("No craftable formula for this rune");
+  }
+  return;
+ }
  Rune Selection=Rune::Empty;int Count=0;
  const bool Returning=RunePrepBookmark.Active();
  if(Returning){if(!RunePrepBookmark.Return(Selection,Count))return;}
