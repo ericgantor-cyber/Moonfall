@@ -2429,7 +2429,7 @@ void AMoonfallCombatHUD::DrawHUD()
    };
    DrawRect(FLinearColor(0.035f,0.04f,0.075f,0.99f),L,T,PW,280.f);
    DrawModalChrome(L,T,PW,280.f,FLinearColor(0.55f,0.48f,0.76f,1.f));
-   DrawText(TEXT("RUNES  |  JEWELCRAFTING"),FLinearColor::White,L+12.f,T+12.f,nullptr,Scale);
+   DrawText(TEXT("RUNES  |  RUNECRAFTING"),FLinearColor::White,L+12.f,T+12.f,nullptr,Scale);
    DrawRect(FLinearColor(0.36f,0.16f,0.22f),L+PW-40.f,T+10.f,30.f,30.f);
    DrawText(TEXT("X"),FLinearColor::White,L+PW-30.f,T+16.f,nullptr,0.8f);
    const int32 Mode=Hero->bRuneForgeMode?(Hero->bRuneCraftableOnly?2:1):0;
@@ -2454,9 +2454,9 @@ void AMoonfallCombatHUD::DrawHUD()
    }else{
     const int32 Rank=Hero->GetJewelcraftingRank();
     const int32 Progress=Hero->GetJewelcraftingRankProgress();
-    const FString RankLine=Rank==10?FString(TEXT("JEWELCRAFTING 10 / 10 MAX")):
+    const FString RankLine=Rank==10?FString(TEXT("RUNECRAFTING 10 / 10 MAX")):
         Quote.Ready()&&Quote.ResultRank>Rank?FString::Printf(TEXT("Rank %d -> %d | %d/5"),Rank,Quote.ResultRank,Quote.ResultRankProgress):
-        FString::Printf(TEXT("JEWELCRAFTING %d / 10 | %d/5"),Rank,Progress);
+        FString::Printf(TEXT("RUNECRAFTING %d / 10 | %d/5"),Rank,Progress);
     const float InfoWidth=PW-124.f;
     DrawText(RankLine.Left(PW<400.f?26:40),FLinearColor(0.85f,0.75f,0.97f),L+12.f,T+86.f,nullptr,Scale*0.82f);
     DrawRect(FLinearColor(0.16f,0.17f,0.23f),L+12.f,T+101.f,InfoWidth,4.f);
