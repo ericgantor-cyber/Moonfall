@@ -1089,5 +1089,26 @@ int main(){
   assert(ProjectFolios(Full,2,3).Masteries==7);
   assert(ProjectFolios(Full,9,10).RankGains==0);
  }
+ // Count every ordinary formula independently and check all learned ranks.
+ {
+  for(int Family=0;Family<O::FamilyCount;++Family){
+   int Histogram[11]{};
+   for(int Variant=0;Variant<O::FormulasPerProfession-O::TreasureSources;++Variant)
+    ++Histogram[O::FormulaRank(O::FormulaId(Family,Variant))];
+   int Count=0;
+   for(int Rank=1;Rank<=10;++Rank){
+    Count+=Histogram[Rank];
+    assert(O::LearnedFamilyCount(Family,Rank,0u)==Count);
+    for(unsigned Mask=0;Mask<1024;++Mask){
+     int Learned=Count;
+     for(int Source=0;Source<O::TreasureSources;++Source)
+      if((Mask&(1u<<Source))&&O::FormulaRank(O::TreasureFormula(Family,Source))<=Rank)++Learned;
+     assert(O::LearnedFamilyCount(Family,Rank,Mask)==Learned);
+    }
+   }
+  }
+  assert(O::LearnedFamilyCount(-1,1,0u)==0);
+  assert(O::LearnedFamilyCount(0,11,1023u)==0);
+ }
  return 0;
 }

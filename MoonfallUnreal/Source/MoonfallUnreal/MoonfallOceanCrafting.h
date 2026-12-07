@@ -137,6 +137,57 @@ namespace MoonfallOceanCrafting
         }
         return N;
     }
+    // Count learned ordinary formulas exactly using bounded compositions
+    // and inclusion-exclusion, with no per-recipe catalog traversal.
+    constexpr int CompositionCount(int Budget){
+        return Budget<0?0:int((1LL+Budget)*(2+Budget)*(3+Budget)*(4+Budget)/24);
+    }
+    constexpr int BoundedDigitCount(const int (&Cap)[4],int Budget){
+        if(Budget<0)return 0;
+        int Total=0;
+        for(unsigned Mask=0;Mask<16;++Mask){
+            int Left=Budget,Sign=1;
+            for(int I=0;I<4;++I)if(Mask&(1u<<I)){Left-=Cap[I]+1;Sign=-Sign;}
+            Total+=Sign*CompositionCount(Left);
+        }
+        return Total;
+    }
+    constexpr int CountDigitPrefix(const int (&Width)[4],int Last,int Budget){
+        int Digits[4]{};
+        for(int I=0;I<4;++I){Digits[I]=Last%Width[I];Last/=Width[I];}
+        int Count=0;
+        for(int Pivot=3;Pivot>=0;--Pivot){
+            if(Digits[Pivot]>0){
+                int Cap[4]{};
+                for(int I=0;I<=Pivot;++I)Cap[I]=I==Pivot?Digits[I]-1:Width[I]-1;
+                Count+=BoundedDigitCount(Cap,Budget);
+            }
+            Budget-=Digits[Pivot];
+        }
+        return Count+int(Budget>=0);
+    }
+    constexpr int LearnedFamilyCount(int Family,int Rank,unsigned Mask){
+        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return 0;
+        int Count=0,Remaining=FormulasPerProfession-TreasureSources;
+        if(Rank==10)Count=Remaining;
+        else{
+            const int Radix=LegacyRadix(Family);
+            for(int Box=-1;Box<4&&Remaining>0;++Box){
+                const int Size=Box<0?LegacyFamilyCount(Family):BoxSize(Radix,Box);
+                const int Length=Size<Remaining?Size:Remaining;
+                int Width[4]{};
+                for(int I=0;I<4;++I)Width[I]=BoxWidth(Radix,Box,I);
+                Count+=CountDigitPrefix(Width,Length-1,Rank*8-2-(Box>=0?Radix:0));
+                Remaining-=Length;
+            }
+        }
+        const unsigned Learned=LearnedTreasureMask(Family,Rank,Mask);
+        for(int Source=0;Source<TreasureSources;++Source)Count+=int((Learned&(1u<<Source))!=0);
+        return Count;
+    }
+    static_assert(LearnedFamilyCount(0,1,0u)==210);
+    static_assert(LearnedFamilyCount(6,10,0u)==FormulasPerProfession-TreasureSources);
+    static_assert(LearnedFamilyCount(6,10,1023u)==FormulasPerProfession);
     static_assert(LearnedTreasureCount(10,1023u)==70);
     static_assert(LearnedTreasureCount(1,0u)==0);
     // Exact bounded ordinary-recipe search. Each mixed-radix box is clipped

@@ -1452,6 +1452,15 @@ void AMoonfallCombatHUD::DrawHUD()
     else if(Hero->ResidentContextSelection==5&&IslandPreview->GetOceanTrainingTarget(Hero->OceanGeneratedRecipe)==0
       &&IslandPreview->GetDiscoveredProfessionRecipes()<9&&!bWorkshopCombatLocked)
      Summary=IslandPreview->GetNextFolioSummary();
+    else if(Hero->ResidentContextSelection==3||Hero->ResidentContextSelection==4){
+     using namespace MoonfallOceanCrafting;
+     const int Family=FormulaFamily(Hero->OceanGeneratedRecipe);
+     const int Rank=MoonfallProfessionProgress::RecipeRankLimit(IslandPreview->GetDiscoveredProfessionRecipes());
+     const unsigned Mask=IslandPreview->GetFormulaDiscoveryMask();
+     const int Learned=LearnedFamilyCount(Family,Rank,Mask);
+     const int Treasure=MoonfallProfessionProgress::CountBits(LearnedTreasureMask(Family,Rank,Mask));
+     Summary=FString::Printf(TEXT("%d learned | %d treasure"),Learned,Treasure);
+    }
     else if(bWorkshopCombatLocked)Summary=TEXT("Cannot craft in combat");
     else if(!FormulaQuote.Ready())Summary=IslandPreview->GetOceanRecipeBlocker(Hero->OceanGeneratedRecipe,FormulaQuote,Hero->HasRegionalWaypoint()?Hero->RegionalWaypoint:-2);
     else{
