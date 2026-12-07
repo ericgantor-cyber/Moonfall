@@ -355,6 +355,7 @@ public:
  struct FNearbyFishingSchool {
   FVector Position=FVector::ZeroVector;
   int32 Species=-1;
+  int32 Remaining=0;
  };
  TArray<FNearbyFishingSchool> NearbyFishingSchools;
  float NextFishingSchoolScan=0.f;
