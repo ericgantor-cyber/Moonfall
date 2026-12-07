@@ -350,6 +350,21 @@ int main(){
  assert(!MoonfallProfessionProgress::PlanRank(0,-1,0,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(0,0,-1,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(0,0,0,11).Valid);
+ // Mastery unlocks are earned rank transitions, including banked training.
+ for(int Old=1;Old<=10;++Old)for(int New=Old;New<=10;++New){
+  int ExpectedGain=0;
+  for(int Milestone:{4,7,10})if(Old<Milestone&&Milestone<=New)++ExpectedGain;
+  assert(MoonfallProfessionProgress::MasteryGain(Old,New)==ExpectedGain);
+ }
+ for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track){
+  const int Needed=Track==0?27:36;
+  using namespace MoonfallProfessionProgress;
+  assert(MasteryGain(Progress(Track,Needed,0).Rank,Progress(Track,Needed,9).Rank)==3);
+  assert(MasteryGain(Progress(Track,Needed,2).Rank,Progress(Track,Needed,3).Rank)==1);
+  assert(MasteryGain(Progress(Track,Needed,5).Rank,Progress(Track,Needed,6).Rank)==1);
+  assert(MasteryGain(Progress(Track,Needed,8).Rank,Progress(Track,Needed,9).Rank)==1);
+  assert(MasteryGain(Progress(Track,Needed,9).Rank,Progress(Track,Needed,10).Rank)==0);
+ }
  for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track)
   for(int Folios=0;Folios<=10;++Folios)
    for(int Lifetime=0;Lifetime<=40;++Lifetime){
