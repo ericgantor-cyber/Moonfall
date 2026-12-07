@@ -81,6 +81,10 @@ bool FMoonfallAquaticTacticsTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Returning enemy cannot worsen depth"),MaySlideWithinHome(300.0*300.0,70.0,290.0*290.0,75.0));
     TestFalse(TEXT("Returning enemy cannot worsen radius"),MaySlideWithinHome(300.0*300.0,70.0,310.0*310.0,65.0));
     TestFalse(TEXT("Inside enemy cannot slide outside"),MaySlideWithinHome(260.0*260.0,0.0,280.0*280.0,0.0));
+    TestFalse(TEXT("Invalid origin distance rejected even with legal destination"),MaySlideWithinHome(NaN,0.0,0.0,0.0));
+    TestFalse(TEXT("Negative origin distance rejected"),MaySlideWithinHome(-1.0,0.0,0.0,0.0));
+    TestFalse(TEXT("Invalid origin depth rejected"),MaySlideWithinHome(0.0,NaN,0.0,0.0));
+    TestTrue(TEXT("Valid displaced enemy can return directly home"),MaySlideWithinHome(300.0*300.0,70.0,0.0,0.0));
     for(int Id=0;Id<6;++Id)
     {
         const auto B=Behavior(Id);
