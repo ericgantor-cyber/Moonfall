@@ -139,6 +139,41 @@ int main(){
  assert(UnknownCrown.Scale==1.f&&UnknownCrown.Energy==0.f);
  assert(SampleCrown(God::Dom,{1,1,1,1,1},{},false).Scale>
         SampleCrown(God::Z,{1,1,1,1,1},{},false).Scale);
+ using MoonfallDivineCombatVisual::SampleParticles;
+ auto CheckParticle=[](const auto& P){
+  assert(P.TrailLength>=0.84f&&P.TrailLength<=1.46f);
+  assert(P.TrailSize>=0.79f&&P.TrailSize<=1.26f);
+  assert(P.EmberRadius>=0.89f&&P.EmberRadius<=1.21f);
+  assert(P.EmberRise>=0.89f&&P.EmberRise<=1.46f);
+  assert(P.EmberSize>=0.84f&&P.EmberSize<=1.21f);
+ };
+ auto Neutral=[](const auto& P){
+  assert(P.TrailLength==1.f&&P.TrailSize==1.f&&P.EmberRadius==1.f&&P.EmberRise==1.f&&P.EmberSize==1.f);
+ };
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  for(int I=0;I<(G==God::Dom?12:8);++I){
+   const auto M=Moves(G)[I];
+   for(int J=0;J<=1000;++J){
+    const float T=float(J)/1000.f;
+    const auto A=Sample(G,M,M.Windup*(1.f-T),M.Windup,false);
+    CheckParticle(SampleParticles(G,A,{},0.f,false));
+    Neutral(SampleParticles(G,A,{},0.f,true));
+    for(O Outcome:{O::ResolvedInside,O::ResolvedOutside,O::Interrupted}){
+     const auto R=SampleRecovery(G,M,Outcome,T*(Outcome==O::Interrupted?0.25f:0.45f),false);
+     CheckParticle(SampleParticles(G,{},R,0.f,false));
+     if(J==1000)Neutral(SampleParticles(G,{},R,0.f,false));
+    }
+    CheckParticle(SampleParticles(G,{},{},T,false));
+   }
+  }
+ }
+ Neutral(SampleParticles(God::None,{},{},1.f,false));
+ Neutral(SampleParticles(God::Z,{1,1,1,1,1},{1,0,0},0.f,false));
+ Neutral(SampleParticles(God::Z,{1,1,1,1,1},{},1.f,false));
+ Neutral(SampleParticles(God::Z,{},{},std::numeric_limits<float>::quiet_NaN(),false));
+ Neutral(SampleParticles(God::Z,{},{},0.f,false));
+ assert(SampleParticles(God::Dom,{},{},1.f,false).TrailLength>
+        SampleParticles(God::Morvella,{},{},1.f,false).TrailLength);
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
