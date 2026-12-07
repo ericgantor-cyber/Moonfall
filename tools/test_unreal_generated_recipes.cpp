@@ -1038,5 +1038,32 @@ int main(){
   assert(O::AffordableRankFormula(0,1,Empty,nullptr,0)==-1);
   assert(O::AffordableRankFormula(0,1,Empty,nullptr,6)==-1);
  }
+ // Workshop training projections agree with earned ranks and next folio
+ // requirements for every profession, discovery state and valid batch size.
+ {
+  using namespace MoonfallProfessionProgress;
+  for(int Track=0;Track<TrackCount;++Track)
+   for(int Found=0;Found<=10;++Found)
+    for(int Before=0;Before<=100;++Before)
+     for(int Actions=0;Actions<=5;++Actions){
+      const auto P=ProjectTraining(Track,Before,Actions,Found);
+      const int Step=Track==0?3:4,Limit=std::min(10,Found+1);
+      const int Old=std::min(Limit,1+Before/Step),New=std::min(Limit,1+(Before+Actions)/Step);
+      assert(P.Valid&&P.RankBefore==Old&&P.RankAfter==New&&P.Actions==Actions);
+      assert(P.Masteries==(New-1)/3-(Old-1)/3);
+      const bool Banked=New<10&&New==Limit&&Before+Actions>=New*Step;
+      const bool OldBanked=Old<10&&Old==Limit&&Before>=Old*Step;
+      assert(P.NewlyBanked==(Banked&&!OldBanked));
+      if(New==10){assert(P.NextRank==0&&P.NextMastery==0);continue;}
+      assert(P.NextRank==New+1&&P.RemainingActions==std::max(0,New*Step-Before-Actions));
+      assert(P.MissingFolios==std::max(0,New+1-Limit));
+      const int Milestone=New<4?4:New<7?7:10;
+      assert(P.NextMastery==Milestone&&P.MasteryActions==std::max(0,(Milestone-1)*Step-Before-Actions));
+      assert(P.MasteryFolios==std::max(0,Milestone-Limit));
+     }
+  assert(!ProjectTraining(-1,0,1,0).Valid);
+  assert(!ProjectTraining(0,0,-1,0).Valid);
+  assert(!ProjectTraining(0,0,1,-1).Valid);
+ }
  return 0;
 }

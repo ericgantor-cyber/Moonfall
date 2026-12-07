@@ -1,4 +1,5 @@
 #pragma once
+#include <limits>
 #include "MoonfallFishing.h"
 #include "MoonfallOceanGathering.h"
 
@@ -162,6 +163,34 @@ namespace MoonfallProfessionProgress
  static_assert(MasteryTrainingTarget(3,0,0)==4);
  static_assert(MasteryTrainingTarget(3,4,0)==0);
  static_assert(MasteryTrainingTarget(3,36,9)==0);
+ // Preview only earned actions; no mutation, extra XP or folio unlocks.
+ struct FTrainingProjection {
+  bool Valid=false,NewlyBanked=false;
+  int RankBefore=1,RankAfter=1,Actions=0,Masteries=0;
+  int NextRank=0,RemainingActions=0,MissingFolios=0;
+  int NextMastery=0,MasteryActions=0,MasteryFolios=0;
+ };
+ constexpr FTrainingProjection ProjectTraining(int Id,int Before,int Actions,int Found){
+  if(Id<0||Id>=TrackCount||Before<0||Actions<0||Found<0||
+     Actions>std::numeric_limits<int>::max()-Before)return {};
+  const int After=Before+Actions;
+  const auto Old=Progress(Id,Before,Found),New=Progress(Id,After,Found);
+  FTrainingProjection P{};
+  P.Valid=true;P.Actions=Actions;P.RankBefore=Old.Rank;P.RankAfter=New.Rank;
+  P.NewlyBanked=New.RecipeRequired&&!Old.RecipeRequired;
+  P.Masteries=MasteryGain(Old.Rank,New.Rank);
+  if(!New.Maxed()){
+   const auto Next=PlanRank(Id,After,Found,New.Rank+1);
+   P.NextRank=Next.TargetRank;P.RemainingActions=Next.MissingActions;P.MissingFolios=Next.MissingFolios;
+   const auto Mastery=PlanNextMastery(Id,After,Found);
+   P.NextMastery=Mastery.TargetRank;P.MasteryActions=Mastery.MissingActions;P.MasteryFolios=Mastery.MissingFolios;
+  }
+  return P;
+ }
+ static_assert(ProjectTraining(3,3,1,0).NewlyBanked);
+ static_assert(ProjectTraining(3,11,1,3).Masteries==1);
+ static_assert(ProjectTraining(0,26,1,9).NextRank==0);
+ static_assert(!ProjectTraining(3,std::numeric_limits<int>::max(),1,9).Valid);
  static_assert(Progress(0,2).Remaining==1);
  static_assert(Progress(0,3).Rank==2);
  static_assert(Progress(6,35).Remaining==1);
