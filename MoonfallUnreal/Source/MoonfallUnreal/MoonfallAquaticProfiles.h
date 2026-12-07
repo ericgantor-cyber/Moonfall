@@ -88,6 +88,8 @@ namespace MoonfallAquatic
         if(School==0)return Id==2?0.90f:0.80f;
         if(School==1)return Id==5?1.05f:Id==2?1.10f:1.20f;
         if(School==2)return Id==1?1.20f:1.05f;
+        if(School==4)return Id==2?0.85f:Id==5?0.95f:1.15f;
+        if(School==5)return Id==3?0.85f:Id==1?1.10f:1.f;
         return 1.f;
     }
     constexpr float SwordAffinity(int32 Id,int32 Angle) {
@@ -97,5 +99,8 @@ namespace MoonfallAquatic
     constexpr float FrostSwimScale(int32 Id) {
         return Id>=0&&Id<5?0.80f:Id==5?0.92f:1.f;
     }
+    constexpr float FrostDuration(int32 Id){return Id<0||Id>5?0.f:Id==5?1.25f:Id==2?1.5f:2.f;}
+    constexpr float StormRecoveryBonus(int32 Id){return Id<0||Id>5?0.f:Id==2?0.10f:Id==5?0.12f:0.30f;}
+    constexpr float StormCooldown=4.f;
     inline float RecoveryScale(int32 PhaseId) { return PhaseId == 3 ? 0.72f : PhaseId == 2 ? 0.85f : 1.f; }
 }
