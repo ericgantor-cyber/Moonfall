@@ -5,6 +5,7 @@ Generates assets, verifies the requested palette, then assigns terrain.
 Existing assets are preserved. The map is never automatically saved.
 """
 import importlib
+import importlib.util
 import inspect
 import sys
 from pathlib import Path
