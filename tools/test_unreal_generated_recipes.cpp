@@ -317,6 +317,24 @@ int main(){
     assert(Need==(Plan.MissingFolios>0?(Plan.MissingActions>0?NextRankNeed::Both:NextRankNeed::Folio):NextRankNeed::Training));
    }
  assert(MoonfallProfessionProgress::NextRequirement(-1,0,0)==MoonfallProfessionProgress::NextRankNeed::Invalid);
+ // The advisor banks the minimum training even if the next folio is missing.
+ for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track)
+  for(int Found=0;Found<=10;++Found)
+   for(int Actions=0;Actions<=100;++Actions){
+    using namespace MoonfallProfessionProgress;
+    const auto P=Progress(Track,Actions,Found);
+    const int Target=NextTrainingTarget(Track,Actions,Found);
+    const int Step=Track==0?3:4;
+    const int Expected=P.Rank==10?0:std::max(0,P.Rank*Step-Actions);
+    assert(Target==Expected);
+    if(Target>0){
+     const auto After=Progress(Track,Actions+Target,Found);
+     assert(After.Rank==P.Rank+1||After.RecipeRequired);
+    }
+   }
+ assert(MoonfallProfessionProgress::NextTrainingTarget(-1,0,0)==0);
+ assert(MoonfallProfessionProgress::NextTrainingTarget(3,-1,0)==0);
+ assert(MoonfallProfessionProgress::NextTrainingTarget(3,0,-1)==0);
  for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track)
   for(int Actions=0;Actions<=40;++Actions)
    for(int Before=0;Before<=10;++Before)
