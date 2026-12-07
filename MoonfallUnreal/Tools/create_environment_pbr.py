@@ -170,7 +170,15 @@ def generate(quality):
             if not assets.save_loaded_asset(mat):
                 raise RuntimeError("Material save failed: " + name)
         except Exception:
-            unreal.log_error("Inspect incomplete newly created material: " + path)
+            # Only this invocation's newly created asset may be removed.
+            # Existing assets never enter this block.
+            try:
+                if not assets.delete_asset(path):
+                    unreal.log_error("Cleanup failed; inspect incomplete asset: " + path)
+                else:
+                    unreal.log_warning("Removed failed preview material: " + path)
+            except Exception as cleanup_error:
+                unreal.log_error("Cleanup failed for " + path + ": " + str(cleanup_error))
             raise
     unreal.log(quality + " PBR preview palette generated; no existing meshes reassigned.")
 
