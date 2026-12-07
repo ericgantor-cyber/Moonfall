@@ -188,6 +188,10 @@ int main(){
   }
   // Fishing supply recommendations respect explored banks and live cooldowns.
   {
+   MoonfallFishing::FSchoolStock Corrupt{};
+   Corrupt.RecoverAt[0]=-1;
+   assert(Corrupt.Remaining(0,0)==0&&!Corrupt.Take(0,0));
+   assert(MoonfallFishing::SchoolSupply(Corrupt,0).Ready==28);
    MoonfallFishing::FSchoolStock SupplyBanks[10]{};
    const auto Preferred=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2,3);
    assert(Preferred.Province==3&&Preferred.Ready==32);
