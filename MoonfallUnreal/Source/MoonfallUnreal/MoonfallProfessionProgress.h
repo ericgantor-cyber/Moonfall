@@ -8,6 +8,12 @@ namespace MoonfallProfessionProgress
  constexpr int MaxRank=10;
  // Mastery milestones at ranks 4, 7 and 10; invalid ranks retain baseline.
  constexpr int MasteryTier(int Rank){return Rank>=1&&Rank<=MaxRank?(Rank-1)/3:0;}
+ // Only newly crossed earned milestones count, including folio-released training.
+ constexpr int MasteryGain(int BeforeRank,int AfterRank){
+  return BeforeRank>=1&&AfterRank<=MaxRank&&AfterRank>=BeforeRank?MasteryTier(AfterRank)-MasteryTier(BeforeRank):0;
+ }
+ static_assert(MasteryGain(3,4)==1&&MasteryGain(4,6)==0&&MasteryGain(1,10)==3);
+ static_assert(MasteryGain(7,4)==0&&MasteryGain(-1,10)==0&&MasteryGain(7,11)==0);
  constexpr int ProvisionHealPercent(int Rank){return 30+5*MasteryTier(Rank);}
  constexpr int TonicDurationSeconds(int Rank){return 120+15*MasteryTier(Rank);}
  constexpr int FishingSchoolRecovery(int Rank){return 90-5*MasteryTier(Rank);}
