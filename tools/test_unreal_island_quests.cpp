@@ -2009,6 +2009,16 @@ int main() {
     assert(!ResolvedRecovery(std::numeric_limits<double>::quiet_NaN(),12.0,12.0));
     assert(!ResolvedRecovery(0.0,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::infinity()));
     assert(!ResolvedRecovery(-1.0,12.0,12.0));
+    for(int Seen=-1;Seen<=20;++Seen)
+        for(int Tick=0;Tick<=100;++Tick)
+            for(bool Engaged:{false,true})
+                for(bool Clear:{false,true}){
+                    const double Now=Tick*0.25;
+                    assert(MayInvestigate(Engaged,Clear,Now,Seen)==
+                        (Engaged&&!Clear&&Seen>=0&&Now>=Seen&&Now-Seen<1.5));
+                }
+    assert(!MayInvestigate(true,false,std::numeric_limits<double>::infinity(),0.0));
+    assert(!MayInvestigate(true,false,1.0,std::numeric_limits<double>::quiet_NaN()));
     assert(MayReposition(true,true,false));
     assert(!MayReposition(false,true,false));
     assert(!MayReposition(true,false,false));
