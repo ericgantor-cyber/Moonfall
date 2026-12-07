@@ -201,6 +201,23 @@ int main(){
    assert(MoonfallFishing::RecommendFishingSupply(SupplyBanks,10,1u<<3,2).Ready==32);
    assert(MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,511u,0).Province==-2);
   }
+  // The global material counter cannot be exceeded by combining regional stock.
+  {
+   MoonfallOceanGathering::FCollection CapStock{};
+   CapStock.Harvested[0]=MoonfallOceanGathering::MaxMaterialPerType-2;
+   O::FBatchRequirements CapNeed{};
+   CapNeed.Valid=true;CapNeed.Missing[0]=5;CapNeed.Missing[1]=2;
+   const auto Route=O::PlanSupplyItinerary(CapNeed,CapStock,0,511u);
+   assert(Route.ReadyUnits==4&&Route.Remaining[0]==3&&Route.Remaining[1]==0&&!Route.Complete());
+   assert(CapStock.MaterialRenewal(0,0).ReadyNodes==2);
+   const auto Renewal=O::ForecastSupplyRenewal(CapNeed,Route,CapStock,0,511u);
+   assert(Renewal.FutureUnits==0&&Renewal.CompleteSeconds<0);
+   CapStock.Harvested[0]=MoonfallOceanGathering::MaxMaterialPerType;
+   const auto Capped=O::PlanSupplyItinerary(CapNeed,CapStock,0,511u);
+   assert(Capped.ReadyUnits==2&&Capped.Remaining[0]==5);
+   CapStock.Harvested[0]=-1;
+   assert(O::PlanSupplyItinerary(CapNeed,CapStock,0,511u).Count==0);
+  }
   // An itinerary cannot count a region twice or invent undiscovered supply.
   {
    MoonfallOceanGathering::FCollection RouteStock{};
