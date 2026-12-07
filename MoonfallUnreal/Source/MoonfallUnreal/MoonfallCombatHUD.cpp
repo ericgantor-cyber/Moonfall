@@ -4540,7 +4540,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const FLinearColor Ink=bBite?FLinearColor(1.f,0.8f,0.25f):FLinearColor(0.44f,0.88f,0.91f);
    HudRect(FLinearColor(0.025f,0.045f,0.07f,0.92f),X,Y,252.f,78.f);
    HudText(FString::Printf(TEXT("CAUGHT %d | RANK %d/10"),Preview->GetOceanCatchCount(),
-     MoonfallFishing::Rank(Preview->GetOceanCatchCount())),FLinearColor::White,X+8.f,Y+5.f,nullptr,0.8f);
+     Preview->GetProfessionRank(0)),FLinearColor::White,X+8.f,Y+5.f,nullptr,0.8f);
    const TCHAR* Prompt=Stage==MoonfallFishing::EStage::Waiting?(Hero->FishingSchoolId>=0?TEXT("School cast: waiting..."):TEXT("Waiting for a bite...")):
       bBite?TEXT("BITE! RMB / N / X: Reel"):
       Stage==MoonfallFishing::EStage::Reeling?TEXT("Reeling | auto-loot..."):
@@ -5389,6 +5389,9 @@ void AMoonfallCombatHUD::DrawHUD()
   const auto* RecipePreview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
   const float RecipeAge=IsValid(RecipePreview)?WorldTime-RecipePreview->LastRecipeDiscoveryAt:-1.f;
   const bool bRecipeNotice=IsValid(RecipePreview)&&FMath::IsFinite(RecipeAge)&&RecipeAge>=0.f&&RecipeAge<=6.f;
+  const float GatheringAge=IsValid(RecipePreview)?WorldTime-RecipePreview->LastGatheringAdvancementAt:-1.f;
+  const bool bGatheringNotice=!bRecipeNotice&&IsValid(RecipePreview)&&FMath::IsFinite(GatheringAge)&&GatheringAge>=0.f&&GatheringAge<=6.f&&!RecipePreview->LastGatheringAdvancement.IsEmpty();
+  if(bGatheringNotice)HudText(RecipePreview->LastGatheringAdvancement,FLinearColor(0.95f,0.84f,0.47f),24.f,HudViewport.Height-55.f,nullptr,0.8f);
   if(bRecipeNotice){
    FString Notice=TEXT("Profession folio recovered");
    if(RecipePreview->LastRecipeDiscoveryRank>0)Notice+=FString::Printf(TEXT(" | Rank %d recipes learned"),RecipePreview->LastRecipeDiscoveryRank);
@@ -5398,14 +5401,14 @@ void AMoonfallCombatHUD::DrawHUD()
   }
   const auto Collected=MoonfallEquipmentLayout::DecodeFullItem(Hero->LastCollectedEquipmentCode);
   const float PickupAge=WorldTime-Hero->LastCollectedEquipmentAt;
-  if(!bRecipeNotice&&Collected.IsValid()&&Collected.Slot<MoonfallEquipmentLayout::ActiveSlotCount
+  if(!bRecipeNotice&&!bGatheringNotice&&Collected.IsValid()&&Collected.Slot<MoonfallEquipmentLayout::ActiveSlotCount
       &&FMath::IsFinite(PickupAge)&&PickupAge>=0.f&&PickupAge<=6.f){
    const FString Gain=Hero->LastCollectedEquipmentGain>0?FString::Printf(TEXT(" | Upgrade +%d"),Hero->LastCollectedEquipmentGain):FString();
    const FString Pickup=Hero->LastCollectedRuneFormula>=0?FString::Printf(TEXT("Collected %s | Recipe #%d"),InventorySlotNames[Collected.Slot],Hero->LastCollectedRuneFormula+1):
      FString::Printf(TEXT("Collected: %s %s T%d%s"),RarityNames[Collected.Rarity],InventorySlotNames[Collected.Slot],Collected.Tier,*Gain);
    HudText(Pickup,
        FLinearColor(0.95f,0.84f,0.47f),24.f,HudViewport.Height-55.f,nullptr,0.8f);
-  }else if (!bRecipeNotice&&Hero->InventoryItemCodes.Num() > 0) {
+  }else if (!bRecipeNotice&&!bGatheringNotice&&Hero->InventoryItemCodes.Num() > 0) {
    HudText(FString::Printf(TEXT("Last drop: %s Tier %d (%+d vs equipped)"),
     RarityNames[Rarity], Hero->LastLootTier, Hero->LastLootUpgrade),
     FLinearColor(0.95f,0.84f,0.47f), 24.f, HudViewport.Height - 55.f, nullptr, 0.8f);
