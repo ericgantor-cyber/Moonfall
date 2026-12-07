@@ -1978,6 +1978,17 @@ int main() {
                 const bool Expected=Sq<=double(270+Margin)*(270+Margin)&&std::abs(Depth)<=55+Margin;
                 assert(WithinHome(Sq,Depth,Margin)==Expected);
             }
+    for(int Reach=50;Reach<=350;Reach+=5)
+        for(int Offset=-2;Offset<=2;++Offset)
+            for(int Now=0;Now<=10;++Now){
+                const double Distance=Reach-20+Offset;
+                assert(MayCommitAttack(Distance*Distance,float(Reach),Now,5.0)==(Offset<=0&&Now>=5));
+            }
+    for(int Sequence=-2;Sequence<=8;++Sequence)
+        assert(AfterResolvedAttack(Sequence)==(Sequence>=0&&Sequence<6?(Sequence+1)%6:0));
+    assert(!MayCommitAttack(-1.0,160.f,10.0,10.0));
+    assert(!MayCommitAttack(0.0,160.f,std::numeric_limits<double>::quiet_NaN(),0.0));
+    assert(!MayCommitAttack(0.0,160.f,10.0,std::numeric_limits<double>::infinity()));
     assert(!WithinHome(0.0,std::numeric_limits<double>::quiet_NaN()));
     assert(!WithinHome(0.0,0.0,-1.0));
     assert(!WithinHome(0.0,0.0,11.0));
