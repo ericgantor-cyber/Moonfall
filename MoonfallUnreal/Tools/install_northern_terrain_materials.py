@@ -1,7 +1,7 @@
 """Assign generated PBR materials to the isolated Northern Expanse greybox.
 
 Explicit editor action only. Does not save the map or change collision.
-Uses the flat PBR palette for predictable baseline GPU cost.
+Select a complete material tier explicitly; never mix partial palettes.
 """
 MAP = "/Game/NorthernExpanse/Maps/NorthernExpansePreview"
 PACKAGE = "/Game/MoonfallProduction/MaterialPreview"
@@ -11,7 +11,18 @@ BIOMES = (
 )
 
 
-def main():
+TIERS = {
+    "flat": "M_MF_Preview_",
+    "detail": "M_MF_DetailPreview_",
+    "roughness": "M_MF_RoughnessPreview_",
+    "bump": "M_MF_BumpPreview_",
+}
+# Edit this setting before running in the editor. Flat remains the default
+# until the advanced shader variants pass native GPU and visual tests.
+QUALITY = "flat"
+
+
+def main(quality=QUALITY):
     import unreal
     world = unreal.EditorLevelLibrary.get_editor_world()
     if not world or world.get_path_name().split(".")[0] != MAP:
@@ -34,11 +45,20 @@ def main():
         (continent.get_editor_property("province_roads"), "Sandstone"),
         (continent.get_editor_property("province_landmarks"), "Basalt"),
     ))
+    if quality not in TIERS:
+        raise ValueError("Unknown material quality: " + str(quality))
+    prefix = TIERS[quality]
+    materials = {}
+    for name in sorted({name for _, name in assignments}):
+        material = unreal.EditorAssetLibrary.load_asset(PACKAGE + "/" + prefix + name)
+        if not isinstance(material, unreal.MaterialInterface):
+            raise RuntimeError("Incomplete " + quality + " palette; missing " + name)
+        materials[name] = material
     prepared = []
     for component, name in assignments:
-        material = unreal.EditorAssetLibrary.load_asset(PACKAGE + "/M_MF_Preview_" + name)
-        if component is None or not isinstance(material, unreal.MaterialInterface):
-            raise RuntimeError("Missing component or flat PBR material: " + name)
+        material = materials[name]
+        if component is None or component.get_num_materials() < 1:
+            raise RuntimeError("Missing component or material slot: " + name)
         prepared.append((component, material, component.get_material(0)))
     applied = []
     with unreal.ScopedEditorTransaction("Apply northern terrain PBR preview"):
@@ -47,11 +67,13 @@ def main():
                 applied.append((component, original))
                 component.modify()
                 component.set_material(0, material)
+                if component.get_material(0) != material:
+                    raise RuntimeError("Material assignment did not persist.")
         except Exception:
             for component, original in reversed(applied):
                 component.set_material(0, original)
             raise
-    unreal.log("Assigned nine biome surfaces, roads and landmarks. Review and save manually.")
+    unreal.log("Assigned " + quality + " palette to nine biomes, roads and landmarks. Review and save manually.")
 
 
 if __name__ == "__main__":
