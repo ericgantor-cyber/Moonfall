@@ -50,10 +50,16 @@ namespace MoonfallFishing
     // Legendary specimens share ordinary species stock; their unique records
     // are independent from consumable fish and never grant campaign items.
     constexpr int LegendaryCount=3;
-    constexpr int LegendarySpecies(int Catches,int SchoolId,int Event,int Roll,bool Bait=false) {
-        return Rank(Catches)<7||SchoolSpecies(SchoolId)<0||Event<0||Event>=LegendaryCount||
-               Roll<0||Roll>=(Bait?5:3)||SchoolSpecies(SchoolId)!=Event ? -1 : Event;
+    // Grandmaster anglers improve rare specimen odds but still require
+    // the matching school and ocean activity. No guaranteed catches.
+    constexpr int LegendaryChance(int Catches,bool Bait=false){
+        return Rank(Catches)<7?0:Rank(Catches)>=10?(Bait?8:5):(Bait?5:3);
     }
+    constexpr int LegendarySpecies(int Catches,int SchoolId,int Event,int Roll,bool Bait=false) {
+        return SchoolSpecies(SchoolId)<0||Event<0||Event>=LegendaryCount||
+               Roll<0||Roll>=LegendaryChance(Catches,Bait)||SchoolSpecies(SchoolId)!=Event ? -1 : Event;
+    }
+    static_assert(LegendaryChance(17,true)==0&&LegendaryChance(18,true)==5&&LegendaryChance(27,true)==8);
     struct FSchoolPosition { double X=0,Y=0; };
     inline FSchoolPosition SchoolPosition(int Id,double Now,double Width,double Length) {
         if(SchoolSpecies(Id)<0||!std::isfinite(Now)||Now<0||!std::isfinite(Width)||!std::isfinite(Length)||Width<600||Length<600) return {};
