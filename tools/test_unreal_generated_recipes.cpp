@@ -1,5 +1,6 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGeneratedRecipes.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallOceanCrafting.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionProgress.h"
 #include <cassert>
 int main(){
  namespace G=MoonfallGeneratedRecipes;
@@ -77,5 +78,23 @@ int main(){
   assert(G::Recommend(Rune::Empty,1,Empty,P,500)==-1);
   assert(G::Recommend(Rune::Might,6,Empty,P,500)==-1);
  }
+ for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track)
+  for(int Found=0;Found<=10;++Found)for(int Actions=0;Actions<=100;++Actions)
+   for(int Target=1;Target<=10;++Target){
+    using namespace MoonfallProfessionProgress;
+    const auto Plan=PlanRank(Track,Actions,Found,Target);
+    const auto Current=Progress(Track,Actions,Found);
+    assert(Plan.Valid&&Plan.CurrentRank==Current.Rank&&Plan.Ready()==(Current.Rank>=Target));
+    assert(Progress(Track,Actions+Plan.MissingActions,Found+Plan.MissingFolios).Rank>=Target);
+    if(Plan.MissingActions>0)
+     assert(Progress(Track,Actions+Plan.MissingActions-1,Found+Plan.MissingFolios).Rank<Target);
+    if(Plan.MissingFolios>0)
+     assert(Progress(Track,Actions+Plan.MissingActions,Found+Plan.MissingFolios-1).Rank<Target);
+    assert(Plan.RankAfterNextFolio==Progress(Track,Actions,Found<9?Found+1:9).Rank);
+   }
+ assert(!MoonfallProfessionProgress::PlanRank(-1,0,0,1).Valid);
+ assert(!MoonfallProfessionProgress::PlanRank(0,-1,0,1).Valid);
+ assert(!MoonfallProfessionProgress::PlanRank(0,0,-1,1).Valid);
+ assert(!MoonfallProfessionProgress::PlanRank(0,0,0,11).Valid);
  return 0;
 }

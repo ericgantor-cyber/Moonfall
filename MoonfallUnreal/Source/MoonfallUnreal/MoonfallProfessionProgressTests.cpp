@@ -29,6 +29,16 @@ bool FMoonfallProfessionProgressTest::RunTest(const FString& Parameters)
    AddError(TEXT("Discovery gated rank mismatch"));return false;
   }
  }
+ for(int Id=0;Id<TrackCount;++Id)for(int Found=0;Found<=10;++Found)
+  for(int Actions=0;Actions<=100;++Actions)for(int Target=1;Target<=10;++Target){
+   const auto Plan=PlanRank(Id,Actions,Found,Target);
+   const auto Now=Progress(Id,Actions,Found);
+   if(!Plan.Valid||Plan.CurrentRank!=Now.Rank||Plan.Ready()!=(Now.Rank>=Target)
+     ||Progress(Id,Actions+Plan.MissingActions,Found+Plan.MissingFolios).Rank<Target
+     ||Plan.RankAfterNextFolio!=Progress(Id,Actions,FMath::Min(9,Found+1)).Rank){
+    AddError(TEXT("Rank plan mismatch"));return false;
+   }
+  }
  TestEqual(TEXT("Repeated sources cannot duplicate recipes"),ExpeditionRecipes(3,3,63),10);
  TestEqual(TEXT("Invalid discovery bits ignored"),ExpeditionRecipes(4,4,64),0);
  TestEqual(TEXT("Banked actions advance after recipe discovery"),Progress(0,27,9).Rank,10);

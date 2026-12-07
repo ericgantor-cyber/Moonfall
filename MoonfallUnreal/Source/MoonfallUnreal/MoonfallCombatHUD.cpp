@@ -2890,8 +2890,10 @@ void AMoonfallCombatHUD::DrawHUD()
      for(int32 Id=0;Id<MoonfallProfessionProgress::TrackCount;++Id) {
       Progress[Id]=Preview->GetProfessionProgress(Id);
       const auto& P=Progress[Id];
+      const auto Plan=Preview->GetProfessionRankPlan(Id,FMath::Min(10,P.Rank+1));
       RankLines[Id]=P.Maxed()?FString::Printf(TEXT("%s %d/10 | MAX"),ProfessionNames[Id],P.Rank):
-       P.RecipeRequired?FString::Printf(TEXT("%s %d/10 | FIND RECIPE (%d/9)"),ProfessionNames[Id],P.Rank,FMath::Min(9,Preview->GetDiscoveredProfessionRecipes())):
+       P.RecipeRequired?FString::Printf(TEXT("%s %d/10 | FOLIO -> R%d"),ProfessionNames[Id],P.Rank,Plan.RankAfterNextFolio):
+       Plan.MissingFolios>0?FString::Printf(TEXT("%s %d/10 | %d actions + folio"),ProfessionNames[Id],P.Rank,Plan.MissingActions):
        FString::Printf(TEXT("%s %d/10 | %d/%d"),ProfessionNames[Id],P.Rank,P.WithinRank,P.Required);
       if(Id==3) RankLines[Id]+=FString::Printf(TEXT(" | meals %d"),Preview->GetProvisions());
      }
@@ -2909,7 +2911,7 @@ void AMoonfallCombatHUD::DrawHUD()
      };
      const FString Lines[]={
       RankLines[0],RankLines[1],RankLines[2],RankLines[3],RankLines[4],RankLines[5],RankLines[6],
-      FString::Printf(TEXT("Deliveries %d/9 | Recipes: wrecks, caves, grottos"),Preview->GetRegionalContractCount()),
+      FString::Printf(TEXT("Folios %d/9 | Wreck %d/2 Cave %d/2 Grotto %d/6"),FMath::Min(9,Preview->GetDiscoveredProfessionRecipes()),Preview->GetWreckDiscoveryCount(),Preview->GetCaveDiscoveryCount(),Preview->GetGrottoClaimCount()),
       FString::Printf(TEXT("Species %d/3 | Trophies %d"),Preview->GetDiscoveredFishSpecies(),Preview->GetTrophyCatchCount()),
       TEXT("FISH: stock / caught / trophies"),
       FString::Printf(TEXT("Silverfin: %d / %d / %d"),Preview->GetOceanFishCount(0),Preview->GetLifetimeSpeciesCount(0),Preview->GetTrophySpeciesCount(0)),
@@ -2926,7 +2928,7 @@ void AMoonfallCombatHUD::DrawHUD()
       FString::Printf(TEXT("Abyssal Crown %s"),Preview->HasLegendaryFish(2)?TEXT("FOUND"):TEXT("--")),
       FString::Printf(TEXT("Bait %d/20 | used on catches"),Preview->GetFishingBaitCount()),
       FString::Printf(TEXT("Regions: visited %d/9 | mastered %d/9"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted()),
-      FString::Printf(TEXT("Regional fish %d/9 | gather %d/9"),Preview->GetRegionalFished(),Preview->GetRegionalGathered()),
+      FString::Printf(TEXT("Fish %d/9 | Gather %d/9 | Deliver %d/9"),Preview->GetRegionalFished(),Preview->GetRegionalGathered(),Preview->GetRegionalContractCount()),
       FString::Printf(TEXT("HUNT: %s | %d/6"),HuntRanks[FMath::Clamp(Preview->GetAquaticHuntRank(),0,3)],Preview->GetGrottoGuardianCount()),
       FString::Printf(TEXT("BESTIARY %d/6 | Defeated %d/6"),Preview->GetAquaticSightingCount(),Preview->GetDefeatedAquaticSpeciesCount()),
       FString::Printf(TEXT("Saltveil Hunter: %s"),HuntStatus(0)),

@@ -158,6 +158,9 @@ public:
  MoonfallProfessionProgress::FProgress GetProfessionProgress(int32 Id) const {
   return MoonfallProfessionProgress::Progress(Id,GetProfessionActions(Id),GetDiscoveredProfessionRecipes());
  }
+ MoonfallProfessionProgress::FRankPlan GetProfessionRankPlan(int32 Id,int32 Target) const {
+  return MoonfallProfessionProgress::PlanRank(Id,GetProfessionActions(Id),GetDiscoveredProfessionRecipes(),Target);
+ }
  int32 GetProfessionRank(int32 Id) const {
   return GetProfessionProgress(Id).Rank;
  }
@@ -198,8 +201,14 @@ public:
   if(Q.Recipe!=Recipe)return TEXT("Invalid recipe");
   if(Q.Ready())return FString();
   if(!Q.Valid)return TEXT("Invalid recipe");
-  if(Q.RankLocked)return Q.Required>MoonfallProfessionProgress::RecipeRankLimit(GetDiscoveredProfessionRecipes())?
-      FString::Printf(TEXT("Find rank %d recipe folios"),Q.Required):FString::Printf(TEXT("Requires profession rank %d"),Q.Required);
+  if(Q.RankLocked){
+   const auto Plan=GetProfessionRankPlan(MoonfallOceanCrafting::ProfessionTrack(Recipe),Q.Required);
+   if(!Plan.Valid)return FString::Printf(TEXT("Requires rank %d"),Q.Required);
+   if(Plan.MissingFolios>0&&Plan.MissingActions>0)
+    return FString::Printf(TEXT("R%d: %d folios + %d actions"),Q.Required,Plan.MissingFolios,Plan.MissingActions);
+   if(Plan.MissingFolios>0)return FString::Printf(TEXT("R%d: find %d folio(s)"),Q.Required,Plan.MissingFolios);
+   return FString::Printf(TEXT("R%d: %d training actions"),Q.Required,Plan.MissingActions);
+  }
   if(Q.HuntLocked)return TEXT("Requires veteran hunt rank");
   if(Q.MissingGear)return TEXT("Recover Tidebound gear first");
   if(Q.MaxRarity)return TEXT("Maximum rarity reached");

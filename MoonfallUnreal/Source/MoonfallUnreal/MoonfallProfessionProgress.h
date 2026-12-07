@@ -40,6 +40,27 @@ namespace MoonfallProfessionProgress
   const bool Locked=Rank==RecipeRankLimit(Found)&&Actions>=Rank*Step;
   return {Rank,Locked?Step:Within,Step,Locked?0:Step-Within,Locked};
  }
+ // Read-only requirements for any target rank. Banked training is preserved,
+ // including when discoveries prevent the current rank from advancing.
+ struct FRankPlan {
+  bool Valid=false;
+  int CurrentRank=1,TargetRank=1,MissingActions=0,MissingFolios=0,RankAfterNextFolio=1;
+  constexpr bool Ready()const{return Valid&&MissingActions==0&&MissingFolios==0;}
+ };
+ constexpr FRankPlan PlanRank(int Id,int Actions,int Found,int Target){
+  if(Id<0||Id>=TrackCount||Actions<0||Found<0||Target<1||Target>MaxRank)return {};
+  const int Step=Id==0?3:4;
+  const int Needed=(Target-1)*Step;
+  const int Limit=RecipeRankLimit(Found);
+  const int AfterFound=Found<9?Found+1:9;
+  return {true,Progress(Id,Actions,Found).Rank,Target,
+   Needed>Actions?Needed-Actions:0,Target>Limit?Target-Limit:0,
+   Progress(Id,Actions,AfterFound).Rank};
+ }
+ static_assert(PlanRank(0,9,0,4).MissingFolios==3);
+ static_assert(PlanRank(0,9,0,4).RankAfterNextFolio==2);
+ static_assert(PlanRank(3,2,1,4).MissingActions==10);
+ static_assert(PlanRank(6,36,9,10).Ready());
  static_assert(Progress(0,2).Remaining==1);
  static_assert(Progress(0,3).Rank==2);
  static_assert(Progress(6,35).Remaining==1);

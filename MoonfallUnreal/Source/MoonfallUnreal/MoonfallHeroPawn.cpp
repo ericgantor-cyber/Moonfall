@@ -435,7 +435,14 @@ void AMoonfallHeroPawn::StepRunePanelSocket(int32 Direction){
  if(bRuneForgeMode){
   const int32 Requested=FMath::Clamp(RuneForgeQuantity,1,MoonfallRuneSockets::MaxForgeBatch)+Direction;
   RuneForgeQuantity=bRuneCraftableOnly?MoonfallRuneSockets::CraftableQuantity(Requested,GetAvailableRuneForgeQuantity()):FMath::Clamp(Requested,1,MoonfallRuneSockets::MaxForgeBatch);
-  RunePanelFeedback.Reset();return;
+  RunePanelFeedback.Reset();
+  if(bRuneFormulaMode&&RuneFormulaStep==MoonfallGeneratedRecipes::StepCount&&CanChangeRunes()){
+   const auto F=MoonfallGeneratedRecipes::Decode(RuneFormulaId);
+   const int32 Suggested=MoonfallGeneratedRecipes::Recommend(F.Output,RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage);
+   if(Suggested>=0)RuneFormulaId=Suggested;
+   RunePanelFeedback=Suggested>=0?TEXT("Craftable formula selected"):TEXT("No craftable formula for this quantity");
+  }
+  return;
  }
  for(int I=0;I<3;++I){
   RunePanelSocket=(RunePanelSocket+3+Direction)%3;
