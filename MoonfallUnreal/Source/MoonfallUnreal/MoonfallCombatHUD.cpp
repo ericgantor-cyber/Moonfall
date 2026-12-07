@@ -2432,10 +2432,11 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(TEXT("RUNES  |  JEWELCRAFTING"),FLinearColor::White,L+12.f,T+12.f,nullptr,Scale);
    DrawRect(FLinearColor(0.36f,0.16f,0.22f),L+PW-40.f,T+10.f,30.f,30.f);
    DrawText(TEXT("X"),FLinearColor::White,L+PW-30.f,T+16.f,nullptr,0.8f);
-   for(int I=0;I<2;++I){
-    const float X=L+I*PW*0.5f;
-    DrawRect((Hero->bRuneForgeMode==(I==1))?FLinearColor(0.28f,0.23f,0.48f):FLinearColor(0.12f,0.15f,0.22f),X,T+46.f,PW*0.5f-2.f,32.f);
-    DrawText(I==0?TEXT("SOCKETS"):TEXT("RUNE FORGE"),FLinearColor::White,X+12.f,T+53.f,nullptr,Scale);
+   const int32 Mode=Hero->bRuneForgeMode?(Hero->bRuneCraftableOnly?2:1):0;
+   for(int I=0;I<3;++I){
+    const float X=L+I*PW/3.f;
+    DrawRect(Mode==I?FLinearColor(0.28f,0.23f,0.48f):FLinearColor(0.12f,0.15f,0.22f),X,T+46.f,PW/3.f-2.f,32.f);
+    DrawText(I==0?TEXT("SOCKETS"):I==1?TEXT("ALL RECIPES"):TEXT("CRAFTABLE"),FLinearColor::White,X+6.f,T+53.f,nullptr,Scale*0.9f);
    }
    const int32 Index=Hero->GetRunePanelBagIndex();
    const auto Quote=Hero->GetRuneForgeQuote();
@@ -2479,7 +2480,8 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawRect(FLinearColor(0.17f,0.20f,0.30f),L,T+138.f,PW,34.f);
    DrawText(TEXT("<"),FLinearColor::White,L+12.f,T+146.f,nullptr,1.f);
    DrawText(TEXT(">"),FLinearColor::White,L+PW-25.f,T+146.f,nullptr,1.f);
-   const FString Name=ValidRune(R)?FString(ANSI_TO_TCHAR(Catalog[int(R)].Name)):FString(TEXT("Remove rune"));
+   const FString Name=ValidRune(R)?FString(ANSI_TO_TCHAR(Catalog[int(R)].Name)):
+       FString(Hero->bRuneForgeMode?TEXT("No craftable recipes"):TEXT("Remove rune"));
    DrawText(Name.Left(PW<400.f?24:44),ValidRune(R)?Ink(RuneColor(R)):FLinearColor::White,L+48.f,T+146.f,nullptr,Scale);
    if(Hero->bRuneForgeMode&&ValidRune(R)){
     const auto Recipe=ForgeRecipe(R);
@@ -2514,7 +2516,7 @@ void AMoonfallCombatHUD::DrawHUD()
      if(B.ProtectionBps)Detail+=FString::Printf(TEXT("+%.2f%% prot"),B.ProtectionBps/100.f);
      DrawText(Detail.Left(PW<400.f?40:62),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.8f);
     }
-   }else DrawText(TEXT("Returns the inserted rune to your inventory"),FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.82f);
+   }else DrawText(Hero->bRuneForgeMode?TEXT("Browse ALL RECIPES to plan upgrades"):TEXT("Returns the inserted rune to your inventory"),FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.82f);
    const FString Blocker=Hero->GetRunePanelActionBlocker();
    const bool bReady=Blocker.IsEmpty();
    DrawRect(bReady?FLinearColor(0.19f,0.37f,0.30f):FLinearColor(0.25f,0.25f,0.29f),L+8.f,T+210.f,PW-16.f,34.f);
