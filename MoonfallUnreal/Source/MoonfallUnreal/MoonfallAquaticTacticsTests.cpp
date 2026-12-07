@@ -54,6 +54,13 @@ bool FMoonfallAquaticTacticsTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Other delay cannot prolong retreat"),ResolvedRecovery(10.0,13.0,12.0));
     TestFalse(TEXT("Exact expiry resumes pursuit"),ResolvedRecovery(12.0,12.0,12.0));
     TestFalse(TEXT("Invalid clock cannot recover"),ResolvedRecovery(NaN,12.0,12.0));
+    TestTrue(TEXT("Brief lost sight permits investigation"),MayInvestigate(true,false,10.5,10.0));
+    TestFalse(TEXT("Expired sight memory"),MayInvestigate(true,false,11.5,10.0));
+    TestFalse(TEXT("No investigation outside engagement"),MayInvestigate(false,false,10.5,10.0));
+    TestFalse(TEXT("Visible target uses direct pursuit"),MayInvestigate(true,true,10.5,10.0));
+    TestFalse(TEXT("Never investigate future sightings"),MayInvestigate(true,false,9.0,10.0));
+    TestFalse(TEXT("No fabricated memory"),MayInvestigate(true,false,0.0,-1.0));
+    TestFalse(TEXT("Invalid memory rejected"),MayInvestigate(true,false,10.0,NaN));
     for(int Id=0;Id<6;++Id)
     {
         const auto B=Behavior(Id);
