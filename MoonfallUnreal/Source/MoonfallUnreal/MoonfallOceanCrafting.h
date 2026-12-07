@@ -501,6 +501,28 @@ namespace MoonfallOceanCrafting
         P.FishMissing=P.FishRequired>AvailableFish?P.FishRequired-AvailableFish:0;
         return P;
     }
+    // Prefer immediately renewable missing materials, then the largest
+    // shortfall. When none are ready, prefer the shortest renewal delay.
+    struct FGatheringAdvice {
+        int Material=-1,Missing=0,ReadyNodes=0;
+        double NextSeconds=-1.0;
+    };
+    inline FGatheringAdvice GatherNext(const FBatchRequirements& Need,
+        const MoonfallOceanGathering::FCollection& C,double Now){
+        FGatheringAdvice Best{};
+        if(!Need.Valid||!std::isfinite(Now)||Now<0.0)return Best;
+        for(int I=0;I<4;++I){
+            if(Need.Missing[I]<=0)continue;
+            const auto R=C.MaterialRenewal(I,Now);
+            if(R.NextSeconds<0.0)continue;
+            const bool Ready=R.ReadyNodes>0,BestReady=Best.ReadyNodes>0;
+            const bool Better=Best.Material<0||(Ready&&!BestReady)
+                ||(Ready==BestReady&&(Ready?Need.Missing[I]>Best.Missing:
+                    R.NextSeconds<Best.NextSeconds||(R.NextSeconds==Best.NextSeconds&&Need.Missing[I]>Best.Missing)));
+            if(Better)Best={I,Need.Missing[I],R.ReadyNodes,R.NextSeconds};
+        }
+        return Best;
+    }
     constexpr int BatchOutputYield(int Recipe){
         return FieldFormula(Recipe)?FieldYield(Recipe):BaitYield(Recipe)>0?BaitYield(Recipe):MealYield(Recipe)>0?MealYield(Recipe):TonicYield(Recipe);
     }
