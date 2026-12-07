@@ -169,5 +169,21 @@ class CombatIntegrityTests(unittest.TestCase):
         followup = resolution.split("// The follow-up has its own tell", 1)[0]
         self.assertIn("if(!CanContinueAttack())", followup.rsplit("OnEnemyAttack();", 1)[1])
 
+    def test_defeat_clears_pending_accessibility_and_modal_actions(self):
+        defeat = self.hero.split("if (Health <= 0.f) {\n  ReleaseBackpackPointer();", 1)[1].split(
+            "if (Health <= 0.f || !FMath::IsFinite(Health)", 1)[0]
+        for token in ("CancelFishingWithFeedback();", "ClearMasterMenuFocus();",
+                      "ControllerMoralityPressedAt=-1.0;", "bRuneSearchPress=false;",
+                      "RunePrepBookmark.Clear();", "ResetStrongholdTravelSelection();",
+                      "ConsumeMovementInputVector();", "ClearRingPointerDrag();"):
+            self.assertIn(token, defeat)
+
+    def test_inventory_cannot_reopen_on_defeat(self):
+        inventory = self.hero.split("void AMoonfallHeroPawn::ToggleInventory()", 1)[1].split(
+            "void AMoonfallHeroPawn::EquipSelectedInventoryItem()", 1)[0]
+        self.assertLess(inventory.index("Health<=0.f"), inventory.index("HandleMasterMenuShortcut"))
+        self.assertIn("bResidentContextOpen||FocusedResident.IsValid()", inventory)
+        self.assertIn("ConsumeMovementInputVector();", inventory)
+
 if __name__ == "__main__":
     unittest.main()

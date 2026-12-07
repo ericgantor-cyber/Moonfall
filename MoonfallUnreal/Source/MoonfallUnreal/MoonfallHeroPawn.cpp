@@ -4230,6 +4230,9 @@ void AMoonfallHeroPawn::ToggleSpellBook()
  bSpellBookOpen = !bSpellBookOpen;
  if (bSpellBookOpen) {
   bCharacterStatsOpen = false;
+  bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;bCharacterProfessionsPageOpen=false;
+  ClearRingNavigationFocus();ClearRingPointerDrag();
+  bRunePanelOpen=false;bRuneSearchPress=false;
   SpellBookSelection = MoonfallSpellBook::NormalizeLearnedEntry(SpellBookSelection,GetLearnedSageMask());
   RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::OpenSpellbook);
  }
@@ -5623,6 +5626,12 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  }
  if (Health <= 0.f) {
   ReleaseBackpackPointer();
+  CancelFishingWithFeedback();
+  ClearMasterMenuFocus();
+  ControllerMoralityPressedAt=-1.0;
+  bRunePanelOpen=false;bRuneSearchPress=false;
+  RunePrepBookmark.Clear();RunePanelFeedback.Reset();
+  ResetStrongholdTravelSelection();
   CloseResidentContext();
   // Closing dialogue may synchronously respawn or destroy the hero.
   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Health>0.f)return;
@@ -5630,6 +5639,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   DrowningExposureSeconds = 0.f;
   WaterTonicRemaining = 0.f;
   // Prevent lingering movement/jump input from carrying through defeat.
+  ConsumeMovementInputVector();
   StopJumping();
   if (GetCharacterMovement()) GetCharacterMovement()->StopMovementImmediately();
   // Clear any held sprint so a later respawn cannot inherit it.
@@ -6080,7 +6090,8 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  // Blueprint and corrupt transient values must never poison projected map pixels.
  AtlasZoom = FMath::Clamp(FMath::IsFinite(AtlasZoom) ? AtlasZoom : 1.f, 0.8f, 1.8f);
  AtlasPanY = FMath::Clamp(FMath::IsFinite(AtlasPanY) ? AtlasPanY : -2500.f, -12000.f, 12000.f);
- if (FocusedResident.IsValid()) CloseResidentContext();
+ if (bResidentContextOpen||FocusedResident.IsValid()) CloseResidentContext();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f||bResidentContextOpen)return;
  if (!bAtlasOpen) {
   if(Fishing.Stage!=MoonfallFishing::EStage::Idle)CancelFishingWithFeedback();
   DodgeBuffer.Clear();
@@ -6090,6 +6101,8 @@ void AMoonfallHeroPawn::ToggleAtlas() {
   bAtlasChronicleFocus = false;
   if (HasWaterProfessionsPage()) RefreshRegionalWaypoints();
   if (bInventoryOpen) ToggleInventory();
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f||bInventoryOpen)return;
+  ConsumeMovementInputVector();
   StopJumping();
   if (GetCharacterMovement()) GetCharacterMovement()->StopMovementImmediately();
   EndSprint();
@@ -6130,14 +6143,16 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
+ if(IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f||bOptionsOpen)return;
  if(HandleMasterMenuShortcut(MoonfallMasterMenu::Inventory))return;
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
- if (FocusedResident.IsValid()) CloseResidentContext();
- if (bOptionsOpen || !FMath::IsFinite(Health) || Health < 0.f) return;
+ if (bResidentContextOpen||FocusedResident.IsValid()) CloseResidentContext();
+ if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||bResidentContextOpen||bOptionsOpen || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (!bInventoryOpen) {
+  ConsumeMovementInputVector();
   StopJumping();
   if (GetCharacterMovement()) GetCharacterMovement()->StopMovementImmediately();
   EndSprint();
@@ -6151,6 +6166,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
  bInventoryOpen = !bInventoryOpen;
  if(bInventoryOpen)NotifyGuardModalEntry(this);
  if(!bInventoryOpen)CloseInventorySearch();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  bInventoryScrollbarDragging = false;
  ClearRingNavigationFocus();
  ClearRingPointerDrag();
@@ -8764,7 +8780,9 @@ void AMoonfallHeroPawn::ToggleTalentWeb() {
      || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid())return;
  // Validate first, then leave the character sheet using its normal cleanup.
  if (bInventoryOpen) { ToggleInventory(); if (bInventoryOpen) return; }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  if(Fishing.Stage!=MoonfallFishing::EStage::Idle)CancelFishingWithFeedback();
+ ConsumeMovementInputVector();
  StopJumping();
  if (GetCharacterMovement())GetCharacterMovement()->StopMovementImmediately();
  EndSprint();
