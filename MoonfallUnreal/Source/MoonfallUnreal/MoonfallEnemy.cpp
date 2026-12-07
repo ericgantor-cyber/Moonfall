@@ -16,6 +16,7 @@
 #include "Materials/MaterialInterface.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallAttackTellVisual.h"
+#include "MoonfallDivineTransitionVisual.h"
 #include "MoonfallEliteTactics.h"
 #include "MoonfallPackTactics.h"
 #include "MoonfallOmniattack.h"
@@ -602,7 +603,10 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
     FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now;
  // Bilateral static mesh: a span compression preview, not articulated
  // bones or physical feather movement. Never modify the root or hitbox.
- const float Span=bReduceMotion?1.f:(bTransition?0.82f:bCast?1.08f:1.f);
+ const auto TransitionGod=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ const auto Choreography=MoonfallDivineTransitionVisual::Sample(static_cast<int>(TransitionGod),
+    bTransition?BossPhaseMessageUntil-Now:0.f,MoonfallBossPhase::TransitionSeconds,bReduceMotion);
+ const float Span=bTransition?Choreography.Span:(!bReduceMotion&&bCast?1.08f:1.f);
  const bool bArticulated=IsValid(DivineRightWing);
  // Separate preview instances only; never mutate an authored shared material.
  if(ActorHasTag(FName(TEXT("MoonfallDivineWingGlowPreview"))))
@@ -642,7 +646,7 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
    const float Strength=0.15f+0.12f*float(Phase-1);
    DivineWingGlow->SetScalarParameterValue(FName(TEXT("AuraStrength")),Strength);
    DivineWingGlow->SetScalarParameterValue(FName(TEXT("SignatureActive")),!bReduceMotion&&bCast?1.f:0.f);
-   DivineWingGlow->SetScalarParameterValue(FName(TEXT("TransitionActive")),!bReduceMotion&&bTransition?1.f:0.f);
+   DivineWingGlow->SetScalarParameterValue(FName(TEXT("TransitionActive")),Choreography.Energy);
   }
  }
  else
@@ -665,7 +669,7 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
  if(!Current.Equals(Desired,0.001f))DivineWings->SetRelativeScale3D(Desired);
  if(bArticulated)
  {
-  const float Fold=bReduceMotion?0.f:(bTransition?28.f:bCast?-12.f:0.f);
+  const float Fold=bTransition?Choreography.Fold:(!bReduceMotion&&bCast?-12.f:0.f);
   // Bounded cosmetic secondary motion; no physics bodies, additional tick
   // or changes to collision. Sample velocity in the actor's local frame.
   const FVector Velocity=GetVelocity();
@@ -864,11 +868,23 @@ void AMoonfallEnemy::RefreshDivineOrnament()
    Aura->SetScalarParameterValue(FName(TEXT("FlameMotion")),bClock&&bMotion&&ActorHasTag(FName(TEXT("MoonfallDivineFlamePreview")))?1.f:0.f);
   }
  }
+ const float PoseNow=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
+ const AMoonfallHeroPawn* PoseViewer=CachedHero.Get();
+ const bool bStaticPose=!IsValid(PoseViewer)||PoseViewer->bReduceMotion||!FMath::IsFinite(PoseViewer->Health)||PoseViewer->Health<=0.f;
+ const auto PoseGod=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ const auto CrownPose=MoonfallDivineTransitionVisual::Sample(static_cast<int>(PoseGod),
+    IsDivinePhaseTransition(PoseNow)?BossPhaseMessageUntil-PoseNow:0.f,MoonfallBossPhase::TransitionSeconds,bStaticPose);
+ if(bAuraEnabled)
+ {
+  const FVector CrownScale((1.f+0.15f*float(FMath::Clamp(BossPhase,1,4)-1))*CrownPose.CrownScale);
+  if(!DivineOrnament->GetRelativeScale3D().Equals(CrownScale,0.001f))DivineOrnament->SetRelativeScale3D(CrownScale);
+  if(IsValid(DivineCrownGlow))DivineCrownGlow->SetScalarParameterValue(FName(TEXT("TransitionActive")),CrownPose.Energy);
+ }
  if(DisplayedDivineOrnamentPhase==BossPhase&&bLastCrownAuraEnabled==bAuraEnabled&&bLastCrownFlameEnabled==bFlameEnabled)return;
  bLastCrownAuraEnabled=bAuraEnabled;bLastCrownFlameEnabled=bFlameEnabled;
  // Discrete, non-flashing phase silhouette. Only the ornament scales.
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
- DivineOrnament->SetRelativeScale3D(FVector(1.f+0.15f*float(Phase-1)));
+ DivineOrnament->SetRelativeScale3D(FVector((1.f+0.15f*float(Phase-1))*(bAuraEnabled?CrownPose.CrownScale:1.f)));
  // Only the native, separately generated ornament is eligible. Never
  // replace a body material or a Blueprint-owned ornament. Preview assets
  // are opt-in via a tag; missing materials retain the authored finish.
