@@ -300,6 +300,8 @@ private:
  void InitializeDivineOrnament();
  void RefreshDivineOrnament();
  void RefreshDivineEmbers(bool bActive,bool bReduceMotion);
+ void RefreshDivineTrails(bool bActive,bool bReduceMotion);
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineTrails;
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineEmbers;
  void InitializeDivineWings();
  void RefreshDivineWings(bool bEncounterActive,float DeltaSeconds=0.f,bool bReduceMotion=true);
