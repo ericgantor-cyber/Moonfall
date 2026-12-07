@@ -61,7 +61,8 @@ AMoonfallEnemy::AMoonfallEnemy() {
   PrimaryActorTick.TickInterval = 0.1f;
 }
 int32 AMoonfallEnemy::GetDirectionalWindup(float Now, const FVector& HeroPosition) const {
- if (!bElite || bBoss || bCompanionAttackCommitted || IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f
+ if (GetActiveDefenseCue(Now)!=static_cast<int32>(MoonfallAttackTellVisual::EDefenseCue::Blue)
+     || !bElite || bBoss || bCompanionAttackCommitted || IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f
      || !FMath::IsFinite(Now) || !FMath::IsFinite(WindupEndsAt) || WindupEndsAt <= Now
      || !FMath::IsFinite(AttackRange) || AttackRange <= 0.f
      || !FMath::IsFinite(CurrentAttackRangeMultiplier) || CurrentAttackRangeMultiplier <= 0.f
@@ -83,7 +84,10 @@ MoonfallSpellBook::FStatusSnapshot AMoonfallEnemy::GetElementalStatus(float Now)
 
 int32 AMoonfallEnemy::GetActiveDefenseCue(float Now) const {
  if(IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
-     ||!FMath::IsFinite(Now)||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now)
+     ||!FMath::IsFinite(Now)||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
+     ||!FMath::IsFinite(CurrentWindup)||CurrentWindup<=0.f
+     ||!FMath::IsFinite(CurrentAttackMultiplier)||CurrentAttackMultiplier<=0.f
+     ||!FMath::IsFinite(CurrentAttackRangeMultiplier)||CurrentAttackRangeMultiplier<=0.f)
   return 0;
  const bool bRegionalCue=bBoss&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
      && !bDivineSignatureActive && ActiveGuardianFootprint<0;
