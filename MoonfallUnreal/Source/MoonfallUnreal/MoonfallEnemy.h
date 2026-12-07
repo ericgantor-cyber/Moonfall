@@ -16,6 +16,17 @@ class AMoonfallHeroPawn;
 class AMoonfallWorldNPC;
 class UMaterialInstanceDynamic;
 
+// Read-only, normalized additive weights for authored animation graphs.
+USTRUCT(BlueprintType)
+struct MOONFALLUNREAL_API FMoonfallDivineBodyPose
+{
+ GENERATED_BODY()
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Brace = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Lift = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Reach = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float HeadTilt = 0.f;
+};
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallEnemy : public AActor
 {
@@ -145,6 +156,8 @@ public:
  // Read-only committed signature; never predict a move from the current phase.
  UFUNCTION(BlueprintPure, Category="Boss|Divine") FName GetActiveDivineMove(float Now) const;
  UFUNCTION(BlueprintPure, Category="Boss|Divine") bool IsDivinePhaseTransition(float Now) const;
+ // Sample on the game thread; blend authored additive poses only.
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivineBodyPose GetDivineBodyPose(bool bReduceMotion) const;
  // Optional Blueprint animation/VFX callbacks. No artwork or animation asset generated.
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackTelegraphed(FName MoveId, FVector TargetCenter, float Radius, float WarningSeconds);
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackResolved(FName MoveId, FVector TargetCenter, bool bHeroInsideMarker);
