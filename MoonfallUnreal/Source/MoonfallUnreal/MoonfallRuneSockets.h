@@ -427,12 +427,13 @@ inline Rune RollRuneDrop(DropSource S,int Level,int ChanceRoll,int QualityRoll,i
 // Salvage and completed crafts are caller-owned until native integration.
 struct ForgeProgress {
  int Crafts=0;
+ int RecipeRankLimit=10; // Runtime discovery ceiling; lifetime crafts are never lost.
  static constexpr int MaxCrafts=10000;
- bool Valid()const{return Crafts>=0&&Crafts<=MaxCrafts;}
- int Rank()const{return !Valid()?0:Crafts>=45?10:1+Crafts/5;}
- int RankProgress()const{return !Valid()?0:Rank()==10?5:Crafts%5;}
+ bool Valid()const{return Crafts>=0&&Crafts<=MaxCrafts&&RecipeRankLimit>=1&&RecipeRankLimit<=10;}
+ int Rank()const{return !Valid()?0:Crafts/5+1>=RecipeRankLimit?RecipeRankLimit:1+Crafts/5;}
+ int RankProgress()const{return !Valid()?0:Rank()==10||Crafts>=Rank()*5?5:Crafts%5;}
  int CraftsUntilRank(int Required)const{
-  if(!Valid()||Required<1||Required>10)return -1;
+  if(!Valid()||Required<1||Required>RecipeRankLimit)return -1;
   const int Missing=(Required-1)*5-Crafts;
   return Missing>0?Missing:0;
  }
