@@ -135,6 +135,26 @@ int main(){
      const int Fish=O::NeedsFish(R)?Qty:0;
      assert(Need.FishRequired==Fish&&Need.FishMissing==(Fish>Stock?Fish-Stock:0));
     }
+  // The best individual stop can produce a worse itinerary than a pair
+  // of complementary regions. Prefer fewer stops over the waypoint tie.
+  {
+   MoonfallOceanGathering::FCollection OptimalStock{};
+   O::FBatchRequirements OptimalNeed{};
+   OptimalNeed.Valid=true;
+   for(int I=0;I<4;++I)OptimalNeed.Missing[I]=1;
+   for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id)OptimalStock.ReadyAt[Id]=30;
+   OptimalStock.ReadyAt[0]=0;OptimalStock.ReadyAt[1]=0;
+   OptimalStock.ReadyAt[MoonfallOceanGathering::RegionalNode(1,0)]=0;
+   OptimalStock.ReadyAt[MoonfallOceanGathering::RegionalNode(1,2)]=0;
+   OptimalStock.ReadyAt[MoonfallOceanGathering::RegionalNode(3,1)]=0;
+   OptimalStock.ReadyAt[MoonfallOceanGathering::RegionalNode(3,3)]=0;
+   const auto Optimal=O::PlanSupplyItinerary(OptimalNeed,OptimalStock,0,(1u<<1)|(1u<<3),-1);
+   assert(Optimal.Complete()&&Optimal.Count==2&&Optimal.ReadyUnits==4);
+   assert(Optimal.Stops[0].Province==1&&Optimal.Stops[1].Province==3);
+   const auto Restricted=O::PlanSupplyItinerary(OptimalNeed,OptimalStock,0,1u<<1,-1);
+   assert(!Restricted.Complete()&&Restricted.Count==2&&Restricted.ReadyUnits==3);
+   assert(Restricted.Remaining[3]==1);
+  }
   // An itinerary cannot count a region twice or invent undiscovered supply.
   {
    MoonfallOceanGathering::FCollection RouteStock{};
