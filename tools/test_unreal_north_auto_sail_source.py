@@ -369,3 +369,10 @@ for required in (
 ):
     assert required in native_workflow, f"Trusted native workflow missing: {required}"
 print("Automatic voyage and real UE5 smoke-runner source contracts passed (native execution pending)")
+
+# Movement and landing can synchronously change the voyage's ownership.
+move_tail = tick.split("const bool bShipMoved = Ship->SetActorLocation(", 1)[1]
+assert move_tail.index("PendingVoyager.Get()!=Hero") < move_tail.index("ActualPosition = Ship->GetActorLocation()")
+landing_tail = tick.split("Hero->TeleportTo(Destination, Arrival->GetActorRotation(), false, false);",1)[1]
+assert landing_tail.index("PendingVoyager.Get()!=Hero") < landing_tail.index("Hero->SetBase(Ship->PassengerDeck)")
+assert "const bool bEligibleArrival=bArrived&&Hero->IsPlayerControlled()" in landing_tail

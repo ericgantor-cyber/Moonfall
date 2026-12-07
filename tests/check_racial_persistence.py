@@ -116,7 +116,7 @@ class TestRacialPersistence(unittest.TestCase):
         self.assertLess(restored.index("OnHealthChanged(Health, MaxHealth);"),
                         restored.index("bWorldProgressLoadInProgress = false;"))
         self.assertLess(restored.index("bWorldProgressLoadInProgress = false;"),
-                        restored.index("return true;"))
+                        restored.index("return CanFinishRestore();"))
 
     def test_common_and_traitless_loot_survives_save_reload_and_respawn(self):
         # Regression: enemy drops and pickup accept common and traitless items,

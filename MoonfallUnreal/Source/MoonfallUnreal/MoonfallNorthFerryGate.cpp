@@ -528,6 +528,15 @@ void AMoonfallNorthFerryGate::UpdateAutomaticVoyage() {
  // movement). A successful timer alone is not a successful voyage.
  const bool bShipMoved = Ship->SetActorLocation(
      Position, false, nullptr, ETeleportType::TeleportPhysics);
+ // Moving a platform may synchronously trigger overlap callbacks. A
+ // canceled or replaced voyage cannot continue using the old actors.
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!bAutoVoyageInProgress)return;
+ if(PendingVoyager.Get()!=Hero||PendingShip.Get()!=Ship||PendingArrivalGate.Get()!=Arrival
+     ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+     ||!IsValid(Ship)||Ship->IsActorBeingDestroyed()||!IsValid(Arrival)||Arrival->IsActorBeingDestroyed()
+     ||Hero->GetWorld()!=GetWorld()||Ship->GetWorld()!=GetWorld()||!HasConfiguredPassage()){
+  StopAutomaticVoyage();return;
+ }
  const FVector ActualPosition = Ship->GetActorLocation();
  if (!bShipMoved || ActualPosition.ContainsNaN()
      || FVector::DistSquared(ActualPosition, Position) > FMath::Square(10.f)) {
@@ -571,17 +580,28 @@ void AMoonfallNorthFerryGate::UpdateAutomaticVoyage() {
  if (Hero->GetMovementBase() == Ship->PassengerDeck) Hero->SetBase(nullptr);
  const bool bArrived = bDestinationSafe && !Arrival->GetActorRotation().ContainsNaN()
      && Hero->TeleportTo(Destination, Arrival->GetActorRotation(), false, false);
+ // A disembark overlap may cancel the route, destroy the passenger or
+ // replace the vessel. Do not credit arrival or rebase stale actors.
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!bAutoVoyageInProgress)return;
+ if(PendingVoyager.Get()!=Hero||PendingShip.Get()!=Ship||PendingArrivalGate.Get()!=Arrival
+     ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!IsValid(Ship)||Ship->IsActorBeingDestroyed()
+     ||!IsValid(Arrival)||Arrival->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()){
+  StopAutomaticVoyage(bArrived);return;
+ }
  if (!bArrived && IsValid(Ship->PassengerDeck))
   Hero->SetBase(Ship->PassengerDeck);
  const MoonfallNorth::ESeaPort Origin = bIslandHarbor
      ? MoonfallNorth::ESeaPort::Shiverwake : MoonfallNorth::ESeaPort::Mainland;
  const MoonfallNorth::ESeaPort Finish = Arrival->bIslandHarbor
      ? MoonfallNorth::ESeaPort::Shiverwake : MoonfallNorth::ESeaPort::Mainland;
- const bool bFirst = bArrived && MoonfallNorth::IsFirstIslandLanding(
+ const bool bEligibleArrival=bArrived&&Hero->IsPlayerControlled()&&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f;
+ const bool bFirst = bEligibleArrival && MoonfallNorth::IsFirstIslandLanding(
      Origin, Finish, bReachedIslandThisSession);
  if (bFirst) bReachedIslandThisSession = true;
  StopAutomaticVoyage(bArrived);
- if (bArrived) OnFerryArrival(Hero, bFirst);
+ if (bEligibleArrival&&IsValid(this)&&!IsActorBeingDestroyed()&&IsValid(Hero)
+     &&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==GetWorld()
+     &&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f) OnFerryArrival(Hero, bFirst);
 }
 
 void AMoonfallNorthFerryGate::OnBoardingOverlap(
