@@ -2009,6 +2009,15 @@ int main() {
     assert(!ResolvedRecovery(std::numeric_limits<double>::quiet_NaN(),12.0,12.0));
     assert(!ResolvedRecovery(0.0,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::infinity()));
     assert(!ResolvedRecovery(-1.0,12.0,12.0));
+    for(int Now=0;Now<=10;++Now)
+        for(int Attack=0;Attack<=12;++Attack)
+            for(int Recovery=-1;Recovery<=12;++Recovery)
+                for(int Minimum=Now;Minimum<=13;++Minimum)
+                    for(bool Broken:{false,true}){
+                        const bool Expected=!Broken&&Attack==Recovery&&Now<Recovery&&Minimum<=Recovery;
+                        assert(PreserveRecoveryDuringFlinch(Now,Attack,Recovery,Minimum,Broken)==Expected);
+                    }
+    assert(!PreserveRecoveryDuringFlinch(10,12,12,std::numeric_limits<double>::quiet_NaN(),false));
     for(int Seen=-1;Seen<=20;++Seen)
         for(int Tick=0;Tick<=100;++Tick)
             for(bool Engaged:{false,true})
