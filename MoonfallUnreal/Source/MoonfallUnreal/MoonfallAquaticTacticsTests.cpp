@@ -67,6 +67,14 @@ bool FMoonfallAquaticTacticsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Completed step cannot slide"),SlideBudget(20.0,1.0,true,false),0.0);
     TestEqual(TEXT("Invalid hit time cannot slide"),SlideBudget(20.0,NaN,true,false),0.0);
     TestEqual(TEXT("Negative step cannot slide"),SlideBudget(-1.0,0.5,true,false),0.0);
+    TestEqual(TEXT("Actual displacement limits slide"),MeasuredSlideBudget(20.0,0.5,15.0,true,false),5.0);
+    TestEqual(TEXT("Hit time also limits slide"),MeasuredSlideBudget(20.0,0.5,2.0,true,false),10.0);
+    TestEqual(TEXT("Spent budget cannot slide"),MeasuredSlideBudget(20.0,0.5,20.0,true,false),0.0);
+    TestEqual(TEXT("Invalid displacement cannot slide"),MeasuredSlideBudget(20.0,0.5,NaN,true,false),0.0);
+    TestTrue(TEXT("Displaced enemy can move inward before reaching home"),MaySlideWithinHome(300.0*300.0,70.0,290.0*290.0,65.0));
+    TestFalse(TEXT("Returning enemy cannot worsen depth"),MaySlideWithinHome(300.0*300.0,70.0,290.0*290.0,75.0));
+    TestFalse(TEXT("Returning enemy cannot worsen radius"),MaySlideWithinHome(300.0*300.0,70.0,310.0*310.0,65.0));
+    TestFalse(TEXT("Inside enemy cannot slide outside"),MaySlideWithinHome(260.0*260.0,0.0,280.0*280.0,0.0));
     for(int Id=0;Id<6;++Id)
     {
         const auto B=Behavior(Id);
