@@ -93,7 +93,14 @@ public:
  bool DiscoverAquaticCreature(int32 Id) { const bool OK=Sightings.Discover(Id); bProfessionDirty|=OK; return OK; }
  int32 GetAquaticSightingCount() const { return Sightings.Count(); }
  bool HasAquaticSighting(int32 Id) const { return Sightings.Has(Id); }
- bool CollectOceanResource(int32 Id) { const bool OK=HasAuthority() && GetWorld() && Gathering.Collect(Id,GetOceanActivity(),GetWorld()->GetTimeSeconds(),GetEffectiveProfessionActions(6)); if(OK&&Id>=MoonfallOceanGathering::BaseNodeCount) Regions.Gather((Id-MoonfallOceanGathering::BaseNodeCount)/4); bProfessionDirty|=OK; return OK; }
+ bool CollectOceanResource(int32 Id) {
+  if(!HasAuthority()||!GetWorld())return false;
+  const int32 Kit=Workshop.AvailableFieldKit(MoonfallOceanGathering::MaterialType(Id));
+  const bool OK=Gathering.Collect(Id,GetOceanActivity(),GetWorld()->GetTimeSeconds(),GetEffectiveProfessionActions(6),Kit>=0);
+  if(OK){if(Kit>=0)Workshop.UseFieldKit(Kit);if(Id>=MoonfallOceanGathering::BaseNodeCount)Regions.Gather((Id-MoonfallOceanGathering::BaseNodeCount)/4);bProfessionDirty=true;}
+  return OK;
+ }
+ int32 GetFieldKitStock(int32 Type)const{return Workshop.FieldStock(Type);}
  float GetOceanResourceCooldown(int32 Id) const {
   return GetWorld()?float(Gathering.RemainingCooldown(Id,GetWorld()->GetTimeSeconds())):0.f;
  }
