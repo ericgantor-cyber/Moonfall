@@ -1,4 +1,5 @@
 #pragma once
+#include <initializer_list>
 // Render-only profiles for optional attack tells. Pure C++17 so source CI
 // checks the exact sizes/motion used in Unreal without needing the engine.
 namespace MoonfallAttackTellVisual {
@@ -32,17 +33,21 @@ constexpr EMove Select(bool Counter, float DamageMultiplier, float RangeMultipli
   : DamageMultiplier > 1.5f ? EMove::Heavy
   : RangeMultiplier > 1.f ? EMove::Sweep : EMove::Quick;
 }
-// Special cue silhouettes remain recognizable regardless of move profile.
-constexpr FProfile DefenseProfile(FProfile Base, EDefenseCue Cue) {
- return Cue == EDefenseCue::Red ? FProfile{0.24f,0.24f,0.68f,0.f}
-     : Cue == EDefenseCue::Blue ? FProfile{0.72f,0.24f,0.18f,0.f} : Base;
+// Defense color never dictates attack direction or animation silhouette.
+constexpr FProfile DefenseProfile(FProfile Base, EDefenseCue) { return Base; }
+constexpr bool SameProfile(FProfile A,FProfile B) {
+ return A.Width==B.Width && A.Depth==B.Depth && A.Height==B.Height && A.YawDegrees==B.YawDegrees;
 }
-static_assert(DefenseProfile(Profile(EMove::Sweep),EDefenseCue::Red).Height >
-              DefenseProfile(Profile(EMove::Sweep),EDefenseCue::Red).Width);
-static_assert(DefenseProfile(Profile(EMove::Heavy),EDefenseCue::Blue).Width >
-              DefenseProfile(Profile(EMove::Heavy),EDefenseCue::Blue).Height);
-static_assert(DefenseProfile(Profile(EMove::Crush),EDefenseCue::Neutral).Width ==
-              Profile(EMove::Crush).Width);
+constexpr bool AllDefenseShapesPreserved() {
+ for (auto Move : {EMove::Quick,EMove::Heavy,EMove::Sweep,EMove::Crush,EMove::CounterSweep}) {
+  const auto Base=Profile(Move);
+  if(!SameProfile(Base,DefenseProfile(Base,EDefenseCue::Red))
+      ||!SameProfile(Base,DefenseProfile(Base,EDefenseCue::Blue))
+      ||!SameProfile(Base,DefenseProfile(Base,EDefenseCue::Neutral))) return false;
+ }
+ return true;
+}
+static_assert(AllDefenseShapesPreserved());
 constexpr float Clamp01(float X) {
  return X < 0.f ? 0.f : X > 1.f ? 1.f : X;
 }
