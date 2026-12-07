@@ -135,6 +135,24 @@ int main(){
      const int Fish=O::NeedsFish(R)?Qty:0;
      assert(Need.FishRequired==Fish&&Need.FishMissing==(Fish>Stock?Fish-Stock:0));
     }
+  // A supply trip covers multiple ingredient shortages without revealing new regions.
+  {
+   MoonfallOceanGathering::FCollection TripStock{};
+   O::FBatchRequirements TripNeed{};
+   TripNeed.Valid=true;TripNeed.Missing[0]=1;TripNeed.Missing[2]=1;
+   auto Trip=O::PlanRegionalSupplies(TripNeed,TripStock,0,1u<<3,3);
+   assert(Trip.Province==3&&Trip.ReadyUnits==2&&Trip.ReadyTypes==2&&Trip.Complete());
+   TripStock.ReadyAt[MoonfallOceanGathering::RegionalNode(3,2)]=30;
+   Trip=O::PlanRegionalSupplies(TripNeed,TripStock,0,1u<<3,3);
+   assert(Trip.Province==-1&&Trip.Complete());
+   Trip=O::PlanRegionalSupplies(TripNeed,TripStock,0,0u,5);
+   assert(Trip.Province==-1);
+   TripNeed.Missing[0]=5;
+   Trip=O::PlanRegionalSupplies(TripNeed,TripStock,0,0u);
+   assert(Trip.ReadyUnits==4&&Trip.MissingUnits==6&&!Trip.Complete());
+   TripNeed.Missing[0]=-1;
+   assert(O::PlanRegionalSupplies(TripNeed,TripStock,0,0u).Province==-2);
+  }
   // Regional advice excludes undiscovered provinces and prefers a ready selected destination.
   {
    MoonfallOceanGathering::FCollection RegionalStock{};
