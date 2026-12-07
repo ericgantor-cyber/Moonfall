@@ -106,8 +106,8 @@ public:
  int32 GetOceanSpecialtyActions(int32 Material)const{
   return Material==0?GetEffectiveProfessionActions(1):Material>=1&&Material<4?GetEffectiveProfessionActions(2):0;
  }
- float GetOceanHarvestRenewal(int32 Material,bool Prepared,bool Mastered=false)const{
-  return MoonfallOceanGathering::SpecializedRecovery(GetEffectiveProfessionActions(6),GetOceanSpecialtyActions(Material),Prepared,Mastered);
+ float GetOceanHarvestRenewal(int32 Material,bool Prepared,bool Mastered=false,bool Specialist=false)const{
+  return MoonfallOceanGathering::SpecializedRecovery(GetEffectiveProfessionActions(6),GetOceanSpecialtyActions(Material),Prepared,Mastered,Specialist);
  }
  int32 GetRegionalHarvestBonus()const{
   return int32(MoonfallOceanGathering::RegionalRenewalBonus(GetEffectiveProfessionActions(6),true));
@@ -131,10 +131,12 @@ public:
   const int32 Province=MoonfallOceanGathering::ResourceProvince(Id);
   const bool bMastered=Regions.Complete(Province);
   const int32 General=GetEffectiveProfessionActions(6),Specialty=GetOceanSpecialtyActions(Material);
-  const int32 Kit=MoonfallOceanGathering::BenefitsFromKit(General,Specialty,bMastered)?Workshop.AvailableFieldKit(Material):-1;
+  const int32 CandidateKit=Workshop.AvailableFieldKit(Material);
+  const bool bSpecialistKit=CandidateKit>=0&&CandidateKit<2;
+  const int32 Kit=MoonfallOceanGathering::BenefitsFromKit(General,Specialty,bMastered,bSpecialistKit)?CandidateKit:-1;
   const int32 Track=Material==0?1:2;
   const int32 BeforeGeneral=GetProfessionActions(6),BeforeSpecialty=GetProfessionActions(Track);
-  const bool OK=Gathering.Collect(Id,GetOceanActivity(),GetWorld()->GetTimeSeconds(),General,Kit>=0,Specialty,bMastered);
+  const bool OK=Gathering.Collect(Id,GetOceanActivity(),GetWorld()->GetTimeSeconds(),General,Kit>=0,Specialty,bMastered,bSpecialistKit);
   if(OK){
    if(Kit>=0)Workshop.UseFieldKit(Kit);
    if(Province>=0)Regions.Gather(Province);
