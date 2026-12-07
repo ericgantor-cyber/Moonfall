@@ -534,7 +534,9 @@ int main() {
         self.assertIn("HitGuardCost * MoonfallOmniattack::GuardCostScale(GuardAngle)", hero)
         self.assertIn("OnDirectionalGuardImpact(GuardAngle, bPerfectParry)", hero)
         self.assertIn("E->GetDirectionalWindup(WorldTime, HeroLocation)", hud)
-        self.assertIn('TEXT("%s STRIKE | GUARD")', hud)
+        self.assertIn('TEXT("%s STRIKE")', hud)
+        self.assertNotIn('TEXT("%s STRIKE | GUARD")', hud)
+        self.assertIn("HudRect(FLinearColor(0.35f,0.75f,1.f),TellX+4.f", hud)
 
     def test_guard_feedback_revalidates_defender_before_followup(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
