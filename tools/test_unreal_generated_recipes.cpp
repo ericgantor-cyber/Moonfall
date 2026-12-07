@@ -195,6 +195,18 @@ int main(){
      assert(Progress(Track,Actions+Plan.MissingActions,Found+Plan.MissingFolios-1).Rank<Target);
     assert(Plan.RankAfterNextFolio==Progress(Track,Actions,Found<9?Found+1:9).Rank);
    }
+ for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track)
+  for(int Found=0;Found<=10;++Found)
+   for(int Before=0;Before<=40;++Before)
+    for(int Gain=0;Gain<=5;++Gain){
+     using namespace MoonfallProfessionProgress;
+     const auto Report=TrainingGain(Track,Before,Before+Gain,Found);
+     assert(Report.Valid&&Report.Actions==Gain);
+     assert(Report.RankBefore==Progress(Track,Before,Found).Rank);
+     assert(Report.RankAfter==Progress(Track,Before+Gain,Found).Rank);
+     assert(Report.DiscoveryRequired==Progress(Track,Before+Gain,Found).RecipeRequired);
+    }
+ assert(!MoonfallProfessionProgress::TrainingGain(3,4,3,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(-1,0,0,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(0,-1,0,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(0,0,-1,1).Valid);
