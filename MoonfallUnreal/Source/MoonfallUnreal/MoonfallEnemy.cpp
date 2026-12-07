@@ -329,6 +329,9 @@ void AMoonfallEnemy::InitializeDivineOrnament()
  if(DivineBossId==FName(TEXT("z_void_reaper")))Name=TEXT("SM_MF_Z_VoidDiadem");
  else if(DivineBossId==FName(TEXT("nyra_eclipse_queen")))Name=TEXT("SM_MF_Nyra_EclipseHalo");
  else if(DivineBossId==FName(TEXT("death_goddess_crimson_reaper")))Name=TEXT("SM_MF_Morvella_GraveCrown");
+ // Dom uses only his own approved crown, once supplied; no borrowed mesh.
+ else if(DivineBossId==FName(TEXT("heaven_hell_ascendant")) &&
+         ActorHasTag(FName(TEXT("MoonfallDivineAuraPreview"))))Name=TEXT("SM_MF_Dom_HellCrown");
  if(!Name)return;
  const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/Ornaments/"))+Name;
  if(!FPackageName::DoesPackageExist(Package))return;
@@ -369,6 +372,11 @@ void AMoonfallEnemy::RefreshDivineOrnament()
   if(DivineBossId==FName(TEXT("z_void_reaper")))Profile=Phase<=2?TEXT("ZVoid"):TEXT("ZAstral");
   else if(DivineBossId==FName(TEXT("nyra_eclipse_queen")))Profile=Phase<=2?TEXT("NyraLunar"):TEXT("NyraEclipse");
   else if(DivineBossId==FName(TEXT("death_goddess_crimson_reaper")))Profile=Phase<=2?TEXT("MorvellaCrimson"):TEXT("MorvellaSoul");
+  else if(DivineBossId==FName(TEXT("heaven_hell_ascendant")))
+  {
+   static const TCHAR* const DomProfiles[]={TEXT("DomHeaven"),TEXT("DomInfernal"),TEXT("DomAbyss"),TEXT("DomHellvoid")};
+   Profile=DomProfiles[Phase-1];
+  }
   if(Profile)
   {
    const FString Name=FString(TEXT("M_MF_AuraPreview_"))+Profile;
