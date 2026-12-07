@@ -6343,6 +6343,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const bool bWorkshopCombatLocked=bIslandTrader&&RecipePage!=-1&&Hero->IsRecentlyInCombatForAmbientAI();", hud)
         self.assertIn("const bool bRecipeReady=DetailQuote.Ready()&&!bWorkshopCombatLocked;", hud)
         self.assertIn("BatchOption>0&&(bWorkshopCombatLocked||BatchOption>DetailQuote.Available)", hud)
+        self.assertIn("const int32 Limit=MoonfallOceanCrafting::EmptyStorageBatchLimit(RecipePage);", hud)
+        self.assertIn('Names[Row]=Count>Limit?FString::Printf(TEXT("x%d | max x%d"),Count,Limit):', hud)
         self.assertIn('if(bWorkshopCombatLocked)Summary=TEXT("Cannot craft in combat");', hud)
         self.assertIn("FormulaQuote.Ready()&&!bWorkshopCombatLocked?", hud)
         self.assertIn("!IsRecentlyInCombatForAmbientAI()&&Preview->CraftOceanRecipeBatch(OceanRecipePage,Count)", self.hero_cpp)
