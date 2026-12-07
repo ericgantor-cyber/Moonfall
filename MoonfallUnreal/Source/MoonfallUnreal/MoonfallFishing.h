@@ -31,7 +31,7 @@ namespace MoonfallFishing
         double RecoverAt[SchoolCount]={};
         int Remaining(int Id,double Now) const {
             if(SchoolSpecies(Id)<0||!std::isfinite(Now)||Now<0||
-                Used[Id]<0||Used[Id]>SchoolCapacity||!std::isfinite(RecoverAt[Id]))return 0;
+                Used[Id]<0||Used[Id]>SchoolCapacity||!std::isfinite(RecoverAt[Id])||RecoverAt[Id]<0.0)return 0;
             return Used[Id]<SchoolCapacity?SchoolCapacity-Used[Id]:Now>=RecoverAt[Id]?SchoolCapacity:0;
         }
         bool Available(int Id,double Now) const { return Remaining(Id,Now)>0; }
