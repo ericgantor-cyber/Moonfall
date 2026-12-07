@@ -518,6 +518,8 @@ inline int AvailableForgeBatch(const Inventory& Bag,const ForgeProgress& P,int S
 struct ForgeMaterialPlan {
  bool Valid=false;
  int TotalSalvage=0,PrerequisiteCrafts=0;
+ Rune NextPrerequisite=Rune::Empty;
+ int NextPrerequisiteCount=0;
 };
 inline ForgeMaterialPlan PlanForgeMaterials(const Inventory& Bag,Rune Output,int Count){
  ForgeMaterialPlan Plan{};
@@ -528,7 +530,10 @@ inline ForgeMaterialPlan PlanForgeMaterials(const Inventory& Bag,Rune Output,int
   const Recipe R=ForgeRecipe(Current);
   if(!R.Valid()||Needed<1||Needed>MaxOwned-Bag.Counts[int(Current)])return {};
   Plan.TotalSalvage+=R.Salvage*Needed;
-  if(Depth>0)Plan.PrerequisiteCrafts+=Needed;
+  if(Depth>0){
+   Plan.PrerequisiteCrafts+=Needed;
+   Plan.NextPrerequisite=Current;Plan.NextPrerequisiteCount=Needed;
+  }
   if(R.Copies==0){Plan.Valid=true;return Plan;}
   if(!ValidRune(R.Input)||RuneQuality(R.Input)>=RuneQuality(Current))return {};
   const int Missing=R.Copies*Needed-Bag.Counts[int(R.Input)];
