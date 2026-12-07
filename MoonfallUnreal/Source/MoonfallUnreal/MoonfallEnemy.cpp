@@ -979,6 +979,31 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
     CharacterRig->SetRigMaterialScalar(PhaseControl, float(BossPhase-1)/float(VisualPhaseCount-1));
   }
+  // Z and Nyra retain their original meshes and materials. Only explicitly
+  // authored rig controls receive non-flashing, normalized presentation data.
+  if (bBoss && bVisualEligible && FMath::IsFinite(Now) &&
+      (DivineBossId==FName(TEXT("z_void_reaper")) ||
+       DivineBossId==FName(TEXT("nyra_eclipse_queen"))))
+  {
+   static const FName AuraControl(TEXT("Divine.AuraStrength"));
+   static const FName CastControl(TEXT("Divine.SignatureActive"));
+   static const FName FormControl(TEXT("Divine.TransitionActive"));
+   const bool bLiving=FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed();
+   const float PhaseWeight=VisualPhaseCount>1
+     ?float(FMath::Clamp(BossPhase,1,VisualPhaseCount)-1)/float(VisualPhaseCount-1):0.f;
+   const bool bTransition=bLiving&&IsDivinePhaseTransition(Now);
+   const bool bCast=bLiving&&!bTransition&&bDivineSignatureActive&&
+      FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now;
+   // Reduced motion suppresses transient aura emphasis, never attack tells.
+   const float Aura=bLiving?FMath::Clamp(0.25f+0.45f*PhaseWeight+
+      ((!Hero->bReduceMotion&&(bCast||bTransition))?0.15f:0.f),0.f,0.85f):0.f;
+   if(CharacterRig->MaterialScalars.Contains(AuraControl))
+    CharacterRig->SetRigMaterialScalar(AuraControl,Aura);
+   if(CharacterRig->MaterialScalars.Contains(CastControl))
+    CharacterRig->SetRigMaterialScalar(CastControl,bCast?1.f:0.f);
+   if(CharacterRig->MaterialScalars.Contains(FormControl))
+    CharacterRig->SetRigMaterialScalar(FormControl,bTransition?1.f:0.f);
+  }
   // Authored wear/damage appearance is independent of boss phase and combat.
   // Quantize to ten steps to avoid tiny changes from frequent health updates.
   if (bRefreshResources)
