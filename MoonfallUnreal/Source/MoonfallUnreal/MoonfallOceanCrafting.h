@@ -6,20 +6,28 @@ namespace MoonfallOceanCrafting
 {
     constexpr int BaitCapacity=20;
     constexpr int BaitPerCraft=5;
-    constexpr int RecipeCount=8;
+    constexpr int RecipeCount=12;
+    constexpr int RecipesPerPage=6;
+    constexpr int RecipePageCount=(RecipeCount+RecipesPerPage-1)/RecipesPerPage;
+    constexpr int RecipeListRows=RecipesPerPage+3;
+    constexpr int RecipeAtRow(int Page,int Row){return Page>=0&&Page<RecipePageCount&&Row>=0&&Row<RecipesPerPage&&Page*RecipesPerPage+Row<RecipeCount?Page*RecipesPerPage+Row:-1;}
+    constexpr int RecipePageFor(int Recipe){return Recipe>=0&&Recipe<RecipeCount?Recipe/RecipesPerPage:0;}
+    constexpr int TonicYield(int Recipe){return Recipe==8?2:Recipe==0?1:0;}
+    constexpr int MealYield(int Recipe){return Recipe==9?2:Recipe==4?1:0;}
+    constexpr int MaxMealYield=2;
     constexpr bool TackleRecipe(int Recipe){return Recipe==6||Recipe==7;}
-    constexpr int BaitYield(int Recipe){return Recipe==7?10:Recipe==3||Recipe==6?5:0;}
-    constexpr bool NeedsFish(int Recipe){return Recipe==0||Recipe==4;}
-    constexpr int ProfessionTrack(int Recipe){return Recipe==0?4:Recipe==4?3:Recipe==3?0:Recipe==1||Recipe==2||Recipe==5||TackleRecipe(Recipe)?5:-1;}
+    constexpr int BaitYield(int Recipe){return Recipe==11?15:Recipe==7||Recipe==10?10:Recipe==3||Recipe==6?5:0;}
+    constexpr bool NeedsFish(int Recipe){return TonicYield(Recipe)>0||MealYield(Recipe)>0;}
+    constexpr int ProfessionTrack(int Recipe){return TonicYield(Recipe)>0?4:MealYield(Recipe)>0?3:Recipe==3||Recipe==10||Recipe==11?0:Recipe==1||Recipe==2||Recipe==5||TackleRecipe(Recipe)?5:-1;}
     constexpr int RequiredRank(int Recipe,int Rarity){
-        return Recipe==7?4:Recipe==1||Recipe==2||Recipe==5?(Rarity>=4?7:Rarity==3?4:1):1;
+        return Recipe==11?7:Recipe==7||Recipe==8||Recipe==9||Recipe==10?4:Recipe==1||Recipe==2||Recipe==5?(Rarity>=4?7:Rarity==3?4:1):1;
     }
     constexpr int ArmorPiece(int Recipe){return Recipe==1?0:Recipe==2?1:Recipe==5?2:-1;}
     constexpr bool HuntUnlocked(int Recipe,int Rank){return Recipe>=0&&Recipe<RecipeCount&&(Recipe!=5||Rank>=2);}
     constexpr int MaxBatchCrafts=5;
     // Gear upgrades remain explicit single-rarity decisions.
-    constexpr bool BatchRecipe(int Recipe) { return Recipe==0||Recipe==3||Recipe==4||TackleRecipe(Recipe); }
-    constexpr int FirstBatchRow(int Recipe){return Recipe==4?4:3;}
+    constexpr bool BatchRecipe(int Recipe) { return TonicYield(Recipe)>0||MealYield(Recipe)>0||BaitYield(Recipe)>0; }
+    constexpr int FirstBatchRow(int Recipe){return MealYield(Recipe)>0?4:3;}
     constexpr int BatchQuantityForRow(int Recipe,int Row){
         return BatchRecipe(Recipe)&&Row>=FirstBatchRow(Recipe)&&Row<FirstBatchRow(Recipe)+MaxBatchCrafts-1?2+Row-FirstBatchRow(Recipe):0;
     }
@@ -30,7 +38,7 @@ namespace MoonfallOceanCrafting
     constexpr unsigned ContractMask=(1u<<ContractRegionCount)-1u;
     constexpr int ContractMineral(int Province) { return Province>=0&&Province<ContractRegionCount?1+Province%3:-1; }
     constexpr unsigned MaterialMask(int Recipe) {
-        return Recipe==0?1u:Recipe==1?6u:Recipe==2?8u:Recipe==3?9u:Recipe==4?1u:Recipe==5?14u:Recipe==6?10u:Recipe==7?12u:0u;
+        return Recipe==0?1u:Recipe==1?6u:Recipe==2?8u:Recipe==3?9u:Recipe==4?1u:Recipe==5?14u:Recipe==6?10u:Recipe==7?12u:Recipe==8?3u:Recipe==9?9u:Recipe==10?5u:Recipe==11?11u:0u;
     }
     struct FWorkshop {
         int Spent[4]={};
@@ -130,19 +138,19 @@ namespace MoonfallOceanCrafting
                 FishId=FirstAvailableFish(C);
                 if(FishId<0) return false;
             }
-            if(Recipe==0&&(AlchemyCrafts<0||AlchemyCrafts>=MaxCraftCount)) return false;
+            if(TonicYield(Recipe)>0&&(AlchemyCrafts<0||AlchemyCrafts>=MaxCraftCount)) return false;
             if((ArmorPiece(Recipe)>=0||TackleRecipe(Recipe))&&(SmithingCrafts<0||SmithingCrafts>=MaxCraftCount)) return false;
-            if(Recipe==4&&(CookingCrafts<0||CookingCrafts>=MaxCraftCount
-                || Provisions<0||Provisions>=ProvisionCapacity||Provisions>CookingCrafts)) return false;
+            if(MealYield(Recipe)>0&&(CookingCrafts<0||CookingCrafts>=MaxCraftCount
+                || Provisions<0||Provisions>ProvisionCapacity-MealYield(Recipe)||Provisions>MaxMealYield*CookingCrafts)) return false;
             if(BaitYield(Recipe)>0) {
                 if(Bait<0||Bait>BaitCapacity-BaitYield(Recipe)) return false;
                 Bait+=BaitYield(Recipe);
                 if(TackleRecipe(Recipe))++SmithingCrafts;
-            } else if(Recipe==0) {
-                if(Gear.TonicCharges<0||Gear.TonicCharges>=3) return false;
-                ++Gear.TonicCharges; ++AlchemyCrafts;
-            } else if(Recipe==4) {
-                ++Provisions; ++CookingCrafts;
+            } else if(TonicYield(Recipe)>0) {
+                if(Gear.TonicCharges<0||Gear.TonicCharges>3-TonicYield(Recipe)) return false;
+                Gear.TonicCharges+=TonicYield(Recipe); ++AlchemyCrafts;
+            } else if(MealYield(Recipe)>0) {
+                Provisions+=MealYield(Recipe); ++CookingCrafts;
             } else {
                 const int Piece=ArmorPiece(Recipe);
                 if(Piece<0||!MoonfallAquaticRewards::ValidPiece(Piece,Gear.Codes[Piece])
@@ -182,7 +190,7 @@ namespace MoonfallOceanCrafting
         for(int I=0;I<3;++I)P.FishCost[I]=After.FishSpent[I]-W.FishSpent[I];
         P.Output=Count*Q.OutputPerCraft;
         const int Piece=ArmorPiece(Recipe);
-        P.ResultStock=BaitYield(Recipe)>0?After.Bait:Recipe==0?ResultGear.TonicCharges:Recipe==4?After.Provisions:ResultGear.Rarity(Piece);
+        P.ResultStock=BaitYield(Recipe)>0?After.Bait:TonicYield(Recipe)>0?ResultGear.TonicCharges:MealYield(Recipe)>0?After.Provisions:ResultGear.Rarity(Piece);
         P.ProfessionActions=After.CookingCrafts-W.CookingCrafts+After.AlchemyCrafts-W.AlchemyCrafts+After.SmithingCrafts-W.SmithingCrafts;
         return P;
     }
@@ -197,9 +205,9 @@ namespace MoonfallOceanCrafting
         Q.MissingGear=Piece>=0&&Rarity<1;Q.MaxRarity=Piece>=0&&Rarity>=5;
         for(int I=0;I<4;++I)if((Mask&(1u<<I))&&!W.HasMaterial(I,C))Q.MissingMaterials|=1u<<I;
         Q.MissingFish=NeedsFish(Recipe)&&W.FirstAvailableFish(C)<0;
-        Q.OutputPerCraft=BaitYield(Recipe)>0?BaitYield(Recipe):1;
+        Q.OutputPerCraft=BaitYield(Recipe)>0?BaitYield(Recipe):TonicYield(Recipe)>0?TonicYield(Recipe):MealYield(Recipe)>0?MealYield(Recipe):1;
         Q.OutputFull=BaitYield(Recipe)>0?W.Bait<0||W.Bait>BaitCapacity-BaitYield(Recipe):
-            Recipe==0?Gear.TonicCharges<0||Gear.TonicCharges>=3:Recipe==4?W.Provisions<0||W.Provisions>=ProvisionCapacity:false;
+            TonicYield(Recipe)>0?Gear.TonicCharges<0||Gear.TonicCharges>3-TonicYield(Recipe):MealYield(Recipe)>0?W.Provisions<0||W.Provisions>ProvisionCapacity-MealYield(Recipe):false;
         if(!Q.RankLocked&&!Q.HuntLocked)Q.Available=BatchRecipe(Recipe)?W.BatchCount(Recipe,C,Gear):int(W.CanCraft(Recipe,C,Gear));
         return Q;
     }
