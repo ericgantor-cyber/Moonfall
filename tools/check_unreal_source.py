@@ -1986,6 +1986,59 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for start in range(len(modes)):
             self.assertEqual((start + 1 + 2) % len(modes), start)
 
+    def test_desktop_tsr_configuration_and_temporal_quality(self):
+        import configparser
+        config = ROOT.parents[1] / "Config"
+        engine = configparser.ConfigParser(interpolation=None)
+        engine.read_string((config / "DefaultEngine.ini").read_text(encoding="utf-8"))
+        renderer = engine["/Script/Engine.RendererSettings"]
+        self.assertEqual(renderer.getint("r.AntiAliasingMethod"), 4)
+        self.assertEqual(renderer.getint("r.DynamicRes.OperationMode"), 0)
+        windows = engine["/Script/WindowsTargetPlatform.WindowsTargetSettings"]
+        self.assertEqual(windows["DefaultGraphicsRHI"], "DefaultGraphicsRHI_DX12")
+        self.assertEqual(windows["+D3D11TargetedShaderFormats"], "PCD3D_SM5")
+        self.assertEqual(windows["+D3D12TargetedShaderFormats"], "PCD3D_SM6")
+        quality = configparser.ConfigParser(interpolation=None)
+        quality.read_string((config / "DefaultScalability.ini").read_text(encoding="utf-8"))
+        for tier in range(4):
+            aa = quality[f"AntiAliasingQuality@{tier}"]
+            self.assertEqual(aa.getint("r.TSR.History.ScreenPercentage"), 200 if tier == 3 else 100)
+            self.assertEqual(aa.getint("r.TSR.ShadingRejection.Flickering"), int(tier >= 2))
+
+    def test_rendering_presets_preserve_readability_and_placed_foliage(self):
+        import configparser
+        cfg = configparser.ConfigParser(interpolation=None)
+        cfg.read_string((ROOT.parents[1] / "Config" / "DefaultScalability.ini").read_text(encoding="utf-8"))
+        for tier in range(4):
+            post = cfg[f"PostProcessQuality@{tier}"]
+            for setting in ("r.MotionBlurQuality", "r.DepthOfFieldQuality", "r.SceneColorFringeQuality", "r.LensFlareQuality"):
+                self.assertEqual(post.getint(setting), 0)
+            foliage = cfg[f"FoliageQuality@{tier}"]
+            self.assertEqual(foliage.getfloat("foliage.DensityScale"), 1.0)
+            self.assertGreater(foliage.getfloat("grass.DensityScale"), 0.0)
+            self.assertLessEqual(foliage.getfloat("grass.DensityScale"), 1.0)
+            textures = cfg[f"TextureQuality@{tier}"]
+            self.assertEqual(textures.getint("r.Streaming.LimitPoolSizeToVRAM"), 1)
+        for group, setting in (
+            ("ReflectionQuality", "r.SSR.Quality"),
+            ("ShadowQuality", "r.Shadow.MaxResolution"),
+            ("EffectsQuality", "r.TranslucencyLightingVolumeDim"),
+            ("GlobalIlluminationQuality", "r.AOQuality"),
+            ("TextureQuality", "r.Streaming.PoolSize"),
+        ):
+            values = [cfg[f"{group}@{tier}"].getint(setting) for tier in range(4)]
+            self.assertEqual(values, sorted(values))
+
+    def test_custom_quality_navigation_and_render_scale_preservation(self):
+        cycle = self.hero_cpp.split("void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[1].split("\n}", 1)[0]
+        adjust = self.hero_cpp.split("void AMoonfallHeroPawn::AdjustOption(int32 Direction)", 1)[1].split("\n}", 1)[0]
+        self.assertIn("CurrentQuality<0||CurrentQuality>3 ? 0", cycle)
+        self.assertIn("CurrentQuality<0 ? (Direction<0?3:0)", adjust)
+        for body, change in ((cycle, "SetOverallScalabilityLevel(Next);"), (adjust, "SetOverallScalabilityLevel(NextQuality);")):
+            self.assertLess(body.index(change), body.index("GetResolutionScaleInformationEx(AppliedScale"))
+            self.assertLess(body.index("GetResolutionScaleInformationEx(AppliedScale"), body.index("SetResolutionScaleValueEx(FMath::Clamp(Scale,MinScale,MaxScale))"))
+        self.assertIn('Quality>=0&&Quality<4 ? QualityName[Quality] : FString(TEXT("Custom"))', self.hud)
+
     def test_graphics_option_boundaries_skip_reconfiguration_and_audit_reset(self):
         adjust = self.hero_cpp.split("void AMoonfallHeroPawn::AdjustOption(int32 Direction)", 1)[1].split("\n}", 1)[0]
         self.assertIn("(Direction != -1 && Direction != 1)", adjust)
