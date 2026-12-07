@@ -511,7 +511,7 @@ void AMoonfallHeroPawn::OpenRunePrerequisite(){
    if(Suggested>=0)RuneFormulaId=Suggested;
    RunePanelFeedback=Suggested>=0?TEXT("Craftable formula selected"):TEXT("No craftable formula for this rune");
   }else if(RuneFormulaStep==StepCount+1){
-   const int32 Recovered=BrowseRecovered(-1,1,[this](int Id){return IsRuneFormulaKnown(Id);});
+   const int32 Recovered=IsRuneFormulaKnown(LastLearnedRuneFormula)?LastLearnedRuneFormula:BrowseRecovered(-1,1,[this](int Id){return IsRuneFormulaKnown(Id);});
    if(Recovered<0){RuneFormulaStep=0;RunePanelFeedback=TEXT("No learned treasure recipes");}
    else RuneFormulaId=Recovered;
   }
@@ -7457,6 +7457,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
  LastCollectedEquipmentCode=ItemCode;
  const int32 RecoveredFormula=MoonfallGeneratedRecipes::TreasureFormula(DungeonTreasureKey);
  LastCollectedRuneFormula=IsRuneFormulaKnown(RecoveredFormula)?RecoveredFormula:-1;
+ if(LastCollectedRuneFormula>=0)LastLearnedRuneFormula=LastCollectedRuneFormula;
  LastCollectedEquipmentAt=GetWorld()->GetTimeSeconds();
  LastCollectedEquipmentGain=0;
  if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount){
@@ -11930,15 +11931,11 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    const unsigned DiscoveryMask=Preview->GetFormulaDiscoveryMask();
    if(Choice==0){if(!Learned(OceanGeneratedRecipe))return false;OceanRecipePage=OceanGeneratedRecipe;}
    else if(Choice==1||Choice==2){
-    int32 Recovered=-1;
-    int32 Candidate=OceanGeneratedRecipe;
-    for(int32 I=0;I<TreasureSources;++I){
-     Candidate=BrowseRecoveredTreasure(Candidate,Preview->GetFormulaDiscoveryMask(),Choice==1?-1:1);
-     if(Candidate<0)break;
-     if(Learned(Candidate)){Recovered=Candidate;break;}
-    }
+    const unsigned Mask=Choice==1?Preview->GetRecentLearnedTreasureMask(FormulaFamily(OceanGeneratedRecipe)):
+     LearnedTreasureMask(FormulaFamily(OceanGeneratedRecipe),LearnedRank,DiscoveryMask);
+    const int32 Recovered=BrowseRecoveredTreasure(OceanGeneratedRecipe,Mask);
     if(Recovered<0){
-     ResidentFeedbackMessage=TEXT("No learned treasure recipes for this profession.");
+     ResidentFeedbackMessage=Choice==1?TEXT("No newly learned treasure recipes for this profession."):TEXT("No learned treasure recipes for this profession.");
      ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;
     }
     OceanGeneratedRecipe=Recovered;

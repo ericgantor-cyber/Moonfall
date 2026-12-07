@@ -330,6 +330,17 @@ int main(){
     const int NextRank=MoonfallProfessionProgress::RecipeRankLimit(MoonfallProfessionProgress::CountBits(Next));
     const int Delta=O::LearnedTreasureCount(NextRank,Next)-Count;
     assert(Delta>=0&&Delta<=70-Count);
+    int Recent=0;
+    for(int F=0;F<O::FamilyCount;++F){
+     const unsigned Newly=O::NewlyLearnedTreasureMask(F,Rank,Mask,NextRank,Next);
+     assert((Newly&~O::LearnedTreasureMask(F,NextRank,Next))==0u);
+     assert((Newly&O::LearnedTreasureMask(F,Rank,Mask))==0u);
+     Recent+=MoonfallProfessionProgress::CountBits(Newly);
+     const int Id=O::BrowseRecoveredTreasure(O::FormulaId(F,0),Newly);
+     assert((Id<0)==(Newly==0u));
+     if(Id>=0)assert((Newly&(1u<<O::TreasureSource(Id)))!=0u);
+    }
+    assert(Recent==Delta);
     if(Next==Mask)assert(Delta==0&&NextRank==Rank);
    }
   }

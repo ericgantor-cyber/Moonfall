@@ -903,6 +903,7 @@ public:
  int32 LastCollectedEquipmentCode=0;
  int32 LastCollectedEquipmentGain=0;
  int32 LastCollectedRuneFormula=-1;
+ int32 LastLearnedRuneFormula=-1;
  float LastCollectedEquipmentAt=-1000.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") TArray<int32> InventoryItemCodes;
  UFUNCTION(BlueprintPure, Category="Moonfall|Loot") int64 GetBagItemInstanceId(int32 Index) const;

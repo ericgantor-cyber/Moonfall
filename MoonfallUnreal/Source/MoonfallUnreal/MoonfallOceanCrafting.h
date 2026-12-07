@@ -117,11 +117,22 @@ namespace MoonfallOceanCrafting
     }
     // Count only treasure recipes actually learned, including earlier
     // discoveries that become eligible with a newly recovered rank folio.
+    constexpr unsigned LearnedTreasureMask(int Family,int Rank,unsigned Mask){
+        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return 0;
+        unsigned Learned=0;
+        for(int Source=0;Source<TreasureSources;++Source)
+            if((Mask&(1u<<Source))&&FormulaRank(TreasureFormula(Family,Source))<=Rank)Learned|=1u<<Source;
+        return Learned;
+    }
+    constexpr unsigned NewlyLearnedTreasureMask(int Family,int OldRank,unsigned Before,int NewRank,unsigned After){
+        return LearnedTreasureMask(Family,NewRank,After)&~LearnedTreasureMask(Family,OldRank,Before);
+    }
     constexpr int LearnedTreasureCount(int Rank,unsigned Mask){
-        if(Rank<1||Rank>10)return 0;
         int N=0;
-        for(int F=0;F<FamilyCount;++F)for(int Source=0;Source<TreasureSources;++Source)
-            if((Mask&(1u<<Source))&&FormulaRank(TreasureFormula(F,Source))<=Rank)++N;
+        for(int F=0;F<FamilyCount;++F){
+            const unsigned Learned=LearnedTreasureMask(F,Rank,Mask);
+            for(int Source=0;Source<TreasureSources;++Source)N+=int((Learned&(1u<<Source))!=0);
+        }
         return N;
     }
     static_assert(LearnedTreasureCount(10,1023u)==70);
