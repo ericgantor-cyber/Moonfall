@@ -254,6 +254,20 @@ public:
  int32 GetLearnedWorkshopTreasureCount() const {
   return MoonfallOceanCrafting::LearnedTreasureCount(MoonfallProfessionProgress::RecipeRankLimit(GetDiscoveredProfessionRecipes()),GetFormulaDiscoveryMask());
  }
+ MoonfallProfessionProgress::FFolioProjection GetFolioProjection(int32 Before,int32 After) const {
+  int Actions[MoonfallProfessionProgress::TrackCount]{};
+  for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track)Actions[Track]=GetProfessionActions(Track);
+  return MoonfallProfessionProgress::ProjectFolios(Actions,Before,After);
+ }
+ FString GetNextFolioSummary() const {
+  const int Found=GetDiscoveredProfessionRecipes();
+  if(Found>=9)return TEXT("All recipe ranks learned");
+  const auto P=GetFolioProjection(Found,Found+1);
+  if(!P.Valid)return FString();
+  return P.Masteries>0?FString::Printf(TEXT("Next folio: +%d ranks / %d mastery"),P.RankGains,P.Masteries):
+   P.RankGains>0?FString::Printf(TEXT("Next folio: +%d banked ranks"),P.RankGains):
+   FString::Printf(TEXT("Next folio: recipe rank %d"),P.RecipeRankAfter);
+ }
  void RecordRecipeDiscovery(unsigned Before){
   const unsigned After=GetFormulaDiscoveryMask();
   if(!GetWorld()||Before==After)return;
@@ -266,13 +280,11 @@ public:
   LastDiscoveryMasteries=0;
   const int OldFound=MoonfallProfessionProgress::CountBits(Before);
   const int NewFound=MoonfallProfessionProgress::CountBits(After);
-  for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track){
-   const int Gain=MoonfallProfessionProgress::DiscoveryRankGain(Track,GetProfessionActions(Track),OldFound,NewFound);
-   if(Gain>0){
-    LastDiscoveryProfessionRankGains+=Gain;++LastDiscoveryAdvancedTracks;
-    const int BeforeRank=MoonfallProfessionProgress::Progress(Track,GetProfessionActions(Track),OldFound).Rank;
-    LastDiscoveryMasteries+=MoonfallProfessionProgress::MasteryGain(BeforeRank,BeforeRank+Gain);
-   }
+  const auto Gains=GetFolioProjection(OldFound,NewFound);
+  if(Gains.Valid){
+   LastDiscoveryProfessionRankGains=Gains.RankGains;
+   LastDiscoveryAdvancedTracks=Gains.AdvancedTracks;
+   LastDiscoveryMasteries=Gains.Masteries;
   }
   for(int F=0;F<MoonfallOceanCrafting::FamilyCount;++F){
    const unsigned Newly=MoonfallOceanCrafting::NewlyLearnedTreasureMask(F,OldRank,Before,NewRank,After);

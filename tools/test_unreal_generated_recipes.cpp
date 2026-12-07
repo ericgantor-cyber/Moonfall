@@ -1065,5 +1065,29 @@ int main(){
   assert(!ProjectTraining(0,0,-1,0).Valid);
   assert(!ProjectTraining(0,0,1,-1).Valid);
  }
+ // Forecast the same cross-profession gains that actual folio recovery reports.
+ {
+  using namespace MoonfallProfessionProgress;
+  for(int Offset=0;Offset<=100;++Offset)for(int Before=0;Before<=10;++Before)
+   for(int After=Before;After<=10;++After){
+    int Actions[TrackCount]{};
+    for(int Track=0;Track<TrackCount;++Track)Actions[Track]=(Offset+Track*7)%101;
+    const auto P=ProjectFolios(Actions,Before,After);
+    int Gains=0,Advanced=0,Masteries=0;
+    for(int Track=0;Track<TrackCount;++Track){
+     const int Step=Track==0?3:4;
+     const int Old=std::min({10,Before+1,1+Actions[Track]/Step});
+     const int New=std::min({10,After+1,1+Actions[Track]/Step});
+     Gains+=New-Old;Advanced+=int(New>Old);Masteries+=(New-1)/3-(Old-1)/3;
+    }
+    assert(P.Valid&&P.RankGains==Gains&&P.AdvancedTracks==Advanced&&P.Masteries==Masteries);
+    assert(P.RecipeRankBefore==std::min(10,Before+1)&&P.RecipeRankAfter==std::min(10,After+1));
+   }
+  const int Bad[TrackCount]={-1};
+  assert(!ProjectFolios(Bad,0,1).Valid);
+  const int Full[TrackCount]={27,36,36,36,36,36,36};
+  assert(ProjectFolios(Full,2,3).Masteries==7);
+  assert(ProjectFolios(Full,9,10).RankGains==0);
+ }
  return 0;
 }

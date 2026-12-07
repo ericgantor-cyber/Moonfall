@@ -191,6 +191,22 @@ namespace MoonfallProfessionProgress
  static_assert(ProjectTraining(3,11,1,3).Masteries==1);
  static_assert(ProjectTraining(0,26,1,9).NextRank==0);
  static_assert(!ProjectTraining(3,std::numeric_limits<int>::max(),1,9).Valid);
+ // A folio releases banked training across all tracks without awarding XP.
+ struct FFolioProjection {
+  bool Valid=false;
+  int RecipeRankBefore=1,RecipeRankAfter=1,AdvancedTracks=0,RankGains=0,Masteries=0;
+ };
+ constexpr FFolioProjection ProjectFolios(const int (&Actions)[TrackCount],int Before,int After){
+  if(Before<0||After<Before||After>10)return {};
+  FFolioProjection P{};
+  P.Valid=true;P.RecipeRankBefore=RecipeRankLimit(Before);P.RecipeRankAfter=RecipeRankLimit(After);
+  for(int Track=0;Track<TrackCount;++Track){
+   if(Actions[Track]<0)return {};
+   const int Old=Progress(Track,Actions[Track],Before).Rank,New=Progress(Track,Actions[Track],After).Rank;
+   P.AdvancedTracks+=int(New>Old);P.RankGains+=New-Old;P.Masteries+=MasteryGain(Old,New);
+  }
+  return P;
+ }
  static_assert(Progress(0,2).Remaining==1);
  static_assert(Progress(0,3).Rank==2);
  static_assert(Progress(6,35).Remaining==1);
