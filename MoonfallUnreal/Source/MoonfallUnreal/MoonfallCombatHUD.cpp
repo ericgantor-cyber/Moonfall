@@ -1217,18 +1217,7 @@ void AMoonfallCombatHUD::DrawHUD()
    };
    if(bIslandTrader){
     Names[3]=TEXT("Crafting workshop");Names[5]=TEXT("Learned workshop formulas");
-    const int32 Contract=IslandPreview->NextRegionalContract();
-    const int32 Suggested=IslandPreview->SuggestedRegionalContract();
-    if(Contract>=0) Names[4]=FString::Printf(TEXT("Delivery %d | READY -> tonic"),Contract+1);
-    else if(Suggested<0) Names[4]=TEXT("Regional deliveries 9/9 | complete");
-    else {
-     const unsigned Missing=IslandPreview->GetRegionalDeliveryMissing(Suggested);
-     const TCHAR* Mineral[]={TEXT(""),TEXT("pearls"),TEXT("coral"),TEXT("sea salt")};
-     const TCHAR* Need=(Missing&1u)?TEXT("discovery"):(Missing&2u)?TEXT("fish"):
-       (Missing&4u)?TEXT("moonkelp"):(Missing&8u)?Mineral[MoonfallOceanCrafting::ContractMineral(Suggested)]:
-       (Missing&16u)?TEXT("tonic space"):TEXT("unavailable");
-     Names[4]=FString::Printf(TEXT("Delivery %d | need %s"),Suggested+1,Need);
-    }
+    Names[4]=IslandPreview->GetRegionalDeliveryGuidance(true);
     if(RecipePage==-3){
      Names[0]=!bFormulaLearned?TEXT("Select learned formula"):bWorkshopCombatLocked?FString(TEXT("Inspect | combat")):FormulaQuote.Ready()
        ?FString::Printf(TEXT("Inspect | x%d / +%d output"),SuggestedQuantity,SuggestedQuantity*FormulaQuote.OutputPerCraft)
