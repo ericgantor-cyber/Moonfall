@@ -3214,6 +3214,7 @@ FName AMoonfallEnemy::GetActiveDivineMove(float Now) const
 FMoonfallDivineBodyPose AMoonfallEnemy::GetDivineBodyPose(bool bReduceMotion) const
 {
  FMoonfallDivineBodyPose Result;
+ if(!IsInGameThread())return Result;
  const UWorld* World=GetWorld();
  if(!World||GetNetMode()==NM_DedicatedServer||bReduceMotion||IsActorBeingDestroyed()||
     !ActorHasTag(FName(TEXT("MoonfallDivineBodyPosePreview"))))return Result;
@@ -3235,6 +3236,7 @@ FMoonfallDivineBodyPose AMoonfallEnemy::GetDivineBodyPose(bool bReduceMotion) co
 FMoonfallDivineCombatPose AMoonfallEnemy::GetDivineCombatPose(bool bReduceMotion) const
 {
  FMoonfallDivineCombatPose Result;
+ if(!IsInGameThread())return Result;
  const UWorld* World=GetWorld();
  if(!World||GetNetMode()==NM_DedicatedServer||bReduceMotion||
     !ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview"))))return Result;
@@ -3262,6 +3264,7 @@ FMoonfallDivineCombatPose AMoonfallEnemy::GetDivineCombatPose(bool bReduceMotion
 FMoonfallDivineRecoveryPose AMoonfallEnemy::GetDivineRecoveryPose(bool bReduceMotion) const
 {
  FMoonfallDivineRecoveryPose Result;
+ if(!IsInGameThread())return Result;
  const UWorld* World=GetWorld();
  if(!World||!bBoss||GetNetMode()==NM_DedicatedServer||bReduceMotion||
     !FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed()||
@@ -3294,6 +3297,7 @@ FMoonfallDivineRecoveryPose AMoonfallEnemy::GetDivineRecoveryPose(bool bReduceMo
 FMoonfallDivinePoseSnapshot AMoonfallEnemy::GetDivinePoseSnapshot(bool bReduceMotion) const
 {
  FMoonfallDivinePoseSnapshot Result;
+ if(!IsInGameThread())return Result;
  const UWorld* World=GetWorld();
  if(!World||!bBoss||bReduceMotion||GetNetMode()==NM_DedicatedServer||
     IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f)return Result;
