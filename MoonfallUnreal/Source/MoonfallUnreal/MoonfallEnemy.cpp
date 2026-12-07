@@ -475,8 +475,11 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
  {
   UStaticMeshComponent* Feather=Side==0?DivineFeatherL.Get():DivineFeatherR.Get();
   Feather->SetRelativeRotation(FRotator(0.f,0.f,(Side==0?-1.f:1.f)*DivineFeatherAngle));
-  if(IsValid(DivineWingGlow)&&Feather->GetNumMaterials()==1)Feather->SetMaterial(0,DivineWingGlow);
-  else if(Feather->GetNumMaterials()==1)Feather->SetMaterial(0,nullptr);
+  if(Feather->GetNumMaterials()==1)
+  {
+   UMaterialInterface* DesiredMaterial=IsValid(DivineWingGlow)?DivineWingGlow.Get():Feather->GetStaticMesh()->GetMaterial(0);
+   if(Feather->GetMaterial(0)!=DesiredMaterial)Feather->SetMaterial(0,DesiredMaterial);
+  }
   // Overlay only; keep it hidden at rest to avoid coincident surfaces.
   Feather->SetVisibility(!bReduceMotion&&FMath::Abs(DivineFeatherAngle)>0.8f);
  }
@@ -542,11 +545,14 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
    DivineWingGlow->SetScalarParameterValue(FName(TEXT("TransitionActive")),!bReduceMotion&&bTransition?1.f:0.f);
   }
  }
- else if(IsValid(DivineWingGlow))
+ else
  {
   // Removing the opt-in tag restores the mesh's own material.
-  DivineWings->SetMaterial(0,nullptr);
-  if(bArticulated)DivineRightWing->SetMaterial(0,nullptr);
+  if(IsValid(DivineWingGlow))
+  {
+   DivineWings->SetMaterial(0,nullptr);
+   if(bArticulated)DivineRightWing->SetMaterial(0,nullptr);
+  }
   DivineWingGlow=nullptr;
   DivineWingGlowPhase=0;
  }
@@ -679,7 +685,11 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion)
   return;
  }
  UMaterialInterface* Material=DivineOrnament->GetMaterial(0);
- if(!IsValid(Material))return;
+ if(!IsValid(Material))
+ {
+  if(IsValid(DivineEmbers))DivineEmbers->SetVisibility(false);
+  return;
+ }
  if(!IsValid(DivineEmbers))
  {
   if(!IsValid(AttackTellMarker)||!IsValid(AttackTellMarker->GetStaticMesh()))return;
@@ -707,7 +717,7 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion)
  const float Clock=FMath::Fmod(Now,120.f);
  for(int32 I=0;I<Count;++I)
  {
-  const float Angle=2.f*PI*float(I)/float(Count)+Clock*0.45f;
+  const float Angle=2.f*PI*float(I)/float(Count)+Clock*(18.f*PI/120.f);
   const float Rise=FMath::Fmod(Clock*0.5f+float(I)/float(Count),1.f);
   const float Radius=28.f+8.f*Rise;
   const FVector Position(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,10.f+Rise*45.f);
@@ -724,12 +734,20 @@ void AMoonfallEnemy::RefreshDivineOrnament()
  const bool bVisible=bBoss&&FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed();
  if(DivineOrnament->IsVisible()!=bVisible)DivineOrnament->SetVisibility(bVisible);
  if(!bVisible)return;
+ const bool bAuraEnabled=ActorHasTag(FName(TEXT("MoonfallDivineAuraPreview")));
+ const bool bFlameEnabled=bAuraEnabled&&ActorHasTag(FName(TEXT("MoonfallDivineFlamePreview")));
+ if(!bAuraEnabled&&IsValid(DivineCrownGlow))
+ {
+  DivineOrnament->SetMaterial(0,nullptr);
+  DivineCrownGlow=nullptr;
+ }
+
  // Refresh only the private preview material, never authored shared assets.
  // Use the existing AI clock and committed cast; no new tick or light.
  if(ActorHasTag(FName(TEXT("MoonfallDivineAuraPreview"))) &&
     DivineOrnament->GetNumMaterials()==1)
  {
-  if(UMaterialInstanceDynamic* Aura=Cast<UMaterialInstanceDynamic>(DivineOrnament->GetMaterial(0)))
+  if(UMaterialInstanceDynamic* Aura=DivineCrownGlow.Get(); IsValid(Aura))
   {
    const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
    const bool bClock=FMath::IsFinite(Now)&&Now>=0.f;
@@ -743,7 +761,8 @@ void AMoonfallEnemy::RefreshDivineOrnament()
    Aura->SetScalarParameterValue(FName(TEXT("FlameMotion")),bClock&&bMotion&&ActorHasTag(FName(TEXT("MoonfallDivineFlamePreview")))?1.f:0.f);
   }
  }
- if(DisplayedDivineOrnamentPhase==BossPhase)return;
+ if(DisplayedDivineOrnamentPhase==BossPhase&&bLastCrownAuraEnabled==bAuraEnabled&&bLastCrownFlameEnabled==bFlameEnabled)return;
+ bLastCrownAuraEnabled=bAuraEnabled;bLastCrownFlameEnabled=bFlameEnabled;
  // Discrete, non-flashing phase silhouette. Only the ornament scales.
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
  DivineOrnament->SetRelativeScale3D(FVector(1.f+0.15f*float(Phase-1)));
@@ -780,6 +799,7 @@ void AMoonfallEnemy::RefreshDivineOrnament()
      if(UMaterialInstanceDynamic* Aura=UMaterialInstanceDynamic::Create(Material,DivineOrnament))
      {
       Aura->SetScalarParameterValue(FName(TEXT("AuraStrength")),0.25f+0.15f*float(Phase-1));
+      DivineCrownGlow=Aura;
       DivineOrnament->SetMaterial(0,Aura);
      }
     }
@@ -1306,6 +1326,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   RefreshDivineWings(false);
   RefreshDivineEmbers(false,true);
   RefreshDivineTrails(false,true);
+  if(IsValid(DivineCrownGlow))
+  {
+   for(const FName Control:{FName(TEXT("SignatureActive")),FName(TEXT("TransitionActive")),FName(TEXT("FlameMotion"))})
+    DivineCrownGlow->SetScalarParameterValue(Control,0.f);
+  }
   if (!bBoss || GetNetMode()==NM_DedicatedServer || !IsValid(CharacterRig) ||
       MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))==MoonfallDivineAbilities::God::None) return;
   for (const FName Control : {FName(TEXT("Divine.AuraStrength")),
