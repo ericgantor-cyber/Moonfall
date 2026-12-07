@@ -11,6 +11,7 @@
 #include "MoonfallFishing.h"
 #include "MoonfallRegionalFishing.h"
 #include "MoonfallRegionalDiscovery.h"
+#include "MoonfallRegionalResourceForecast.h"
 #include "MoonfallProfessionProgress.h"
 #include "MoonfallNorthPreviewGameMode.generated.h"
 
@@ -85,6 +86,19 @@ public:
  int32 GetRegionalGathered() const { return Regions.Count(Regions.Harvested); }
  int32 GetRegionalCompleted() const { return Regions.Completed(); }
  int32 GetRegionalMilestones(int32 Id) const { return Regions.Milestones(Id); }
+ FString GetRegionalResourceForecast(int32 Province) const {
+  if(!GetWorld())return FString();
+  const auto P=MoonfallRegionalResourceForecast::Read(Gathering,Schools,Province,Regions.Visited,GetWorld()->GetTimeSeconds());
+  if(!P.Valid)return FString();
+  const TCHAR* Names[]={TEXT(" kelp"),TEXT(" pearl"),TEXT(" coral"),TEXT(" salt")};
+  FString Line=TEXT("Ready:");
+  if(P.ReadyMaterials==0)Line+=TEXT(" none");
+  else for(int I=0;I<4;++I)if(P.ReadyMaterials&(1u<<I))Line+=Names[I];
+  Line+=FString::Printf(TEXT(" | Fish stock %d"),P.SchoolStock);
+  if(P.NextMaterialSeconds>=0.0)Line+=FString::Printf(TEXT(" | Node %.0fs"),FMath::CeilToDouble(P.NextMaterialSeconds));
+  if(P.NextSchoolSeconds>=0.0)Line+=FString::Printf(TEXT(" | School %.0fs"),FMath::CeilToDouble(P.NextSchoolSeconds));
+  return Line;
+ }
  unsigned GetRegionalMilestoneBits(int32 Id) const { return Regions.MilestoneBits(Id); }
  bool HasDeliveredRegionalContract(int32 Id) const { return Workshop.HasDelivered(Id); }
  int32 SuggestedRegionalContract() const {
