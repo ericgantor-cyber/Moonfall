@@ -135,6 +135,23 @@ int main(){
      const int Fish=O::NeedsFish(R)?Qty:0;
      assert(Need.FishRequired==Fish&&Need.FishMissing==(Fish>Stock?Fish-Stock:0));
     }
+  // Gathering advice prefers ready shortages and falls back to earliest renewal.
+  {
+   MoonfallOceanGathering::FCollection AdviceStock{};
+   O::FBatchRequirements AdviceNeed{};
+   AdviceNeed.Valid=true;AdviceNeed.Missing[0]=3;AdviceNeed.Missing[1]=5;
+   assert(O::GatherNext(AdviceNeed,AdviceStock,0).Material==1);
+   for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id)
+    if(MoonfallOceanGathering::MaterialType(Id)==1)AdviceStock.ReadyAt[Id]=20;
+   assert(O::GatherNext(AdviceNeed,AdviceStock,0).Material==0);
+   for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id)
+    if(MoonfallOceanGathering::MaterialType(Id)==0)AdviceStock.ReadyAt[Id]=30;
+   const auto Advice=O::GatherNext(AdviceNeed,AdviceStock,5);
+   assert(Advice.Material==1&&Advice.ReadyNodes==0&&Advice.NextSeconds==15);
+   assert(O::GatherNext(AdviceNeed,AdviceStock,20).ReadyNodes==12);
+   assert(O::GatherNext(AdviceNeed,AdviceStock,-1).Material==-1);
+   assert(O::GatherNext(O::FBatchRequirements{},AdviceStock,0).Material==-1);
+  }
   // Post-batch shortages must reflect the simulated inventory, not live stock.
   {
    MoonfallOceanGathering::FCollection LimitStock{};
