@@ -71,7 +71,10 @@ int main(){
   for(int Family=0;Family<O::FamilyCount;++Family)
    for(int Target=0;Target<=4;++Target)
     for(int Available=0;Available<=5;++Available)
-     assert(O::TrainingPriority(Family,Available,Target)==(Family<=2?std::min(Available,Target):0));
+     {
+      assert(O::TrainingPriority(Family,Available,Target)==(Family<=2?std::min(Available,Target):0));
+      assert(O::RecommendedQuantity(Family,Available,Target)==(Family<=2&&Target>0?std::min(Available,Target):Available));
+     }
   for(int Family=0;Family<O::FamilyCount;++Family)
    for(int Target=1;Target<=4;++Target){
     const int Regular=O::RecommendFormula(Family,10,10,W,C,Gear);
@@ -81,6 +84,11 @@ int main(){
     else{
      const auto A=O::Quote(W,Regular,10,10,C,Gear),B=O::Quote(W,Training,10,10,C,Gear);
      assert(B.Ready()&&O::TrainingPriority(Family,B.Available,Target)>=O::TrainingPriority(Family,A.Available,Target));
+     const int AQ=O::RecommendedQuantity(Family,A.Available,Target),BQ=O::RecommendedQuantity(Family,B.Available,Target);
+     if(AQ==BQ){
+      int AC=0,BC=0;for(int I=0;I<4;++I){AC+=O::MaterialCost(Regular,I)*AQ;BC+=O::MaterialCost(Training,I)*BQ;}
+      assert(BC<=AC);
+     }
     }
    }
   // Requirements remain useful when the requested batch cannot be afforded.
