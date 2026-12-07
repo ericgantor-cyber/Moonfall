@@ -2784,7 +2784,11 @@ int main(){
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
-        self.assertIn("Speaker->SettlementId.IsNone()",helper)
+        eligible=helper.split("const auto Eligible=[]",1)[1].split("};",1)[0]
+        self.assertIn("!Resident->SettlementId.IsNone()",eligible)
+        self.assertIn("if (!Eligible(Speaker)) return;",helper)
+        self.assertIn("!Eligible(Other)",helper)
+        self.assertIn("if(!Eligible(Speaker)||!Eligible(Listener))return;",helper)
         self.assertIn("!Speaker->FactionId.IsNone()",helper)
         self.assertIn("GetNpcRelationship(Other->ResidentId,Speaker->ResidentId,ListenerAttitude)",helper)
         self.assertIn("FMath::Square(300.0)",helper)
