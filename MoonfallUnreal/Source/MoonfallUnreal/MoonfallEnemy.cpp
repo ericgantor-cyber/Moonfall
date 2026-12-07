@@ -126,12 +126,11 @@ void AMoonfallEnemy::ApplyAquaticFrost(float Now) {
 }
 void AMoonfallEnemy::ApplyAquaticStorm(float Now){
  if(!HasAuthority()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!FMath::IsFinite(Now)||Now<0.f
-    ||!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))||!FMath::IsFinite(AquaticStormReadyAt)||Now<AquaticStormReadyAt)return;
- // Never cancel an announced strike or delay initial engagement. Only extend an existing recovery window.
- if(WindupEndsAt>=0.f||!FMath::IsFinite(NextAttackAt)||NextAttackAt<=Now)return;
- const float Bonus=MoonfallAquatic::StormRecoveryBonus(AquaticProfileId);
- if(Bonus<=0.f||!FMath::IsFinite(NextAttackAt+Bonus)||!FMath::IsFinite(Now+MoonfallAquatic::StormCooldown))return;
- NextAttackAt+=Bonus;
+    ||!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))return;
+ if(!MoonfallAquatic::CanExtendStormRecovery(AquaticProfileId,Now,NextAttackAt,
+     AquaticResolvedRecoveryUntil,AquaticStormReadyAt,WindupEndsAt))return;
+ NextAttackAt+=MoonfallAquatic::StormRecoveryBonus(AquaticProfileId);
+ AquaticResolvedRecoveryUntil=NextAttackAt;
  AquaticStormReadyAt=Now+MoonfallAquatic::StormCooldown;
 }
 int32 AMoonfallEnemy::GetAquaticPhase() const {
@@ -1069,6 +1068,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  if (Staggered) {
+  AquaticResolvedRecoveryUntil=-1.f;
   // A successful hit interrupts an enemy's windup, rewarding reactive combat.
   bCompanionAttackCommitted=false;LockedCompanionTarget.Reset();
   CancelDivineSignature();
@@ -1112,6 +1112,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const int32 NextMoveId=MoonfallAquatic::SelectMove(AquaticProfileId,AquaticPhase,AquaticAttackSequence);
    const auto NextMove=MoonfallAquatic::Move(AquaticProfileId,NextMoveId);
    if (!bClear) {
+    AquaticResolvedRecoveryUntil=-1.f;
     WindupEndsAt = -1.f;
     LockedAttackDirection=FVector::ZeroVector;
     NextAttackAt = FMath::Max(NextAttackAt, Now + 0.35f);
@@ -1122,6 +1123,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      const bool bHitEnvelope=MoonfallAquatic::Hits(Move, Target-Position, LockedAttackDirection);
      NextAttackAt = Now + MoonfallAquaticTactics::AttackRecovery(Profile.Recovery,
          MoonfallAquatic::RecoveryScale(AquaticPhase),AquaticCommittedMove!=0,Move.bRadial,bHitEnvelope);
+     AquaticResolvedRecoveryUntil=NextAttackAt;
      RefreshAttackTellMarker(Now, Hero->bReduceMotion);
      if (bHitEnvelope) {
       const bool bParried = Move.bUnblockable
@@ -1137,6 +1139,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     }
     return;
    } else if (DistanceSq <= FMath::Square(NextMove.Reach-20.f) && Now >= NextAttackAt) {
+    AquaticResolvedRecoveryUntil=-1.f;
     AquaticCommittedMove = NextMoveId;
     AquaticAttackSequence = (AquaticAttackSequence + 1) % 6;
     const auto Move = MoonfallAquatic::Move(AquaticProfileId, AquaticCommittedMove);
