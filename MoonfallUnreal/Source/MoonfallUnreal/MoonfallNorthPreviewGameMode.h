@@ -350,7 +350,13 @@ public:
   using namespace MoonfallOceanCrafting;
   const int Family=FormulaFamily(Recipe),Track=ProfessionTrack(Recipe);
   if(Family<0||Family>2||Track<0)return 0;
-  return MoonfallProfessionProgress::NextTrainingTarget(Track,GetProfessionActions(Track),GetDiscoveredProfessionRecipes());
+  return MoonfallProfessionProgress::MasteryTrainingTarget(Track,GetProfessionActions(Track),GetDiscoveredProfessionRecipes());
+ }
+ bool IsOceanMasteryTrainingTarget(int32 Recipe) const {
+  using namespace MoonfallProfessionProgress;
+  const int Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
+  const auto Plan=PlanNextMastery(Track,GetProfessionActions(Track),GetDiscoveredProfessionRecipes());
+  return GetOceanTrainingTarget(Recipe)>0&&Plan.Valid&&Plan.MissingFolios==0;
  }
  bool IsOceanTrainingBankedTarget(int32 Recipe) const {
   using namespace MoonfallProfessionProgress;
