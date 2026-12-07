@@ -8,6 +8,19 @@ inline float Smooth(float X) {
  const float T=X<0.f?0.f:X>1.f?1.f:X;
  return T*T*(3.f-2.f*T);
 }
+enum class Outcome { None, ResolvedInside, ResolvedOutside, Interrupted };
+struct RecoveryPose { float Release=0.f, Settle=0.f, Recoil=0.f; };
+inline RecoveryPose SampleRecovery(Outcome O,float Elapsed,bool ReduceMotion){
+ if(ReduceMotion||!std::isfinite(Elapsed)||Elapsed<0.f)return {};
+ if(O==Outcome::Interrupted){
+  if(Elapsed>=0.25f)return {};
+  return {0.f,0.f,1.f-Smooth(Elapsed/0.25f)};
+ }
+ if(O!=Outcome::ResolvedInside&&O!=Outcome::ResolvedOutside)return {};
+ if(Elapsed>=0.45f)return {};
+ const float T=Elapsed/0.45f;
+ return {1.f-Smooth(T/0.35f),Smooth(T/0.35f)*(1.f-Smooth((T-0.35f)/0.65f)),0.f};
+}
 inline Pose Sample(God G,Move M,float Remaining,float Duration,bool ReduceMotion) {
  const auto* Pool=Moves(G);
  if(ReduceMotion||!Pool||!M.Id||!std::isfinite(Remaining)||!std::isfinite(Duration)
