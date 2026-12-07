@@ -195,6 +195,13 @@ int main(){
    MoonfallFishing::FSchoolStock SupplyBanks[10]{};
    const auto Preferred=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2,3);
    assert(Preferred.Province==3&&Preferred.Ready==32);
+   const auto Multi=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,(1u<<3)|(1u<<4),40,4,1u|(1u<<4));
+   assert(Multi.Count==2&&Multi.Ready==40&&Multi.ExtraStops==0);
+   assert(Multi.Provinces[0]==-1&&Multi.Provinces[1]==3);
+   const auto PartialMulti=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,0u,40,3,1u<<4);
+   assert(PartialMulti.Count==1&&PartialMulti.Ready==32&&PartialMulti.ExtraStops==1);
+   const auto CombinedMulti=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,1u<<3,32,3,1u);
+   assert(CombinedMulti.Count==1&&CombinedMulti.Provinces[0]==-1&&CombinedMulti.ExtraStops==0);
    const auto Combined=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2,3,1u);
    assert(Combined.Province==-1&&Combined.Ready==32);
    const auto Hidden=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,0u,2,-1,1u<<4);
