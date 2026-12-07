@@ -309,6 +309,8 @@ public:
   using namespace MoonfallOceanCrafting;
   if(Q.Recipe!=Recipe||!Q.Valid||!BatchRecipe(Recipe)||Count<1||Count>MaxBatchCrafts)return TEXT("Invalid batch");
   if(Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked)return GetOceanRecipeBlocker(Recipe,Q);
+  const int Limit=EmptyStorageBatchLimit(Recipe);
+  if(Count>Limit)return FString::Printf(TEXT("Max x%d even with empty storage"),Limit);
   const auto Need=GetOceanBatchRequirements(Recipe,Count);
   const TCHAR* Names[]={TEXT("kelp"),TEXT("pearls"),TEXT("coral"),TEXT("salt")};
   FString Missing;
