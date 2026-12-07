@@ -89,11 +89,16 @@ int32 AMoonfallEnemy::GetActiveDefenseCue(float Now) const {
      && !bDivineSignatureActive && ActiveGuardianFootprint<0;
  // Classify only actual committed damage rules, not heavy-attack animation size.
  const bool bAquatic=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+ const bool bPractice=ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
+ const bool bRanged=!bBoss&&!bPractice
+     &&(ActorHasTag(FName(TEXT("MoonfallEnemyRole_Ranged")))
+         ||ActorHasTag(FName(TEXT("MoonfallEnemyRole_Caster"))));
  const auto Defense=MoonfallAttackTellVisual::DefenseCue(
      (bAquatic&&MoonfallAquatic::Move(AquaticProfileId,AquaticCommittedMove).bUnblockable)
          ||(bRegionalCue&&bDungeonBossAttackDodgeOnly),
-     bAquatic||(!bBoss&&bElite&&MoonfallOmniattack::ValidAngle(CommittedSwordAngle))
-         ||(bRegionalCue&&(BossSpecialMove==1||BossSpecialMove==4)),
+     bAquatic||(!bBoss&&!bPractice&&!bRanged&&bElite
+         &&MoonfallOmniattack::ValidAngle(CommittedSwordAngle))
+         ||(bRegionalCue&&!bComboSecondHitActive&&(BossSpecialMove==1||BossSpecialMove==4)),
      bSupportCastCommitted||bCompanionAttackCommitted);
  return static_cast<int32>(Defense);
 }
