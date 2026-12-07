@@ -435,6 +435,30 @@ namespace MoonfallOceanCrafting
         bool Ready()const{return Valid&&Available>0;}
         int BatchOutput()const{return Ready()?Available*OutputPerCraft:0;}
     };
+    // Pure requirements for an explicit quantity, even when the batch
+    // cannot be crafted. Separate from the authoritative transaction quote.
+    struct FBatchRequirements {
+        bool Valid=false;
+        int Required[4]{},Missing[4]{};
+        int FishRequired=0,FishMissing=0;
+    };
+    inline FBatchRequirements BatchRequirements(const FWorkshop& W,int Recipe,int Count,
+        const MoonfallOceanGathering::FCollection& C){
+        FBatchRequirements P{};
+        if(!ValidRecipe(Recipe)||Count<1||Count>MaxBatchCrafts||(Count>1&&!BatchRecipe(Recipe)))return P;
+        P.Valid=true;
+        for(int I=0;I<4;++I){
+            P.Required[I]=MaterialCost(Recipe,I)*Count;
+            const int Stock=W.RemainingMaterial(I,C);
+            const int Available=Stock>0?Stock:0;
+            P.Missing[I]=P.Required[I]>Available?P.Required[I]-Available:0;
+        }
+        P.FishRequired=NeedsFish(Recipe)?Count:0;
+        const int Fish=W.RemainingFish(C);
+        const int AvailableFish=Fish>0?Fish:0;
+        P.FishMissing=P.FishRequired>AvailableFish?P.FishRequired-AvailableFish:0;
+        return P;
+    }
     struct FBatchPreview {
         bool Ready=false;
         int MaterialCost[4]{},FishCost[3]{},Output=0,ResultStock=0;
