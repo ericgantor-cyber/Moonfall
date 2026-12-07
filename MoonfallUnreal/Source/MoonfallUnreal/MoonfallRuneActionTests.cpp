@@ -83,6 +83,29 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
  const auto BlockedQuote=QuoteForgeBatch(BlockedPreview,BlockedProgress,0,Rune::Might,1);
  TestFalse(TEXT("Blocked batch has no successful preview"),BlockedQuote.Ready());
  TestEqual(TEXT("Blocked preview rank"),BlockedQuote.ResultRank,0);
+ // Filter navigation must wrap in either direction, never offer locked
+ // or unaffordable recipes, and return Empty when nothing is craftable.
+ Inventory FilterBag{};ForgeProgress FilterProgress{};
+ for(int I=1;I<RuneCount;++I)FilterBag.Counts[I]=15;
+ for(int Rank=1;Rank<=10;++Rank)for(int Funds=0;Funds<=100;Funds+=5){
+  FilterProgress.Crafts=(Rank-1)*5;
+  for(int Current=0;Current<RuneCount;++Current)for(int Direction:{-1,1}){
+   int Best=0,BestDistance=RuneCount+1;
+   for(int Id=1;Id<RuneCount;++Id){
+    if(!CanForge(FilterBag,FilterProgress,Funds,static_cast<Rune>(Id)))continue;
+    int Distance=(Direction*(Id-Current)+RuneCount)%RuneCount;
+    if(Distance==0)Distance=RuneCount;
+    if(Distance<BestDistance){Best=Id;BestDistance=Distance;}
+   }
+   if(int(NextCraftableForgeRecipe(FilterBag,FilterProgress,Funds,Current,Direction))!=Best){
+    AddError(TEXT("Craftable recipe navigation mismatch"));return false;
+   }
+  }
+ }
+ for(int I=1;I<RuneCount;++I)FilterBag.Counts[I]=MaxOwned;
+ TestTrue(TEXT("Full storage has no craftable recipes"),NextCraftableForgeRecipe(FilterBag,FilterProgress,999,0,1)==Rune::Empty);
+ TestTrue(TEXT("Invalid direction rejected"),NextCraftableForgeRecipe(FilterBag,FilterProgress,999,0,0)==Rune::Empty);
+ TestTrue(TEXT("Invalid current rejected"),NextCraftableForgeRecipe(FilterBag,FilterProgress,999,-1,1)==Rune::Empty);
  ForgeProgress RankProgress{};
  int PriorUnlocked=0;
  for(int Crafts=0;Crafts<=10000;++Crafts){
