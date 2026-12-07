@@ -2735,7 +2735,7 @@ int main() {
     assert(MoonfallProfessionUI::Rows(860)==29);
     assert(MoonfallProfessionUI::Rows(1000)==35);
     assert(MoonfallProfessionUI::Rows(1100)==40);
-    assert(MoonfallProfessionUI::Rows(1200)==42);
+    assert(MoonfallProfessionUI::Rows(1200)==44);
     for(int General=0;General<=40;++General)for(int Specialty=0;Specialty<=40;++Specialty){
      const float Ordinary=MoonfallOceanGathering::SpecializedRecovery(General,Specialty,false);
      const float Prepared=MoonfallOceanGathering::SpecializedRecovery(General,Specialty,true);
@@ -2762,11 +2762,11 @@ int main() {
       assert(SpecialistNode.Collect(0,0,0,General,true,Specialty,Mastered,true));
       assert(SpecialistNode.RemainingCooldown(0,0)==Dedicated);
      }
-    assert(MoonfallProfessionUI::Start(99,2)==40);
-    assert(MoonfallProfessionUI::Step(40,2,1)==40);
-    assert(MoonfallProfessionUI::Step(22,40,-1)==1);
+    assert(MoonfallProfessionUI::Start(99,2)==49);
+    assert(MoonfallProfessionUI::Step(49,2,1)==49);
+    assert(MoonfallProfessionUI::Step(22,40,-1)==10);
     assert(MoonfallProfessionUI::Step(1,40,-1)==0);
-    assert(MoonfallProfessionUI::Step(22,42,-1)==0);
+    assert(MoonfallProfessionUI::Step(22,42,-1)==8);
     for(int Height=280;Height<=2160;++Height) {
      const int Rows=MoonfallProfessionUI::Rows(float(Height));
      int Offset=0;
