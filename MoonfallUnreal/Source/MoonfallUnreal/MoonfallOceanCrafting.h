@@ -233,6 +233,39 @@ namespace MoonfallOceanCrafting
         }
         return FormulaId(Family,Low);
     }
+    // A rank-specific view is the difference between two cumulative prefixes.
+    // Rank 1 has no preceding tier. No extra catalog or mutable index.
+    constexpr int LearnedTierPrefix(int Family,int Rank,unsigned Mask,int Length){
+        if(Rank<1||Rank>10)return 0;
+        return LearnedFamilyPrefix(Family,Rank,Mask,Length)-LearnedFamilyPrefix(Family,Rank-1,Mask,Length);
+    }
+    constexpr int LearnedTierPosition(int Recipe,int Rank,unsigned Mask){
+        if(!Generated(Recipe)||Rank<1||Rank>10||FormulaRank(Recipe)!=Rank||!FormulaKnown(Recipe,Mask))return 0;
+        return LearnedTierPrefix(FormulaFamily(Recipe),Rank,Mask,FormulaVariant(Recipe)+1);
+    }
+    constexpr int LearnedTierAt(int Family,int Rank,unsigned Mask,int Position){
+        if(Position<1||Position>LearnedTierCount(Family,Rank,Mask))return -1;
+        int Low=0,High=FormulasPerProfession-1;
+        while(Low<High){
+            const int Mid=Low+(High-Low)/2;
+            if(LearnedTierPrefix(Family,Rank,Mask,Mid+1)>=Position)High=Mid;
+            else Low=Mid+1;
+        }
+        return FormulaId(Family,Low);
+    }
+    // Preserve the reader's place when changing tiers. Clamp only if
+    // the destination tier has fewer learned formulas.
+    constexpr int BrowseTierPosition(int Recipe,int LearnedRank,unsigned Mask){
+        if(!Generated(Recipe)||LearnedRank<2||LearnedRank>10)return -1;
+        const int Current=FormulaRank(Recipe),Family=FormulaFamily(Recipe);
+        if(Current>LearnedRank||!FormulaKnown(Recipe,Mask))return -1;
+        const int Tier=Current%LearnedRank+1;
+        const int Position=LearnedTierPosition(Recipe,Current,Mask);
+        const int Count=LearnedTierCount(Family,Tier,Mask);
+        return LearnedTierAt(Family,Tier,Mask,Position>Count?Count:Position);
+    }
+    static_assert(LearnedTierPosition(FormulaId(0,0),1,0u)==1);
+    static_assert(LearnedTierAt(0,1,0u,211)==-1);
     // Retain the same material variant if learned in the next profession.
     // Otherwise preserve the learned ordinal, clamped to that family's size.
     constexpr int BrowseLearnedProfession(int Recipe,int Rank,unsigned Mask){

@@ -1143,6 +1143,17 @@ int main(){
      assert(O::LearnedFormulaPosition(Id,Rank,Mask)==(Known&&Tier<=Rank?Expected:0));
      if(Known&&Tier<=Rank){
       assert(O::LearnedFormulaAt(Family,Rank,Mask,Expected)==Id);
+      if(Tier==Rank){
+       const int TierPosition=Hist[Tier];
+       assert(O::LearnedTierPosition(Id,Tier,Mask)==TierPosition);
+       assert(O::LearnedTierAt(Family,Tier,Mask,TierPosition)==Id);
+      }
+      if(Rank>=2){
+       const int NextTier=Tier%Rank+1;
+       const int Jump=O::BrowseTierPosition(Id,Rank,Mask);
+       assert(O::FormulaFamily(Jump)==Family&&O::FormulaRank(Jump)==NextTier&&O::FormulaKnown(Jump,Mask));
+       assert(O::LearnedTierPosition(Jump,NextTier,Mask)==std::min(Hist[Tier],O::LearnedTierCount(Family,NextTier,Mask)));
+      }
       const int Next=O::BrowseLearnedProfession(Id,Rank,Mask);
       assert(O::FormulaFamily(Next)==(Family+1)%O::FamilyCount);
       assert(O::LearnedFormulaPosition(Next,Rank,Mask)>0);
@@ -1159,6 +1170,8 @@ int main(){
   assert(O::LearnedFormulaAt(0,1,0u,0)==-1);
   assert(O::LearnedFormulaAt(0,1,0u,211)==-1);
   assert(O::BrowseLearnedProfession(-1,1,0u)==-1);
+  assert(O::BrowseTierPosition(-1,10,1023u)==-1);
+  assert(O::BrowseTierPosition(O::TreasureFormula(0,0),10,0u)==-1);
  }
  return 0;
 }
