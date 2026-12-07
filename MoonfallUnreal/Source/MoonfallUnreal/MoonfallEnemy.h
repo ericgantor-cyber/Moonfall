@@ -368,7 +368,7 @@ private:
  void ClearDivineFootprint();
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineFootprintMesh;
  void InitializeDivineOrnament();
- void RefreshDivineOrnament();
+ void RefreshDivineOrnament(const FMoonfallDivinePoseSnapshot* RenderSnapshot=nullptr);
  void RefreshDivineEmbers(bool bActive,bool bReduceMotion,const MoonfallDivineCombatVisual::ParticlePose* Choreography=nullptr);
  void RefreshDivineTrails(bool bActive,bool bReduceMotion,const MoonfallDivineCombatVisual::ParticlePose* Choreography=nullptr);
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineTrails;
@@ -384,7 +384,7 @@ private:
  bool bDivineFeatherLoadAttempted=false;
  float DivineFeatherAngle=0.f;
  float DivineFeatherVelocity=0.f;
- void RefreshDivineWings(bool bEncounterActive,float DeltaSeconds=0.f,bool bReduceMotion=true);
+ void RefreshDivineWings(bool bEncounterActive,float DeltaSeconds=0.f,bool bReduceMotion=true,const FMoonfallDivinePoseSnapshot* RenderSnapshot=nullptr);
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineWings;
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineRightWing;
  int32 DisplayedDivineWingPhase = 0;
