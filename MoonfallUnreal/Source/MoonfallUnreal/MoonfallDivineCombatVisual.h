@@ -69,4 +69,26 @@ inline Pose Sample(God G,Move M,float Remaining,float Duration,bool ReduceMotion
  }
  return {Envelope,Braces[Index]*Envelope,Reach*Envelope,Sweep*Envelope,Lifts[Index]*Envelope};
 }
+
+// Secondary ornament motion: bounded offsets only, never a combat transform.
+struct WingPose { float Fold=0.f, Span=1.f, Energy=0.f; };
+inline WingPose SampleWings(God G,Pose A,RecoveryPose R,bool ReduceMotion){
+ if(ReduceMotion||!Moves(G))return {};
+ for(float V:{A.Charge,A.Brace,A.Reach,A.Sweep,A.Lift,R.Release,R.Settle,R.Recoil})
+  if(!std::isfinite(V)||V<0.f||V>1.f)return {};
+ // Reject overlapping layers instead of double-driving the wings.
+ const bool Anticipating=A.Charge>0.f||A.Brace>0.f||A.Reach>0.f||A.Sweep>0.f||A.Lift>0.f;
+ const bool Recovering=R.Release>0.f||R.Settle>0.f||R.Recoil>0.f;
+ if(Anticipating&&Recovering)return {};
+ const int I=static_cast<int>(G)-1;
+ constexpr float Fold[]={19.f,14.f,25.f,29.f};
+ constexpr float Open[]={13.f,19.f,12.f,22.f};
+ constexpr float Recoil[]={9.f,7.f,14.f,17.f};
+ const float Energy=Anticipating?A.Charge:0.7f*R.Release+0.2f*R.Settle;
+ return {Fold[I]*A.Brace-Open[I]*(0.65f*A.Lift+0.35f*A.Sweep+R.Release)
+           +Recoil[I]*R.Recoil,
+         1.f-0.10f*A.Brace+0.12f*A.Lift+0.10f*R.Release-0.08f*R.Recoil,
+         Energy>1.f?1.f:Energy};
+}
+
 }
