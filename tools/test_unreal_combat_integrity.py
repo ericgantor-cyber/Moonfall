@@ -214,5 +214,16 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertLess(respawn.index("TGuardValue<bool> FallbackLoadGuard"),respawn.index("TeleportTo(RespawnCheckpointLocation"))
         self.assertIn("GetWorld()!=FallbackWorld",respawn)
 
+    def test_fast_travel_reentry_and_teleport_lifetime(self):
+        travel = self.hero.split("bool AMoonfallHeroPawn::RequestStrongholdTravel()",1)[1].split(
+            "void AMoonfallHeroPawn::ToggleAtlas()",1)[0]
+        self.assertLess(travel.index("if(bStrongholdTravelInProgress||bRespawnInProgress)"),
+                        travel.index("PendingStrongholdTravelZone=Zone"))
+        self.assertLess(travel.index("TGuardValue<bool> TravelGuard"),travel.index("TeleportTo(Target"))
+        after = travel.split("TeleportTo(Target,GetActorRotation(),false,false);",1)[1]
+        self.assertLess(after.index("GetWorld()!=TravelWorld"),after.index("StopMovementImmediately()"))
+        self.assertIn("if(bAtlasOpen&&!bOptionsOpen",after)
+        self.assertIn("ConsumeMovementInputVector();",after)
+
 if __name__ == "__main__":
     unittest.main()

@@ -1297,6 +1297,7 @@ private:
  // progress has been restored. Never allow nested discovery saves in this phase.
  bool bWorldProgressLoadInProgress = false;
  bool bRespawnInProgress = false;
+ bool bStrongholdTravelInProgress = false;
  bool bWorldProgressSaveInProgress = false;
  // Protect an existing unsupported or unreadable slot from routine autosaves.
  // Cleared only after a supported save has been loaded successfully.

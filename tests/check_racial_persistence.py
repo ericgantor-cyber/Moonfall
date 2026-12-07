@@ -105,7 +105,7 @@ class TestRacialPersistence(unittest.TestCase):
         self.assertIn("|| bWorldProgressLoadInProgress", discover)
         self.assertIn("bWorldProgressLoadInProgress = true;", loader)
         self.assertLess(loader.index("bWorldProgressLoadInProgress = true;"),
-                        loader.index("if (!TeleportTo(SavedCheckpoint"))
+                        loader.index("TeleportTo(SavedCheckpoint"))
         fallback = loader.split("if (!RestoreSafeSpawnLocation()) {", 1)[1].split(
             "UE_LOG(LogTemp, Warning, TEXT(\"Moonfall checkpoint blocked;", 1)[0]
         self.assertIn("bWorldProgressLoadInProgress = false;", fallback)
@@ -255,7 +255,7 @@ class TestRacialPersistence(unittest.TestCase):
                         saver.index("UGameplayStatics::SaveGameToSlot("))
         self.assertLess(startup.index("LoadWorldProgress();"), startup.index("bWorldProgressInitialized = true;"))
         self.assertLess(loader.index("bWorldProgressLoadInProgress = true;"),
-                        loader.index("if (!TeleportTo(SavedCheckpoint"))
+                        loader.index("TeleportTo(SavedCheckpoint"))
         self.assertIn("bWorldProgressLoadInProgress = false;", loader)
         self.assertLess(loader.index("OnHealthChanged(Health, MaxHealth);"),
                         loader.rindex("bWorldProgressLoadInProgress = false;"))
@@ -338,7 +338,9 @@ class TestRacialPersistence(unittest.TestCase):
         saver = self.cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split(
             "bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]
         self.assertIn("FVector ResolvedCheckpoint = SavedCheckpoint;", loader)
-        self.assertIn("if (!TeleportTo(SavedCheckpoint, GetActorRotation(), false, false))", loader)
+        self.assertIn("const bool bTeleported=TeleportTo(SavedCheckpoint, GetActorRotation(), false, false);", loader)
+        self.assertIn("if (!bTeleported) {", loader)
+        self.assertLess(loader.index("if(!CanFinishRestore())return false;"), loader.index("if (!bTeleported) {"))
         self.assertIn("if (!RestoreSafeSpawnLocation()) {", loader)
         self.assertIn("ResolvedCheckpoint = GetActorLocation();", loader)
         self.assertIn("RespawnCheckpointLocation = ResolvedCheckpoint;", loader)
@@ -388,7 +390,9 @@ class TestRacialPersistence(unittest.TestCase):
         self.assertIn("Start->GetActorRotation(), false, false", helper)
         self.assertIn("SavedCheckpoint.ContainsNaN()", loader)
         self.assertIn("SavedCheckpoint.SizeSquared() >= 1.0e14f", loader)
-        self.assertIn("if (!TeleportTo(SavedCheckpoint, GetActorRotation(), false, false))", loader)
+        self.assertIn("const bool bTeleported=TeleportTo(SavedCheckpoint, GetActorRotation(), false, false);", loader)
+        self.assertIn("if (!bTeleported) {", loader)
+        self.assertLess(loader.index("if(!CanFinishRestore())return false;"), loader.index("if (!bTeleported) {"))
         self.assertIn("if (!RestoreSafeSpawnLocation())", loader)
         self.assertIn("bPersistentSaveWritesBlocked = true;", loader)
         self.assertLess(loader.index("SavedCheckpoint.ContainsNaN()"),

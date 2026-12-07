@@ -6008,6 +6008,7 @@ FString AMoonfallHeroPawn::GetStrongholdTravelLabel(int32 Zone) const {
  return TEXT("FAST TRAVEL [A]");
 }
 bool AMoonfallHeroPawn::RequestStrongholdTravel(){
+ if(bStrongholdTravelInProgress||bRespawnInProgress)return false;
  const int32 Zone=AtlasSelectedRegion;
  StrongholdTravelStatus.Reset(); StrongholdTravelStatusZone=Zone;
  const auto Reject=[this](const TCHAR* Reason){
@@ -6075,10 +6076,18 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  }
  if(GetWorld()->OverlapBlockingTestByChannel(Target,GetActorQuat(),ECC_Pawn,FCollisionShape::MakeCapsule(Radius,HalfHeight),Params)
     ||GetWorld()->OverlapBlockingTestByProfile(Target,GetActorQuat(),Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,HalfHeight),Params))return Reject(TEXT("LANDING BLOCKED"));
- if(!TeleportTo(Target,GetActorRotation(),false,false))return Reject(TEXT("LANDING BLOCKED"));
- if(!IsValid(this)||IsActorBeingDestroyed())return true;
- GetCharacterMovement()->StopMovementImmediately();
- ToggleAtlas();
+ // Overlap and presentation callbacks can synchronously re-enter travel,
+ // destroy the pawn or change its active menu. Never dereference old state.
+ TGuardValue<bool> TravelGuard(bStrongholdTravelInProgress,true);
+ UWorld* const TravelWorld=GetWorld();
+ const bool bArrived=TeleportTo(Target,GetActorRotation(),false,false);
+ if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=TravelWorld)return bArrived;
+ if(!bArrived)return Reject(TEXT("LANDING BLOCKED"));
+ if(!FMath::IsFinite(Health)||Health<=0.f)return true;
+ ConsumeMovementInputVector();
+ if(IsValid(GetCharacterMovement()))GetCharacterMovement()->StopMovementImmediately();
+ if(bAtlasOpen&&!bOptionsOpen&&!bInventoryOpen&&!bTalentWebOpen&&!bResidentContextOpen&&!FocusedResident.IsValid())
+  ToggleAtlas();
  return true;
 }
 void AMoonfallHeroPawn::ToggleAtlas() {
@@ -10024,7 +10033,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
 }
 void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
-     ||bWorldProgressSaveInProgress||bRespawnInProgress||!HasAuthority()) return;
+     ||bWorldProgressSaveInProgress||bRespawnInProgress||bStrongholdTravelInProgress||!HasAuthority()) return;
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds())) return;
  TGuardValue<bool> RespawnGuard(bRespawnInProgress,true);
  ReleaseBackpackPointer();
