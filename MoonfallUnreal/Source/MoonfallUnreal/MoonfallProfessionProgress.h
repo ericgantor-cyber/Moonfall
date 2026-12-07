@@ -10,6 +10,13 @@ namespace MoonfallProfessionProgress
  constexpr int MasteryTier(int Rank){return Rank>=1&&Rank<=MaxRank?(Rank-1)/3:0;}
  constexpr int ProvisionHealPercent(int Rank){return 30+3*MasteryTier(Rank);}
  constexpr int TonicDurationSeconds(int Rank){return 120+10*MasteryTier(Rank);}
+ constexpr int FishingSchoolRecovery(int Rank){return 90-5*MasteryTier(Rank);}
+ constexpr int BaitPreservationPercent(int Rank){return 10*MasteryTier(Rank);}
+ constexpr bool PreserveBait(int SmithRank,int Roll){
+  return Roll>=0&&Roll<100&&Roll<BaitPreservationPercent(SmithRank);
+ }
+ static_assert(FishingSchoolRecovery(1)==90&&FishingSchoolRecovery(10)==75);
+ static_assert(!PreserveBait(4,10)&&PreserveBait(4,9)&&!PreserveBait(10,-1));
  static_assert(ProvisionHealPercent(1)==30&&ProvisionHealPercent(10)==39);
  static_assert(TonicDurationSeconds(1)==120&&TonicDurationSeconds(10)==150);
  // Each distinct recovered research folio teaches the next rank recipe.

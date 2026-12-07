@@ -104,5 +104,19 @@ int main(){
   assert(TonicDurationSeconds(Progress(4,Actions,Found).Rank)==120+10*Expected);
  }
  assert(ProvisionHealPercent(-1)==30&&TonicDurationSeconds(11)==120);
+ for(int Found=0;Found<=10;++Found)for(int Actions=0;Actions<=100;++Actions){
+  using namespace MoonfallProfessionProgress;
+  const int FishRank=Progress(0,Actions,Found).Rank;
+  const int SmithRank=Progress(5,Actions,Found).Rank;
+  const int Recovery=FishingSchoolRecovery(FishRank);
+  MoonfallFishing::FSchoolStock Stock{};
+  for(int I=0;I<MoonfallFishing::SchoolCapacity;++I)assert(Stock.Take(0,100.0,Recovery));
+  assert(!Stock.Take(0,100.0+Recovery-0.01,Recovery));
+  assert(Stock.Take(0,100.0+Recovery,Recovery)&&Stock.Used[0]==1);
+  assert(!Stock.Take(1,100.0,74.0)&&Stock.Used[1]==0);
+  int Count=0;
+  for(int Roll=0;Roll<100;++Roll)Count+=int(PreserveBait(SmithRank,Roll));
+  assert(Count==10*((SmithRank-1)/3));
+ }
  return 0;
 }

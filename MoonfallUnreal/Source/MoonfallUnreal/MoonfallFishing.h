@@ -33,10 +33,11 @@ namespace MoonfallFishing
             return SchoolSpecies(Id)>=0 && std::isfinite(Now) && Now>=0 &&
                 (Used[Id]<SchoolCapacity || Now>=RecoverAt[Id]);
         }
-        bool Take(int Id,double Now) {
-            if(!Available(Id,Now)||!std::isfinite(Now+SchoolRecovery)||Now+SchoolRecovery<=Now) return false;
+        bool Take(int Id,double Now,double Recovery=SchoolRecovery) {
+            if(!Available(Id,Now)||!std::isfinite(Recovery)||Recovery<75.0||Recovery>SchoolRecovery
+                ||!std::isfinite(Now+Recovery)||Now+Recovery<=Now) return false;
             if(Used[Id]>=SchoolCapacity) Used[Id]=0;
-            if(++Used[Id]==SchoolCapacity) RecoverAt[Id]=Now+SchoolRecovery;
+            if(++Used[Id]==SchoolCapacity) RecoverAt[Id]=Now+Recovery;
             return true;
         }
     };

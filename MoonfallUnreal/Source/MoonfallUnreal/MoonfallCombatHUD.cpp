@@ -2897,6 +2897,7 @@ void AMoonfallCombatHUD::DrawHUD()
        FString::Printf(TEXT("%s %d/10 | %d/%d"),ProfessionNames[Id],P.Rank,P.WithinRank,P.Required);
       if(Id==3) RankLines[Id]+=FString::Printf(TEXT(" | +%d%% HP"),Preview->GetProvisionHealPercent());
       if(Id==4) RankLines[Id]+=FString::Printf(TEXT(" | %ds tonic"),Preview->GetTonicDurationSeconds());
+      if(Id==5) RankLines[Id]+=FString::Printf(TEXT(" | %d%% bait saved"),Preview->GetBaitPreservationPercent());
      }
      const int32 Pieces=Preview->GetGrottoSetPieces();
      const TCHAR* GearRarities[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
@@ -2927,7 +2928,7 @@ void AMoonfallCombatHUD::DrawHUD()
       FString::Printf(TEXT("LEGENDARY COLLECTION %d/3"),Preview->GetLegendaryFishCount()),
       FString::Printf(TEXT("Dawncrest %s | Stormcoil %s"),Preview->HasLegendaryFish(0)?TEXT("FOUND"):TEXT("--"),Preview->HasLegendaryFish(1)?TEXT("FOUND"):TEXT("--")),
       FString::Printf(TEXT("Abyssal Crown %s"),Preview->HasLegendaryFish(2)?TEXT("FOUND"):TEXT("--")),
-      FString::Printf(TEXT("Bait %d/20 | used on catches"),Preview->GetFishingBaitCount()),
+      FString::Printf(TEXT("Bait %d/20 | Save %d%% | School %ds"),Preview->GetFishingBaitCount(),Preview->GetBaitPreservationPercent(),Preview->GetFishingSchoolRecovery()),
       FString::Printf(TEXT("Regions: visited %d/9 | mastered %d/9"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted()),
       FString::Printf(TEXT("Fish %d/9 | Gather %d/9 | Deliver %d/9"),Preview->GetRegionalFished(),Preview->GetRegionalGathered(),Preview->GetRegionalContractCount()),
       FString::Printf(TEXT("HUNT: %s | %d/6"),HuntRanks[FMath::Clamp(Preview->GetAquaticHuntRank(),0,3)],Preview->GetGrottoGuardianCount()),

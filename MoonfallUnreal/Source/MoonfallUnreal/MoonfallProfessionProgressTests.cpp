@@ -44,6 +44,16 @@ bool FMoonfallProfessionProgressTest::RunTest(const FString& Parameters)
   TestEqual(TEXT("Meal mastery follows discovered rank"),ProvisionHealPercent(R),30+3*((R-1)/3));
   TestEqual(TEXT("Tonic mastery follows discovered rank"),TonicDurationSeconds(Progress(4,Actions,Found).Rank),120+10*((R-1)/3));
  }
+ for(int Rank=1;Rank<=10;++Rank){
+  const int Recovery=FishingSchoolRecovery(Rank);
+  MoonfallFishing::FSchoolStock Stock{};
+  for(int I=0;I<MoonfallFishing::SchoolCapacity;++I)TestTrue(TEXT("School catch"),Stock.Take(0,100.0,Recovery));
+  TestFalse(TEXT("No early replenishment"),Stock.Available(0,100.0+Recovery-0.01));
+  TestTrue(TEXT("School replenishes on mastery deadline"),Stock.Available(0,100.0+Recovery));
+  int Preserved=0;
+  for(int Roll=0;Roll<100;++Roll)Preserved+=int(PreserveBait(Rank,Roll));
+  TestEqual(TEXT("Exact bait preservation chance"),Preserved,BaitPreservationPercent(Rank));
+ }
  TestEqual(TEXT("Repeated sources cannot duplicate recipes"),ExpeditionRecipes(3,3,63),10);
  TestEqual(TEXT("Invalid discovery bits ignored"),ExpeditionRecipes(4,4,64),0);
  TestEqual(TEXT("Banked actions advance after recipe discovery"),Progress(0,27,9).Rank,10);
