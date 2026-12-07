@@ -108,6 +108,37 @@ int main(){
  assert(Overlap.Fold==0.f&&Overlap.Span==1.f&&Overlap.Energy==0.f);
  const auto UnknownWing=SampleWings(God::None,{1,1,1,1,1},{},false);
  assert(UnknownWing.Fold==0.f&&UnknownWing.Span==1.f&&UnknownWing.Energy==0.f);
+ // All crown profiles stay within the authored scale budget and restore
+ // neutral exactly when the pose ends or reduced motion is requested.
+ using MoonfallDivineCombatVisual::SampleCrown;
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  for(int I=0;I<(G==God::Dom?12:8);++I){
+   const auto M=Moves(G)[I];
+   for(int J=0;J<=1000;++J){
+    const float T=float(J)/1000.f;
+    const auto A=Sample(G,M,M.Windup*(1.f-T),M.Windup,false);
+    const auto C=SampleCrown(G,A,{},false);
+    assert(C.Scale>=0.92f&&C.Scale<=1.13f&&C.Energy>=0.f&&C.Energy<=1.f);
+    const auto Static=SampleCrown(G,A,{},true);
+    assert(Static.Scale==1.f&&Static.Energy==0.f);
+    if(J==0||J==1000)assert(C.Scale==1.f&&C.Energy==0.f);
+    for(O Outcome:{O::ResolvedInside,O::ResolvedOutside,O::Interrupted}){
+     const auto R=SampleRecovery(G,M,Outcome,T*(Outcome==O::Interrupted?0.25f:0.45f),false);
+     const auto V=SampleCrown(G,{},R,false);
+     assert(V.Scale>=0.92f&&V.Scale<=1.13f&&V.Energy>=0.f&&V.Energy<=1.f);
+     if(J==1000)assert(V.Scale==1.f&&V.Energy==0.f);
+    }
+   }
+  }
+ }
+ const auto InvalidCrown=SampleCrown(God::Z,{std::numeric_limits<float>::quiet_NaN(),0,0,0,0},{},false);
+ assert(InvalidCrown.Scale==1.f&&InvalidCrown.Energy==0.f);
+ const auto OverlapCrown=SampleCrown(God::Z,{1,1,1,1,1},{1,0,0},false);
+ assert(OverlapCrown.Scale==1.f&&OverlapCrown.Energy==0.f);
+ const auto UnknownCrown=SampleCrown(God::None,{1,1,1,1,1},{},false);
+ assert(UnknownCrown.Scale==1.f&&UnknownCrown.Energy==0.f);
+ assert(SampleCrown(God::Dom,{1,1,1,1,1},{},false).Scale>
+        SampleCrown(God::Z,{1,1,1,1,1},{},false).Scale);
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
