@@ -21,11 +21,12 @@ TIERS = {
 # until the advanced shader variants pass native GPU and visual tests.
 QUALITY = "flat"
 BLEND_SURFACES = False
+BLEND_ROADS = False
 # Explicit regional overrides; unlisted provinces retain their selected tier.
 BLENDS = {1: "SoilStone", 2: "SnowStone", 4: "SoilStone", 6: "SandstoneBasalt"}
 
 
-def main(quality=QUALITY, blend_surfaces=BLEND_SURFACES):
+def main(quality=QUALITY, blend_surfaces=BLEND_SURFACES, blend_roads=BLEND_ROADS):
     import unreal
     world = unreal.EditorLevelLibrary.get_editor_world()
     if not world or world.get_path_name().split(".")[0] != MAP:
@@ -52,13 +53,19 @@ def main(quality=QUALITY, blend_surfaces=BLEND_SURFACES):
         raise ValueError("Unknown material quality: " + str(quality))
     prefix = TIERS[quality]
     # Resolve every final asset before modifying any components. The blend
-    # option deliberately replaces only selected biome surfaces; roads and
-    # landmarks retain the requested quality tier.
+    # options deliberately replace selected biome surfaces and optionally
+    # the road material; landmarks retain the requested quality tier.
     resolved = []
     materials = {}
     for index, (component, name) in enumerate(assignments):
-        asset = ("M_MF_BlendPreview_" + BLENDS[index]
-                 if blend_surfaces and index in BLENDS else prefix + name)
+        if blend_surfaces and index in BLENDS:
+            asset = "M_MF_BlendPreview_" + BLENDS[index]
+        elif blend_roads and index == len(BIOMES):
+            # Shared world-space mask across all existing road instances.
+            # This is weathered road shading, not endpoint-aware blending.
+            asset = "M_MF_BlendPreview_SandstoneBasalt"
+        else:
+            asset = prefix + name
         if asset not in materials:
             material = unreal.EditorAssetLibrary.load_asset(PACKAGE + "/" + asset)
             if not isinstance(material, unreal.MaterialInterface):
@@ -83,7 +90,7 @@ def main(quality=QUALITY, blend_surfaces=BLEND_SURFACES):
             for component, original in reversed(applied):
                 component.set_material(0, original)
             raise
-    unreal.log("Assigned " + quality + " palette; regional blends " + str(bool(blend_surfaces)) + ". Review and save manually.")
+    unreal.log("Assigned " + quality + " palette; regional blends " + str(bool(blend_surfaces)) + "; road blends " + str(bool(blend_roads)) + ". Review and save manually.")
 
 
 if __name__ == "__main__":
