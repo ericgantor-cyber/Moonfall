@@ -66,6 +66,18 @@ int main(){
   const auto MealQuote=O::Quote(W,Meal,4,10,C,Gear);
   assert(O::FormulaRank(Meal)==1&&MealQuote.BatchOutput()==5);
   assert(O::FQuote{}.BatchOutput()==0);
+  for(int Family=0;Family<O::FamilyCount;++Family)
+   for(int Variant:{0,1000,666665}){
+    const int R=O::FormulaId(Family,Variant);
+    assert(O::CraftRowForQuantity(R,1)==0);
+    for(int Qty=2;Qty<=O::MaxBatchCrafts;++Qty){
+     const int Row=O::CraftRowForQuantity(R,Qty);
+     assert(Row>=0&&Row<O::DetailRowCount(R));
+     assert(O::BatchQuantityForRow(R,Row)==Qty);
+    }
+    assert(O::CraftRowForQuantity(R,0)==-1&&O::CraftRowForQuantity(R,6)==-1);
+   }
+  assert(O::CraftRowForQuantity(-1,1)==-1&&O::CraftRowForQuantity(1,2)==-1);
   // Training priority is explicit, capped at the next rank requirement,
   // and does not invent fishing or gathering XP.
   for(int Family=0;Family<O::FamilyCount;++Family)
