@@ -1095,7 +1095,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const bool bValid = IsValid(Preview) && !Preview->IsActorBeingDestroyed()
        && !Position.ContainsNaN() && !Target.ContainsNaN() && !DungeonHomePosition.ContainsNaN()
        && FMath::IsFinite(SelfHomeSq) && FMath::IsFinite(TargetHomeSq);
-   const bool bEngaged = bValid && MoonfallAquaticTactics::CanEngage(
+   const double SelfDepthOffset=Position.Z-DungeonHomePosition.Z;
+   const bool bEngaged = bValid && MoonfallAquaticTactics::WithinHome(SelfHomeSq,SelfDepthOffset,10.0)
+       && MoonfallAquaticTactics::CanEngage(
        bNativeSwim,Hero->bWaterSwimming,Hero->bInsideAirPocket,TargetHomeSq,
        MoonfallOceanEvents::AwarenessRadius(OceanActivity,AquaticProfileId),SelfHomeSq);
    FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallAquaticSight), false);
@@ -1162,7 +1164,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const bool bReposition=MoonfallAquaticTactics::MayReposition(bClear,bRecovering,false);
    const bool bPatrol=MoonfallAquaticTactics::MayPatrol(bNativeSwim&&Hero->bWaterSwimming,
        Hero->bInsideAirPocket,bEngaged,float(FMath::Sqrt(TargetHomeSq)))
-       && MoonfallAquaticTactics::WithinTerritory(SelfHomeSq,MoonfallAquaticTactics::HomeRadius);
+       && MoonfallAquaticTactics::WithinHome(SelfHomeSq,SelfDepthOffset);
    if (bPatrol) {
     const double Angle=MoonfallAquaticTactics::PatrolAngle(Now,Tactics.PatrolRate,GetUniqueID(),AquaticProfileId);
     const float Radius=Tactics.PatrolRadius*MoonfallOceanEvents::PatrolScale(OceanActivity,AquaticProfileId);
@@ -1188,7 +1190,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const float FrostScale=Now<AquaticFrostUntil?MoonfallAquatic::FrostSwimScale(AquaticProfileId):1.f;
     const FVector Step = (Destination-Position).GetClampedToMaxSize(Profile.Speed*SafeAIDelta*SpeedScale*FrostScale);
     if (!Step.IsNearlyZero()) {
-     SetActorRotation(FRotator(0.f, Step.Rotation().Yaw, 0.f));
+     // Pure vertical motion preserves the last horizontal facing.
+     if(!Step.GetSafeNormal2D().IsNearlyZero())
+      SetActorRotation(FRotator(0.f, Step.Rotation().Yaw, 0.f));
      FHitResult MoveHit;
      AddActorWorldOffset(Step, true, &MoveHit);
     }
