@@ -433,6 +433,7 @@ namespace MoonfallOceanCrafting
         unsigned MissingMaterials=0;
         int Recipe=-1,Rank=1,Required=1,Available=0,OutputPerCraft=0;
         bool Ready()const{return Valid&&Available>0;}
+        int BatchOutput()const{return Ready()?Available*OutputPerCraft:0;}
     };
     struct FBatchPreview {
         bool Ready=false;
@@ -490,7 +491,7 @@ namespace MoonfallOceanCrafting
             Seen[SeenCount++]=R;
             const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
             if(!Q.Ready())return;
-            const int Output=Q.OutputPerCraft*Q.Available;
+            const int Output=Q.BatchOutput();
             int Cost=0;for(int I=0;I<4;++I)Cost+=MaterialCost(R,I)*Q.Available;
             if(Output>BestOutput||(Output==BestOutput&&(Cost<BestCost||(Cost==BestCost&&R<Best)))){
                 Best=R;BestOutput=Output;BestCost=Cost;
