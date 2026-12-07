@@ -167,7 +167,7 @@ public:
   const bool bBait=Workshop.Bait>0 && Workshop.Bait<=MoonfallOceanCrafting::BaitCapacity;
   const int32 Rank=MoonfallFishing::Rank(GetEffectiveProfessionActions(0));
   const int32 Bonus=MoonfallRegionalFishing::TrophyBonus(Province,Rank,bSchool)+(bSchool&&Regions.Complete(Province)?2:0);
-  const bool bTrophy=FMath::RandRange(0,99)<MoonfallFishing::TrophyChance(GetEffectiveProfessionActions(0),bSchool,Event,bBait)+Bonus;
+  const bool bTrophy=FMath::RandRange(0,99)<MoonfallFishing::TrophyChance(GetEffectiveProfessionActions(0),bSchool,Event,bBait)+Bonus+MoonfallProfessionProgress::TrophyMasteryBonus(Rank);
   const int32 Legendary=bSchool?MoonfallFishing::LegendarySpecies(GetEffectiveProfessionActions(0),SchoolId,Event,FMath::RandRange(0,99),bBait):-1;
   const int32 BeforeCatch=GetProfessionActions(0);
   const bool bCaught=Gathering.Catch(Event,FMath::RandRange(0,99),bSchool?MoonfallFishing::SchoolSpecies(SchoolId):MoonfallRegionalFishing::Preferred(Province,Rank),bTrophy,Legendary);
@@ -184,6 +184,7 @@ public:
   return bCaught;
  }
  int32 GetFishingBaitCount() const { return Workshop.Bait; }
+ int32 GetFishingTrophyMasteryBonus() const {return MoonfallProfessionProgress::TrophyMasteryBonus(GetProfessionRank(0));}
  int32 GetFishingSchoolRecovery() const {return MoonfallProfessionProgress::FishingSchoolRecovery(GetProfessionRank(0));}
  int32 GetBaitPreservationPercent() const {return MoonfallProfessionProgress::BaitPreservationPercent(GetProfessionRank(5));}
  int32 GetLastFishSpecies() const { return Gathering.LastSpecies; }
