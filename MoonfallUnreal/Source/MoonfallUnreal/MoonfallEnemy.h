@@ -299,6 +299,10 @@ private:
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineFootprintMesh;
  void InitializeDivineOrnament();
  void RefreshDivineOrnament();
+ void InitializeDivineWings();
+ void RefreshDivineWings(bool bEncounterActive);
+ UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineWings;
+ int32 DisplayedDivineWingPhase = 0;
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineOrnament;
  int32 DisplayedDivineOrnamentPhase = 0;
  // Ranged cast sight is cached and throttled, not traced on every AI tick.
