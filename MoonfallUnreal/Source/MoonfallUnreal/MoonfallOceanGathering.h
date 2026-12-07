@@ -11,6 +11,11 @@ namespace MoonfallOceanGathering
     constexpr int GatheringRank(int Harvests) { return Harvests<0?1:Harvests>=36?10:1+Harvests/4; }
     constexpr int ToolTier(int Harvests) { return 1+(GatheringRank(Harvests)-1)/3; }
     constexpr float RecoverySeconds(int Harvests) { return RespawnSeconds-10.f*(ToolTier(Harvests)-1); }
+    // Specialization improves renewal without creating extra materials or XP.
+    constexpr float SpecializedRecovery(int Harvests,int SpecialtyActions,bool Prepared){
+        const float Seconds=RecoverySeconds(Harvests)-5.f*(ToolTier(SpecialtyActions)-1)-(Prepared?15.f:0.f);
+        return Seconds<30.f?30.f:Seconds;
+    }
     constexpr bool IsResource(int Id) { return Id>=0 && Id<NodeCount; }
     constexpr int MaterialType(int Id) { return IsResource(Id)?Id%4:-1; }
     constexpr bool CanCollect(int Id,bool Swimming,bool /*Grounded*/,bool Manual) {
@@ -30,9 +35,9 @@ namespace MoonfallOceanGathering
             return IsResource(Id) && std::isfinite(Now) && Now>=0.0 && Now>=ReadyAt[Id]
                 && Now+RespawnSeconds>Now && Harvested[MaterialType(Id)]<MaxMaterialPerType;
         }
-        bool Collect(int Id,int Event,double Now,int EffectiveHarvests=-1,bool Prepared=false) {
+        bool Collect(int Id,int Event,double Now,int EffectiveHarvests=-1,bool Prepared=false,int SpecialtyActions=0) {
             if(Event<0||Event>2||!Ready(Id,Now)) return false;
-            ReadyAt[Id]=Now+RecoverySeconds(EffectiveHarvests<0?Materials():EffectiveHarvests)-(Prepared?15.f:0.f);
+            ReadyAt[Id]=Now+SpecializedRecovery(EffectiveHarvests<0?Materials():EffectiveHarvests,SpecialtyActions,Prepared);
             ++Harvested[MaterialType(Id)];
             return true;
         }
