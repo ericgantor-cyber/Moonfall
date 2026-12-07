@@ -522,8 +522,9 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
   }
  }
  const FVector Velocity=GetVelocity();
- const float Target=bReduceMotion||Velocity.ContainsNaN()?0.f:
-   FMath::Clamp(float(GetActorQuat().UnrotateVector(Velocity).X)/60.f,-10.f,10.f);
+ const FVector LocalVelocity=Velocity.ContainsNaN()?FVector::ZeroVector:GetActorQuat().UnrotateVector(Velocity);
+ const float Target=bReduceMotion||LocalVelocity.ContainsNaN()?0.f:
+   FMath::Clamp(float(LocalVelocity.X)/60.f,-10.f,10.f);
  // Fixed small substeps keep this cosmetic damped spring stable at low FPS.
  float Remaining=FMath::IsFinite(DeltaSeconds)?FMath::Clamp(DeltaSeconds,0.f,0.1f):0.f;
  if(bReduceMotion||!FMath::IsFinite(DivineFeatherAngle)||!FMath::IsFinite(DivineFeatherVelocity))
@@ -541,7 +542,8 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
   Feather->SetRelativeRotation(FRotator(0.f,0.f,(Side==0?-1.f:1.f)*DivineFeatherAngle));
   if(Feather->GetNumMaterials()==1)
   {
-   UMaterialInterface* DesiredMaterial=IsValid(DivineWingGlow)?DivineWingGlow.Get():Feather->GetStaticMesh()->GetMaterial(0);
+   UMaterialInterface* DesiredMaterial=IsValid(DivineWingGlow)?DivineWingGlow.Get():
+      IsValid(Feather->GetStaticMesh())?Feather->GetStaticMesh()->GetMaterial(0):nullptr;
    if(Feather->GetMaterial(0)!=DesiredMaterial)Feather->SetMaterial(0,DesiredMaterial);
   }
   // Overlay only; keep it hidden at rest to avoid coincident surfaces.
@@ -551,7 +553,12 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
 
 void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds,bool bReduceMotion)
 {
- if(!IsValid(DivineWings))return;
+ if(!IsValid(DivineWings))
+ {
+  if(IsValid(DivineRightWing))DivineRightWing->SetVisibility(false);
+  RefreshDivineFeathers(false,true,0.f);
+  return;
+ }
  const bool bVisible=bEncounterActive&&bBoss&&FMath::IsFinite(Health)&&Health>0.f&&
     !IsActorBeingDestroyed()&&ActorHasTag(FName(TEXT("MoonfallDivineWingPreview")));
  if(DivineWings->IsVisible()!=bVisible)DivineWings->SetVisibility(bVisible);
@@ -727,11 +734,13 @@ void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion)
   const float Progress=FMath::Fmod(Clock*0.4f+float(I%PerSide)/float(PerSide),1.f);
   const UStaticMeshComponent* Wing=bRight&&IsValid(DivineRightWing)?DivineRightWing.Get():DivineWings.Get();
   const FTransform& WingTransform=Wing->GetComponentTransform();
+  if(WingTransform.ContainsNaN()){DivineTrails->SetVisibility(false);return;}
   const FVector Position=WingTransform.TransformPosition(FVector(-30.f-40.f*Progress,
     Sign*Spans[Index]*(0.35f+0.55f*Progress),35.f+25.f*Progress));
   const float Size=0.035f*(1.f-0.65f*Progress);
   const FTransform Pose(WingTransform.GetRotation(),Position,FVector(Size*3.f,Size,Size));
-  DivineTrails->UpdateInstanceTransform(I,Pose,true,I==Count-1,true);
+  if(!DivineTrails->UpdateInstanceTransform(I,Pose,true,I==Count-1,true))
+  {DivineTrails->SetVisibility(false);return;}
  }
  DivineTrails->SetVisibility(true);
 }
@@ -787,7 +796,8 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion)
   const FVector Position(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,10.f+Rise*45.f);
   const float Size=0.025f+0.015f*(1.f-Rise);
   const FTransform Pose(FRotator(0.f,Angle*180.f/PI,0.f),Position,FVector(Size,Size,Size*2.f));
-  DivineEmbers->UpdateInstanceTransform(I,Pose,false,I==Count-1,true);
+  if(!DivineEmbers->UpdateInstanceTransform(I,Pose,false,I==Count-1,true))
+  {DivineEmbers->SetVisibility(false);return;}
  }
  DivineEmbers->SetVisibility(true);
 }
