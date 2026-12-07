@@ -2116,6 +2116,28 @@ int main() {
     }
     FCollection Invalid;
     assert(!Invalid.Collect(4,3,0) && Invalid.Catches()==0);
+    // Invalid collection state never overflows counters or awards resources.
+    for(int Bad:{std::numeric_limits<int>::min(),-1,std::numeric_limits<int>::max()}){
+        FCollection Corrupt{};
+        Corrupt.Harvested[1]=Bad;
+        assert(Corrupt.Materials()==-1&&!Corrupt.Collect(0,0,0));
+        assert(Corrupt.Harvested[0]==0&&Corrupt.ReadyAt[0]==0);
+        Corrupt.Fish[1]=Bad;
+        assert(Corrupt.Catches()==-1&&!Corrupt.CanCatch()&&!Corrupt.Catch(0,0));
+        MoonfallOceanCrafting::FWorkshop Ledger{};
+        assert(Ledger.RemainingFish(Corrupt)==-1&&Ledger.FirstAvailableFish(Corrupt)==-1);
+    }
+    {
+        FCollection Corrupt{};
+        Corrupt.Fish[0]=MaxSessionCatches;
+        Corrupt.Fish[1]=1;
+        assert(Corrupt.Catches()==-1&&!Corrupt.CanCatch());
+        for(double Bad:{std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity(),-std::numeric_limits<double>::infinity()}){
+            Corrupt.ReadyAt[0]=Bad;
+            assert(!Corrupt.Ready(0,10)&&!Corrupt.Collect(0,0,10));
+            assert(Corrupt.RemainingCooldown(0,10)==0);
+        }
+    }
     assert(!CanCollect(4,false,false,true));
     assert(!Invalid.Catch(3,0) && !Invalid.Catch(0,100));
     MoonfallOceanCrafting::FWorkshop Workshop;
