@@ -529,6 +529,11 @@ namespace MoonfallOceanCrafting
     constexpr int TrainingPriority(int Family,int Available,int Target){
         return Family>=0&&Family<=2&&Target>0&&Available>0?(Available<Target?Available:Target):0;
     }
+    constexpr int RecommendedQuantity(int Family,int Available,int Target){
+        const int Training=TrainingPriority(Family,Available,Target);
+        return Training>0?Training:Available>0&&Available<=MaxBatchCrafts?Available:0;
+    }
+    static_assert(RecommendedQuantity(0,5,2)==2&&RecommendedQuantity(3,5,2)==5);
     inline int RecommendFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,unsigned Discoveries=1023u,int TrainingTarget=0){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return -1;
@@ -544,10 +549,16 @@ namespace MoonfallOceanCrafting
             Seen[SeenCount++]=R;
             const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
             if(!Q.Ready())return;
-            const int Output=Q.BatchOutput();
-            int Cost=0;for(int I=0;I<4;++I)Cost+=MaterialCost(R,I)*Q.Available;
             const int Training=TrainingPriority(Family,Q.Available,TrainingTarget);
-            if(Training>BestTraining||(Training==BestTraining&&(Output>BestOutput||(Output==BestOutput&&(Cost<BestCost||(Cost==BestCost&&R<Best)))))){
+            const int Quantity=RecommendedQuantity(Family,Q.Available,TrainingTarget);
+            const int Output=Q.OutputPerCraft*Quantity;
+            int Cost=0;for(int I=0;I<4;++I)Cost+=MaterialCost(R,I)*Quantity;
+            // Training mode minimizes spend for the same attainable progress.
+            // Normal production retains maximum-output-first ordering.
+            const bool BetterTie=Training>0
+                ?Cost<BestCost||(Cost==BestCost&&(Output>BestOutput||(Output==BestOutput&&R<Best)))
+                :Output>BestOutput||(Output==BestOutput&&(Cost<BestCost||(Cost==BestCost&&R<Best)));
+            if(Training>BestTraining||(Training==BestTraining&&BetterTie)){
                 Best=R;BestOutput=Output;BestCost=Cost;BestTraining=Training;
             }
         };
