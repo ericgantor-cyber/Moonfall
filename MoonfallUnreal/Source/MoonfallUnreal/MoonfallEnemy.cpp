@@ -583,7 +583,7 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
  }
 }
 
-void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds,bool bReduceMotion)
+void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds,bool bReduceMotion,const FMoonfallDivinePoseSnapshot* RenderSnapshot)
 {
  if(!IsValid(DivineWings))
  {
@@ -611,8 +611,8 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
  // Existing wing preview remains compatible; the combat pose opt-in adds
  // committed-move choreography without introducing any skeletal dependency.
  const bool bCombatChoreography=ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview")));
- const auto CombatSnapshot=bCombatChoreography&&!bTransition
-    ?GetDivinePoseSnapshot(bReduceMotion):FMoonfallDivinePoseSnapshot{};
+ const auto CombatSnapshot=bCombatChoreography&&!bTransition&&!bReduceMotion&&RenderSnapshot
+    ?*RenderSnapshot:FMoonfallDivinePoseSnapshot{};
  const auto& A=CombatSnapshot.Combat;
  const auto& R=CombatSnapshot.Recovery;
  const auto CombatWings=MoonfallDivineCombatVisual::SampleWings(TransitionGod,
@@ -863,7 +863,7 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion,const M
  DivineEmbers->SetVisibility(true);
 }
 
-void AMoonfallEnemy::RefreshDivineOrnament()
+void AMoonfallEnemy::RefreshDivineOrnament(const FMoonfallDivinePoseSnapshot* RenderSnapshot)
 {
  if(!IsValid(DivineOrnament))return;
  const bool bVisible=bBoss&&FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed();
@@ -881,7 +881,7 @@ void AMoonfallEnemy::RefreshDivineOrnament()
  const float PoseNow=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
  const bool bClock=FMath::IsFinite(PoseNow)&&PoseNow>=0.f;
  const AMoonfallHeroPawn* PoseViewer=CachedHero.Get();
- const bool bStaticPose=!bClock||!IsValid(PoseViewer)||!PoseViewer->IsPlayerControlled()||
+ const bool bStaticPose=!RenderSnapshot||!bClock||!IsValid(PoseViewer)||!PoseViewer->IsPlayerControlled()||
     PoseViewer->IsActorBeingDestroyed()||PoseViewer->bReduceMotion||
     !FMath::IsFinite(PoseViewer->Health)||PoseViewer->Health<=0.f;
  const bool bTransition=bClock&&IsDivinePhaseTransition(PoseNow);
@@ -891,7 +891,7 @@ void AMoonfallEnemy::RefreshDivineOrnament()
  const auto CrownPose=MoonfallDivineTransitionVisual::Sample(static_cast<int>(PoseGod),
     bTransition?BossPhaseMessageUntil-PoseNow:0.f,MoonfallBossPhase::TransitionSeconds,bStaticPose);
  const bool bCombatChoreography=bAuraEnabled&&ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview")));
- const auto Snapshot=bCombatChoreography&&!bTransition?GetDivinePoseSnapshot(bStaticPose):FMoonfallDivinePoseSnapshot{};
+ const auto Snapshot=bCombatChoreography&&!bTransition&&!bStaticPose&&RenderSnapshot?*RenderSnapshot:FMoonfallDivinePoseSnapshot{};
  const auto& A=Snapshot.Combat;
  const auto& R=Snapshot.Recovery;
  const auto CombatCrown=MoonfallDivineCombatVisual::SampleCrown(PoseGod,
@@ -1502,6 +1502,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const auto ClearDivinePresentation = [this]()
  {
   ClearDivineRecoveryPose();
+  RefreshDivineOrnament(); // Null snapshot forces static presentation.
   RefreshDivineWings(false);
   RefreshDivineEmbers(false,true);
   RefreshDivineTrails(false,true);
@@ -1518,7 +1519,6 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (CharacterRig->MaterialScalars.Contains(Control))
     CharacterRig->SetRigMaterialScalar(Control,0.f);
  };
- RefreshDivineOrnament();
  if(!bDivineSignatureActive||!FMath::IsFinite(Health)||Health<=0.f)ClearDivineFootprint();
  if(HasAuthority()&&!HasLiveEncounterParent()){Destroy();return;}
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed()) {
@@ -1588,15 +1588,19 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, Now + 0.35f);
   return;
  }
- RefreshDivineWings(true,SafeAIDelta,Hero->bReduceMotion);
- // One shared sample drives both effects. No extra tick, clock or particle allocation.
+ // Capture once after target validation; all ornament effects use the same pose.
+ FMoonfallDivinePoseSnapshot RenderSnapshot;
+ if(bBoss&&!Hero->bReduceMotion&&ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview"))))
+  RenderSnapshot=GetDivinePoseSnapshot(false);
+ RefreshDivineOrnament(&RenderSnapshot);
+ RefreshDivineWings(true,SafeAIDelta,Hero->bReduceMotion,&RenderSnapshot);
  MoonfallDivineCombatVisual::ParticlePose ParticleMotion;
  if(bBoss&&!Hero->bReduceMotion&&ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview")))&&
     (ActorHasTag(FName(TEXT("MoonfallDivineTrailPreview")))||ActorHasTag(FName(TEXT("MoonfallDivineEmberPreview")))))
  {
   const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
   const bool bTransition=IsDivinePhaseTransition(Now);
-  const auto Snapshot=bTransition?FMoonfallDivinePoseSnapshot{}:GetDivinePoseSnapshot(false);
+  const auto Snapshot=bTransition?FMoonfallDivinePoseSnapshot{}:RenderSnapshot;
   const auto& A=Snapshot.Combat;
   const auto& R=Snapshot.Recovery;
   const float Energy=bTransition?MoonfallDivineTransitionVisual::Sample(static_cast<int>(God),
