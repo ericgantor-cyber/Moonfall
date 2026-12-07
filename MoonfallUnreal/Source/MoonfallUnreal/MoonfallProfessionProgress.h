@@ -67,6 +67,17 @@ namespace MoonfallProfessionProgress
  static_assert(NextRequirement(3,4,0)==NextRankNeed::Folio);
  static_assert(NextRequirement(3,0,1)==NextRankNeed::Training);
  static_assert(NextRequirement(3,36,9)==NextRankNeed::Mastered);
+ // Processing can bank exactly the next rank's required training before
+ // recovering its folio. Do not recommend additional training once banked.
+ constexpr int NextTrainingTarget(int Id,int Actions,int Found){
+  if(Id<0||Id>=TrackCount||Actions<0||Found<0)return 0;
+  const auto P=Progress(Id,Actions,Found);
+  return P.Maxed()||P.RecipeRequired?0:P.Remaining;
+ }
+ static_assert(NextTrainingTarget(3,2,0)==2);
+ static_assert(NextTrainingTarget(3,4,0)==0);
+ static_assert(NextTrainingTarget(3,4,1)==4);
+ static_assert(NextTrainingTarget(3,36,9)==0);
  // Discovering a folio can release previously banked training without
  // granting any additional actions. Report only actual unlocked ranks.
  constexpr int DiscoveryRankGain(int Id,int Actions,int BeforeFound,int AfterFound){
