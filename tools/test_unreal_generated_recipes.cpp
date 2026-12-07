@@ -59,6 +59,19 @@ int main(){
   const int Low=O::RecommendFormula(0,10,10,W,C,Gear);
   assert(O::FormulaRank(Low)==1&&O::Quote(W,Low,10,10,C,Gear).Ready());
   assert(W.CookingCrafts==0&&W.Spent[0]==0&&C.Harvested[0]==1);
+  // Smart selection fills the available stock instead of choosing a
+  // higher-rank recipe that produces fewer total supplies.
+  C.Harvested[0]=24; C.Fish[0]=10;
+  const int Meal=O::RecommendFormula(0,4,10,W,C,Gear);
+  const auto MealQuote=O::Quote(W,Meal,4,10,C,Gear);
+  assert(O::FormulaRank(Meal)==1&&MealQuote.OutputPerCraft*MealQuote.Available==5);
+  C.Harvested[0]=100;
+  const int Bait=O::RecommendFormula(3,10,10,W,C,Gear);
+  const auto BaitQuote=O::Quote(W,Bait,10,10,C,Gear);
+  assert(O::FormulaRank(Bait)==1&&BaitQuote.OutputPerCraft*BaitQuote.Available==20);
+  assert(W.Bait==0&&W.CookingCrafts==0&&W.Spent[0]==0);
+  W.Spent[0]=101;
+  assert(O::RecommendFormula(3,10,10,W,C,Gear)==-1);
  }
  // Compare the optimized selector with the authoritative quote for each output.
  for(int Rank:{1,4,7,10})for(int Quantity:{1,3,5}){
