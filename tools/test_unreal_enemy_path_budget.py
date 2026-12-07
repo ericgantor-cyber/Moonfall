@@ -32,6 +32,20 @@ class EnemyPathBudgetTests(unittest.TestCase):
         self.assertIn("BestWardDistance=AllyDistanceSquared", self.source)
         self.assertIn("BestSupportDistance=AllyDistanceSquared", self.source)
 
+    def test_support_commit_revalidates_positions_before_visibility_and_budget(self):
+        scan = self.source.split("int32 ScannedActors = 0;", 1)[1].split(
+            "if (bParentWinding || MoonfallPackTactics::ShouldYieldAttackSlot", 1)[0]
+        self.assertLess(scan.index("PackOrigin.ContainsNaN()"), scan.index("++ConsideredAllies"))
+        block = self.source.split("// Prefer healing critical allies.", 1)[1].split(
+            "// Alternate quick strikes", 1)[0]
+        trace = block.index("LineTraceSingleByChannel(SupportBlock,CastOrigin,Aim")
+        for check in ("CastOrigin.ContainsNaN()", "Aim.ContainsNaN()",
+                      "FVector::DistSquared2D(CastOrigin,Aim)>=FMath::Square(550.0)",
+                      "FMath::Abs(CastOrigin.Z-Aim.Z)>100.0"):
+            self.assertLess(block.index(check), trace)
+        self.assertLess(trace, block.index("++SupportAttemptsUsed"))
+        self.assertEqual(block.count("LineTraceSingleByChannel("), 1)
+
     def test_only_one_synchronous_path_query_still_cached(self):
         self.assertEqual(self.source.count("Nav->FindPathToLocationSynchronously("), 1)
         self.assertLess(
