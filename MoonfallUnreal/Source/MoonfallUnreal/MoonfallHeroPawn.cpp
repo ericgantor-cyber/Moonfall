@@ -6999,7 +6999,9 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
 int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill, FVector DefeatedLocation, AMoonfallEnemy* DefeatedEnemy)
 {
  if (Health <= 0.f || !GetWorld()) return 0;
+ if(!FMath::IsFinite(Health)||IsActorBeingDestroyed()||DefeatedLocation.ContainsNaN())return 0;
  const float Now = GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now))return 0;
  // A confirmed finisher is combat, not a safe rest window.
  CombatRecoveryEndsAt = FMath::Max(
        FMath::IsFinite(CombatRecoveryEndsAt) ? CombatRecoveryEndsAt : 0.f,
@@ -7009,7 +7011,7 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
    ? FMath::Clamp(FinisherChainWindowSeconds, 0.5f, 10.f) : 4.f;
  const bool bContinueChain = Now >= LastFinisherKillAt && Now - LastFinisherKillAt <= Window;
  FinisherSequenceCount = bContinueChain
-   ? FMath::Min(FinisherSequenceCount + 1, 1000000) : 1;
+   ? FMath::Clamp(FinisherSequenceCount,0,999999)+1 : 1;
  FinisherChainCount = FMath::Min(FinisherSequenceCount, 5);
  LastFinisherKillAt = Now;
  const int32 ChainStep = (FinisherSequenceCount - 1) % 5 + 1;

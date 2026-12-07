@@ -652,6 +652,10 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    NextTacticalRetreatAt = Now + 8.f;
    bRetreatFlankLeft = !bRetreatFlankLeft;
    NextAttackAt = FMath::Max(NextAttackAt, TacticalRetreatUntil + 0.25f);
+   ClearCommittedSupportAction();
+   bCompanionAttackCommitted=false;LockedCompanionTarget.Reset();
+   CommittedSwordAngle=-1;LockedAttackDirection=FVector::ZeroVector;
+   BossWarningEndTime=-1.f;
    WindupEndsAt = -1.f;
    // Wounded elite retreats cancel the pending warning immediately.
    if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
@@ -799,9 +803,18 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     }
    if (AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0))) {
     if (!IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
+    UWorld* const RewardWorld=GetWorld();
+    const auto CanRewardHero=[&](){
+     return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()==RewardWorld
+       &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==RewardWorld
+       &&Hero->IsPlayerControlled()&&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f
+       &&UGameplayStatics::GetPlayerPawn(this,0)==Hero;
+    };
+    if(!CanRewardHero())return;
     DefeatAnimationStyle = FMath::Max(1, Hero->RegisterFinisherKill(bLastHitWasShatter, bBoss, GetActorLocation(), this));
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
         || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
+    if(!CanRewardHero())return;
     const bool bSanctuaryPracticeReward = ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
     if (bSanctuaryPracticeReward) {
      // Practice grants a small one-time-kill reward per actor, not a full
@@ -811,7 +824,9 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
      Hero->AwardExperience(MoonfallQuestXP::EnemyReward(SpawnBalanceLevel,bElite,bBoss));
      if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
          || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
+     if(!CanRewardHero())return;
      Hero->AwardEnemyCoins(SpawnBalanceLevel,bElite,bBoss);
+     if(!CanRewardHero())return;
      Hero->SpawnGroundEquipmentDrop(bElite, bBoss, GetActorLocation());
     }
    }
@@ -822,6 +837,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
 void AMoonfallEnemy::BeginFinisherDefeat(int32 Style)
 {
  if (Health > 0.f || !GetWorld() || DefeatAnimationStartedAt >= 0.f) return;
+ if(!FMath::IsFinite(Health)||IsActorBeingDestroyed()||GetActorLocation().ContainsNaN())return;
  DefeatAnimationStyle = FMath::Clamp(Style, 1, 5);
  const float Now = GetWorld()->GetTimeSeconds();
  if (!FMath::IsFinite(Now)) return;
@@ -852,7 +868,9 @@ void AMoonfallEnemy::TickDefeatAnimation(float DeltaSeconds)
  const float Backward = (bDefeatAnimationShatter ? 160.f : 95.f) * Ease;
  const FVector Offset = -GetActorForwardVector().GetSafeNormal2D() * Backward
    + FVector::UpVector * Launch;
+ if(DefeatAnimationOrigin.ContainsNaN()||Offset.ContainsNaN())return;
  SetActorLocation(DefeatAnimationOrigin + Offset, false);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Body))return;
  Body->SetRelativeRotation(FRotator(Direction * Spin * Ease, 0.f,
    DefeatAnimationStyle == 3 ? Direction * 180.f * Ease : 0.f));
  const float Shrink = FMath::Clamp(1.f - 0.94f * FMath::Pow(T, 2.f), 0.06f, 1.f);

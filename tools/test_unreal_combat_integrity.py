@@ -252,5 +252,23 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("const auto RestoreRecords=PendingWorldLoot;",restore)
         self.assertIn("if(!CanRestoreLoot())return;",restore)
 
+    def test_enemy_retreat_clears_committed_attacks(self):
+        retreat=self.enemy.split("TacticalRetreatUntil = Now + 2.f;",1)[1].split("OnShatterFinisher",1)[0]
+        for token in ("ClearCommittedSupportAction();","LockedCompanionTarget.Reset();",
+                      "CommittedSwordAngle=-1;","BossWarningEndTime=-1.f;"):
+            self.assertIn(token,retreat)
+
+    def test_defeat_rewards_revalidate_player_and_world(self):
+        death=self.enemy.split("const auto CanRewardHero=[&]()",1)[1].split(
+            "void AMoonfallEnemy::BeginFinisherDefeat",1)[0]
+        for token in ("Hero->GetWorld()==RewardWorld","Hero->IsPlayerControlled()",
+                      "GetPlayerPawn(this,0)==Hero","Hero->Health>0.f"):
+            self.assertIn(token,death)
+        self.assertGreaterEqual(death.count("if(!CanRewardHero())return;"),4)
+        animation=self.enemy.split("void AMoonfallEnemy::TickDefeatAnimation",1)[1].split(
+            "bool AMoonfallEnemy::HasLiveEncounterParent",1)[0]
+        self.assertIn("DefeatAnimationOrigin.ContainsNaN()||Offset.ContainsNaN()",animation)
+        self.assertIn("!IsValid(Body)",animation)
+
 if __name__ == "__main__":
     unittest.main()
