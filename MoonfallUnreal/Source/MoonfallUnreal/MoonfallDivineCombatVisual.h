@@ -108,4 +108,26 @@ inline CrownPose SampleCrown(God G,Pose A,RecoveryPose R,bool ReduceMotion){
            -Compression[I]*R.Recoil,Energy>1.f?1.f:Energy};
 }
 
+
+// Keep the particle count constant during combat; modulate only the
+// existing cosmetic instances. No phase-dependent clock speed changes,
+// which would otherwise cause particles to jump when energy changes.
+struct ParticlePose { float TrailLength=1.f, TrailSize=1.f, EmberRadius=1.f, EmberRise=1.f, EmberSize=1.f; };
+inline ParticlePose SampleParticles(God G,Pose A,RecoveryPose R,float TransitionEnergy,bool ReduceMotion){
+ if(ReduceMotion||!Moves(G)||!ValidOrnamentLayers(A,R)||
+    !std::isfinite(TransitionEnergy)||TransitionEnergy<0.f||TransitionEnergy>1.f)return {};
+ if(TransitionEnergy>0.f&&(A.Charge>0.f||A.Brace>0.f||A.Reach>0.f||A.Sweep>0.f||A.Lift>0.f||
+    R.Release>0.f||R.Settle>0.f||R.Recoil>0.f))return {};
+ const int I=static_cast<int>(G)-1;
+ constexpr float Reach[]={0.30f,0.38f,0.24f,0.45f};
+ constexpr float Rise[]={0.25f,0.40f,0.22f,0.45f};
+ const float Drive=0.5f*A.Charge+0.5f*A.Sweep+R.Release+TransitionEnergy;
+ const float Lift=A.Lift+R.Release+TransitionEnergy;
+ return {1.f+Reach[I]*Drive-0.15f*R.Recoil,
+         1.f+0.25f*Drive-0.2f*R.Recoil,
+         1.f+0.20f*Drive-0.10f*R.Recoil,
+         1.f+Rise[I]*Lift-0.10f*R.Recoil,
+         1.f+0.20f*Drive-0.15f*R.Recoil};
+}
+
 }
