@@ -13,6 +13,12 @@ namespace MoonfallOceanGathering
     constexpr float RecoverySeconds(int Harvests) { return RespawnSeconds-10.f*(ToolTier(Harvests)-1); }
     constexpr bool IsResource(int Id) { return Id>=0 && Id<NodeCount; }
     constexpr int MaterialType(int Id) { return IsResource(Id)?Id%4:-1; }
+    // Migration promotes kelp regrowth; hunting exposes salt deposits.
+    // Preserve the ordinary tool progression and a positive respawn floor.
+    constexpr float EventRecoverySeconds(int Harvests,int Id,int Event) {
+        const int Type=MaterialType(Id);
+        return RecoverySeconds(Harvests)-(Event==1&&Type==0?15.f:Event==2&&Type==3?10.f:0.f);
+    }
     constexpr bool CanCollect(int Id,bool Swimming,bool /*Grounded*/,bool Manual) {
         return IsResource(Id) && Swimming && Manual;
     }
@@ -32,7 +38,7 @@ namespace MoonfallOceanGathering
         }
         bool Collect(int Id,int Event,double Now) {
             if(Event<0||Event>2||!Ready(Id,Now)) return false;
-            ReadyAt[Id]=Now+RecoverySeconds(Materials());
+            ReadyAt[Id]=Now+EventRecoverySeconds(Materials(),Id,Event);
             ++Harvested[MaterialType(Id)];
             return true;
         }
