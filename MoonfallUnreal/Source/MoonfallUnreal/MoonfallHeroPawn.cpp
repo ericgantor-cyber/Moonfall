@@ -361,13 +361,17 @@ void AMoonfallHeroPawn::ToggleRunePanel(){
  if(!CanOpenRunePanel())return;
  ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
  RunePanelInstance=IsInventorySelectionVisible()?GetBagItemInstanceId(InventorySelection):0;
- RunePanelSocket=0;RunePanelChoice=0;RuneForgeQuantity=1;bRuneForgeMode=GetRunePanelSocketColor(0)==0;
+ RunePanelSocket=0;RunePanelChoice=0;RuneForgeQuantity=1;bRuneForgeMode=GetRunePanelSocketColor(0)==0;bRuneCraftableOnly=false;
  if(bRuneForgeMode)RunePanelChoice=1;
  RunePanelFeedback.Reset();bRunePanelOpen=true;
 }
 void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
  if(!IsRunePanelOpen()||(Direction!=1&&Direction!=-1))return;
  using namespace MoonfallRuneSockets;
+ if(bRuneForgeMode&&bRuneCraftableOnly){
+  RunePanelChoice=int32(NextCraftableForgeRecipe(RuneLedger.Bag,Jewelcrafting,Salvage,RunePanelChoice,Direction));
+  RunePanelFeedback.Reset();return;
+ }
  for(int I=0;I<RuneCount;++I){
   RunePanelChoice=(RunePanelChoice+RuneCount+Direction)%RuneCount;
   if(bRuneForgeMode){if(RunePanelChoice>0)break;}
@@ -393,9 +397,21 @@ void AMoonfallHeroPawn::StepRunePanelSocket(int32 Direction){
  }
  RunePanelChoice=0;RunePanelFeedback.Reset();
 }
-void AMoonfallHeroPawn::ToggleRuneForgeMode(){
- if(!IsRunePanelOpen())return;
- bRuneForgeMode=!bRuneForgeMode;RunePanelChoice=bRuneForgeMode?1:0;RuneForgeQuantity=1;RunePanelFeedback.Reset();
+void AMoonfallHeroPawn::ToggleRuneForgeMode(int32 Direction){
+ if(!IsRunePanelOpen()||(Direction!=1&&Direction!=-1))return;
+ const int32 Mode=bRuneForgeMode?(bRuneCraftableOnly?2:1):0;
+ SetRunePanelMode((Mode+3+Direction)%3);
+}
+void AMoonfallHeroPawn::SetRunePanelMode(int32 Mode){
+ if(!IsRunePanelOpen()||Mode<0||Mode>2)return;
+ const int32 Previous=bRuneForgeMode?(bRuneCraftableOnly?2:1):0;
+ if(Mode==Previous)return;
+ bRuneForgeMode=Mode!=0;bRuneCraftableOnly=Mode==2;
+ RuneForgeQuantity=1;
+ RunePanelChoice=bRuneForgeMode?1:0;
+ if(bRuneCraftableOnly)
+  RunePanelChoice=int32(MoonfallRuneSockets::NextCraftableForgeRecipe(RuneLedger.Bag,Jewelcrafting,Salvage,0,1));
+ RunePanelFeedback.Reset();
 }
 FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
  using namespace MoonfallRuneSockets;
@@ -404,6 +420,7 @@ FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
  const Rune Choice=static_cast<Rune>(RunePanelChoice);
  ActionStatus Status=ActionStatus::Invalid;
  if(bRuneForgeMode){
+  if(bRuneCraftableOnly&&RunePanelChoice==0)return TEXT("No craftable recipes");
   if(RuneForgeQuantity<1||RuneForgeQuantity>MaxForgeBatch)return TEXT("Invalid craft quantity");
   const auto Quote=QuoteForgeBatch(RuneLedger.Bag,Jewelcrafting,Salvage,Choice,RuneForgeQuantity);
   if(!Quote.Valid)return TEXT("Invalid rune or craft data");
@@ -477,7 +494,7 @@ bool AMoonfallHeroPawn::HandleRunePanelPointer(){
  const float PW=RuneLayout.Width,L=RuneLayout.Left,T=RuneLayout.Top;
  if(X<L||X>L+PW||Y<T||Y>T+280.f)return true;
  if(Y>=T+10.f&&Y<T+40.f&&X>=L+PW-40.f){ToggleRunePanel();return true;}
- if(Y>=T+46.f&&Y<T+78.f){if(X<L+PW*0.5f){if(bRuneForgeMode)ToggleRuneForgeMode();}else if(!bRuneForgeMode)ToggleRuneForgeMode();return true;}
+ if(Y>=T+46.f&&Y<T+78.f){SetRunePanelMode(FMath::Clamp(int32((X-L)*3.f/PW),0,2));return true;}
  if(Y>=T+86.f&&Y<T+126.f&&bRuneForgeMode){
   if(X>=L+PW-100.f&&X<L+PW-50.f)StepRunePanelSocket(-1);
   else if(X>=L+PW-50.f)StepRunePanelSocket(1);
@@ -3069,7 +3086,7 @@ void AMoonfallHeroPawn::ControllerLeftShoulder()
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
  if(StepMasterMenuFocus(-1))return;
- if(IsRunePanelOpen()){ToggleRuneForgeMode();return;}
+ if(IsRunePanelOpen()){ToggleRuneForgeMode(-1);return;}
  if(HasRingNavigationFocus())return;
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bAtlasOpen && bQuestLogOpen && !bOptionsOpen && !bResidentContextOpen && !FocusedResident.IsValid()) { StepQuestLogPage(-1); return; }
@@ -3091,7 +3108,7 @@ void AMoonfallHeroPawn::ControllerRightShoulder()
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
  if(StepMasterMenuFocus(1))return;
- if(IsRunePanelOpen()){ToggleRuneForgeMode();return;}
+ if(IsRunePanelOpen()){ToggleRuneForgeMode(1);return;}
  if(HasRingNavigationFocus())return;
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bAtlasOpen && bQuestLogOpen && !bOptionsOpen && !bResidentContextOpen && !FocusedResident.IsValid()) { StepQuestLogPage(1); return; }
