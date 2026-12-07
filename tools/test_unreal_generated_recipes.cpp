@@ -185,6 +185,21 @@ int main(){
    const auto Partial=O::ForecastSupplyRenewal(RenewalNeed,PartialRoute,RenewalStock,0,0u);
    assert(Partial.FutureUnits==3&&Partial.MissingUnits==5&&Partial.CompleteSeconds<0);
   }
+  // Fishing supply recommendations respect explored banks and live cooldowns.
+  {
+   MoonfallFishing::FSchoolStock SupplyBanks[10]{};
+   const auto Preferred=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2,3);
+   assert(Preferred.Province==3&&Preferred.Ready==32);
+   assert(MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,0u,2,3).Province==-1);
+   for(int I=0;I<MoonfallFishing::SchoolCount;++I){
+    SupplyBanks[0].Used[I]=MoonfallFishing::SchoolCapacity;SupplyBanks[0].RecoverAt[I]=30;
+    SupplyBanks[4].Used[I]=MoonfallFishing::SchoolCapacity;SupplyBanks[4].RecoverAt[I]=10;
+   }
+   const auto Wait=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2);
+   assert(Wait.Province==3&&Wait.Ready==0&&Wait.NextSeconds==10);
+   assert(MoonfallFishing::RecommendFishingSupply(SupplyBanks,10,1u<<3,2).Ready==32);
+   assert(MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,511u,0).Province==-2);
+  }
   // An itinerary cannot count a region twice or invent undiscovered supply.
   {
    MoonfallOceanGathering::FCollection RouteStock{};
