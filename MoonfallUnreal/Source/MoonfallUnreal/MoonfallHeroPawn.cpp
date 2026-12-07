@@ -357,10 +357,11 @@ bool AMoonfallHeroPawn::CanOpenRunePanel() const{
 }
 void AMoonfallHeroPawn::ToggleRunePanel(){
  if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
- if(IsRunePanelOpen()){bRunePanelOpen=false;RunePanelFeedback.Reset();return;}
+ if(IsRunePanelOpen()){bRunePanelOpen=false;RunePrepBookmark.Clear();RunePanelFeedback.Reset();return;}
  if(!CanOpenRunePanel())return;
  ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
  RunePanelInstance=IsInventorySelectionVisible()?GetBagItemInstanceId(InventorySelection):0;
+ RunePrepBookmark.Clear();
  RunePanelSocket=0;RunePanelChoice=0;RuneForgeQuantity=1;bRuneForgeMode=GetRunePanelSocketColor(0)==0;bRuneCraftableOnly=false;
  if(bRuneForgeMode)RunePanelChoice=1;
  RunePanelFeedback.Reset();bRunePanelOpen=true;
@@ -408,6 +409,7 @@ void AMoonfallHeroPawn::SetRunePanelMode(int32 Mode){
  if(!IsRunePanelOpen()||Mode<0||Mode>2)return;
  const int32 Previous=bRuneForgeMode?(bRuneCraftableOnly?2:1):0;
  if(Mode==Previous)return;
+ RunePrepBookmark.Clear();
  bRuneForgeMode=Mode!=0;bRuneCraftableOnly=Mode==2;
  RuneForgeQuantity=1;
  RunePanelChoice=bRuneForgeMode?1:0;
@@ -418,13 +420,16 @@ void AMoonfallHeroPawn::SetRunePanelMode(int32 Mode){
 void AMoonfallHeroPawn::OpenRunePrerequisite(){
  if(!IsRunePanelOpen()||!bRuneForgeMode)return;
  using namespace MoonfallRuneSockets;
- const auto Plan=GetRuneForgeQuote().MaterialPlan;
- if(!Plan.Valid||!ValidRune(Plan.NextPrerequisite)||Plan.NextPrerequisiteCount<1)return;
+ if(!CanChangeRunes())return;
+ Rune Selection=Rune::Empty;int Count=0;
+ const bool Returning=RunePrepBookmark.Active();
+ if(Returning){if(!RunePrepBookmark.Return(Selection,Count))return;}
+ else if(!RunePrepBookmark.Begin(static_cast<Rune>(RunePanelChoice),RuneForgeQuantity,
+     GetRuneForgeQuote().MaterialPlan,Selection,Count))return;
  // Explicit navigation only. Keep crafting a separate confirmation.
  bRuneCraftableOnly=false;
- RunePanelChoice=int32(Plan.NextPrerequisite);
- RuneForgeQuantity=FMath::Clamp(Plan.NextPrerequisiteCount,1,MaxForgeBatch);
- RunePanelFeedback.Reset();
+ RunePanelChoice=int32(Selection);RuneForgeQuantity=Count;
+ RunePanelFeedback=Returning?FString(TEXT("Original recipe restored")):FString(TEXT("Prepare materials | H: return to goal"));
 }
 FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
  using namespace MoonfallRuneSockets;
