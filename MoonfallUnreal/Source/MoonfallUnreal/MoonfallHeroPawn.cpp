@@ -6143,14 +6143,14 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
- if(IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f||bOptionsOpen)return;
+ if(IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<0.f||bOptionsOpen)return;
  if(HandleMasterMenuShortcut(MoonfallMasterMenu::Inventory))return;
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
  if (bResidentContextOpen||FocusedResident.IsValid()) CloseResidentContext();
- if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||bResidentContextOpen||bOptionsOpen || !FMath::IsFinite(Health) || Health <= 0.f) return;
+ if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||bResidentContextOpen||bOptionsOpen || !FMath::IsFinite(Health) || Health < 0.f) return;
  if (!bInventoryOpen) {
   StopJumping();
   if (GetCharacterMovement()) GetCharacterMovement()->StopMovementImmediately();
@@ -6166,7 +6166,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
  bInventoryOpen = !bInventoryOpen;
  if(bInventoryOpen)NotifyGuardModalEntry(this);
  if(!bInventoryOpen)CloseInventorySearch();
- if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<0.f)return;
  bInventoryScrollbarDragging = false;
  ClearRingNavigationFocus();
  ClearRingPointerDrag();

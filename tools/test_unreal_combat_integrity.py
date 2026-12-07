@@ -178,12 +178,15 @@ class CombatIntegrityTests(unittest.TestCase):
                       "ConsumeMovementInputVector();", "ClearRingPointerDrag();"):
             self.assertIn(token, defeat)
 
-    def test_inventory_cannot_reopen_on_defeat(self):
+    def test_inventory_remains_accessible_at_zero_health(self):
         inventory = self.hero.split("void AMoonfallHeroPawn::ToggleInventory()", 1)[1].split(
             "void AMoonfallHeroPawn::EquipSelectedInventoryItem()", 1)[0]
-        self.assertLess(inventory.index("Health<=0.f"), inventory.index("HandleMasterMenuShortcut"))
+        self.assertLess(inventory.index("Health<0.f"), inventory.index("HandleMasterMenuShortcut"))
+        self.assertNotIn("Health<=0.f", inventory.replace(" ", ""))
         self.assertIn("bResidentContextOpen||FocusedResident.IsValid()", inventory)
         self.assertIn("ConsumeMovementInputVector();", inventory)
+        self.assertIn("bInventoryOpen = !bInventoryOpen;", inventory)
+        self.assertIn("PC->bShowMouseCursor = bInventoryOpen;", inventory)
 
     def test_respawn_reentry_and_modal_input_are_guarded(self):
         respawn = self.hero.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1]
