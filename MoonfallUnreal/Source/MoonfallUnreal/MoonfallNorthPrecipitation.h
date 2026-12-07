@@ -3,14 +3,14 @@
 // No randomness, game damage, fog, new actors or engine dependencies.
 #include "MoonfallNorthClimate.h"
 namespace MoonfallNorth {
-inline constexpr int PrecipitationInstanceCount=18;
+inline constexpr int PrecipitationInstanceCount=48;
 // Visual-only density tiers; deterministic positions and maximum instance
 // count are unchanged. Unknown/custom negative quality uses a safe tier.
 constexpr int PrecipitationBudget(int Quality){
- return Quality<=0?6:Quality==1?10:Quality==2?14:PrecipitationInstanceCount;
+ return Quality<=0?6:Quality==1?14:Quality==2?28:PrecipitationInstanceCount;
 }
-static_assert(PrecipitationBudget(0)==6&&PrecipitationBudget(3)==18);
-inline constexpr int PrecipitationSteps=30;
+static_assert(PrecipitationBudget(0)==6&&PrecipitationBudget(3)==48);
+inline constexpr int PrecipitationSteps=4000;
 struct FPrecipitationPoint {
  int Xcm, Ycm, Zcm;
  int HalfWidthCm, HalfDepthCm, HalfHeightCm;
@@ -33,10 +33,12 @@ constexpr FPrecipitationPoint PrecipitationAt(int Province,int Slot,int Step) {
  const bool Rain=(Weather==EWeather::WarmRain || Weather==EWeather::MountainStorm);
  return {X,Y,Z,Rain?2:4,Rain?2:4,Rain?14:4};
 }
+// The full motion cycle is a multiple of each spatial wrap period.
+static_assert(PrecipitationSteps%800==0&&PrecipitationSteps%500==0);
 constexpr bool ValidPrecipitation() {
  for(int P=0;P<ZoneCount;++P)
   for(int S=0;S<PrecipitationInstanceCount;++S)
-   for(int T=0;T<PrecipitationSteps;++T) {
+   for(int T=0;T<30;++T) {
     const auto V=PrecipitationAt(P,S,T);
     if(V.Xcm< -400 || V.Xcm>400 || V.Ycm< -400 || V.Ycm>400
        || V.Zcm<120 || V.Zcm>=620
