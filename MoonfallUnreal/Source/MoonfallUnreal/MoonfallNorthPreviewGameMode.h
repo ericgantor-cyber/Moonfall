@@ -191,6 +191,7 @@ public:
  }
  bool ConsumeProvision() { const bool OK=HasAuthority()&&Workshop.ConsumeProvision(); bProfessionDirty|=OK; return OK; }
  unsigned GetFormulaDiscoveryMask() const {return MoonfallOceanCrafting::TreasureMask(WreckClaims,CaveClaims,GrottoGear.Claims);}
+ int32 GetRecoveredWorkshopFormulaCount() const {return 7*MoonfallProfessionProgress::CountBits(GetFormulaDiscoveryMask());}
  FString GetFormulaDiscoveryLabel(int32 Recipe) const {
   const int32 Source=MoonfallOceanCrafting::TreasureSource(Recipe);
   if(Source<0)return FString();

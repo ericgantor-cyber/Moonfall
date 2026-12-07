@@ -1222,7 +1222,7 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[4]=FString::Printf(TEXT("Delivery %d | need %s"),Suggested+1,Need);
     }
     if(RecipePage==-3){
-     Names[0]=TEXT("Inspect selected formula");Names[1]=TEXT("Next treasure formula");Names[2]=TEXT("Next formula");
+     Names[0]=TEXT("Inspect selected formula");Names[1]=FString::Printf(TEXT("Treasure formulas %d/70 | Next"),IslandPreview->GetRecoveredWorkshopFormulaCount());Names[2]=TEXT("Next formula");
      Names[3]=TEXT("Previous same profession");Names[4]=TEXT("Next same profession");
      Names[5]=TEXT("Find craftable formula");Names[6]=TEXT("Same profession +4,000");Names[7]=TEXT("Next profession");Names[8]=TEXT("Back to merchant");
     }else if(RecipePage==-2){
@@ -2517,7 +2517,9 @@ void AMoonfallCombatHUD::DrawHUD()
         NextUnlock>Hero->GetRunecraftingRecipeRankLimit()?FString::Printf(TEXT("Find rank recipe | Dungeon treasure (%d/9)"),Hero->GetRunecraftingRecipeRankLimit()-1):
         FString::Printf(TEXT("Recipes %d/%d | R%d in %d crafts"),Unlocked,RuneCount-1,NextUnlock,Hero->GetCraftsUntilJewelcraftingRank(NextUnlock))):
         FString::Printf(TEXT("Recipes %d/%d unlocked"),Unlocked,RuneCount-1);
-    DrawText(Hero->bRuneFormulaMode?(Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+1?
+    DrawText(Hero->bRuneFormulaMode?(Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+2?
+      FString::Printf(TEXT("Recovered %d/360 | %s"),Hero->GetRecoveredRuneFormulaCount(),*Hero->GetRuneFormulaDiscoveryLabel(Hero->RuneFormulaId)):
+      Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+1?
       Hero->GetRuneFormulaDiscoveryLabel(Hero->RuneFormulaId):Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount?
       FString::Printf(TEXT("%d/%d | SMART: choose rune"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count):
       FString::Printf(TEXT("%d/%d | %s"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count,
@@ -5353,8 +5355,9 @@ void AMoonfallCombatHUD::DrawHUD()
   if(Collected.IsValid()&&Collected.Slot<MoonfallEquipmentLayout::ActiveSlotCount
       &&FMath::IsFinite(PickupAge)&&PickupAge>=0.f&&PickupAge<=6.f){
    const FString Gain=Hero->LastCollectedEquipmentGain>0?FString::Printf(TEXT(" | Upgrade +%d"),Hero->LastCollectedEquipmentGain):FString();
-   HudText(FString::Printf(TEXT("Collected: %s %s T%d%s"),RarityNames[Collected.Rarity],
-       InventorySlotNames[Collected.Slot],Collected.Tier,*Gain),
+   const FString Pickup=Hero->LastCollectedRuneFormula>=0?FString::Printf(TEXT("Collected %s | Recipe #%d"),InventorySlotNames[Collected.Slot],Hero->LastCollectedRuneFormula+1):
+     FString::Printf(TEXT("Collected: %s %s T%d%s"),RarityNames[Collected.Rarity],InventorySlotNames[Collected.Slot],Collected.Tier,*Gain);
+   HudText(Pickup,
        FLinearColor(0.95f,0.84f,0.47f),24.f,HudViewport.Height-55.f,nullptr,0.8f);
   }else if (Hero->InventoryItemCodes.Num() > 0) {
    HudText(FString::Printf(TEXT("Last drop: %s Tier %d (%+d vs equipped)"),

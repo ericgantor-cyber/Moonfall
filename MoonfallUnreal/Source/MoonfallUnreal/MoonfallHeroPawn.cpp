@@ -285,7 +285,10 @@ int32 AMoonfallHeroPawn::GetLooseRuneCount(int32 RuneId) const{
 }
 bool AMoonfallHeroPawn::IsRuneFormulaKnown(int32 Id) const{
  const int32 Key=MoonfallGeneratedRecipes::TreasureKey(Id);
- return Key<0||(DungeonTreasureStates.IsValidIndex(Key)&&DungeonTreasureStates[Key]==-1);
+ return Id>=0&&Id<MoonfallGeneratedRecipes::Count&&(Key<0||(DungeonTreasureStates.IsValidIndex(Key)&&DungeonTreasureStates[Key]==-1));
+}
+int32 AMoonfallHeroPawn::GetRecoveredRuneFormulaCount() const{
+ return MoonfallGeneratedRecipes::CountRecovered([this](int Id){return IsRuneFormulaKnown(Id);});
 }
 FString AMoonfallHeroPawn::GetRuneFormulaDiscoveryLabel(int32 Id) const{
  const int32 Key=MoonfallGeneratedRecipes::TreasureKey(Id);
@@ -414,7 +417,11 @@ void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
  using namespace MoonfallRuneSockets;
  if(bRuneFormulaMode){
   using namespace MoonfallGeneratedRecipes;
-  if(RuneFormulaStep==StepCount+1){
+  if(RuneFormulaStep==StepCount+2){
+   const int32 Recovered=BrowseRecovered(RuneFormulaId,Direction,[this](int Id){return IsRuneFormulaKnown(Id);});
+   if(Recovered<0){RunePanelFeedback=TEXT("No recovered treasure formulas");return;}
+   RuneFormulaId=Recovered;RunePanelFeedback.Reset();
+  }else if(RuneFormulaStep==StepCount+1){
    RuneFormulaId=BrowseTreasure(RuneFormulaId,Direction);RunePanelFeedback.Reset();
   }else if(RuneFormulaStep==StepCount){
    const int32 OutputIndex=(RuneFormulaId%OutputCount+OutputCount+Direction)%OutputCount;
@@ -487,7 +494,7 @@ void AMoonfallHeroPawn::OpenRunePrerequisite(){
  if(!CanChangeRunes())return;
  if(bRuneFormulaMode){
   using namespace MoonfallGeneratedRecipes;
-  RuneFormulaStep=(RuneFormulaStep+1)%(StepCount+2);
+  RuneFormulaStep=(RuneFormulaStep+1)%(StepCount+3);
   RunePanelFeedback.Reset();
   if(RuneFormulaStep==StepCount){
    const auto F=Decode(RuneFormulaId);
@@ -497,6 +504,10 @@ void AMoonfallHeroPawn::OpenRunePrerequisite(){
   }else if(RuneFormulaStep==StepCount+1){
    RuneFormulaId=BrowseTreasure(RuneFormulaId,1);
    RunePanelChoice=int32(Decode(RuneFormulaId).Output);
+  }else if(RuneFormulaStep==StepCount+2){
+   const int32 Recovered=BrowseRecovered(-1,1,[this](int Id){return IsRuneFormulaKnown(Id);});
+   if(Recovered<0){RuneFormulaStep=0;RunePanelFeedback=TEXT("No recovered treasure formulas");}
+   else{RuneFormulaId=Recovered;RunePanelChoice=int32(Decode(RuneFormulaId).Output);}
   }
   return;
  }
@@ -7425,6 +7436,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
  }
  // Publish pickup feedback only after the inventory and claim are durable.
  LastCollectedEquipmentCode=ItemCode;
+ LastCollectedRuneFormula=MoonfallGeneratedRecipes::TreasureFormula(DungeonTreasureKey);
  LastCollectedEquipmentAt=GetWorld()->GetTimeSeconds();
  LastCollectedEquipmentGain=0;
  if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount){

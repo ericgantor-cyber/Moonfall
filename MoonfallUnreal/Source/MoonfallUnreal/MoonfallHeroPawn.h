@@ -902,6 +902,7 @@ public:
  // Confirmed collection feedback is transient and independent of drop rolls.
  int32 LastCollectedEquipmentCode=0;
  int32 LastCollectedEquipmentGain=0;
+ int32 LastCollectedRuneFormula=-1;
  float LastCollectedEquipmentAt=-1000.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") TArray<int32> InventoryItemCodes;
  UFUNCTION(BlueprintPure, Category="Moonfall|Loot") int64 GetBagItemInstanceId(int32 Index) const;
@@ -910,6 +911,7 @@ public:
  int32 GetJewelcraftingRankProgress() const;
  int32 GetRunecraftingRecipeRankLimit() const;
  bool IsRuneFormulaKnown(int32 Id) const;
+ int32 GetRecoveredRuneFormulaCount() const;
  FString GetRuneFormulaDiscoveryLabel(int32 Id) const;
  MoonfallRuneSockets::ForgeProgress GetRunecraftingProgress() const;
  int32 GetUnlockedRuneRecipeCount() const;

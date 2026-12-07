@@ -27,6 +27,16 @@ namespace MoonfallGeneratedRecipes {
   return Id;
  }
  static_assert(TreasureKey(TreasureFormula(418))==418&&TreasureFormula(419)==-1);
+ constexpr int TreasureCount=360;
+ template<class Known> inline int CountRecovered(Known IsKnown){
+  int N=0;for(int Key=0;Key<TreasureSlots;++Key){const int Id=TreasureFormula(Key);if(Id>=0&&IsKnown(Id))++N;}
+  return N;
+ }
+ template<class Known> inline int BrowseRecovered(int Id,int Direction,Known IsKnown){
+  if(Direction!=1&&Direction!=-1)return -1;
+  for(int I=0;I<TreasureCount;++I){Id=BrowseTreasure(Id,Direction);if(IsKnown(Id))return Id;}
+  return -1;
+ }
  constexpr int StepCount=5;
  constexpr int StepSize(int Mode){return Mode==0?1:Mode==1?OutputCount:Mode==2?OutputCount*10:Mode==3?OutputCount*100:Mode==4?OutputCount*1000:1;}
  constexpr int NextStep(int Mode){return Mode>=0&&Mode<StepCount?(Mode+1)%StepCount:0;}

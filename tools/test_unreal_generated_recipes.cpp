@@ -207,5 +207,15 @@ int main(){
    }
   }
  }
+ for(int Key=0;Key<G::TreasureSlots;++Key){
+  const int Only=G::TreasureFormula(Key);
+  if(Only<0)continue;
+  const auto Known=[Only](int Id){return Id==Only;};
+  assert(G::CountRecovered(Known)==1);
+  assert(G::BrowseRecovered(-1,1,Known)==Only);
+  assert(G::BrowseRecovered(Only,-1,Known)==Only);
+ }
+ assert(G::BrowseRecovered(-1,1,[](int){return false;})==-1);
+ assert(G::CountRecovered([](int){return true;})==360);
  return 0;
 }
