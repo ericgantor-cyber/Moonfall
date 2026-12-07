@@ -48,7 +48,7 @@ def main():
     edit = unreal.MaterialEditingLibrary
     assets.make_directory(PACKAGE)
     for name, color, roughness, metallic in PROFILES:
-        asset_name = "M_MF_RoughnessPreview_" + name
+        asset_name = "M_MF_BumpPreview_" + name
         path = PACKAGE + "/" + asset_name
         if assets.does_asset_exist(path):
             unreal.log("Existing material preserved: " + path)
@@ -89,6 +89,45 @@ return 1.0 + pattern * fade * %s;
                 if not edit.connect_material_expressions(source, "", target, pin):
                     raise RuntimeError("Detail connection failed: " + name + " " + pin)
             nodes = [(shaded, unreal.MaterialProperty.MP_BASE_COLOR)]
+            # Perturb the geometric world normal using the screen-space
+            # gradient of the filtered height signal. No mesh displacement.
+            mat.set_editor_property("tangent_space_normal", False)
+            geometric = edit.create_material_expression(
+                mat, unreal.MaterialExpressionVertexNormalWS, -900, 380)
+            bump = edit.create_material_expression(
+                mat, unreal.MaterialExpressionCustom, -160, 380)
+            bump.set_editor_property("description", "Bounded surface gradient normal")
+            bump.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+            bump.set_editor_property("code", """
+float3 n = normalize(Geometric);
+float3 dx = ddx(Position);
+float3 dy = ddy(Position);
+float3 r1 = cross(dy, n);
+float3 r2 = cross(n, dx);
+float det = dot(dx, r1);
+if (abs(det) < 0.00001) return n;
+float3 gradient = (r1 * ddx(Height) + r2 * ddy(Height)) / det;
+gradient -= n * dot(n, gradient);
+gradient *= min(1.0, 0.18 / max(length(gradient), 0.00001));
+return normalize(n - gradient);
+""")
+            inputs = []
+            for pin in ("Geometric", "Position", "Height"):
+                entry = unreal.CustomInput()
+                entry.set_editor_property("input_name", unreal.Name(pin))
+                inputs.append(entry)
+            bump.set_editor_property("inputs", inputs)
+            # Convert the filtered detail signal into a small height in cm.
+            height = edit.create_material_expression(
+                mat, unreal.MaterialExpressionMultiply, -450, 380)
+            height.set_editor_property("const_b", 2.0)
+            for source, target, pin in (
+                (detail, height, "A"), (height, bump, "Height"),
+                (position, bump, "Position"), (geometric, bump, "Geometric"),
+            ):
+                if not edit.connect_material_expressions(source, "", target, pin):
+                    raise RuntimeError("Bump connection failed: " + name + " " + pin)
+            nodes.append((bump, unreal.MaterialProperty.MP_NORMAL))
             for index, (param, value, output) in enumerate((
                 ("Roughness", roughness, unreal.MaterialProperty.MP_ROUGHNESS),
                 ("Metallic", metallic, unreal.MaterialProperty.MP_METALLIC),
