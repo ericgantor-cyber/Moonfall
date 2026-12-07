@@ -11989,10 +11989,13 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    if(Choice==1){if(MoonfallOceanCrafting::Generated(OceanRecipePage)){OceanGeneratedRecipe=OceanRecipePage;OceanRecipePage=-3;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
     const int32 Index=FMath::Max(0,Preview->LearnedOceanRecipeIndex(OceanRecipePage));OceanRecipeListPage=Index/MoonfallOceanCrafting::RecipesPerPage;const int32 RecipeRow=Index%MoonfallOceanCrafting::RecipesPerPage;OceanRecipePage=-2;ResidentContextSelection=RecipeRow;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
    if(MoonfallOceanCrafting::MealYield(OceanRecipePage)>0&&Choice==3) {
-    const bool bEligible=!IsRecentlyInCombatForAmbientAI() && FMath::IsFinite(Health)
-      && FMath::IsFinite(MaxHealth) && Health>0.f && MaxHealth>0.f && Health<MaxHealth;
-    const bool bAte=bEligible&&Preview->ConsumeProvision();
-    ResidentFeedbackMessage=bAte?TEXT("Provision eaten; health restored."):TEXT("Need a provision, missing health and no combat.");
+    using namespace MoonfallOceanCrafting;
+    const auto Readiness=CanEatProvision(Preview->GetProvisions(),Health,MaxHealth,IsRecentlyInCombatForAmbientAI());
+    const bool bAte=Readiness==ProvisionReadiness::Ready&&Preview->ConsumeProvision();
+    ResidentFeedbackMessage=bAte?TEXT("Provision eaten; health restored."):
+      Readiness==ProvisionReadiness::Combat?TEXT("Cannot eat in combat."):
+      Readiness==ProvisionReadiness::Empty?TEXT("No provisions available."):
+      Readiness==ProvisionReadiness::FullHealth?TEXT("Health is full."):TEXT("Provision unavailable.");
     ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
     if(bAte) {
      Health=FMath::Min(MaxHealth,Health+MaxHealth*(float(Preview->GetProvisionHealPercent())/100.f));
