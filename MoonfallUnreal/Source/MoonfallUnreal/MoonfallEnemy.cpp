@@ -54,6 +54,7 @@ AMoonfallEnemy::AMoonfallEnemy() {
   AttackTellMarker->SetCollisionResponseToAllChannels(ECR_Ignore);
   AttackTellMarker->SetGenerateOverlapEvents(false);
   AttackTellMarker->SetCastShadow(false);
+  AttackTellMarker->SetCanEverAffectNavigation(false);
   // Own a separate material instance; never recolor the character's artwork.
   AttackTellMarker->CreateDynamicMaterialInstance(0);
   AttackTellMarker->SetVisibility(false);
@@ -115,7 +116,11 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  // A tall red marker and a wide blue marker remain distinguishable without color.
  const FVector Scale(Profile.Width * Growth * (bBlueParry?1.35f:1.f),
      Profile.Depth * Growth, Profile.Height * Growth * (bRedDodge?1.6f:1.f));
- if (UMaterialInstanceDynamic* CueMaterial=Cast<UMaterialInstanceDynamic>(AttackTellMarker->GetMaterial(0))) {
+ // Retry material setup on the first live warning if construction-time
+ // setup was unavailable; reuse the instance thereafter.
+ UMaterialInstanceDynamic* CueMaterial=Cast<UMaterialInstanceDynamic>(AttackTellMarker->GetMaterial(0));
+ if(!IsValid(CueMaterial)) CueMaterial=AttackTellMarker->CreateDynamicMaterialInstance(0);
+ if (IsValid(CueMaterial)) {
   const FName ColorParameter(TEXT("Color"));
   FLinearColor ExistingColor;
   const FLinearColor Cue=bRedDodge?FLinearColor(1.f,0.35f,0.30f)
