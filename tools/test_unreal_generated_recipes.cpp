@@ -66,6 +66,28 @@ int main(){
   const auto MealQuote=O::Quote(W,Meal,4,10,C,Gear);
   assert(O::FormulaRank(Meal)==1&&MealQuote.BatchOutput()==5);
   assert(O::FQuote{}.BatchOutput()==0);
+  // Requirements remain useful when the requested batch cannot be afforded.
+  for(int Family=0;Family<O::FamilyCount;++Family)
+   for(int Qty=1;Qty<=O::MaxBatchCrafts;++Qty)
+    for(int Stock:{0,1,5,20,100}){
+     MoonfallOceanGathering::FCollection Materials{};
+     O::FWorkshop Ledger{};
+     for(int I=0;I<4;++I)Materials.Harvested[I]=Stock;
+     Materials.Fish[0]=Stock;
+     const int R=O::FormulaId(Family,1000);
+     const auto Need=O::BatchRequirements(Ledger,R,Qty,Materials);
+     assert(Need.Valid);
+     for(int I=0;I<4;++I){
+      const int Cost=O::MaterialCost(R,I)*Qty;
+      assert(Need.Required[I]==Cost&&Need.Missing[I]==(Cost>Stock?Cost-Stock:0));
+      assert(Ledger.Spent[I]==0);
+     }
+     const int Fish=O::NeedsFish(R)?Qty:0;
+     assert(Need.FishRequired==Fish&&Need.FishMissing==(Fish>Stock?Fish-Stock:0));
+    }
+  assert(!O::BatchRequirements(W,-1,1,C).Valid);
+  assert(!O::BatchRequirements(W,0,0,C).Valid);
+  assert(!O::BatchRequirements(W,1,2,C).Valid);
   for(int Family=0;Family<O::FamilyCount;++Family)
    for(int Rank:{1,4,7,10}){
     const int R=O::FormulaId(Family,0);
