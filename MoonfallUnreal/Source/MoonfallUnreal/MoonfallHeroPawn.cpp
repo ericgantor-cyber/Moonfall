@@ -1954,7 +1954,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    const FVector Eye = GetPawnViewLocation();
    // Authored water physics volumes must use their upper boundary as the surface.
    bValidWaterSurface = Bounds.IsValid && !Eye.ContainsNaN()
-       && FMath::IsFinite(Bounds.Max.Z);
+       && !Bounds.Min.ContainsNaN() && !Bounds.Max.ContainsNaN()
+       && !GetActorLocation().ContainsNaN() && FMath::IsFinite(Bounds.Max.Z);
    if (bValidWaterSurface) {
     WaterEyeDepth = Bounds.Max.Z - Eye.Z;
     const FVector Center = Bounds.GetCenter();
@@ -2032,8 +2033,17 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    RefreshMoralityAdornments();
  }else if(bAscensionPoseApplied)RefreshMoralityAdornments();
  if (bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged) {
+  UWorld* const SwimWorld=GetWorld();
+  const FVector BeforeSwimEvent=GetActorLocation();
   OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);
-  if (IsActorBeingDestroyed()) return;
+  if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()!=SwimWorld) return;
+  // A transition hook can teleport, kill or change native movement mode.
+  // Skip this stale water sample; the next Tick will sample the new state.
+  if(!IsValid(GetCharacterMovement())||GetActorLocation()!=BeforeSwimEvent
+      ||(FMath::IsFinite(Health)&&Health>0.f&&GetCharacterMovement()->IsSwimming())!=bWaterSwimming){
+   WaterVerticalIntent=0;
+   return;
+  }
  }
  // Discover wrecks only while actually swimming through their open interiors.
  if (bWaterSwimming && bValidWaterSurface && bPersistentSaveWritesBlocked
@@ -2107,6 +2117,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  else
   WaterTonicRemaining = MoonfallWaterRules::AdvanceTonic(WaterTonicRemaining,SafeTimerDelta,bWaterPaused,MoonfallWaterRules::MaxMasteryTonicDuration);
  if (bPersistentSaveWritesBlocked && GetWorld() && bWaterSwimming
+     && FMath::IsFinite(Health)&&Health>0.f
      && MoonfallWaterRules::ShouldUseTonic(Oxygen,WaterTonicRemaining,bNeedsBreath,bWaterPaused)) {
   auto* Preview = GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   if (IsValid(Preview) && Preview->ConsumeBreathingTonic()) {
@@ -2121,8 +2132,11 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   TGuardValue<bool> DrowningGuard(bApplyingDrowningDamage, true);
   TGuardValue<bool> NoBlockGuard(bIncomingDamageDodgeOnly, true);
   TGuardValue<bool> NoSourceGuard(bHasIncomingDamageSource, false);
+  const FVector BeforeDrowning=GetActorLocation();
+  UWorld* const DrowningWorld=GetWorld();
   ApplyMoonfallDamage(MaxHealth * MoonfallWaterRules::DrowningHealthFraction);
-  if (IsActorBeingDestroyed()) return;
+  if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()!=DrowningWorld
+      ||!FMath::IsFinite(Health)||Health<=0.f||GetActorLocation()!=BeforeDrowning) return;
  }
  if (bPersistentSaveWritesBlocked && GetWorld()) {
   const float SchoolScanNow = GetWorld()->GetTimeSeconds();

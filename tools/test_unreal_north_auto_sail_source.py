@@ -254,7 +254,8 @@ assert "Hero->GetMovementBase() != Ship->PassengerDeck" in aboard
 assert "Local.Z >= 260.f && Local.Z <= 800.f" in aboard
 assert "MoonfallNorth::AutoSailShouldArrive" in tick
 assert "Hero->TeleportTo(Destination" in tick
-assert "if (bArrived) OnFerryArrival(Hero, bFirst)" in tick
+assert "OnFerryArrival(Hero, bFirst)" in tick
+assert "if (bEligibleArrival&&IsValid(this)" in tick
 assert "StopAutomaticVoyage();" in tick
 assert "ClearTimer(AutomaticVoyageTimer)" in cleanup
 assert "Ship->SetActorTransform(OriginalShipTransform" in cleanup

@@ -225,5 +225,19 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("if(bAtlasOpen&&!bOptionsOpen",after)
         self.assertIn("ConsumeMovementInputVector();",after)
 
+    def test_swim_transition_revalidates_before_water_rewards_and_damage(self):
+        tick=self.hero.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)",1)[1]
+        swim=tick.split("OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);",1)[1].split(
+            "// Discover wrecks",1)[0]
+        for token in ("GetWorld()!=SwimWorld","GetActorLocation()!=BeforeSwimEvent",
+                      "GetCharacterMovement()->IsSwimming()", "WaterVerticalIntent=0;"):
+            self.assertIn(token,swim)
+        tonic=tick.split("MoonfallWaterRules::ShouldUseTonic",1)[0].rsplit("if (bPersistentSaveWritesBlocked",1)[1]
+        self.assertIn("Health>0.f",tonic)
+        drowning=tick.split("ApplyMoonfallDamage(MaxHealth * MoonfallWaterRules::DrowningHealthFraction);",1)[1].split(
+            "const float SchoolScanNow",1)[0]
+        self.assertIn("GetWorld()!=DrowningWorld",drowning)
+        self.assertIn("Health<=0.f",drowning)
+
 if __name__ == "__main__":
     unittest.main()
