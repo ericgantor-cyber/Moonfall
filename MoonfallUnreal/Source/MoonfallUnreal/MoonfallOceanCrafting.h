@@ -892,7 +892,7 @@ namespace MoonfallOceanCrafting
             const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
             if(!Q.Valid||Q.Ready()||Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked||Q.OutputFull)return;
             const auto Need=BatchRequirements(W,R,1,C);
-            if(!Need.Valid||(Need.FishMissing>0&&!C.CanCatch()))return;
+            if(!Need.Valid||(Need.FishMissing>0&&(!C.CanCatch()||Need.FishMissing>MoonfallOceanGathering::MaxSessionCatches-C.Catches())))return;
             int Missing=Need.FishMissing;
             for(int I=0;I<4;++I){
                 if(Need.Required[I]>Supply[I])return;
