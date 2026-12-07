@@ -59,12 +59,18 @@ namespace MoonfallOceanGathering
         }
         bool Collect(int Id,int Event,double Now,int EffectiveHarvests=-1,bool Prepared=false,int SpecialtyActions=0,bool Mastered=false,bool Specialist=false) {
             if(Event<0||Event>2||!Ready(Id,Now)) return false;
-            ReadyAt[Id]=Now+SpecializedRecovery(EffectiveHarvests<0?Materials():EffectiveHarvests,SpecialtyActions,Prepared,Mastered,Specialist);
+            const double Deadline=Now+SpecializedRecovery(EffectiveHarvests<0?Materials():EffectiveHarvests,SpecialtyActions,Prepared,Mastered,Specialist);
+            // A reduced recovery may be smaller than the clock's precision.
+            if(!std::isfinite(Deadline)||Deadline<=Now)return false;
+            ReadyAt[Id]=Deadline;
             ++Harvested[MaterialType(Id)];
             return true;
         }
         double RemainingCooldown(int Id,double Now) const {
-            if(!IsResource(Id)||!std::isfinite(Now)||Now<0||!std::isfinite(ReadyAt[Id])||Now>=ReadyAt[Id]) return 0;
+            // Negative is unavailable/invalid; zero is an authoritative ready node.
+            if(!IsResource(Id)||!std::isfinite(Now)||Now<0||!std::isfinite(ReadyAt[Id])
+                ||ReadyAt[Id]<0.0||Materials()<0||Harvested[MaterialType(Id)]>=MaxMaterialPerType)return -1.0;
+            if(Now>=ReadyAt[Id])return Ready(Id,Now)?0.0:-1.0;
             return ReadyAt[Id]-Now;
         }
         // Global node ledger forecast; this does not imply proximity or

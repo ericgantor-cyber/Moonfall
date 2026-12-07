@@ -136,21 +136,36 @@ public:
   const int32 Kit=MoonfallOceanGathering::BenefitsFromKit(General,Specialty,bMastered,bSpecialistKit)?CandidateKit:-1;
   const int32 Track=Material==0?1:2;
   const int32 BeforeGeneral=GetProfessionActions(6),BeforeSpecialty=GetProfessionActions(Track);
-  const bool OK=Gathering.Collect(Id,GetOceanActivity(),GetWorld()->GetTimeSeconds(),General,Kit>=0,Specialty,bMastered,bSpecialistKit);
+  const double Now=GetWorld()->GetTimeSeconds();
+  auto NextGathering=Gathering;
+  auto NextWorkshop=Workshop;
+  const bool OK=NextGathering.Collect(Id,GetOceanActivity(),Now,General,Kit>=0,Specialty,bMastered,bSpecialistKit)
+   &&(Kit<0||NextWorkshop.UseFieldKit(Kit));
   if(OK){
-   if(Kit>=0)Workshop.UseFieldKit(Kit);
+   Gathering=NextGathering;
+   Workshop=NextWorkshop;
    if(Province>=0)Regions.Gather(Province);
    bProfessionDirty=true;
    FString Notice=GatheringAdvancement(Track,BeforeSpecialty);
    const FString GeneralNotice=GatheringAdvancement(6,BeforeGeneral);
    if(!GeneralNotice.IsEmpty()){if(!Notice.IsEmpty())Notice+=TEXT(" | ");Notice+=GeneralNotice;}
+   if(CandidateKit>=0){
+    if(!Notice.IsEmpty())Notice+=TEXT(" | ");
+    const TCHAR* KitNames[]={TEXT("Herbalist kit"),TEXT("Mining kit"),TEXT("Universal kit")};
+    const double Recovery=Gathering.ReadyAt[Id]-Now;
+    Notice+=Kit>=0?FString::Printf(TEXT("%s used | renewal %.0fs"),KitNames[Kit],FMath::CeilToDouble(Recovery)):
+     FString::Printf(TEXT("Kit saved | renewal %.0fs"),FMath::CeilToDouble(Recovery));
+   }
    if(!Notice.IsEmpty()){LastGatheringAdvancement=Notice;LastGatheringAdvancementAt=GetWorld()->GetTimeSeconds();}
   }
   return OK;
  }
  int32 GetFieldKitStock(int32 Type)const{return Workshop.FieldStock(Type);}
  float GetOceanResourceCooldown(int32 Id) const {
-  return GetWorld()?float(Gathering.RemainingCooldown(Id,GetWorld()->GetTimeSeconds())):0.f;
+  if(!GetWorld())return -1.f;
+  const double Remaining=Gathering.RemainingCooldown(Id,GetWorld()->GetTimeSeconds());
+  // A positive authoritative cooldown must never round down to ready.
+  return Remaining>0.0?FMath::Max(0.001f,float(Remaining)):float(Remaining);
  }
  int32 GetOceanMaterialCount() const { return Gathering.Materials(); }
  int32 GetOceanCatchCount() const { return Gathering.Catches(); }
