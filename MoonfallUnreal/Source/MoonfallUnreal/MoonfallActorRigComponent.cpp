@@ -120,6 +120,11 @@ USkeletalMeshComponent* UMoonfallActorRigComponent::GetCurrentRig() const
  return Mesh;
 }
 
+bool UMoonfallActorRigComponent::IsCurrentRigMesh(const USkeletalMeshComponent* Mesh) const
+{
+ return Mesh && GetCurrentRig() == Mesh;
+}
+
 USkeletalMeshComponent* UMoonfallActorRigComponent::ResolveCurrentRig()
 {
  if (!IsInGameThread()) return nullptr;
