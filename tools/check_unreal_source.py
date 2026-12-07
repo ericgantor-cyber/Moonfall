@@ -4222,7 +4222,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split(
             "void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[0]
         self.assertIn("Now >= LastFinisherKillAt && Now - LastFinisherKillAt <= Window", register)
-        self.assertIn("FMath::Min(FinisherSequenceCount + 1, 1000000) : 1;", register)
+        self.assertIn("FMath::Clamp(FinisherSequenceCount,0,999999)+1 : 1;", register)
         self.assertIn("FinisherChainCount = FMath::Min(FinisherSequenceCount, 5);", register)
         self.assertIn("const int32 ChainStep = (FinisherSequenceCount - 1) % 5 + 1;", register)
         self.assertIn("Pending.Target = DefeatedLocation.ContainsNaN()", register)
@@ -4319,7 +4319,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         combo = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split(
             "void AMoonfallHeroPawn::AwardExperience(", 1)[0]
         self.assertIn("FMath::Clamp(FinisherChainWindowSeconds, 0.5f, 10.f)", combo)
-        self.assertIn("FMath::Min(FinisherSequenceCount + 1, 1000000) : 1", combo)
+        self.assertIn("FMath::Clamp(FinisherSequenceCount,0,999999)+1 : 1", combo)
         self.assertIn("FinisherChainCount = FMath::Min(FinisherSequenceCount, 5);", combo)
         self.assertIn("const int32 ChainStep = (FinisherSequenceCount - 1) % 5 + 1;", combo)
         self.assertIn("NativeFinisherStartedAt = Now;", combo)
