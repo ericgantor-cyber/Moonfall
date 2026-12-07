@@ -218,6 +218,23 @@ int main(){
    CapStock.Harvested[0]=-1;
    assert(O::PlanSupplyItinerary(CapNeed,CapStock,0,511u).Count==0);
   }
+  // Rank-matched formulas should favor owned ingredients when planning a trip.
+  {
+   const int Supply[4]={8,8,8,8},Owned[4]={1,0,6,0};
+   const int Ordinary=O::AffordableRankFormula(0,2,Supply);
+   const int Optimized=O::AffordableRankFormula(0,2,Supply,Owned);
+   assert(Ordinary>=0&&Optimized>=0&&O::FormulaRank(Optimized)==2);
+   int Before=0,After=0;
+   for(int I=0;I<4;++I){
+    const int A=O::MaterialCost(Ordinary,I)-Owned[I];
+    const int B=O::MaterialCost(Optimized,I)-Owned[I];
+    Before+=A>0?A:0;After+=B>0?B:0;
+    assert(O::MaterialCost(Optimized,I)<=Supply[I]);
+   }
+   assert(Before==7&&After==1);
+   const int Invalid[4]={9,0,0,0};
+   assert(O::AffordableRankFormula(0,2,Supply,Invalid)==-1);
+  }
   // Smart selection can guide gathering without exposing unknown recipes
   // or treating a full output inventory as an ingredient shortage.
   {
