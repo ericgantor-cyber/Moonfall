@@ -2779,7 +2779,7 @@ int main() {
      assert(Offset==0);
     }
     {
-     using namespace MoonfallRegionalDiscovery;
+     namespace RD=MoonfallRegionalDiscovery;
      unsigned Missing[MoonfallNorth::ZoneCount]{};
      for(unsigned A=0;A<8;++A)for(unsigned B=0;B<8;++B)
       for(unsigned S=0;S<16;++S)for(unsigned T=0;T<16;++T){
@@ -2787,19 +2787,19 @@ int main() {
        const unsigned C=((A>>1)&1u)|(B&2u);
        const unsigned H=((A>>2)&1u)|((B>>1)&2u);
        Missing[0]=S<<1;Missing[1]=T<<1;
-       const auto Plan=PlanDelivery(V,C,H,Mask&~3u,Missing);
-       const int X=BitCount(7u&~A)+BitCount(S);
-       const int Y=BitCount(7u&~B)+BitCount(T);
-       const int Expected=Y<X||(Y==X&&BitCount(B)>BitCount(A))?1:0;
+       const auto Plan=RD::PlanDelivery(V,C,H,RD::Mask&~3u,Missing);
+       const int X=RD::BitCount(7u&~A)+RD::BitCount(S);
+       const int Y=RD::BitCount(7u&~B)+RD::BitCount(T);
+       const int Expected=Y<X||(Y==X&&RD::BitCount(B)>RD::BitCount(A))?1:0;
        assert(Plan.Province==Expected);
        assert(Plan.Steps==(Expected?Y:X));
        assert(Plan.Ready()==(Plan.Steps==0));
        assert(Plan.MissingMilestones==(7u&~(Expected?B:A)));
        assert(Plan.MissingSupplies==((Expected?T:S)<<1));
       }
-     assert(PlanDelivery(0,0,0,Mask,Missing).Province==-1);
-     assert(PlanDelivery(Mask+1u,0,0,0,Missing).Province==-1);
-     Missing[0]=32u;assert(PlanDelivery(0,0,0,Mask&~1u,Missing).Province==-1);
+     assert(RD::PlanDelivery(0,0,0,RD::Mask,Missing).Province==-1);
+     assert(RD::PlanDelivery(RD::Mask+1u,0,0,0,Missing).Province==-1);
+     Missing[0]=32u;assert(RD::PlanDelivery(0,0,0,RD::Mask&~1u,Missing).Province==-1);
     }
     assert(MoonfallRegionalAtlas::Node(0,std::numeric_limits<float>::quiet_NaN(),600).W==0);
     return 0;
