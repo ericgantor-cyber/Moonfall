@@ -47,14 +47,14 @@ namespace MoonfallGeneratedRecipes {
  // A bounded quote; no preallocated recipe table or save data.
  struct Quote {
   Formula Recipe{};
-  int Available=0,SalvageCost=0,MissingRankRecipes=0;
+  int Requested=0,Available=0,SalvageCost=0,MissingRankRecipes=0;
   int MissingCatalysts[3]{};
-  bool Ready()const{return Recipe.Valid()&&Available>0;}
+  bool Ready()const{return Recipe.Valid()&&Requested>=1&&Requested<=Available;}
  };
  inline Quote Inspect(int Id,int Quantity,const Inventory& Bag,const ForgeProgress& P,int Salvage){
   Quote Q{};const auto F=Decode(Id);
   if(!F.Valid()||!Bag.Valid()||!P.Valid()||Salvage<0||Quantity<1||Quantity>MaxForgeBatch)return Q;
-  Q.Recipe=F;Q.SalvageCost=F.Salvage*Quantity;
+  Q.Recipe=F;Q.Requested=Quantity;Q.SalvageCost=F.Salvage*Quantity;
   Q.MissingRankRecipes=F.RequiredRank>P.RecipeRankLimit?F.RequiredRank-P.RecipeRankLimit:0;
   const auto Base=ForgeRecipe(F.Output);
   int N=MaxForgeBatch;
