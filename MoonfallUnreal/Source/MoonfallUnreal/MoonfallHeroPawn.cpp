@@ -285,10 +285,11 @@ int32 AMoonfallHeroPawn::GetLooseRuneCount(int32 RuneId) const{
 }
 bool AMoonfallHeroPawn::IsRuneFormulaKnown(int32 Id) const{
  const int32 Key=MoonfallGeneratedRecipes::TreasureKey(Id);
- return Id>=0&&Id<MoonfallGeneratedRecipes::Count&&(Key<0||(DungeonTreasureStates.IsValidIndex(Key)&&DungeonTreasureStates[Key]==-1));
+ const int32 Required=MoonfallGeneratedRecipes::LearnedRank(Id);
+ return Required>0&&Required<=GetRunecraftingRecipeRankLimit()&&(Key<0||(DungeonTreasureStates.IsValidIndex(Key)&&DungeonTreasureStates[Key]==-1));
 }
 int32 AMoonfallHeroPawn::GetRecoveredRuneFormulaCount() const{
- return MoonfallGeneratedRecipes::CountRecovered([this](int Id){return IsRuneFormulaKnown(Id);});
+ return MoonfallGeneratedRecipes::CountRecovered([this](int Id){const int Key=MoonfallGeneratedRecipes::TreasureKey(Id);return DungeonTreasureStates.IsValidIndex(Key)&&DungeonTreasureStates[Key]==-1;});
 }
 FString AMoonfallHeroPawn::GetRuneFormulaDiscoveryLabel(int32 Id) const{
  const int32 Key=MoonfallGeneratedRecipes::TreasureKey(Id);
@@ -341,7 +342,7 @@ int32 AMoonfallHeroPawn::GetGeneratedRuneFormulaCount() const{return MoonfallGen
 FString AMoonfallHeroPawn::DescribeGeneratedRuneFormula(int32 FormulaId) const{
  using namespace MoonfallRuneSockets;
  const auto F=MoonfallGeneratedRecipes::Decode(FormulaId);
- if(!F.Valid())return TEXT("Invalid formula");
+ if(!F.Valid()||!IsRuneFormulaKnown(FormulaId))return TEXT("Recipe not learned");
  FString Result=FString::Printf(TEXT("Formula %d | %s | Rank %d | %d salvage"),F.Id+1,ANSI_TO_TCHAR(Catalog[int(F.Output)].Name),F.RequiredRank,MoonfallGeneratedRecipes::MasteryCost(F.Salvage,GetJewelcraftingRank()));
  const auto Base=ForgeRecipe(F.Output);
  if(Base.Copies>0)Result+=FString::Printf(TEXT(" | %d %s"),Base.Copies,ANSI_TO_TCHAR(Catalog[int(Base.Input)].Name));
@@ -417,21 +418,23 @@ void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
  using namespace MoonfallRuneSockets;
  if(bRuneFormulaMode){
   using namespace MoonfallGeneratedRecipes;
-  if(RuneFormulaStep==StepCount+2){
+  if(RuneFormulaStep==StepCount+1){
    const int32 Recovered=BrowseRecovered(RuneFormulaId,Direction,[this](int Id){return IsRuneFormulaKnown(Id);});
-   if(Recovered<0){RunePanelFeedback=TEXT("No recovered treasure formulas");return;}
+   if(Recovered<0){RunePanelFeedback=TEXT("No learned treasure recipes");return;}
    RuneFormulaId=Recovered;RunePanelFeedback.Reset();
-  }else if(RuneFormulaStep==StepCount+1){
-   const int32 Missing=BrowseUnrecovered(RuneFormulaId,Direction,[this](int Id){return IsRuneFormulaKnown(Id);});
-   if(Missing<0){RunePanelFeedback=TEXT("All treasure formulas recovered");return;}
-   RuneFormulaId=Missing;RunePanelFeedback.Reset();
   }else if(RuneFormulaStep==StepCount){
    const int32 OutputIndex=(RuneFormulaId%OutputCount+OutputCount+Direction)%OutputCount;
    const int32 Suggested=RecommendKnown(static_cast<Rune>(OutputIndex+1),RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage,[this](int Id){return IsRuneFormulaKnown(Id);});
-   RuneFormulaId=Suggested>=0?Suggested:OutputIndex;
+   if(Suggested>=0)RuneFormulaId=Suggested;
+   else {
+    const int32 Learned=NavigateLearned(RuneFormulaId,Direction,0,[this](int Id){return IsRuneFormulaKnown(Id);});
+    if(Learned>=0)RuneFormulaId=Learned;
+   }
    RunePanelFeedback=Suggested>=0?TEXT("Craftable formula selected"):TEXT("No craftable formula for this rune");
   }else{
-   RuneFormulaId=Navigate(RuneFormulaId,Direction,RuneFormulaStep);RunePanelFeedback.Reset();
+   const int32 Learned=NavigateLearned(RuneFormulaId,Direction,RuneFormulaStep,[this](int Id){return IsRuneFormulaKnown(Id);});
+   if(Learned>=0)RuneFormulaId=Learned;
+   RunePanelFeedback.Reset();
   }
   RunePanelChoice=int32(Decode(RuneFormulaId).Output);return;
  }
@@ -442,7 +445,7 @@ void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
  }
  for(int I=0;I<RuneCount;++I){
   RunePanelChoice=(RunePanelChoice+RuneCount+Direction)%RuneCount;
-  if(bRuneForgeMode){if(RunePanelChoice>0)break;}
+  if(bRuneForgeMode){if(RunePanelChoice>0&&ForgeRecipe(static_cast<Rune>(RunePanelChoice)).RequiredRank<=GetRunecraftingRecipeRankLimit())break;}
   else if(RunePanelChoice==0)break;
   else{
    int Rarity=0;Target Gear=Target::Invalid;bool Perk=false;
@@ -485,6 +488,10 @@ void AMoonfallHeroPawn::SetRunePanelMode(int32 Mode){
  RunePrepBookmark.Clear();
  bRuneForgeMode=Mode!=0;bRuneCraftableOnly=Mode==2;bRuneFormulaMode=Mode==3;
  RuneForgeQuantity=1;
+ if(bRuneFormulaMode){
+  RuneFormulaStep=0;
+  if(!IsRuneFormulaKnown(RuneFormulaId))RuneFormulaId=MoonfallGeneratedRecipes::NavigateLearned(-1,1,0,[this](int Id){return IsRuneFormulaKnown(Id);});
+ }
  RunePanelChoice=bRuneFormulaMode?int32(MoonfallGeneratedRecipes::Decode(RuneFormulaId).Output):bRuneForgeMode?1:0;
  if(bRuneCraftableOnly)
   RunePanelChoice=int32(MoonfallRuneSockets::NextCraftableForgeRecipe(RuneLedger.Bag,GetRunecraftingProgress(),Salvage,0,1));
@@ -496,28 +503,19 @@ void AMoonfallHeroPawn::OpenRunePrerequisite(){
  if(!CanChangeRunes())return;
  if(bRuneFormulaMode){
   using namespace MoonfallGeneratedRecipes;
-  RuneFormulaStep=(RuneFormulaStep+1)%(StepCount+3);
+  RuneFormulaStep=(RuneFormulaStep+1)%(StepCount+2);
   RunePanelFeedback.Reset();
   if(RuneFormulaStep==StepCount){
    const auto F=Decode(RuneFormulaId);
    const int32 Suggested=RecommendKnown(F.Output,RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage,[this](int Id){return IsRuneFormulaKnown(Id);});
    if(Suggested>=0)RuneFormulaId=Suggested;
-   RunePanelChoice=int32(Decode(RuneFormulaId).Output);
    RunePanelFeedback=Suggested>=0?TEXT("Craftable formula selected"):TEXT("No craftable formula for this rune");
   }else if(RuneFormulaStep==StepCount+1){
-   const int32 Missing=BrowseUnrecovered(-1,1,[this](int Id){return IsRuneFormulaKnown(Id);});
-   if(Missing<0){
-    RuneFormulaStep=StepCount+2;
-    const int32 Recovered=BrowseRecovered(-1,1,[this](int Id){return IsRuneFormulaKnown(Id);});
-    if(Recovered>=0)RuneFormulaId=Recovered;
-    RunePanelFeedback=TEXT("All treasure formulas recovered");
-   }else RuneFormulaId=Missing;
-   RunePanelChoice=int32(Decode(RuneFormulaId).Output);
-  }else if(RuneFormulaStep==StepCount+2){
    const int32 Recovered=BrowseRecovered(-1,1,[this](int Id){return IsRuneFormulaKnown(Id);});
-   if(Recovered<0){RuneFormulaStep=0;RunePanelFeedback=TEXT("No recovered treasure formulas");}
-   else{RuneFormulaId=Recovered;RunePanelChoice=int32(Decode(RuneFormulaId).Output);}
+   if(Recovered<0){RuneFormulaStep=0;RunePanelFeedback=TEXT("No learned treasure recipes");}
+   else RuneFormulaId=Recovered;
   }
+  RunePanelChoice=int32(Decode(RuneFormulaId).Output);
   return;
  }
  Rune Selection=Rune::Empty;int Count=0;
@@ -536,7 +534,7 @@ FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
  if(bRuneFormulaMode){
   const auto Q=MoonfallGeneratedRecipes::Inspect(RuneFormulaId,RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage);
   if(!Q.Recipe.Valid())return TEXT("Invalid formula");
-  if(!IsRuneFormulaKnown(RuneFormulaId))return GetRuneFormulaDiscoveryLabel(RuneFormulaId);
+  if(!IsRuneFormulaKnown(RuneFormulaId))return TEXT("Recipe not learned");
   if(Q.MissingRankRecipes>0)return FString::Printf(TEXT("Find %d rank recipes"),Q.MissingRankRecipes);
   if(GetJewelcraftingRank()<Q.Recipe.RequiredRank)return FString::Printf(TEXT("Requires rank %d"),Q.Recipe.RequiredRank);
   if(Q.MissingSalvage>0)return FString::Printf(TEXT("Need %d salvage"),Q.MissingSalvage);
@@ -11914,25 +11912,26 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   }
   if(OceanRecipePage==-3){
    using namespace MoonfallOceanCrafting;
-   if(Choice==0)OceanRecipePage=OceanGeneratedRecipe;
-   else if(Choice==1){
-    const int32 Missing=BrowseUnrecoveredTreasure(OceanGeneratedRecipe,Preview->GetFormulaDiscoveryMask());
-    if(Missing<0){
-     ResidentFeedbackMessage=TEXT("All treasure formulas recovered for this profession.");
-     ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;
+   const auto Learned=[Preview](int Id){return Preview->IsOceanRecipeLearned(Id);};
+   if(Choice==0){if(!Learned(OceanGeneratedRecipe))return false;OceanRecipePage=OceanGeneratedRecipe;}
+   else if(Choice==1||Choice==2){
+    int32 Recovered=-1;
+    int32 Candidate=OceanGeneratedRecipe;
+    for(int32 I=0;I<TreasureSources;++I){
+     Candidate=BrowseRecoveredTreasure(Candidate,Preview->GetFormulaDiscoveryMask(),Choice==1?-1:1);
+     if(Candidate<0)break;
+     if(Learned(Candidate)){Recovered=Candidate;break;}
     }
-    OceanGeneratedRecipe=Missing;
-   }
-   else if(Choice==2){
-    const int32 Recovered=BrowseRecoveredTreasure(OceanGeneratedRecipe,Preview->GetFormulaDiscoveryMask());
     if(Recovered<0){
-     ResidentFeedbackMessage=TEXT("No recovered treasure formulas for this profession.");
+     ResidentFeedbackMessage=TEXT("No learned treasure recipes for this profession.");
      ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;
     }
     OceanGeneratedRecipe=Recovered;
    }
-   else if(Choice==3)OceanGeneratedRecipe=BrowseFamily(OceanGeneratedRecipe,-1);
-   else if(Choice==4)OceanGeneratedRecipe=BrowseFamily(OceanGeneratedRecipe,1);
+   else if(Choice==3||Choice==4){
+    const int32 Next=BrowseLearned(OceanGeneratedRecipe,Choice==3?-1:1,Learned);
+    if(Next>=0)OceanGeneratedRecipe=Next;
+   }
    else if(Choice==5){
     const int32 Suggested=Preview->RecommendOceanFormula(OceanGeneratedRecipe);
     if(Suggested<0){
@@ -11941,8 +11940,13 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
     }
     OceanGeneratedRecipe=Suggested;
    }
-   else if(Choice==6)OceanGeneratedRecipe=BrowseFamily(OceanGeneratedRecipe,4000);
-   else if(Choice==7)OceanGeneratedRecipe=BrowseProfession(OceanGeneratedRecipe);
+   else if(Choice==6){
+    const int32 Next=BrowseLearned(OceanGeneratedRecipe,4000,Learned);if(Next>=0)OceanGeneratedRecipe=Next;
+   }
+   else if(Choice==7){
+    const int32 Next=BrowseProfession(OceanGeneratedRecipe);
+    OceanGeneratedRecipe=Learned(Next)?Next:FormulaId(FormulaFamily(Next),0);
+   }
    else if(Choice==8)OceanRecipePage=-1;
    else return false;
    if(OceanRecipePage!=-3)ResidentContextSelection=0;
@@ -11952,14 +11956,14 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    using namespace MoonfallOceanCrafting;
    if(Choice==RecipesPerPage+2) OceanRecipePage=-1;
    else if(Choice==RecipesPerPage&&OceanRecipeListPage>0)--OceanRecipeListPage;
-   else if(Choice==RecipesPerPage+1&&OceanRecipeListPage+1<RecipePageCount)++OceanRecipeListPage;
-   else {const int32 Recipe=RecipeAtRow(OceanRecipeListPage,Choice);if(Recipe<0)return false;OceanRecipePage=Recipe;}
+   else if(Choice==RecipesPerPage+1&&OceanRecipeListPage+1<Preview->LearnedOceanPageCount())++OceanRecipeListPage;
+   else {const int32 Recipe=Choice>=0&&Choice<RecipesPerPage?Preview->LearnedOceanRecipeAt(OceanRecipeListPage*RecipesPerPage+Choice):-1;if(Recipe<0)return false;OceanRecipePage=Recipe;}
    ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
   }
   if(OceanRecipePage>=0) {
    if(Choice==2){CloseResidentContext();return true;}
    if(Choice==1){if(MoonfallOceanCrafting::Generated(OceanRecipePage)){OceanGeneratedRecipe=OceanRecipePage;OceanRecipePage=-3;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
-    OceanRecipeListPage=MoonfallOceanCrafting::RecipePageFor(OceanRecipePage);const int32 RecipeRow=OceanRecipePage%MoonfallOceanCrafting::RecipesPerPage;OceanRecipePage=-2;ResidentContextSelection=RecipeRow;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+    const int32 Index=FMath::Max(0,Preview->LearnedOceanRecipeIndex(OceanRecipePage));OceanRecipeListPage=Index/MoonfallOceanCrafting::RecipesPerPage;const int32 RecipeRow=Index%MoonfallOceanCrafting::RecipesPerPage;OceanRecipePage=-2;ResidentContextSelection=RecipeRow;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
    if(MoonfallOceanCrafting::MealYield(OceanRecipePage)>0&&Choice==3) {
     const bool bEligible=!IsRecentlyInCombatForAmbientAI() && FMath::IsFinite(Health)
       && FMath::IsFinite(MaxHealth) && Health>0.f && MaxHealth>0.f && Health<MaxHealth;
@@ -11988,7 +11992,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
    return bCrafted;
   }
-  if(Choice==5){OceanRecipePage=-3;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+  if(Choice==5){if(!Preview->IsOceanRecipeLearned(OceanGeneratedRecipe))OceanGeneratedRecipe=MoonfallOceanCrafting::RecipeCount;OceanRecipePage=-3;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
   if(Choice==3){OceanRecipeListPage=0;OceanRecipePage=-2;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
   if(Choice==4) {
    const int32 Id=Preview->NextRegionalContract();

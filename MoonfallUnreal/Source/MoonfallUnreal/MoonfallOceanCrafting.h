@@ -163,6 +163,16 @@ namespace MoonfallOceanCrafting
     static_assert(FormulaFamily(FormulaId(5,500000))==5&&FormulaVariant(FormulaId(5,500000))==500000);
     static_assert(ExpandedRadix*ExpandedRadix*ExpandedRadix*ExpandedRadix-21*21*21*21>=ExtensionSize(0));
     static_assert(ExpandedRadix*ExpandedRadix*ExpandedRadix*ExpandedRadix-22*22*22*22>=ExtensionSize(6));
+    // Search only on explicit navigation, keeping the selected profession.
+    template<class Known> inline int BrowseLearned(int R,int Delta,Known IsKnown){
+        if(!Generated(R)||Delta==0||Delta<-FormulasPerProfession||Delta>FormulasPerProfession)return -1;
+        int Candidate=BrowseFamily(R,Delta);
+        for(int I=0;I<FormulasPerProfession;++I){
+            if(IsKnown(Candidate))return Candidate;
+            Candidate=BrowseFamily(Candidate,Delta>0?1:-1);
+        }
+        return -1;
+    }
     constexpr int FieldYield(int R){return FieldFormula(R)?1+(FormulaRank(R)-1)/3:0;}
     constexpr int RecipesPerPage=6;
     constexpr int RecipePageCount=(RecipeCount+RecipesPerPage-1)/RecipesPerPage;

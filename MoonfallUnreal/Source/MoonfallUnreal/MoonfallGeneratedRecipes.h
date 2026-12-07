@@ -89,6 +89,26 @@ namespace MoonfallGeneratedRecipes {
   F.RequiredRank=Base.RequiredRank>Rank?Base.RequiredRank:Rank;
   return F;
  }
+ // Discovery filtering uses only rank metadata; no catalyst decoding per step.
+ constexpr int LearnedRank(int Id){
+  if(Id<0||Id>=Count)return 0;
+  int Pattern=(((Id/OutputCount)*19)%Variants)/TripleCount;
+  int Rank=1;for(int I=0;I<3;++I){Rank+=Pattern%3;Pattern/=3;}
+  const int Base=ForgeRecipe(static_cast<Rune>(1+Id%OutputCount)).RequiredRank;
+  return Rank>Base?Rank:Base;
+ }
+ template<class Known> inline int NavigateLearned(int Id,int Direction,int Mode,Known IsKnown){
+  if((Direction!=1&&Direction!=-1)||Mode<0||Mode>=StepCount)return -1;
+  if(Id<0||Id>=Count){Id=Direction>0?Count-1:0;Mode=0;}
+  int Candidate=Navigate(Id,Direction,Mode);
+  const int Limit=Mode==0?Count:(Count-1-Candidate%OutputCount)/OutputCount+1;
+  for(int I=0;I<Limit;++I){
+   if(IsKnown(Candidate))return Candidate;
+   Candidate=Navigate(Candidate,Direction,Mode==0?0:1);
+  }
+  return -1;
+ }
+ static_assert(LearnedRank(0)==Decode(0).RequiredRank);
  // Mastery applies to generated formulas, not standard forge chains.
  // Round the unit cost up; the whole batch uses the quoted starting rank.
  constexpr int MasteryDiscount(int Rank){return Rank>=1&&Rank<=10?5*((Rank-1)/3):0;}

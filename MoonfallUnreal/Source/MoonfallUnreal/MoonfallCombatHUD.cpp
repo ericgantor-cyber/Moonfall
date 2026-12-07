@@ -1208,7 +1208,7 @@ void AMoonfallCombatHUD::DrawHUD()
     return F>=0?FString::Printf(TEXT("%s %d/%d"),Family[F],MoonfallOceanCrafting::FormulaVariant(Id)+1,MoonfallOceanCrafting::FormulasPerProfession):FString(TEXT("Invalid formula"));
    };
    if(bIslandTrader){
-    Names[3]=TEXT("Crafting workshop");Names[5]=TEXT("Workshop formulas | 1,333,332");
+    Names[3]=TEXT("Crafting workshop");Names[5]=TEXT("Learned workshop formulas");
     const int32 Contract=IslandPreview->NextRegionalContract();
     const int32 Suggested=IslandPreview->SuggestedRegionalContract();
     if(Contract>=0) Names[4]=FString::Printf(TEXT("Delivery %d | READY -> tonic"),Contract+1);
@@ -1222,19 +1222,19 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[4]=FString::Printf(TEXT("Delivery %d | need %s"),Suggested+1,Need);
     }
     if(RecipePage==-3){
-     Names[0]=TEXT("Inspect selected formula");Names[1]=FString::Printf(TEXT("Missing %d/10 | Next"),10-IslandPreview->GetDiscoveredProfessionRecipes());Names[2]=FString::Printf(TEXT("Recovered %d/10 | Next"),IslandPreview->GetDiscoveredProfessionRecipes());
+     Names[0]=TEXT("Inspect selected formula");Names[1]=TEXT("Previous learned treasure recipe");Names[2]=TEXT("Next learned treasure recipe");
      Names[3]=TEXT("Previous same profession");Names[4]=TEXT("Next same profession");
      Names[5]=TEXT("Find craftable formula");Names[6]=TEXT("Same profession +4,000");Names[7]=TEXT("Next profession");Names[8]=TEXT("Back to merchant");
     }else if(RecipePage==-2){
      using namespace MoonfallOceanCrafting;
      for(int32 Row=0;Row<RecipesPerPage;++Row){
-      const int32 I=RecipeAtRow(Hero->OceanRecipeListPage,Row);
+      const int32 I=IslandPreview->LearnedOceanRecipeAt(Hero->OceanRecipeListPage*RecipesPerPage+Row);
       if(I<0){Names[Row]=TEXT("--");continue;}
       const auto RowQuote=IslandPreview->GetOceanRecipeQuote(I);
       Names[Row]=FString::Printf(TEXT("%s | %s"),RecipeNames[I],RowQuote.Ready()?TEXT("Ready"):*IslandPreview->GetOceanRecipeBlocker(I,RowQuote));
      }
      Names[RecipesPerPage]=Hero->OceanRecipeListPage>0?TEXT("Previous recipes"):TEXT("Previous | unavailable");
-     Names[RecipesPerPage+1]=Hero->OceanRecipeListPage+1<RecipePageCount?TEXT("Next recipes"):TEXT("Next | unavailable");
+     Names[RecipesPerPage+1]=Hero->OceanRecipeListPage+1<IslandPreview->LearnedOceanPageCount()?TEXT("Next recipes"):TEXT("Next | unavailable");
      Names[RecipesPerPage+2]=TEXT("Back to merchant");
     } else if(bRecipeDetail){
      Names[0]=bRecipeReady?TEXT("Craft / Upgrade"):IslandPreview->GetOceanRecipeBlocker(RecipePage,DetailQuote);
@@ -1329,7 +1329,7 @@ void AMoonfallCombatHUD::DrawHUD()
      : FString::Printf(TEXT("Contract: %s  |  Faction %s"),*ContractStatus,*Resident->FactionId.ToString());
    FString DisplayContext=ContextStatus;
    if(Hero->bResidentMerchantMenu)DisplayContext=Hero->bResidentVaultMenu?Hero->GetVaultSelectionText():Hero->GetMerchantTradeItemText();
-   if(RecipePage==-2) DisplayContext=FString::Printf(TEXT("WORKSHOP | Recipes %d/%d"),Hero->OceanRecipeListPage+1,MoonfallOceanCrafting::RecipePageCount);
+   if(RecipePage==-2) DisplayContext=FString::Printf(TEXT("WORKSHOP | Recipes %d/%d"),Hero->OceanRecipeListPage+1,IslandPreview->LearnedOceanPageCount());
    if(RecipePage==-3){
     DisplayContext=FormulaName(Hero->OceanGeneratedRecipe)+FString::Printf(TEXT(" | Rank %d"),MoonfallOceanCrafting::FormulaRank(Hero->OceanGeneratedRecipe));
     const FString Discovery=IslandPreview->GetFormulaDiscoveryLabel(Hero->OceanGeneratedRecipe);
@@ -2517,10 +2517,8 @@ void AMoonfallCombatHUD::DrawHUD()
         NextUnlock>Hero->GetRunecraftingRecipeRankLimit()?FString::Printf(TEXT("Find rank recipe | Dungeon treasure (%d/9)"),Hero->GetRunecraftingRecipeRankLimit()-1):
         FString::Printf(TEXT("Recipes %d/%d | R%d in %d crafts"),Unlocked,RuneCount-1,NextUnlock,Hero->GetCraftsUntilJewelcraftingRank(NextUnlock))):
         FString::Printf(TEXT("Recipes %d/%d unlocked"),Unlocked,RuneCount-1);
-    DrawText(Hero->bRuneFormulaMode?(Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+2?
-      FString::Printf(TEXT("Recovered %d/360 | %s"),Hero->GetRecoveredRuneFormulaCount(),*Hero->GetRuneFormulaDiscoveryLabel(Hero->RuneFormulaId)):
-      Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+1?
-      FString::Printf(TEXT("Missing %d/360 | %s"),360-Hero->GetRecoveredRuneFormulaCount(),*Hero->GetRuneFormulaDiscoveryLabel(Hero->RuneFormulaId)):Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount?
+    DrawText(Hero->bRuneFormulaMode?(Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+1?
+      FString::Printf(TEXT("Learned treasure | %s"),*Hero->GetRuneFormulaDiscoveryLabel(Hero->RuneFormulaId)):Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount?
       FString::Printf(TEXT("%d/%d | SMART: choose rune"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count):
       FString::Printf(TEXT("%d/%d | %s"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count,
         Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount-1?TEXT("H: find craftable"):*FString::Printf(TEXT("Jump %d"),MoonfallGeneratedRecipes::StepSize(Hero->RuneFormulaStep)))):UnlockLine,FLinearColor(0.78f,0.82f,0.94f),L+12.f,T+126.f,nullptr,Scale*0.72f);

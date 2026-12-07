@@ -199,6 +199,28 @@ public:
   return FString::Printf(TEXT("%s %d | %s"),Source<2?TEXT("Wreck"):Source<4?TEXT("Cave"):TEXT("Grotto"),
    Source<2?Source+1:Source<4?Source-1:Source-3,Known?TEXT("Recovered"):TEXT("Find folio"));
  }
+ bool IsOceanRecipeLearned(int32 Recipe) const {
+  using namespace MoonfallOceanCrafting;
+  if(!ValidRecipe(Recipe)||!FormulaKnown(Recipe,GetFormulaDiscoveryMask()))return false;
+  const int Piece=ArmorPiece(Recipe);
+  return RequiredRank(Recipe,Piece>=0?GrottoGear.Rarity(Piece):-1)<=MoonfallProfessionProgress::RecipeRankLimit(GetDiscoveredProfessionRecipes());
+ }
+ int32 LearnedOceanRecipeCount() const {
+  int N=0;for(int I=0;I<MoonfallOceanCrafting::RecipeCount;++I)if(IsOceanRecipeLearned(I))++N;
+  return N;
+ }
+ int32 LearnedOceanRecipeAt(int32 Index) const {
+  if(Index<0)return -1;
+  for(int I=0;I<MoonfallOceanCrafting::RecipeCount;++I)if(IsOceanRecipeLearned(I)&&Index--==0)return I;
+  return -1;
+ }
+ int32 LearnedOceanRecipeIndex(int32 Recipe) const {
+  int N=0;for(int I=0;I<MoonfallOceanCrafting::RecipeCount;++I)if(IsOceanRecipeLearned(I)){if(I==Recipe)return N;++N;}
+  return -1;
+ }
+ int32 LearnedOceanPageCount() const {
+  return FMath::Max(1,(LearnedOceanRecipeCount()+MoonfallOceanCrafting::RecipesPerPage-1)/MoonfallOceanCrafting::RecipesPerPage);
+ }
  int32 RecommendOceanFormula(int32 Recipe) const {
   using namespace MoonfallOceanCrafting;
   if(!Generated(Recipe))return -1;

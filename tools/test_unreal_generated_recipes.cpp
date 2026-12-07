@@ -246,5 +246,24 @@ int main(){
   assert(G::BrowseUnrecovered(Only,-1,Known)==Only);
  }
  assert(G::BrowseUnrecovered(-1,1,[](int){return true;})==-1);
+ for(int Id=0;Id<G::Count;++Id)assert(G::LearnedRank(Id)==G::Decode(Id).RequiredRank);
+ for(int Rank=1;Rank<=10;++Rank){
+  const auto Known=[Rank](int Id){return G::LearnedRank(Id)>0&&G::LearnedRank(Id)<=Rank&&G::TreasureKey(Id)<0;};
+  const int First=G::NavigateLearned(-1,1,0,Known);
+  assert(First>=0&&Known(First));
+  for(int Mode=0;Mode<G::StepCount;++Mode){
+   const int Next=G::NavigateLearned(First,1,Mode,Known);
+   assert(Next>=0&&Known(Next));
+  }
+ }
+ {
+  namespace O=MoonfallOceanCrafting;
+  for(int F=0;F<O::FamilyCount;++F)for(int Rank=1;Rank<=10;++Rank){
+   const auto Known=[Rank](int Id){return O::FormulaRank(Id)<=Rank&&O::FormulaKnown(Id,0u);};
+   const int First=O::FormulaId(F,0);
+   const int Next=O::BrowseLearned(First,4000,Known);
+   assert(Next>=0&&Known(Next)&&O::FormulaFamily(Next)==F);
+  }
+ }
  return 0;
 }
