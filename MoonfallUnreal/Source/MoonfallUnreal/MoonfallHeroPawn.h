@@ -347,6 +347,7 @@ public:
  void SelectRegionalWaypoint(int32 Id);
  void StepRegionalWaypoint(int32 Direction);
  bool HasRegionalWaypoint() const;
+ int32 GetCurrentRegionalWaterProvince() const;
  bool bCharacterProfessionsPageOpen=false;
  int32 ProfessionScroll=0;
  void StepProfessionScroll(int32 Direction);
