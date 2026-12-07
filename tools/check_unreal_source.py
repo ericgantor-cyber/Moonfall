@@ -9093,5 +9093,24 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("SetActorLocation", crown)
 
 
+    def test_divine_particle_choreography_shares_one_sample_and_preserves_budget(self):
+        tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
+        sample = tick.split("MoonfallDivineCombatVisual::ParticlePose ParticleMotion;", 1)[1].split(
+            "// Periodic effects", 1)[0]
+        self.assertEqual(sample.count("GetDivinePoseSnapshot(false)"), 1)
+        self.assertIn("bTransition?FMoonfallDivinePoseSnapshot{}", sample)
+        self.assertIn("!Hero->bReduceMotion", sample)
+        self.assertIn("RefreshDivineEmbers(true,Hero->bReduceMotion,&ParticleMotion)", sample)
+        self.assertIn("RefreshDivineTrails(true,Hero->bReduceMotion,&ParticleMotion)", sample)
+        for name in ("Trails", "Embers"):
+            method = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivine" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("!bReduceMotion", method)
+            self.assertIn("->IsRegistered()", method)
+            self.assertIn("GetInstanceCount()!=Count", method)
+            self.assertIn("ECollisionEnabled::NoCollision", method)
+            self.assertNotIn("SetActorLocation", method)
+            self.assertNotIn("GetDivinePoseSnapshot", method)
+
+
 if __name__ == "__main__":
     unittest.main()
