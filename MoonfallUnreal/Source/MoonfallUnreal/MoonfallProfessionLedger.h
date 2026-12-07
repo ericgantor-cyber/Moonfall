@@ -72,7 +72,7 @@ namespace MoonfallProfessionLedger {
    using namespace MoonfallOceanCrafting;
    if(W.CookingCrafts<0||W.CookingCrafts>MaxCraftCount||W.AlchemyCrafts<0||W.AlchemyCrafts>MaxCraftCount||
       W.SmithingCrafts<0||W.SmithingCrafts>MaxCraftCount||W.Provisions<0||W.Provisions>ProvisionCapacity||
-      W.Provisions>W.CookingCrafts||(W.DeliveredContracts&~ContractMask)||
+      W.Provisions>MaxMealYield*W.CookingCrafts||(W.DeliveredContracts&~ContractMask)||
       (W.DeliveredContracts&~(S.Regions.Visited&S.Regions.Caught&S.Regions.Harvested))) return false;
    const int Delivered=W.ContractCount();
    if(W.CookingCrafts+W.AlchemyCrafts+Delivered>W.Spent[0]||
