@@ -533,9 +533,14 @@ int main(){
         self.assertIn("return BestId;",selector)
         share=subsystem.split("bool UMoonfallLivingWorldSubsystem::ShareUsefulRumor(",1)[1].split(
             "bool UMoonfallLivingWorldSubsystem::ReportWitnessToGuard(",1)[0]
-        self.assertIn("Attitude<=-20",share)
-        self.assertIn("R.bCrime||R.ExpiresAt<=Time",share)
-        self.assertIn("Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence",share)
+        self.assertIn("Attitude<=-20||ListenerAttitude<=-20",selector)
+        self.assertIn("FindUsefulRumor(Speaker,Listener)",share)
+        self.assertIn("MoonfallRumorMemory::Live(Time,R.ExpiresAt)",selector)
+        self.assertIn("MoonfallRumorMemory::OrdinaryRelay(R.bCrime,R.bWitnessReport,R.Confidence,R.Hops)",selector)
+        self.assertIn("Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence",selector)
+        policy=(SRC/"MoonfallRumorMemoryPolicy.h").read_text()
+        self.assertIn("Expiry>Now",policy)
+        self.assertIn("!Crime&&!Report",policy)
         self.assertIn("RelayRumor(Speaker,Listener,BestId)",share)
 
     def test_v27_news_trust_requires_new_successful_transfer(self):
