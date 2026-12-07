@@ -2349,7 +2349,7 @@ void AMoonfallCombatHUD::DrawHUD()
      : Res == FIntPoint(2560,1440) ? TEXT("1440p")
      : Res == FIntPoint(3840,2160) ? TEXT("4K UHD")
      : FString::Printf(TEXT("%dx%d"), Res.X, Res.Y);
-   const int32 Quality = FMath::Clamp(Settings->GetOverallScalabilityLevel(), 0, 3);
+   const int32 Quality = Settings->GetOverallScalabilityLevel();
    const FString QualityName[] = {TEXT("Low"), TEXT("Med"), TEXT("High"), TEXT("Epic")};
    const FString FrameStatus = Hero->FrameGenerationPreference == 0 ? TEXT("Off")
      : Hero->FrameGenerationPreference == 1 ? TEXT("Auto") : TEXT("On");
@@ -2359,7 +2359,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const FString CompactNames[] = {TEXT("Res"), TEXT("Scale"), TEXT("Quality"),
      TEXT("Frame"), TEXT("Motion"), TEXT("Text"), TEXT("Alerts"), TEXT("Mode"), TEXT("FPS cap")};
    const FString Values[] = {ResLabel, FString::Printf(TEXT("%.0f%%"), ScalePct),
-     QualityName[Quality], FrameStatus, Hero->bReduceMotion ? TEXT("On") : TEXT("Off"),
+     Quality>=0&&Quality<4 ? QualityName[Quality] : FString(TEXT("Custom")), FrameStatus, Hero->bReduceMotion ? TEXT("On") : TEXT("Off"),
      FString::Printf(TEXT("%.0f%%"), Hero->CombatTextScale * 100.f),
      FString::Printf(TEXT("%.0f%%"), Hero->BossWarningScale * 100.f),
      Settings->GetFullscreenMode() == EWindowMode::Windowed ? TEXT("Windowed") : Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen ? TEXT("Borderless") : TEXT("Fullscreen"),
