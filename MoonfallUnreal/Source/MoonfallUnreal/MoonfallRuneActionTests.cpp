@@ -44,6 +44,48 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
   if(F.RequiredRank>1&&(Generated::Craft(Id,1,Stock,Progress,Funds)||Funds!=OldFunds)){AddError(TEXT("Generated recipe rank bypass"));return false;}
   for(int I=0;I<RuneCount;++I)if(F.RequiredRank>1&&Stock.Counts[I]!=Before.Counts[I]){AddError(TEXT("Rejected formula mutated inventory"));return false;}
  }
+ // The maximum supported bag/vault ledger must resolve sparse equipped IDs
+ // without depending on their display order or accepting duplicate IDs.
+ Ledger Large{};
+ for(int I=0;I<Ledger::Capacity;++I){
+  if(!Large.Add(5,Target::Weapon,true)){AddError(TEXT("Large ledger setup failed"));return false;}
+ }
+ for(int I=0;I<Ledger::Capacity;I+=3){
+  if(!Large.RemoveItem(uint64_t(I)+1)){AddError(TEXT("Sparse ledger setup failed"));return false;}
+ }
+ for(uint64_t Id=0;Id<=uint64_t(Ledger::Capacity)+1;++Id){
+  const auto Index=Large.FindSortedIndex(Id);
+  const auto* Linear=Large.Find(Id);
+  if((Index==Large.Items.size())!=(Linear==nullptr)||
+     (Linear&&(Index>=Large.Items.size()||&Large.Items[Index]!=Linear))){
+   AddError(TEXT("Sorted instance lookup differs from linear lookup"));return false;
+  }
+ }
+ Large.Bag.Grant(Rune::Might);Large.Bag.Grant(Rune::Precision);
+ Large.Bag.Grant(Rune::Might);Large.Bag.Grant(Rune::FlamePerk);
+ if(!Large.InsertRune(2,0,Rune::Might)||!Large.InsertRune(2,1,Rune::Precision)
+    ||!Large.InsertRune(2,2,Rune::FlamePerk)||!Large.InsertRune(1500,0,Rune::Might)){
+  AddError(TEXT("Large ledger socket transaction failed"));return false;
+ }
+ ColorCounts Colors{};RuneBonuses Bonuses{};
+ const std::vector<uint64_t> Equipped{1500,2};
+ TestTrue(TEXT("Sparse reverse-order equipped colors"),EquippedColors(Large,Equipped,Colors));
+ TestEqual(TEXT("Red count"),Colors.Red,2);
+ TestEqual(TEXT("Yellow count"),Colors.Yellow,1);
+ TestTrue(TEXT("Sparse equipment bonus evaluation"),EvaluateEquippedRunes(Large,Equipped,Bonuses));
+ TestEqual(TEXT("Strength"),Bonuses.Strength,8);
+ TestEqual(TEXT("Active flame meta"),Bonuses.FlameBps,200);
+ TestEqual(TEXT("One matching item"),Bonuses.MatchedItems,1);
+ for(const auto& Invalid:std::vector<std::vector<uint64_t>>{{2,2},{2,1},{2,0},{1501}}){
+  TestFalse(TEXT("Invalid equipped IDs reject colors"),EquippedColors(Large,Invalid,Colors));
+  TestFalse(TEXT("Invalid equipped IDs reject bonuses"),EvaluateEquippedRunes(Large,Invalid,Bonuses));
+  TestEqual(TEXT("Rejected colors preserve output"),Colors.Red,2);
+  TestEqual(TEXT("Rejected stats preserve output"),Bonuses.Strength,8);
+ }
+ const std::vector<uint64_t> TooMany(25,2);
+ TestFalse(TEXT("Oversized equipment rejects evaluation"),EvaluateEquippedRunes(Large,TooMany,Bonuses));
+ TestTrue(TEXT("Empty equipment is valid"),EvaluateEquippedRunes(Large,{},Bonuses));
+ TestEqual(TEXT("Empty equipment clears stats"),Bonuses.Strength,0);
  Inventory Bag{};ForgeProgress P{};
  TestTrue(TEXT("Rank locked"),ForgeStatus(Bag,P,999,Rune::FlamePerk)==ActionStatus::Rank);
  TestTrue(TEXT("Insufficient salvage"),ForgeStatus(Bag,P,0,Rune::Might)==ActionStatus::Salvage);
