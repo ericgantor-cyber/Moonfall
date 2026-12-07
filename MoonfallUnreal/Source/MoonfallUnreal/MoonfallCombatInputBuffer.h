@@ -16,15 +16,22 @@ struct FSingleSwing {
  // A malformed half-populated slot still requires validation and cleanup.
  bool HasPending() const noexcept { return ExpiresAt != -1.f || QueuedAt != -1.f; }
 
+ // A valid slot must represent a positive, bounded queue lifetime.
+ bool ValidAt(float Now) const noexcept {
+  return std::isfinite(Now) && std::isfinite(QueuedAt) && std::isfinite(ExpiresAt)
+      && QueuedAt >= 0.f && ExpiresAt > QueuedAt
+      && double(ExpiresAt)-double(QueuedAt) <= double(EarlyWindowSeconds)+double(LateGraceSeconds)+0.01
+      && Now >= QueuedAt && Now <= ExpiresAt;
+ }
+
  // Only a second deliberate press shortly before sword recovery can queue.
  // Repeated presses replace the same single slot, never stack free attacks.
  bool Queue(float Now, float NextReadyAt) noexcept {
-  if (!std::isfinite(Now) || Now < 0.f || !std::isfinite(NextReadyAt)) {
+  if (!std::isfinite(Now) || Now < 0.f || !std::isfinite(NextReadyAt) || NextReadyAt < 0.f) {
    Clear();
    return false;
   }
-  if (HasPending() && (!std::isfinite(QueuedAt) || !std::isfinite(ExpiresAt)
-      || QueuedAt < 0.f || Now < QueuedAt || Now > ExpiresAt)) Clear();
+  if (HasPending() && !ValidAt(Now)) Clear();
   const float Remaining = NextReadyAt - Now;
   if (!std::isfinite(Remaining) || Remaining <= 0.f
       || Remaining > EarlyWindowSeconds) return false;
@@ -35,6 +42,7 @@ struct FSingleSwing {
   }
   ExpiresAt = Deadline;
   QueuedAt = Now;
+  if (!ValidAt(Now)) { Clear(); return false; }
   return true;
  }
 
@@ -42,9 +50,7 @@ struct FSingleSwing {
  // deadline discards it instead of leaking an attack through a closed menu.
  bool Consume(float Now, float NextReadyAt, bool bCanAttack) noexcept {
   if (!HasPending()) return false;
-  if (!bCanAttack || !std::isfinite(Now) || !std::isfinite(NextReadyAt)
-      || !std::isfinite(ExpiresAt) || !std::isfinite(QueuedAt)
-      || QueuedAt < 0.f || Now < QueuedAt || Now > ExpiresAt) {
+  if (!bCanAttack || !ValidAt(Now) || !std::isfinite(NextReadyAt) || NextReadyAt < 0.f) {
    Clear();
    return false;
   }
