@@ -2576,7 +2576,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const TCHAR* Action=Hero->bRuneForgeMode?TEXT("CRAFT"):ValidRune(R)?TEXT("SOCKET RUNE"):TEXT("REMOVE RUNE");
    const FString ActionLabel=Hero->bRuneForgeMode?FString::Printf(TEXT("CRAFT x%d"),Hero->RuneForgeQuantity):FString(Action);
    DrawText(bReady?ActionLabel:ActionLabel+TEXT(" - UNAVAILABLE"),FLinearColor::White,L+18.f,T+218.f,nullptr,Scale);
-   const FString Help=!Hero->RunePanelFeedback.IsEmpty()?Hero->RunePanelFeedback:!bReady?Blocker:(Hero->bRuneFormulaMode?FString(TEXT("H: jump size | Enter/A: craft")):Hero->bRuneForgeMode?FString(TEXT("Left/Right: qty | Enter/A: craft")):FString(TEXT("Enter/A: confirm | Esc/B: back | LB/RB: mode")));
+   const FString Help=!Hero->RunePanelFeedback.IsEmpty()?Hero->RunePanelFeedback:!bReady?Blocker:(Hero->bRuneFormulaMode?FString(TEXT("H/R3: jump | Enter/A: craft")):Hero->bRuneForgeMode?FString(TEXT("Left/Right: qty | Enter/A: craft")):FString(TEXT("Enter/A: confirm | Esc/B: back | LB/RB: mode")));
    // Combat integration deliberately suppresses ambiguous duplicate codes.
    if(!Hero->bRuneForgeMode&&Hero->InventoryItemCodes.IsValidIndex(Index)){
     const int32 Code=Hero->InventoryItemCodes[Index];int Copies=0;
