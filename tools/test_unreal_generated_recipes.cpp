@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <vector>
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGeneratedRecipes.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallOceanCrafting.h"
@@ -283,14 +285,25 @@ int main(){
  }
  {
   namespace O=MoonfallOceanCrafting;
-  for(int F=0;F<O::FamilyCount;++F)for(int Rank=1;Rank<=10;++Rank)
-   for(unsigned Mask:{0u,341u,1023u}){
-    const auto Known=[Rank,Mask](int Id){return O::FormulaKnown(Id,Mask)&&O::FormulaRank(Id)<=Rank;};
+  for(int F=0;F<O::FamilyCount;++F){
+   std::vector<unsigned char> Ranks(O::FormulasPerProfession);
+   for(int V=0;V<O::FormulasPerProfession;++V)Ranks[V]=static_cast<unsigned char>(O::FormulaRank(O::FormulaId(F,V)));
+   for(int Rank=1;Rank<=10;++Rank)for(unsigned Mask:{0u,341u,1023u}){
+    std::vector<int> Known;
+    for(int V=0;V<O::FormulasPerProfession;++V)
+     if(Ranks[V]<=Rank&&(V<O::FormulasPerProfession-O::TreasureSources||
+         (Mask&(1u<<(V-(O::FormulasPerProfession-O::TreasureSources))))))Known.push_back(V);
+    assert(!Known.empty());
     for(int V:{0,4000,166666,400000,666655,666665})for(int Delta:{-4000,-1,1,4000}){
      const int Id=O::FormulaId(F,V);
-     assert(O::BrowseLearnedRank(Id,Delta,Rank,Mask)==O::BrowseLearned(Id,Delta,Known));
+     const int Start=(V+O::FormulasPerProfession+Delta)%O::FormulasPerProfession;
+     auto It=Delta>0?std::lower_bound(Known.begin(),Known.end(),Start):std::upper_bound(Known.begin(),Known.end(),Start);
+     if(Delta>0&&It==Known.end())It=Known.begin();
+     if(Delta<0){if(It==Known.begin())It=Known.end();--It;}
+     assert(O::BrowseLearnedRank(Id,Delta,Rank,Mask)==O::FormulaId(F,*It));
     }
    }
+  }
   assert(O::BrowseLearnedRank(-1,1,1,0u)==-1);
   assert(O::BrowseLearnedRank(O::FormulaId(0,0),1,0,0u)==-1);
  }
