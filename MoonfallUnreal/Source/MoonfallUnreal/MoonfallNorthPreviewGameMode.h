@@ -153,7 +153,10 @@ public:
  int32 GetOceanMaterialCount() const { return Gathering.Materials(); }
  int32 GetOceanCatchCount() const { return Gathering.Catches(); }
  bool CanCatchOceanFish() const { return Gathering.CanCatch(); }
- bool IsFishingSchoolAvailable(int32 Id,int32 Province=-1) const { return GetWorld() && Schools[SchoolBank(Province)].Available(Id,GetWorld()->GetTimeSeconds()); }
+ int32 GetFishingSchoolRemaining(int32 Id,int32 Province=-1) const {
+  return GetWorld()?Schools[SchoolBank(Province)].Remaining(Id,GetWorld()->GetTimeSeconds()):0;
+ }
+ bool IsFishingSchoolAvailable(int32 Id,int32 Province=-1) const { return GetFishingSchoolRemaining(Id,Province)>0; }
  bool CatchOceanFish(int32 SchoolId=-1,int32 Province=-1) {
   if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!Gathering.CanCatch()||SchoolId<-1||SchoolId>=MoonfallFishing::SchoolCount) return false;
   const int32 Event=GetOceanActivity();
