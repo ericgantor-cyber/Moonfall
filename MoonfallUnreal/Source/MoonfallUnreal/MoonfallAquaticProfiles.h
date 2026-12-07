@@ -102,5 +102,16 @@ namespace MoonfallAquatic
     constexpr float FrostDuration(int32 Id){return Id<0||Id>5?0.f:Id==5?1.25f:Id==2?1.5f:2.f;}
     constexpr float StormRecoveryBonus(int32 Id){return Id<0||Id>5?0.f:Id==2?0.10f:Id==5?0.12f:0.30f;}
     constexpr float StormCooldown=4.f;
+    // A storm hit only extends an actual resolved aquatic attack's recovery.
+    // A generic delay from losing sight or acquiring a target is not recovery.
+    inline bool CanExtendStormRecovery(int32 Id,float Now,float AttackAt,float RecoveryUntil,float ReadyAt,float WindupAt){
+        const float Bonus=StormRecoveryBonus(Id);
+        return Bonus>0.f&&FMath::IsFinite(Now)&&Now>=0.f
+            &&FMath::IsFinite(AttackAt)&&FMath::IsFinite(RecoveryUntil)
+            &&FMath::IsFinite(ReadyAt)&&FMath::IsFinite(WindupAt)
+            &&WindupAt<0.f&&Now>=ReadyAt&&Now<RecoveryUntil&&AttackAt==RecoveryUntil
+            &&FMath::IsFinite(AttackAt+Bonus)&&AttackAt+Bonus>AttackAt
+            &&FMath::IsFinite(Now+StormCooldown)&&Now+StormCooldown>Now;
+    }
     inline float RecoveryScale(int32 PhaseId) { return PhaseId == 3 ? 0.72f : PhaseId == 2 ? 0.85f : 1.f; }
 }
