@@ -1251,7 +1251,9 @@ void AMoonfallCombatHUD::DrawHUD()
       const auto& Quote=DetailQuote;
       for(int32 Row=MoonfallOceanCrafting::FirstBatchRow(RecipePage);Row<MoonfallOceanCrafting::DetailRowCount(RecipePage);++Row){
        const int32 Count=MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Row);
-       Names[Row]=bWorkshopCombatLocked?FString::Printf(TEXT("Craft x%d | combat"),Count):Count<=Quote.Available?FString::Printf(TEXT("Craft x%d | +%d%s"),Count,Count*Quote.OutputPerCraft,
+       const int32 Limit=MoonfallOceanCrafting::EmptyStorageBatchLimit(RecipePage);
+       Names[Row]=Count>Limit?FString::Printf(TEXT("x%d | max x%d"),Count,Limit):
+           bWorkshopCombatLocked?FString::Printf(TEXT("Craft x%d | combat"),Count):Count<=Quote.Available?FString::Printf(TEXT("Craft x%d | +%d%s"),Count,Count*Quote.OutputPerCraft,
            MoonfallOceanCrafting::BaitYield(RecipePage)>0?TEXT(" bait"):TEXT(" output")):
            FString::Printf(TEXT("Craft x%d | unavailable"),Count);
       }
