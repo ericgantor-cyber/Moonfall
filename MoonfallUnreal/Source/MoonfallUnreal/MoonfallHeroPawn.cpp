@@ -7455,7 +7455,8 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
  }
  // Publish pickup feedback only after the inventory and claim are durable.
  LastCollectedEquipmentCode=ItemCode;
- LastCollectedRuneFormula=MoonfallGeneratedRecipes::TreasureFormula(DungeonTreasureKey);
+ const int32 RecoveredFormula=MoonfallGeneratedRecipes::TreasureFormula(DungeonTreasureKey);
+ LastCollectedRuneFormula=IsRuneFormulaKnown(RecoveredFormula)?RecoveredFormula:-1;
  LastCollectedEquipmentAt=GetWorld()->GetTimeSeconds();
  LastCollectedEquipmentGain=0;
  if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount){

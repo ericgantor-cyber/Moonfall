@@ -30,7 +30,9 @@ public:
  // Rewards and claims are session-only and survive hero respawn.
  bool ClaimGrotto(int32 Index) {
   if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||Index<0||Index>=6||HasGrottoClaim(Index))return false;
+  const unsigned Before=GetFormulaDiscoveryMask();
   const bool OK=GrottoGear.Claim(Index,MoonfallAquaticRewards::GuardianRoll(FMath::RandRange(0,99),Guardians.Has(Index)));
+  if(OK)RecordRecipeDiscovery(Before);
   bProfessionDirty|=OK; return OK;
  }
  bool RecordGrottoGuardian(int32 Slot,int32 Species) {
@@ -51,9 +53,17 @@ public:
  int32 GetBreathingTonicCharges() const { return GrottoGear.TonicCharges; }
  bool ConsumeBreathingTonic() { const bool OK=GrottoGear.ConsumeTonic(); bProfessionDirty|=OK; return OK; }
  // Wreck discoveries are separate from grotto rewards and reset with the world.
- void DiscoverWreck(int32 Index) { if (Index>=0 && Index<2 && !(WreckClaims&(1u<<Index))) { WreckClaims|=uint8(1u<<Index); bProfessionDirty=true; } }
+ void DiscoverWreck(int32 Index) {
+  if(HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&Index>=0&&Index<2&&!(WreckClaims&(1u<<Index))){
+   const unsigned Before=GetFormulaDiscoveryMask();WreckClaims|=uint8(1u<<Index);bProfessionDirty=true;RecordRecipeDiscovery(Before);
+  }
+ }
  int32 GetWreckDiscoveryCount() const { return int32((WreckClaims&1u)!=0)+int32((WreckClaims&2u)!=0); }
- void DiscoverCave(int32 Index) { if (Index>=0 && Index<2 && !(CaveClaims&(1u<<Index))) { CaveClaims|=uint8(1u<<Index); bProfessionDirty=true; } }
+ void DiscoverCave(int32 Index) {
+  if(HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&Index>=0&&Index<2&&!(CaveClaims&(1u<<Index))){
+   const unsigned Before=GetFormulaDiscoveryMask();CaveClaims|=uint8(1u<<Index);bProfessionDirty=true;RecordRecipeDiscovery(Before);
+  }
+ }
  int32 GetCaveDiscoveryCount() const { return int32((CaveClaims&1u)!=0)+int32((CaveClaims&2u)!=0); }
  int32 GetIslandQuestProgress(int32 Id) const {
   return Id==0?GetWreckDiscoveryCount():Id==1?GetCaveDiscoveryCount():Id==2?GetGrottoClaimCount():0;
@@ -192,6 +202,20 @@ public:
  bool ConsumeProvision() { const bool OK=HasAuthority()&&Workshop.ConsumeProvision(); bProfessionDirty|=OK; return OK; }
  unsigned GetFormulaDiscoveryMask() const {return MoonfallOceanCrafting::TreasureMask(WreckClaims,CaveClaims,GrottoGear.Claims);}
  int32 GetRecoveredWorkshopFormulaCount() const {return 7*MoonfallProfessionProgress::CountBits(GetFormulaDiscoveryMask());}
+ int32 GetLearnedWorkshopTreasureCount() const {
+  return MoonfallOceanCrafting::LearnedTreasureCount(MoonfallProfessionProgress::RecipeRankLimit(GetDiscoveredProfessionRecipes()),GetFormulaDiscoveryMask());
+ }
+ void RecordRecipeDiscovery(unsigned Before){
+  const unsigned After=GetFormulaDiscoveryMask();
+  if(!GetWorld()||Before==After)return;
+  const int OldRank=MoonfallProfessionProgress::RecipeRankLimit(MoonfallProfessionProgress::CountBits(Before));
+  const int NewRank=MoonfallProfessionProgress::RecipeRankLimit(MoonfallProfessionProgress::CountBits(After));
+  LastRecipeDiscoveryRank=NewRank>OldRank?NewRank:0;
+  LastRecipeDiscoveryCount=MoonfallOceanCrafting::LearnedTreasureCount(NewRank,After)-MoonfallOceanCrafting::LearnedTreasureCount(OldRank,Before);
+  LastRecipeDiscoveryAt=GetWorld()->GetTimeSeconds();
+ }
+ int32 LastRecipeDiscoveryRank=0,LastRecipeDiscoveryCount=0;
+ float LastRecipeDiscoveryAt=-1000.f;
  FString GetFormulaDiscoveryLabel(int32 Recipe) const {
   const int32 Source=MoonfallOceanCrafting::TreasureSource(Recipe);
   if(Source<0)return FString();

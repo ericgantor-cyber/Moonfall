@@ -115,6 +115,17 @@ namespace MoonfallOceanCrafting
         int Cost=0;for(int I=0;I<4;++I)Cost+=FormulaMaterial(R,I);
         return Cost>=72?10:1+Cost/8;
     }
+    // Count only treasure recipes actually learned, including earlier
+    // discoveries that become eligible with a newly recovered rank folio.
+    constexpr int LearnedTreasureCount(int Rank,unsigned Mask){
+        if(Rank<1||Rank>10)return 0;
+        int N=0;
+        for(int F=0;F<FamilyCount;++F)for(int Source=0;Source<TreasureSources;++Source)
+            if((Mask&(1u<<Source))&&FormulaRank(TreasureFormula(F,Source))<=Rank)++N;
+        return N;
+    }
+    static_assert(LearnedTreasureCount(10,1023u)==70);
+    static_assert(LearnedTreasureCount(1,0u)==0);
     // Five bounded candidate boxes; choose the cheapest available vector at a rank.
     constexpr int AffordableRankFormula(int Family,int Rank,const int (&Stock)[4]){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return -1;

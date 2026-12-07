@@ -315,5 +315,24 @@ int main(){
    }
  }
  assert(G::NavigateLearnedRank(0,1,0,0,[](int){return true;})==-1);
+ {
+  namespace O=MoonfallOceanCrafting;
+  for(unsigned Mask=0;Mask<1024;++Mask){
+   const int Rank=MoonfallProfessionProgress::RecipeRankLimit(MoonfallProfessionProgress::CountBits(Mask));
+   int Count=0;
+   for(int F=0;F<O::FamilyCount;++F)for(int Source=0;Source<O::TreasureSources;++Source){
+    const int Id=O::TreasureFormula(F,Source);
+    if(O::FormulaKnown(Id,Mask)&&O::FormulaRank(Id)<=Rank)++Count;
+   }
+   assert(O::LearnedTreasureCount(Rank,Mask)==Count);
+   for(int Source=0;Source<10;++Source){
+    const unsigned Next=Mask|(1u<<Source);
+    const int NextRank=MoonfallProfessionProgress::RecipeRankLimit(MoonfallProfessionProgress::CountBits(Next));
+    const int Delta=O::LearnedTreasureCount(NextRank,Next)-Count;
+    assert(Delta>=0&&Delta<=70-Count);
+    if(Next==Mask)assert(Delta==0&&NextRank==Rank);
+   }
+  }
+ }
  return 0;
 }
