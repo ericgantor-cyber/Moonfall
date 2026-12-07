@@ -156,5 +156,33 @@ int main(){
    assert(BenefitsFromKit(General,Specialty,Mastered!=0)==
      (SpecializedRecovery(General,Specialty,true,Mastered!=0)<SpecializedRecovery(General,Specialty,false,Mastered!=0)));
   }
+ {
+  using namespace MoonfallOceanCrafting;
+  // Exact count, reversible stable IDs, and material-vector uniqueness per family.
+  static bool Seen[ExpandedRadix*ExpandedRadix*ExpandedRadix*ExpandedRadix];
+  for(int F=0;F<FamilyCount;++F){
+   for(bool& Used:Seen)Used=false;
+   for(int V=0;V<FormulasPerProfession;++V){
+    const int Id=FormulaId(F,V);
+    assert(Generated(Id)&&FormulaFamily(Id)==F&&FormulaVariant(Id)==V);
+    assert(BrowseFamily(BrowseFamily(Id,4000),-4000)==Id);
+    int Key=0,Place=1;
+    for(int I=0;I<4;++I){
+     const int Digit=MaterialCost(Id,I)-int(I==MandatoryMaterial(F));
+     assert(Digit>=0&&Digit<ExpandedRadix);
+     Key+=Digit*Place;Place*=ExpandedRadix;
+    }
+    assert(!Seen[Key]);Seen[Key]=true;
+   }
+   MoonfallOceanGathering::FCollection Stock{};
+   for(int& N:Stock.Harvested)N=100;
+   Stock.Fish[0]=10;
+   FWorkshop W{};MoonfallAquaticRewards::FSessionGear Gear{};
+   const int Id=FormulaId(F,FormulasPerProfession-1);
+   const auto Q=Quote(W,Id,10,3,Stock,Gear);
+   assert(Q.Ready()&&W.Craft(Id,Stock,Gear));
+   for(int I=0;I<4;++I)assert(W.Spent[I]==MaterialCost(Id,I));
+  }
+ }
  return 0;
 }

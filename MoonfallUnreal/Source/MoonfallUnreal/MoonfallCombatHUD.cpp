@@ -1205,7 +1205,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const auto FormulaName=[](int32 Id){
     const TCHAR* Family[]={TEXT("Cooking feast"),TEXT("Alchemy infusion"),TEXT("Smithing tackle"),TEXT("Fishing bait"),TEXT("Herbalist supplies"),TEXT("Mining supplies"),TEXT("Gathering supplies")};
     const int32 F=MoonfallOceanCrafting::FormulaFamily(Id);
-    return F>=0?FString::Printf(TEXT("%s #%d"),Family[F],Id-MoonfallOceanCrafting::RecipeCount+1):FString(TEXT("Invalid formula"));
+    return F>=0?FString::Printf(TEXT("%s %d/%d"),Family[F],MoonfallOceanCrafting::FormulaVariant(Id)+1,MoonfallOceanCrafting::FormulasPerProfession):FString(TEXT("Invalid formula"));
    };
    if(bIslandTrader){
     Names[3]=TEXT("Crafting workshop");Names[5]=TEXT("Workshop formulas | 1,333,332");
@@ -1224,7 +1224,7 @@ void AMoonfallCombatHUD::DrawHUD()
     if(RecipePage==-3){
      Names[0]=TEXT("Inspect selected formula");Names[1]=TEXT("Previous formula");Names[2]=TEXT("Next formula");
      Names[3]=TEXT("Previous same profession");Names[4]=TEXT("Next same profession");
-     Names[5]=TEXT("Find craftable formula");Names[6]=TEXT("Jump +4,000");Names[7]=TEXT("Next profession");Names[8]=TEXT("Back to merchant");
+     Names[5]=TEXT("Find craftable formula");Names[6]=TEXT("Same profession +4,000");Names[7]=TEXT("Next profession");Names[8]=TEXT("Back to merchant");
     }else if(RecipePage==-2){
      using namespace MoonfallOceanCrafting;
      for(int32 Row=0;Row<RecipesPerPage;++Row){

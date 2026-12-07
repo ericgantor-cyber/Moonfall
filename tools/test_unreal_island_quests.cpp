@@ -2536,7 +2536,7 @@ int main() {
     {
       using namespace MoonfallOceanCrafting;
       const int First=RecipeCount+WorkshopGeneratedCount;
-      for(int Id=First;Id<TotalRecipeCount;++Id){
+      for(int Id=First;Id<ExtensionStart;++Id){
         const int Family=FieldType(Id);
         int Key=0,Place=1;
         for(int I=0;I<4;++I){

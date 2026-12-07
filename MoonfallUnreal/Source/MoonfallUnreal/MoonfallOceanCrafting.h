@@ -7,47 +7,103 @@ namespace MoonfallOceanCrafting
     constexpr int BaitCapacity=20;
     constexpr int BaitPerCraft=5;
     constexpr int RecipeCount=12; // authored catalog, stable IDs
+    // Original interleaved banks are immutable. New IDs append seven banks.
     constexpr int WorkshopGeneratedCount=666666;
     constexpr int FieldGeneratedCount=666666;
-    constexpr int GeneratedCount=WorkshopGeneratedCount+FieldGeneratedCount;
+    constexpr int LegacyGeneratedCount=WorkshopGeneratedCount+FieldGeneratedCount;
+    constexpr int FamilyCount=7,FormulasPerProfession=666666;
+    constexpr int GeneratedCount=FamilyCount*FormulasPerProfession;
     constexpr int FieldCapacity=20;
     constexpr int TotalRecipeCount=RecipeCount+GeneratedCount;
+    constexpr int ExtensionStart=RecipeCount+LegacyGeneratedCount;
     constexpr bool Generated(int R){return R>=RecipeCount&&R<TotalRecipeCount;}
     constexpr bool ValidRecipe(int R){return R>=0&&R<TotalRecipeCount;}
-    constexpr bool FieldFormula(int R){return Generated(R)&&R>=RecipeCount+WorkshopGeneratedCount;}
-    constexpr int FormulaFamily(int R){return !Generated(R)?-1:FieldFormula(R)?4+(R-RecipeCount-WorkshopGeneratedCount)%3:(R-RecipeCount)%4;}
-    constexpr int FormulaVariant(int R){return !Generated(R)?0:FieldFormula(R)?(R-RecipeCount-WorkshopGeneratedCount)/3:(R-RecipeCount)/4;}
-    constexpr int FieldType(int R){return FieldFormula(R)?FormulaFamily(R)-4:-1;} // Herbalism, Mining, Gathering
+    constexpr int LegacyFamilyCount(int F){
+        return F<0||F>=FamilyCount?0:F<4?(WorkshopGeneratedCount-1-F)/4+1:(FieldGeneratedCount-1-(F-4))/3+1;
+    }
+    constexpr int ExtensionSize(int F){return FormulasPerProfession-LegacyFamilyCount(F);}
+    constexpr int ExtensionBase(int F){
+        int Id=ExtensionStart;for(int I=0;I<F;++I)Id+=ExtensionSize(I);return Id;
+    }
+    constexpr int FormulaFamily(int R){
+        if(!Generated(R))return -1;
+        if(R<RecipeCount+WorkshopGeneratedCount)return (R-RecipeCount)%4;
+        if(R<ExtensionStart)return 4+(R-RecipeCount-WorkshopGeneratedCount)%3;
+        for(int F=0;F<FamilyCount;++F)if(R<ExtensionBase(F)+ExtensionSize(F))return F;
+        return -1;
+    }
+    constexpr bool FieldFormula(int R){return FormulaFamily(R)>=4;}
+    constexpr int FormulaVariant(int R){
+        if(!Generated(R))return 0;
+        if(R<RecipeCount+WorkshopGeneratedCount)return (R-RecipeCount)/4;
+        if(R<ExtensionStart)return (R-RecipeCount-WorkshopGeneratedCount)/3;
+        const int F=FormulaFamily(R);return LegacyFamilyCount(F)+R-ExtensionBase(F);
+    }
+    constexpr int FormulaId(int F,int Variant){
+        if(F<0||F>=FamilyCount||Variant<0||Variant>=FormulasPerProfession)return -1;
+        if(Variant>=LegacyFamilyCount(F))return ExtensionBase(F)+Variant-LegacyFamilyCount(F);
+        return F<4?RecipeCount+F+4*Variant:RecipeCount+WorkshopGeneratedCount+(F-4)+3*Variant;
+    }
+    constexpr int FieldType(int R){return FieldFormula(R)?FormulaFamily(R)-4:-1;}
     constexpr int FieldForMaterial(int Type){return Type==0?0:Type>=1&&Type<4?1:-1;}
+    constexpr int MandatoryMaterial(int F){return F==2||F==5?3:F==6?2:0;}
+    constexpr int LegacyRadix(int F){return F>=4?22:21;}
+    constexpr int ExpandedRadix=29;
+    // Partition the new material space by the first digit outside the legacy cube.
+    // No new recipe can duplicate any original material vector within its family.
+    constexpr int BoxWidth(int Radix,int Box,int I){
+        return Box<0?Radix:I<Box?Radix:I==Box?ExpandedRadix-Radix:ExpandedRadix;
+    }
+    constexpr int BoxSize(int Radix,int Box){
+        int Size=1;for(int I=0;I<4;++I)Size*=BoxWidth(Radix,Box,I);return Size;
+    }
     constexpr int FormulaMaterial(int R,int I){
         if(!Generated(R)||I<0||I>=4)return 0;
-        const int Radix=FieldFormula(R)?22:21;
-        int V=FormulaVariant(R);for(int J=0;J<I;++J)V/=Radix;
-        const int F=FormulaFamily(R);
-        return V%Radix+int(I==(F==2||F==5?3:F==6?2:0));
-    }
-    // Minimum-cost representable formula at a rank, respecting owned stock.
-    constexpr int AffordableRankFormula(int Family,int Rank,const int (&Stock)[4]){
-        if(Family<0||Family>=7||Rank<1||Rank>10)return -1;
-        const bool Field=Family>=4;
-        const int Mandatory=Family==2||Family==5?3:Family==6?2:0;
-        const int Radix=Field?22:21,Stride=Field?3:4,Local=Field?Family-4:Family;
-        int Left=Rank==1?0:8*(Rank-1)-1,Variant=0,Place=1;
-        // Lower digits first minimize the variant ID for this material cost.
-        for(int I=0;I<4;++I){
-            const int Base=int(I==Mandatory);
-            if(Stock[I]<Base)return -1;
-            const int Cap=Stock[I]-Base<Radix-1?Stock[I]-Base:Radix-1;
-            const int Digit=Left<Cap?Left:Cap;
-            Variant+=Digit*Place;Place*=Radix;Left-=Digit;
+        const int F=FormulaFamily(R),Radix=LegacyRadix(F);
+        int V=FormulaVariant(R),Box=-1;
+        if(R>=ExtensionStart){
+            V-=LegacyFamilyCount(F);
+            for(Box=0;Box<4;++Box){
+                const int Size=BoxSize(Radix,Box);
+                if(V<Size)break;V-=Size;
+            }
         }
-        const int Index=Local+Stride*Variant;
-        if(Left||Index>=(Field?FieldGeneratedCount:WorkshopGeneratedCount))return -1;
-        return RecipeCount+(Field?WorkshopGeneratedCount:0)+Index;
+        for(int J=0;J<I;++J)V/=BoxWidth(Radix,Box,J);
+        return V%BoxWidth(Radix,Box,I)+int(I==MandatoryMaterial(F))+(I==Box?Radix:0);
     }
     constexpr int FormulaRank(int R){
         int Cost=0;for(int I=0;I<4;++I)Cost+=FormulaMaterial(R,I);
         return Cost>=72?10:1+Cost/8;
+    }
+    // Five bounded candidate boxes; choose the cheapest available vector at a rank.
+    constexpr int AffordableRankFormula(int Family,int Rank,const int (&Stock)[4]){
+        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return -1;
+        const int Radix=LegacyRadix(Family),Mandatory=MandatoryMaterial(Family);
+        const int Required=Rank==1?1:8*(Rank-1);
+        int Best=-1,BestCost=1000,Offset=0;
+        for(int Box=-1;Box<4;++Box){
+            const int Minimum=1+(Box>=0?Radix:0);
+            const int Target=Minimum>Required?Minimum:Required;
+            const int ActualRank=Target>=72?10:1+Target/8;
+            int Left=Target-Minimum,Variant=0,Place=1;
+            bool Fits=ActualRank==Rank;
+            for(int I=0;I<4;++I){
+                const int Base=int(I==Mandatory)+(I==Box?Radix:0);
+                if(Stock[I]<Base){Fits=false;break;}
+                const int Width=BoxWidth(Radix,Box,I);
+                const int Cap=Stock[I]-Base<Width-1?Stock[I]-Base:Width-1;
+                const int Digit=Left<Cap?Left:Cap;
+                Variant+=Digit*Place;Place*=Width;Left-=Digit;
+            }
+            const int Ordinal=Box<0?Variant:LegacyFamilyCount(Family)+Offset+Variant;
+            const int Id=FormulaId(Family,Ordinal);
+            if(Fits&&Left==0&&Id>=0&&(Box>=0||Variant<LegacyFamilyCount(Family))
+                &&(Target<BestCost||(Target==BestCost&&(Best<0||Id<Best)))){
+                Best=Id;BestCost=Target;
+            }
+            if(Box>=0)Offset+=BoxSize(Radix,Box);
+        }
+        return Best;
     }
     constexpr int BrowseFormula(int R,int Delta){
         if(!Generated(R))return RecipeCount;
@@ -55,23 +111,18 @@ namespace MoonfallOceanCrafting
         return RecipeCount+(R-RecipeCount+GeneratedCount+Delta)%GeneratedCount;
     }
     constexpr int BrowseFamily(int R,int Delta){
-        if(!Generated(R)||(Delta!=1&&Delta!=-1))return R;
-        const int F=FormulaFamily(R),Stride=FieldFormula(R)?3:4;
-        const int Local=FieldFormula(R)?F-4:F;
-        const int Size=FieldFormula(R)?FieldGeneratedCount:WorkshopGeneratedCount;
-        const int Rows=(Size-1-Local)/Stride+1;
-        return RecipeCount+(FieldFormula(R)?WorkshopGeneratedCount:0)+Local+Stride*((FormulaVariant(R)+Rows+Delta)%Rows);
+        if(!Generated(R)||Delta<-FormulasPerProfession||Delta>FormulasPerProfession)return R;
+        return FormulaId(FormulaFamily(R),(FormulaVariant(R)+FormulasPerProfession+Delta)%FormulasPerProfession);
     }
     constexpr int BrowseProfession(int R){
         if(!Generated(R))return RecipeCount;
-        const int Next=(FormulaFamily(R)+1)%7;
-        const int Stride=Next<4?4:3,Local=Next<4?Next:Next-4;
-        const int Size=Next<4?WorkshopGeneratedCount:FieldGeneratedCount;
-        const int Rows=(Size-1-Local)/Stride+1;
-        return RecipeCount+(Next<4?0:WorkshopGeneratedCount)+Local+Stride*(FormulaVariant(R)%Rows);
+        return FormulaId((FormulaFamily(R)+1)%FamilyCount,FormulaVariant(R));
     }
-    static_assert((WorkshopGeneratedCount+3)/4<=21*21*21*21);
-    static_assert((FieldGeneratedCount+2)/3<=22*22*22*22);
+    static_assert(ExtensionBase(FamilyCount)==TotalRecipeCount);
+    static_assert(FormulaId(0,0)==RecipeCount&&FormulaId(6,FormulasPerProfession-1)==TotalRecipeCount-1);
+    static_assert(FormulaFamily(FormulaId(5,500000))==5&&FormulaVariant(FormulaId(5,500000))==500000);
+    static_assert(ExpandedRadix*ExpandedRadix*ExpandedRadix*ExpandedRadix-21*21*21*21>=ExtensionSize(0));
+    static_assert(ExpandedRadix*ExpandedRadix*ExpandedRadix*ExpandedRadix-22*22*22*22>=ExtensionSize(6));
     constexpr int FieldYield(int R){return FieldFormula(R)?1+(FormulaRank(R)-1)/3:0;}
     constexpr int RecipesPerPage=6;
     constexpr int RecipePageCount=(RecipeCount+RecipesPerPage-1)/RecipesPerPage;
