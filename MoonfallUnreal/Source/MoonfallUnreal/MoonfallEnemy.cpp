@@ -359,6 +359,33 @@ void AMoonfallEnemy::RefreshDivineOrnament()
  // Discrete, non-flashing phase silhouette. Only the ornament scales.
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
  DivineOrnament->SetRelativeScale3D(FVector(1.f+0.15f*float(Phase-1)));
+ // Only the native, separately generated ornament is eligible. Never
+ // replace a body material or a Blueprint-owned ornament. Preview assets
+ // are opt-in via a tag; missing materials retain the authored finish.
+ if(ActorHasTag(FName(TEXT("MoonfallDivineAuraPreview"))) &&
+    DivineOrnament->GetNumMaterials()==1)
+ {
+  const TCHAR* Profile=nullptr;
+  if(DivineBossId==FName(TEXT("z_void_reaper")))Profile=Phase<=2?TEXT("ZVoid"):TEXT("ZAstral");
+  else if(DivineBossId==FName(TEXT("nyra_eclipse_queen")))Profile=Phase<=2?TEXT("NyraLunar"):TEXT("NyraEclipse");
+  else if(DivineBossId==FName(TEXT("death_goddess_crimson_reaper")))Profile=Phase<=2?TEXT("MorvellaCrimson"):TEXT("MorvellaSoul");
+  if(Profile)
+  {
+   const FString Name=FString(TEXT("M_MF_AuraPreview_"))+Profile;
+   const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/AuraPreview/"))+Name;
+   if(FPackageName::DoesPackageExist(Package))
+   {
+    if(UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,*(Package+TEXT(".")+Name)))
+    {
+     if(UMaterialInstanceDynamic* Aura=UMaterialInstanceDynamic::Create(Material,DivineOrnament))
+     {
+      Aura->SetScalarParameterValue(FName(TEXT("AuraStrength")),0.25f+0.15f*float(Phase-1));
+      DivineOrnament->SetMaterial(0,Aura);
+     }
+    }
+   }
+  }
+ }
  DisplayedDivineOrnamentPhase=BossPhase;
 }
 
