@@ -603,14 +603,16 @@ namespace MoonfallOceanCrafting
     inline FSupplyItinerary PlanSupplyItinerary(const FBatchRequirements& Need,
         const MoonfallOceanGathering::FCollection& C,double Now,unsigned Visited,int Preferred=-2){
         FSupplyItinerary Route{};
-        if(!Need.Valid||!std::isfinite(Now)||Now<0.0)return Route;
+        if(!Need.Valid||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return Route;
         for(int I=0;I<4;++I)
             if(Need.Missing[I]<0||Need.Missing[I]>MaxBatchCrafts*ExpandedRadix)return Route;
-        int Stock[10][4]{};
+        int Stock[10][4]{},Target[4]{};
         unsigned Eligible=0;
         for(int I=0;I<4;++I){
             Route.Remaining[I]=Need.Missing[I];
             Route.MissingUnits+=Need.Missing[I];
+            const int Capacity=MoonfallOceanGathering::MaxMaterialPerType-C.Material(I);
+            Target[I]=Need.Missing[I]<Capacity?Need.Missing[I]:Capacity;
         }
         if(Route.MissingUnits==0)return Route;
         // Cache each known region once. Exhaustive selection is bounded to
@@ -618,7 +620,7 @@ namespace MoonfallOceanCrafting
         for(int Slot=0;Slot<10;++Slot){
             if(Slot>0&&!(Visited&(1u<<(Slot-1))))continue;
             for(int I=0;I<4;++I){
-                if(Need.Missing[I]==0)continue;
+                if(Target[I]==0)continue;
                 Stock[Slot][I]=C.MaterialRenewal(I,Now,Slot-1).ReadyNodes;
                 if(Stock[Slot][I]>0)Eligible|=1u<<Slot;
             }
@@ -629,11 +631,11 @@ namespace MoonfallOceanCrafting
         int AllStock[4]{},MaxUnits=0;
         for(int Slot=0;Slot<10;++Slot)if(Eligible&(1u<<Slot))
             for(int I=0;I<4;++I)AllStock[I]+=Stock[Slot][I];
-        for(int I=0;I<4;++I)MaxUnits+=AllStock[I]<Need.Missing[I]?AllStock[I]:Need.Missing[I];
+        for(int I=0;I<4;++I)MaxUnits+=AllStock[I]<Target[I]?AllStock[I]:Target[I];
         // A single stop attaining the global maximum is provably optimal.
         for(int Slot=0;Slot<10;++Slot)if(Eligible&(1u<<Slot)){
             int Units=0;
-            for(int I=0;I<4;++I)Units+=Stock[Slot][I]<Need.Missing[I]?Stock[Slot][I]:Need.Missing[I];
+            for(int I=0;I<4;++I)Units+=Stock[Slot][I]<Target[I]?Stock[Slot][I]:Target[I];
             if(Units!=MaxUnits)continue;
             const unsigned Bit=1u<<Slot;
             if(!Selected||Bit==PreferredBit){Selected=Bit;BestUnits=Units;BestStops=1;}
@@ -646,7 +648,7 @@ namespace MoonfallOceanCrafting
                 for(int I=0;I<4;++I)Totals[I]+=Stock[Slot][I];
             }
             if(BestUnits==MaxUnits&&Stops>BestStops)continue;
-            for(int I=0;I<4;++I)Units+=Totals[I]<Need.Missing[I]?Totals[I]:Need.Missing[I];
+            for(int I=0;I<4;++I)Units+=Totals[I]<Target[I]?Totals[I]:Target[I];
             const bool Here=(Mask&PreferredBit)!=0,There=(Selected&PreferredBit)!=0;
             if(Units>BestUnits||(Units==BestUnits&&(Stops<BestStops||
                 (Stops==BestStops&&(Here!=There?Here:Mask<Selected))))){
@@ -661,7 +663,7 @@ namespace MoonfallOceanCrafting
                 Candidate.Province=Slot-1;
                 for(int I=0;I<4;++I){
                     Candidate.MissingUnits+=Route.Remaining[I];
-                    Candidate.Ready[I]=Stock[Slot][I]<Route.Remaining[I]?Stock[Slot][I]:Route.Remaining[I];
+                    Candidate.Ready[I]=Stock[Slot][I]<Target[I]?Stock[Slot][I]:Target[I];
                     Candidate.ReadyUnits+=Candidate.Ready[I];
                     Candidate.ReadyTypes+=int(Candidate.Ready[I]>0);
                 }
@@ -673,7 +675,7 @@ namespace MoonfallOceanCrafting
             if(Best.ReadyUnits<=0)break;
             Route.Stops[Route.Count++]=Best;
             Route.ReadyUnits+=Best.ReadyUnits;
-            for(int I=0;I<4;++I)Route.Remaining[I]-=Best.Ready[I];
+            for(int I=0;I<4;++I){Route.Remaining[I]-=Best.Ready[I];Target[I]-=Best.Ready[I];}
             Selected&=~(1u<<(Best.Province+1));
         }
         return Route;
