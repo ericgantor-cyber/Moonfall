@@ -874,7 +874,8 @@ namespace MoonfallOceanCrafting
     // missing materials can be gathered from currently known, ready nodes.
     inline int RecommendGatherableFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,
-        double Now,unsigned Visited,unsigned Discoveries,const MoonfallFishing::FSchoolStock (*Banks)[10]=nullptr,int TrainingTarget=0){
+        double Now,unsigned Visited,unsigned Discoveries,const MoonfallFishing::FSchoolStock (*Banks)[10]=nullptr,int TrainingTarget=0,int* PlannedQuantity=nullptr){
+        if(PlannedQuantity)*PlannedQuantity=0;
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return -1;
         const int CatchRoom=C.CanCatch()?MoonfallOceanGathering::MaxSessionCatches-C.Catches():0;
         const int FishReady=Banks?MoonfallFishing::ForecastFishingRenewal(*Banks,Now,Visited,MaxBatchCrafts).Ready:MaxBatchCrafts;
@@ -918,6 +919,7 @@ namespace MoonfallOceanCrafting
                 if(Progress>BestTraining||(Progress==BestTraining&&(Missing<BestMissing||
                     (Missing==BestMissing&&(Output>BestOutput||(Output==BestOutput&&(Best<0||R<Best))))))){
                     Best=R;BestTraining=Progress;BestMissing=Missing;BestOutput=Output;
+                    if(PlannedQuantity)*PlannedQuantity=Quantity;
                 }
             }
         };
@@ -941,6 +943,7 @@ namespace MoonfallOceanCrafting
     struct FRenewingFormula {
         int Recipe=-1;
         double WaitSeconds=-1.0;
+        int Quantity=0;
     };
     // Explicit smart-selection fallback, evaluated only after immediate and
     // ready-node choices fail. Examine existing renewal deadlines in order.
@@ -975,8 +978,9 @@ namespace MoonfallOceanCrafting
             }
         }
         for(int I=0;I<Count;++I){
-            const int Recipe=RecommendGatherableFormula(Family,Rank,HuntRank,W,C,Gear,Times[I],Visited,Discoveries,Banks,TrainingTarget);
-            if(Recipe>=0)return {Recipe,Times[I]-Now};
+            int Quantity=0;
+            const int Recipe=RecommendGatherableFormula(Family,Rank,HuntRank,W,C,Gear,Times[I],Visited,Discoveries,Banks,TrainingTarget,&Quantity);
+            if(Recipe>=0)return {Recipe,Times[I]-Now,Quantity};
         }
         return {};
     }
