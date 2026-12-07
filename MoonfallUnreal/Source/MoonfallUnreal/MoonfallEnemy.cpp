@@ -3275,7 +3275,9 @@ FMoonfallDivineRecoveryPose AMoonfallEnemy::GetDivineRecoveryPose(bool bReduceMo
   case EMoonfallDivineVisualOutcome::Interrupted: Outcome=O::Interrupted;break;
   default:return Result;
  }
- const auto Pose=MoonfallDivineCombatVisual::SampleRecovery(Outcome,Now-LastDivineVisualAt,false);
+ const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ const auto Move=MoonfallDivineAbilities::Find(TCHAR_TO_UTF8(*LastDivineVisualMove.ToString()));
+ const auto Pose=MoonfallDivineCombatVisual::SampleRecovery(God,Move,Outcome,Now-LastDivineVisualAt,false);
  if(Pose.Release<=0.f&&Pose.Settle<=0.f&&Pose.Recoil<=0.f)return Result;
  Result.MoveId=LastDivineVisualMove;
  Result.Outcome=LastDivineVisualOutcome;
