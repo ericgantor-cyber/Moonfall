@@ -4783,7 +4783,6 @@ void AMoonfallCombatHUD::DrawHUD()
   // Reserve the maximum breathing-panel height, even before the guide is shown.
   const float Y=MoonfallAquaticAlert::PanelTop(HudViewport.Height);
   const float Remaining=AquaticAlert.Remaining;
-  const bool bUrgent=MoonfallAquaticAlert::Urgent(Remaining);
   const auto Move = MoonfallAquatic::Move(AquaticTarget->AquaticProfileId,AquaticTarget->GetAquaticCommittedMove());
   // Defense color stays stable through impact; shape provides a non-color cue.
   const FLinearColor Ink=Move.bUnblockable?FLinearColor(1.f,0.35f,0.30f):FLinearColor(0.35f,0.75f,1.f);
@@ -4799,8 +4798,7 @@ void AMoonfallCombatHUD::DrawHUD()
   // Red paired bars versus blue single bar: readable without color alone.
   HudRect(Ink,X+W-32.f,Y+43.f,24.f,4.f);
   if(Move.bUnblockable) HudRect(Ink,X+W-32.f,Y+50.f,24.f,4.f);
-  HudText(FString::Printf(TEXT("%s | %s"),bUrgent?TEXT("IMPACT IMMINENT"):TEXT("WINDUP"),
-      AquaticAlert.InEnvelope?TEXT("IN RANGE / ARC"):TEXT("OUTSIDE RANGE / ARC")),Ink,X+8.f,Y+58.f,nullptr,0.70f);
+  HudText(AquaticAlert.InEnvelope?TEXT("IN RANGE / ARC"):TEXT("OUTSIDE RANGE / ARC"),Ink,X+8.f,Y+58.f,nullptr,0.70f);
  }
  // Fixed high-contrast text, no flashing or extra world scan. Boss alerts take priority.
  if (MoonfallOmniattack::ValidAngle(NearbySwordTell)
@@ -4940,9 +4938,6 @@ void AMoonfallCombatHUD::DrawHUD()
         : FString::Printf(TEXT("%s  |  %.1fs  |  GUARD / PARRY / DODGE"),*MoveName,Seconds);
    HudText(WarningText,CueColor,
       X+6.f,Y+55.f,nullptr,FMath::Min(1.35f,0.72f * AlertScale));
-   // A fixed, non-flashing impact cue remains readable with Reduce Motion.
-   if (Seconds <= 0.3f)
-    HudText(TEXT("IMPACT SOON"),CueColor,X,Y+89.f,nullptr,0.78f);
    if (bRegionalBoss && FMath::IsFinite(Boss->DungeonBossAttackWarningDuration)
        && Boss->DungeonBossAttackWarningDuration > 0.f) {
     const float WarningProgress = FMath::Clamp(
