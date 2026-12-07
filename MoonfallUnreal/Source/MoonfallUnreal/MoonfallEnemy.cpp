@@ -1577,12 +1577,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   }
   if (bComboSecondHitPending) {
    // The follow-up has its own tell and can be dodged or interrupted.
+   const FVector FollowUpDifference = Hero->GetActorLocation() - GetActorLocation();
+   if (FollowUpDifference.ContainsNaN()) {
+    bComboSecondHitPending = false;
+    bComboSecondHitActive = false;
+    return;
+   }
    bComboSecondHitPending = false;
    bComboSecondHitActive = true;
    CurrentWindup = BossPhase >= 3 ? 0.5f : 0.7f;
    CurrentAttackMultiplier = 0.9f;
    CurrentAttackRangeMultiplier = 1.15f;
-   LockedAttackDirection = Difference.GetSafeNormal2D();
+   LockedAttackDirection = FollowUpDifference.GetSafeNormal2D();
    WindupEndsAt = Now + CurrentWindup;
    BossWarningEndTime = WindupEndsAt;
    if (bBoss && !DungeonBossFamily.IsNone()
