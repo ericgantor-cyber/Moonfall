@@ -66,6 +66,12 @@ namespace MoonfallAquaticTactics
     constexpr bool MayPatrol(bool Swimming,bool InPocket,bool Engaged,float HomeDistance) {
         return Swimming&&!InPocket&&!Engaged&&HomeDistance>=0.f&&HomeDistance<=850.f;
     }
+    inline bool ResolvedRecovery(double Now,double AttackAt,double RecoveryUntil) {
+        return std::isfinite(Now)&&Now>=0.0&&std::isfinite(AttackAt)
+            &&std::isfinite(RecoveryUntil)&&Now<RecoveryUntil&&AttackAt==RecoveryUntil;
+    }
+    // Only completed attacks cause a retreat or brace; acquisition delays
+    // still permit approaching. Never reposition during committed windup.
     constexpr bool MayReposition(bool SightClear,bool Recovering,bool WindingUp) {
         return SightClear&&Recovering&&!WindingUp;
     }
