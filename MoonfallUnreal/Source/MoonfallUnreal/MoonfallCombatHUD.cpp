@@ -2840,7 +2840,7 @@ void AMoonfallCombatHUD::DrawHUD()
       Progress[Id]=Preview->GetProfessionProgress(Id);
       const auto& P=Progress[Id];
       RankLines[Id]=P.Maxed()?FString::Printf(TEXT("%s %d/10 | MAX"),ProfessionNames[Id],P.Rank):
-       P.RecipeRequired?FString::Printf(TEXT("%s %d/10 | FIND RECIPE"),ProfessionNames[Id],P.Rank):
+       P.RecipeRequired?FString::Printf(TEXT("%s %d/10 | FIND RECIPE (%d/9)"),ProfessionNames[Id],P.Rank,FMath::Min(9,Preview->GetDiscoveredProfessionRecipes())):
        FString::Printf(TEXT("%s %d/10 | %d/%d"),ProfessionNames[Id],P.Rank,P.WithinRank,P.Required);
       if(Id==3) RankLines[Id]+=FString::Printf(TEXT(" | meals %d"),Preview->GetProvisions());
      }
@@ -2858,7 +2858,7 @@ void AMoonfallCombatHUD::DrawHUD()
      };
      const FString Lines[]={
       RankLines[0],RankLines[1],RankLines[2],RankLines[3],RankLines[4],RankLines[5],RankLines[6],
-      FString::Printf(TEXT("REGIONAL DELIVERIES %d/9"),Preview->GetRegionalContractCount()),
+      FString::Printf(TEXT("Deliveries %d/9 | Recipes: wrecks, caves, grottos"),Preview->GetRegionalContractCount()),
       FString::Printf(TEXT("Species %d/3 | Trophies %d"),Preview->GetDiscoveredFishSpecies(),Preview->GetTrophyCatchCount()),
       TEXT("FISH: stock / caught / trophies"),
       FString::Printf(TEXT("Silverfin: %d / %d / %d"),Preview->GetOceanFishCount(0),Preview->GetLifetimeSpeciesCount(0),Preview->GetTrophySpeciesCount(0)),
