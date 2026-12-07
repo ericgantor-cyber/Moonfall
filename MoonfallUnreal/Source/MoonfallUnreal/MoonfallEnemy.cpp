@@ -1730,10 +1730,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // no spawned particles, persistent actors, dynamic materials or extra tick loops.
   const AMoonfallHeroPawn* Viewer = bBoss ? Hero : nullptr;
   const float WarningScale = IsValid(Viewer) ? Viewer->BossWarningScale : 1.f;
-  const bool bBossCrush = bBoss && CurrentAttackMultiplier > 2.f;
-  const FColor TellColor = bBossCrush ? (BossPhase >= 3 ? FColor::Magenta : FColor::Purple)
-    : (CurrentAttackMultiplier > 2.f ? FColor::Purple
-    : (CurrentAttackMultiplier > 1.5f ? FColor::Orange : FColor::Red));
+  // Debug geometry must not advertise a different defense from the live cue.
+  // Damage intensity is not a dodge-only rule.
+  const bool bRegionalDefense=bBoss&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
+      && !bDivineSignatureActive && ActiveGuardianFootprint<0;
+  const auto DebugDefense=MoonfallAttackTellVisual::DefenseCue(
+      bRegionalDefense&&bDungeonBossAttackDodgeOnly,
+      (bRegionalDefense&&(BossSpecialMove==1||BossSpecialMove==4))
+          ||(!bBoss&&bElite&&MoonfallOmniattack::ValidAngle(CommittedSwordAngle)),
+      bSupportCastCommitted||bCompanionAttackCommitted);
+  const FColor TellColor=DebugDefense==MoonfallAttackTellVisual::EDefenseCue::Red
+      ?FColor(255,89,77):DebugDefense==MoonfallAttackTellVisual::EDefenseCue::Blue
+      ?FColor(89,191,255):FColor::White;
   if (ActiveGuardianFootprint >= 0) {
    const auto Shape = static_cast<MoonfallGuardianFootprint::Shape>(ActiveGuardianFootprint);
    const float Reach = AttackRange * CurrentAttackRangeMultiplier;
