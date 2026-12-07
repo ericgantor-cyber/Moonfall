@@ -11856,7 +11856,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    else if(Choice==4)OceanGeneratedRecipe=BrowseFamily(OceanGeneratedRecipe,1);
    else if(Choice==5)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,-4000);
    else if(Choice==6)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,4000);
-   else if(Choice==7)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,40000);
+   else if(Choice==7)OceanGeneratedRecipe=BrowseProfession(OceanGeneratedRecipe);
    else if(Choice==8)OceanRecipePage=-1;
    else return false;
    if(OceanRecipePage!=-3)ResidentContextSelection=0;
