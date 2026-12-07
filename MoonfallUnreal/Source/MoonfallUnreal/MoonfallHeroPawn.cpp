@@ -283,6 +283,16 @@ bool AMoonfallHeroPawn::HasSocketedBagItem(int32 Index) const{
 int32 AMoonfallHeroPawn::GetLooseRuneCount(int32 RuneId) const{
  return RuneId>0&&RuneId<MoonfallRuneSockets::RuneCount?RuneLedger.Bag.Counts[RuneId]:0;
 }
+bool AMoonfallHeroPawn::IsRuneFormulaKnown(int32 Id) const{
+ const int32 Key=MoonfallGeneratedRecipes::TreasureKey(Id);
+ return Key<0||(DungeonTreasureStates.IsValidIndex(Key)&&DungeonTreasureStates[Key]==-1);
+}
+FString AMoonfallHeroPawn::GetRuneFormulaDiscoveryLabel(int32 Id) const{
+ const int32 Key=MoonfallGeneratedRecipes::TreasureKey(Id);
+ if(Key<0)return FString();
+ return FString::Printf(TEXT("Z%d D%d C%d | %s"),Key/70+1,(Key/14)%5+1,Key%14,
+  IsRuneFormulaKnown(Id)?TEXT("Recovered"):TEXT("Find treasure folio"));
+}
 int32 AMoonfallHeroPawn::GetRunecraftingRecipeRankLimit() const{
  int32 Found=0;for(int32 State:DungeonTreasureStates)if(State==-1&&++Found>=9)break;
  return 1+Found;
@@ -333,10 +343,12 @@ FString AMoonfallHeroPawn::DescribeGeneratedRuneFormula(int32 FormulaId) const{
  const auto Base=ForgeRecipe(F.Output);
  if(Base.Copies>0)Result+=FString::Printf(TEXT(" | %d %s"),Base.Copies,ANSI_TO_TCHAR(Catalog[int(Base.Input)].Name));
  for(int I=0;I<3;++I)Result+=FString::Printf(TEXT(" | %d %s"),F.Copies[I],ANSI_TO_TCHAR(Catalog[int(F.Catalyst[I])].Name));
+ const FString Discovery=GetRuneFormulaDiscoveryLabel(FormulaId);
+ if(!Discovery.IsEmpty())Result+=TEXT(" | ")+Discovery;
  return Result;
 }
 bool AMoonfallHeroPawn::CraftGeneratedRuneFormula(int32 FormulaId,int32 Count){
- if(!CanChangeRunes())return false;
+ if(!CanChangeRunes()||!IsRuneFormulaKnown(FormulaId))return false;
  auto Before=RuneLedger;const auto OldProgress=Jewelcrafting;const int32 OldSalvage=Salvage;
  auto Progress=GetRunecraftingProgress();
  if(!MoonfallGeneratedRecipes::Craft(FormulaId,Count,RuneLedger.Bag,Progress,Salvage))return false;
@@ -402,9 +414,11 @@ void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
  using namespace MoonfallRuneSockets;
  if(bRuneFormulaMode){
   using namespace MoonfallGeneratedRecipes;
-  if(RuneFormulaStep==StepCount){
+  if(RuneFormulaStep==StepCount+1){
+   RuneFormulaId=BrowseTreasure(RuneFormulaId,Direction);RunePanelFeedback.Reset();
+  }else if(RuneFormulaStep==StepCount){
    const int32 OutputIndex=(RuneFormulaId%OutputCount+OutputCount+Direction)%OutputCount;
-   const int32 Suggested=Recommend(static_cast<Rune>(OutputIndex+1),RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage);
+   const int32 Suggested=RecommendKnown(static_cast<Rune>(OutputIndex+1),RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage,[this](int Id){return IsRuneFormulaKnown(Id);});
    RuneFormulaId=Suggested>=0?Suggested:OutputIndex;
    RunePanelFeedback=Suggested>=0?TEXT("Craftable formula selected"):TEXT("No craftable formula for this rune");
   }else{
@@ -438,7 +452,7 @@ void AMoonfallHeroPawn::StepRunePanelSocket(int32 Direction){
   RunePanelFeedback.Reset();
   if(bRuneFormulaMode&&RuneFormulaStep==MoonfallGeneratedRecipes::StepCount&&CanChangeRunes()){
    const auto F=MoonfallGeneratedRecipes::Decode(RuneFormulaId);
-   const int32 Suggested=MoonfallGeneratedRecipes::Recommend(F.Output,RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage);
+   const int32 Suggested=MoonfallGeneratedRecipes::RecommendKnown(F.Output,RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage,[this](int Id){return IsRuneFormulaKnown(Id);});
    if(Suggested>=0)RuneFormulaId=Suggested;
    RunePanelFeedback=Suggested>=0?TEXT("Craftable formula selected"):TEXT("No craftable formula for this quantity");
   }
@@ -473,13 +487,16 @@ void AMoonfallHeroPawn::OpenRunePrerequisite(){
  if(!CanChangeRunes())return;
  if(bRuneFormulaMode){
   using namespace MoonfallGeneratedRecipes;
-  RuneFormulaStep=(RuneFormulaStep+1)%(StepCount+1);
+  RuneFormulaStep=(RuneFormulaStep+1)%(StepCount+2);
   RunePanelFeedback.Reset();
   if(RuneFormulaStep==StepCount){
    const auto F=Decode(RuneFormulaId);
-   const int32 Suggested=Recommend(F.Output,RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage);
+   const int32 Suggested=RecommendKnown(F.Output,RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage,[this](int Id){return IsRuneFormulaKnown(Id);});
    if(Suggested>=0)RuneFormulaId=Suggested;
    RunePanelFeedback=Suggested>=0?TEXT("Craftable formula selected"):TEXT("No craftable formula for this rune");
+  }else if(RuneFormulaStep==StepCount+1){
+   RuneFormulaId=BrowseTreasure(RuneFormulaId,1);
+   RunePanelChoice=int32(Decode(RuneFormulaId).Output);
   }
   return;
  }
@@ -499,6 +516,7 @@ FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
  if(bRuneFormulaMode){
   const auto Q=MoonfallGeneratedRecipes::Inspect(RuneFormulaId,RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage);
   if(!Q.Recipe.Valid())return TEXT("Invalid formula");
+  if(!IsRuneFormulaKnown(RuneFormulaId))return GetRuneFormulaDiscoveryLabel(RuneFormulaId);
   if(Q.MissingRankRecipes>0)return FString::Printf(TEXT("Find %d rank recipes"),Q.MissingRankRecipes);
   if(GetJewelcraftingRank()<Q.Recipe.RequiredRank)return FString::Printf(TEXT("Requires rank %d"),Q.Recipe.RequiredRank);
   if(Q.MissingSalvage>0)return FString::Printf(TEXT("Need %d salvage"),Q.MissingSalvage);
@@ -11876,7 +11894,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   if(OceanRecipePage==-3){
    using namespace MoonfallOceanCrafting;
    if(Choice==0)OceanRecipePage=OceanGeneratedRecipe;
-   else if(Choice==1)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,-1);
+   else if(Choice==1)OceanGeneratedRecipe=BrowseTreasure(OceanGeneratedRecipe);
    else if(Choice==2)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,1);
    else if(Choice==3)OceanGeneratedRecipe=BrowseFamily(OceanGeneratedRecipe,-1);
    else if(Choice==4)OceanGeneratedRecipe=BrowseFamily(OceanGeneratedRecipe,1);

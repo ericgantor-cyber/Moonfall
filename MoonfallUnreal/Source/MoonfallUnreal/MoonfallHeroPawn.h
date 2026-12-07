@@ -909,6 +909,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetJewelcraftingRank() const;
  int32 GetJewelcraftingRankProgress() const;
  int32 GetRunecraftingRecipeRankLimit() const;
+ bool IsRuneFormulaKnown(int32 Id) const;
+ FString GetRuneFormulaDiscoveryLabel(int32 Id) const;
  MoonfallRuneSockets::ForgeProgress GetRunecraftingProgress() const;
  int32 GetUnlockedRuneRecipeCount() const;
  int32 GetNextRuneUnlockRank() const;

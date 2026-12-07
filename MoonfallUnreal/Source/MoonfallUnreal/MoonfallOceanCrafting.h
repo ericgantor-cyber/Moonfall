@@ -44,6 +44,25 @@ namespace MoonfallOceanCrafting
         if(Variant>=LegacyFamilyCount(F))return ExtensionBase(F)+Variant-LegacyFamilyCount(F);
         return F<4?RecipeCount+F+4*Variant:RecipeCount+WorkshopGeneratedCount+(F-4)+3*Variant;
     }
+    constexpr int TreasureSources=10;
+    constexpr int TreasureSource(int R){
+        return Generated(R)&&FormulaVariant(R)>=FormulasPerProfession-TreasureSources?
+            FormulaVariant(R)-(FormulasPerProfession-TreasureSources):-1;
+    }
+    constexpr int TreasureFormula(int F,int Source){
+        return Source>=0&&Source<TreasureSources?FormulaId(F,FormulasPerProfession-TreasureSources+Source):-1;
+    }
+    constexpr unsigned TreasureMask(unsigned Wrecks,unsigned Caves,unsigned Grottos){
+        return (Wrecks&3u)|((Caves&3u)<<2)|((Grottos&63u)<<4);
+    }
+    constexpr bool FormulaKnown(int R,unsigned Mask){
+        const int Source=TreasureSource(R);
+        return Source<0||(Mask&(1u<<Source))!=0;
+    }
+    constexpr int BrowseTreasure(int R){
+        const int F=FormulaFamily(R);
+        return TreasureFormula(F,(TreasureSource(R)+1)%TreasureSources);
+    }
     constexpr int FieldType(int R){return FieldFormula(R)?FormulaFamily(R)-4:-1;}
     constexpr int FieldForMaterial(int Type){return Type==0?0:Type>=1&&Type<4?1:-1;}
     constexpr int MandatoryMaterial(int F){return F==2||F==5?3:F==6?2:0;}
@@ -300,7 +319,7 @@ namespace MoonfallOceanCrafting
         }
     };
     struct FQuote {
-        bool Valid=false,RankLocked=false,HuntLocked=false,MissingFish=false,MissingGear=false,MaxRarity=false,OutputFull=false;
+        bool Valid=false,RankLocked=false,HuntLocked=false,MissingFish=false,MissingGear=false,MaxRarity=false,OutputFull=false,DiscoveryLocked=false;
         unsigned MissingMaterials=0;
         int Recipe=-1,Rank=1,Required=1,Available=0,OutputPerCraft=0;
         bool Ready()const{return Valid&&Available>0;}
@@ -326,12 +345,13 @@ namespace MoonfallOceanCrafting
         return P;
     }
     inline FQuote Quote(const FWorkshop& W,int Recipe,int Rank,int HuntRank,
-        const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear){
+        const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,unsigned Discoveries=1023u){
         FQuote Q{};const unsigned Mask=MaterialMask(Recipe);
         if(!Mask||Rank<1||Rank>10)return Q;
         Q.Valid=true;Q.Recipe=Recipe;Q.Rank=Rank;
         const int Piece=ArmorPiece(Recipe),Rarity=Piece>=0?Gear.Rarity(Piece):-1;
         Q.Required=RequiredRank(Recipe,Rarity);Q.RankLocked=Rank<Q.Required;
+        Q.DiscoveryLocked=!FormulaKnown(Recipe,Discoveries);
         Q.HuntLocked=!HuntUnlocked(Recipe,HuntRank);
         Q.MissingGear=Piece>=0&&Rarity<1;Q.MaxRarity=Piece>=0&&Rarity>=5;
         for(int I=0;I<4;++I)if((Mask&(1u<<I))&&(!W.HasMaterial(I,C)||W.RemainingMaterial(I,C)<MaterialCost(Recipe,I)))Q.MissingMaterials|=1u<<I;
@@ -339,20 +359,20 @@ namespace MoonfallOceanCrafting
         Q.OutputPerCraft=FieldFormula(Recipe)?FieldYield(Recipe):BaitYield(Recipe)>0?BaitYield(Recipe):TonicYield(Recipe)>0?TonicYield(Recipe):MealYield(Recipe)>0?MealYield(Recipe):1;
         Q.OutputFull=FieldFormula(Recipe)?W.FieldStock(FieldType(Recipe))<0||W.FieldStock(FieldType(Recipe))>FieldCapacity-FieldYield(Recipe):BaitYield(Recipe)>0?W.Bait<0||W.Bait>BaitCapacity-BaitYield(Recipe):
             TonicYield(Recipe)>0?Gear.TonicCharges<0||Gear.TonicCharges>3-TonicYield(Recipe):MealYield(Recipe)>0?W.Provisions<0||W.Provisions>ProvisionCapacity-MealYield(Recipe):false;
-        if(!Q.RankLocked&&!Q.HuntLocked)Q.Available=BatchRecipe(Recipe)?W.BatchCount(Recipe,C,Gear):int(W.CanCraft(Recipe,C,Gear));
+        if(!Q.RankLocked&&!Q.HuntLocked&&!Q.DiscoveryLocked)Q.Available=BatchRecipe(Recipe)?W.BatchCount(Recipe,C,Gear):int(W.CanCraft(Recipe,C,Gear));
         return Q;
     }
     // At most ten quotes on explicit user input; never scan the catalog.
     // Prefer the largest ready output, breaking ties by minimum material cost.
     inline int RecommendFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
-        const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear){
+        const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,unsigned Discoveries=1023u){
         if(Family<0||Family>=7||Rank<1||Rank>10)return -1;
         int Stock[4]{};for(int I=0;I<4;++I)Stock[I]=W.RemainingMaterial(I,C);
         int Best=-1,Yield=0;
         for(int Tier=1;Tier<=Rank;++Tier){
             const int R=AffordableRankFormula(Family,Tier,Stock);
             if(R<0)continue;
-            const auto Q=Quote(W,R,Rank,HuntRank,C,Gear);
+            const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
             if(Q.Ready()&&Q.OutputPerCraft>Yield){Best=R;Yield=Q.OutputPerCraft;}
         }
         return Best;

@@ -7,6 +7,25 @@ namespace MoonfallGeneratedRecipes {
  using namespace MoonfallRuneSockets;
  constexpr int Count=666666;
  constexpr int OutputCount=RuneCount-1;
+ constexpr int TreasureSlots=420,TreasureStart=Count-TreasureSlots;
+ constexpr int TreasureKey(int Id){
+  const int Key=Id-TreasureStart;
+  return Id>=TreasureStart&&Id<Count&&Key%14>=1&&Key%14<=12?Key:-1;
+ }
+ constexpr int TreasureFormula(int Key){
+  return Key>=0&&Key<TreasureSlots&&Key%14>=1&&Key%14<=12?TreasureStart+Key:-1;
+ }
+ constexpr int BrowseTreasure(int Id,int Direction){
+  if(Direction!=1&&Direction!=-1)return Id;
+  int Key=TreasureKey(Id);
+  if(Key<0)return TreasureFormula(Direction>0?1:418);
+  for(int I=0;I<TreasureSlots;++I){
+   Key=(Key+TreasureSlots+Direction)%TreasureSlots;
+   if(TreasureFormula(Key)>=0)return TreasureFormula(Key);
+  }
+  return Id;
+ }
+ static_assert(TreasureKey(TreasureFormula(418))==418&&TreasureFormula(419)==-1);
  constexpr int StepCount=5;
  constexpr int StepSize(int Mode){return Mode==0?1:Mode==1?OutputCount:Mode==2?OutputCount*10:Mode==3?OutputCount*100:Mode==4?OutputCount*1000:1;}
  constexpr int NextStep(int Mode){return Mode>=0&&Mode<StepCount?(Mode+1)%StepCount:0;}
@@ -97,7 +116,8 @@ namespace MoonfallGeneratedRecipes {
  }
  // Explicit search within a single output bank, never the entire catalog.
  // Prefer the lowest salvage cost, then the smallest stable formula ID.
- inline int Recommend(Rune Output,int Quantity,const Inventory& Bag,const ForgeProgress& P,int Salvage){
+ template<class Known>
+ inline int RecommendKnown(Rune Output,int Quantity,const Inventory& Bag,const ForgeProgress& P,int Salvage,Known IsKnown){
   if(!ValidRune(Output)||!Bag.Valid()||!P.Valid()||Salvage<0||Quantity<1||Quantity>MaxForgeBatch)return -1;
   const auto Base=ForgeRecipe(Output);
   const int Rank=P.Rank();
@@ -110,6 +130,7 @@ namespace MoonfallGeneratedRecipes {
   int Best=-1,BestCost=Base.Salvage+1;
   for(int Id=int(Output)-1;Id<Count;Id+=OutputCount){
    const auto F=Decode(Id);
+   if(TreasureKey(Id)>=0&&!IsKnown(Id))continue;
    const int Cost=MasteryCost(F.Salvage,Rank);
    if(F.RequiredRank>Rank||Cost>=BestCost||Cost*Quantity>Salvage)continue;
    bool Has=true;
@@ -117,6 +138,9 @@ namespace MoonfallGeneratedRecipes {
    if(Has){Best=Id;BestCost=Cost;}
   }
   return Best;
+ }
+ inline int Recommend(Rune Output,int Quantity,const Inventory& Bag,const ForgeProgress& P,int Salvage){
+  return RecommendKnown(Output,Quantity,Bag,P,Salvage,[](int){return true;});
  }
  inline bool Craft(int Id,int Quantity,Inventory& Bag,ForgeProgress& P,int& Salvage){
   const auto Q=Inspect(Id,Quantity,Bag,P,Salvage);

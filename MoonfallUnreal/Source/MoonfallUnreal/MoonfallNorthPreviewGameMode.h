@@ -190,15 +190,23 @@ public:
   bProfessionDirty|=OK; return OK;
  }
  bool ConsumeProvision() { const bool OK=HasAuthority()&&Workshop.ConsumeProvision(); bProfessionDirty|=OK; return OK; }
+ unsigned GetFormulaDiscoveryMask() const {return MoonfallOceanCrafting::TreasureMask(WreckClaims,CaveClaims,GrottoGear.Claims);}
+ FString GetFormulaDiscoveryLabel(int32 Recipe) const {
+  const int32 Source=MoonfallOceanCrafting::TreasureSource(Recipe);
+  if(Source<0)return FString();
+  const bool Known=MoonfallOceanCrafting::FormulaKnown(Recipe,GetFormulaDiscoveryMask());
+  return FString::Printf(TEXT("%s %d | %s"),Source<2?TEXT("Wreck"):Source<4?TEXT("Cave"):TEXT("Grotto"),
+   Source<2?Source+1:Source<4?Source-1:Source-3,Known?TEXT("Recovered"):TEXT("Find folio"));
+ }
  int32 RecommendOceanFormula(int32 Recipe) const {
   using namespace MoonfallOceanCrafting;
   if(!Generated(Recipe))return -1;
-  return RecommendFormula(FormulaFamily(Recipe),GetProfessionRank(ProfessionTrack(Recipe)),Guardians.Rank(),Workshop,Gathering,GrottoGear);
+  return RecommendFormula(FormulaFamily(Recipe),GetProfessionRank(ProfessionTrack(Recipe)),Guardians.Rank(),Workshop,Gathering,GrottoGear,GetFormulaDiscoveryMask());
  }
  MoonfallOceanCrafting::FQuote GetOceanRecipeQuote(int32 Recipe) const {
   const int32 Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
   if(Track<0)return {};
-  return MoonfallOceanCrafting::Quote(Workshop,Recipe,GetProfessionRank(Track),Guardians.Rank(),Gathering,GrottoGear);
+  return MoonfallOceanCrafting::Quote(Workshop,Recipe,GetProfessionRank(Track),Guardians.Rank(),Gathering,GrottoGear,GetFormulaDiscoveryMask());
  }
  MoonfallOceanCrafting::FBatchPreview GetOceanBatchPreview(int32 Recipe,int32 Count,const MoonfallOceanCrafting::FQuote& Quote) const {
   return MoonfallOceanCrafting::PreviewBatch(Workshop,Recipe,Count,Quote,Gathering,GrottoGear);
@@ -215,6 +223,7 @@ public:
   if(Q.Recipe!=Recipe)return TEXT("Invalid recipe");
   if(Q.Ready())return FString();
   if(!Q.Valid)return TEXT("Invalid recipe");
+  if(Q.DiscoveryLocked)return GetFormulaDiscoveryLabel(Recipe);
   if(Q.RankLocked){
    const auto Plan=GetProfessionRankPlan(MoonfallOceanCrafting::ProfessionTrack(Recipe),Q.Required);
    if(!Plan.Valid)return FString::Printf(TEXT("Requires rank %d"),Q.Required);

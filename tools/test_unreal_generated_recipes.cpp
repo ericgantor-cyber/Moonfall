@@ -184,5 +184,28 @@ int main(){
    for(int I=0;I<4;++I)assert(W.Spent[I]==MaterialCost(Id,I));
   }
  }
+ {
+  int Count=0;
+  for(int Key=0;Key<G::TreasureSlots;++Key){
+   const int Id=G::TreasureFormula(Key);
+   if(Id<0)continue;
+   ++Count;assert(G::TreasureKey(Id)==Key);
+   assert(G::BrowseTreasure(G::BrowseTreasure(Id,1),-1)==Id);
+  }
+  assert(Count==360);
+  using namespace MoonfallOceanCrafting;
+  MoonfallOceanGathering::FCollection Stock{};
+  for(int& N:Stock.Harvested)N=100;
+  Stock.Fish[0]=10;FWorkshop W{};MoonfallAquaticRewards::FSessionGear Gear{};
+  for(int F=0;F<FamilyCount;++F)for(int Source=0;Source<TreasureSources;++Source){
+   const int Id=TreasureFormula(F,Source);
+   assert(TreasureSource(Id)==Source&&FormulaFamily(Id)==F);
+   for(unsigned Mask=0;Mask<1024;++Mask){
+    const auto Q=Quote(W,Id,10,3,Stock,Gear,Mask);
+    assert(Q.DiscoveryLocked==!(Mask&(1u<<Source)));
+    assert(Q.Ready()==!Q.DiscoveryLocked);
+   }
+  }
+ }
  return 0;
 }

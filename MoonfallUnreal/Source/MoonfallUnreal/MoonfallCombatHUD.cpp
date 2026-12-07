@@ -1222,7 +1222,7 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[4]=FString::Printf(TEXT("Delivery %d | need %s"),Suggested+1,Need);
     }
     if(RecipePage==-3){
-     Names[0]=TEXT("Inspect selected formula");Names[1]=TEXT("Previous formula");Names[2]=TEXT("Next formula");
+     Names[0]=TEXT("Inspect selected formula");Names[1]=TEXT("Next treasure formula");Names[2]=TEXT("Next formula");
      Names[3]=TEXT("Previous same profession");Names[4]=TEXT("Next same profession");
      Names[5]=TEXT("Find craftable formula");Names[6]=TEXT("Same profession +4,000");Names[7]=TEXT("Next profession");Names[8]=TEXT("Back to merchant");
     }else if(RecipePage==-2){
@@ -1330,7 +1330,11 @@ void AMoonfallCombatHUD::DrawHUD()
    FString DisplayContext=ContextStatus;
    if(Hero->bResidentMerchantMenu)DisplayContext=Hero->bResidentVaultMenu?Hero->GetVaultSelectionText():Hero->GetMerchantTradeItemText();
    if(RecipePage==-2) DisplayContext=FString::Printf(TEXT("WORKSHOP | Recipes %d/%d"),Hero->OceanRecipeListPage+1,MoonfallOceanCrafting::RecipePageCount);
-   if(RecipePage==-3) DisplayContext=FormulaName(Hero->OceanGeneratedRecipe)+FString::Printf(TEXT(" | Rank %d"),MoonfallOceanCrafting::FormulaRank(Hero->OceanGeneratedRecipe));
+   if(RecipePage==-3){
+    DisplayContext=FormulaName(Hero->OceanGeneratedRecipe)+FString::Printf(TEXT(" | Rank %d"),MoonfallOceanCrafting::FormulaRank(Hero->OceanGeneratedRecipe));
+    const FString Discovery=IslandPreview->GetFormulaDiscoveryLabel(Hero->OceanGeneratedRecipe);
+    if(!Discovery.IsEmpty())DisplayContext+=TEXT(" | ")+Discovery;
+   }
    if(bRecipeDetail) DisplayContext=FString::Printf(TEXT("%s | %s"),MoonfallOceanCrafting::Generated(RecipePage)?*FormulaName(RecipePage):RecipeNames[RecipePage],bRecipeReady?TEXT("READY"):TEXT("UNAVAILABLE"));
    if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):MoralTransition.IsEmpty()?TEXT("REVIEW | This decision is permanent"):FString::Printf(TEXT("Permanent | %s"),*MoralTransition);
    const bool bShowLocalWelfare=!bNoContract&&!bIslandTrader&&!Resident->bAmbientVisitor
@@ -2513,7 +2517,8 @@ void AMoonfallCombatHUD::DrawHUD()
         NextUnlock>Hero->GetRunecraftingRecipeRankLimit()?FString::Printf(TEXT("Find rank recipe | Dungeon treasure (%d/9)"),Hero->GetRunecraftingRecipeRankLimit()-1):
         FString::Printf(TEXT("Recipes %d/%d | R%d in %d crafts"),Unlocked,RuneCount-1,NextUnlock,Hero->GetCraftsUntilJewelcraftingRank(NextUnlock))):
         FString::Printf(TEXT("Recipes %d/%d unlocked"),Unlocked,RuneCount-1);
-    DrawText(Hero->bRuneFormulaMode?(Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount?
+    DrawText(Hero->bRuneFormulaMode?(Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+1?
+      Hero->GetRuneFormulaDiscoveryLabel(Hero->RuneFormulaId):Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount?
       FString::Printf(TEXT("%d/%d | SMART: choose rune"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count):
       FString::Printf(TEXT("%d/%d | %s"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count,
         Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount-1?TEXT("H: find craftable"):*FString::Printf(TEXT("Jump %d"),MoonfallGeneratedRecipes::StepSize(Hero->RuneFormulaStep)))):UnlockLine,FLinearColor(0.78f,0.82f,0.94f),L+12.f,T+126.f,nullptr,Scale*0.72f);
