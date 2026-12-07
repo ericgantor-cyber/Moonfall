@@ -235,6 +235,21 @@ int main(){
    const int Invalid[4]={9,0,0,0};
    assert(O::AffordableRankFormula(0,2,Supply,Invalid)==-1);
   }
+  // Future recipe suggestions use the earliest accessible renewal rather
+  // than promising inaccessible or repeatedly harvested ingredients.
+  {
+   MoonfallOceanGathering::FCollection FutureStock{};
+   O::FWorkshop FutureWorkshop{};
+   MoonfallAquaticRewards::FSessionGear FutureGear{};
+   for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id)FutureStock.ReadyAt[Id]=30;
+   FutureStock.ReadyAt[MoonfallOceanGathering::RegionalNode(3,0)]=10;
+   const auto Island=O::RecommendRenewingFormula(0,1,1,FutureWorkshop,FutureStock,FutureGear,0,0u,0u);
+   assert(Island.Recipe>=0&&Island.WaitSeconds==30&&O::FormulaKnown(Island.Recipe,0u));
+   const auto Region=O::RecommendRenewingFormula(0,1,1,FutureWorkshop,FutureStock,FutureGear,0,1u<<3,0u);
+   assert(Region.Recipe>=0&&Region.WaitSeconds==10);
+   FutureWorkshop.Provisions=O::ProvisionCapacity;
+   assert(O::RecommendRenewingFormula(0,1,1,FutureWorkshop,FutureStock,FutureGear,0,511u,0u).Recipe==-1);
+  }
   // Smart selection can guide gathering without exposing unknown recipes
   // or treating a full output inventory as an ingredient shortage.
   {
