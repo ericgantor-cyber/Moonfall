@@ -88,6 +88,13 @@ namespace MoonfallAquaticTactics
     constexpr bool MayPatrol(bool Swimming,bool InPocket,bool Engaged,float HomeDistance) {
         return Swimming&&!InPocket&&!Engaged&&HomeDistance>=0.f&&HomeDistance<=850.f;
     }
+    // At most one swept tangent adjustment, using only the unused part of
+    // the original movement budget. Penetration and malformed hits fail closed.
+    inline double SlideBudget(double StepLength,double HitTime,bool Blocking,bool Penetrating) {
+        if(!Blocking||Penetrating||!std::isfinite(StepLength)||StepLength<=0.0
+           ||!std::isfinite(HitTime)||HitTime<0.0||HitTime>=1.0)return 0.0;
+        return StepLength*(1.0-HitTime);
+    }
     constexpr double SightMemorySeconds=1.5;
     inline bool MayInvestigate(bool Engaged,bool SightClear,double Now,double LastSeen) {
         return Engaged&&!SightClear&&std::isfinite(Now)&&std::isfinite(LastSeen)
