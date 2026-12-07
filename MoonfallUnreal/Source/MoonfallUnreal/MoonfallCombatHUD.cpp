@@ -1390,22 +1390,19 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto& CraftQuote=DetailQuote;
     const int32 SelectedBatch=MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Hero->ResidentContextSelection);
     const auto Batch=SelectedBatch>0?IslandPreview->GetOceanBatchPreview(RecipePage,SelectedBatch,DetailQuote):MoonfallOceanCrafting::FBatchPreview{};
-    FString Shortage;
     if(SelectedBatch>0){
      const auto Need=IslandPreview->GetOceanBatchRequirements(RecipePage,SelectedBatch);
      Reagents=FString::Printf(TEXT("x%d:"),SelectedBatch);
      const TCHAR* MatNames[]={TEXT("kelp"),TEXT("pearl"),TEXT("coral"),TEXT("salt")};
      for(int I=0;I<4;++I)if(Need.Required[I]>0){
       Reagents+=FString::Printf(TEXT(" %d/%d %s"),IslandPreview->GetOceanMaterialStock(I),Need.Required[I],MatNames[I]);
-      if(Need.Missing[I]>0)Shortage+=FString::Printf(TEXT(" %d %s"),Need.Missing[I],MatNames[I]);
      }
      if(Need.FishRequired>0)Reagents+=FString::Printf(TEXT(" %d/%d fish"),IslandPreview->GetAvailableOceanFish(),Need.FishRequired);
-     if(Need.FishMissing>0)Shortage+=FString::Printf(TEXT(" %d fish"),Need.FishMissing);
     }
     Reagents+=FString::Printf(TEXT(" | R%d/%d"),CraftQuote.Rank,CraftQuote.Required);
     DrawText(Reagents,(!bWorkshopCombatLocked&&(SelectedBatch>0?Batch.Ready:bRecipeReady))?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,W<440.f?0.72f:0.88f);
     if (!(Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds()<Hero->ResidentFeedbackUntil))
-     DrawText(bWorkshopCombatLocked?FString(TEXT("Cannot craft in combat")):Batch.Ready&&SelectedBatch>0?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions)):SelectedBatch>0?(!Shortage.IsEmpty()?FString(TEXT("Need:"))+Shortage:FString::Printf(TEXT("Requested x%d | Available x%d"),SelectedBatch,CraftQuote.Available)):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
+     DrawText(bWorkshopCombatLocked?FString(TEXT("Cannot craft in combat")):Batch.Ready&&SelectedBatch>0?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions)):SelectedBatch>0?IslandPreview->GetOceanBatchBlocker(RecipePage,SelectedBatch,CraftQuote):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
    }
    if (Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds() < Hero->ResidentFeedbackUntil)
     DrawText(Hero->ResidentFeedbackMessage, FLinearColor(0.96f,0.78f,0.41f),
