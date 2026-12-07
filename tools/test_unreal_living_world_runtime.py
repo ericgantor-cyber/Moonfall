@@ -1407,7 +1407,9 @@ int main(){
         self.assertIn("Visitor->FinishSpawning(SpawnTransform);",pulse)
         self.assertLess(pulse.index("Visitor->bAmbientVisitor=true;"),
                         pulse.index("Visitor->FinishSpawning(SpawnTransform);"))
-        self.assertIn("if (!IsValid(Spawned)) return;",pulse)
+        spawn_guard=pulse.split("if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed()) {",1)[1].split("}",1)[0]
+        self.assertIn("DeferFailedPlacement();",spawn_guard)
+        self.assertIn("return;",spawn_guard)
         self.assertIn("if (!bAmbientVisitor)",npc)
         self.assertIn("if (!IsValid(Resident) || Resident->IsActorBeingDestroyed()",mode)
         self.assertNotIn("GetAllActorsOfClass(",mode)
@@ -1681,7 +1683,12 @@ int main(){
         self.assertIn("!Enemy->IsActorBeingDestroyed()",enemy)
         self.assertIn("FMath::IsFinite(Enemy->Health) && Enemy->Health>0.f",enemy)
         self.assertIn("else Enemy->Destroy();",enemy)
-        self.assertLess(pulse.index("if (Spawned->IsActorBeingDestroyed()) return;"),pulse.index("ActiveAmbientEncounter=Spawned;"))
+        guard=pulse.index("if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed()) {")
+        ownership=pulse.index("ActiveAmbientEncounter=Spawned;")
+        self.assertLess(guard,ownership)
+        self.assertIn("DeferFailedPlacement();",pulse[guard:ownership])
+        self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)!=Hero",pulse[guard:ownership])
+        self.assertIn("Spawned->Destroy();",pulse[guard:ownership])
 
     def test_reactive_regional_danger_reuses_existing_scheduler(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
