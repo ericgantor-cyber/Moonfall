@@ -400,6 +400,14 @@ public:
   if(Track<0||Actions<0||Actions>MoonfallOceanCrafting::MaxBatchCrafts)return 0;
   return MoonfallProfessionProgress::Progress(Track,GetProfessionActions(Track)+Actions,GetDiscoveredProfessionRecipes()).Rank;
  }
+ FString GetOceanGatheringAdvice(const MoonfallOceanCrafting::FBatchRequirements& Need) const {
+  if(!GetWorld())return FString();
+  const auto Advice=MoonfallOceanCrafting::GatherNext(Need,Gathering,GetWorld()->GetTimeSeconds());
+  if(Advice.Material<0)return Need.FishMissing>0?FString(TEXT(" | Go fishing")):FString();
+  const TCHAR* Names[]={TEXT("kelp"),TEXT("pearls"),TEXT("coral"),TEXT("salt")};
+  return Advice.ReadyNodes>0?FString::Printf(TEXT(" | Gather %s first"),Names[Advice.Material]):
+   FString::Printf(TEXT(" | %s renewal %.0fs"),Names[Advice.Material],Advice.NextSeconds);
+ }
  FString GetOceanRecipeBlocker(int32 Recipe,const MoonfallOceanCrafting::FQuote& Q) const {
   if(Q.Recipe!=Recipe)return TEXT("Invalid recipe");
   if(Q.Ready())return FString();
@@ -420,7 +428,7 @@ public:
    const TCHAR* Names[]={TEXT("kelp"),TEXT("pearls"),TEXT("coral"),TEXT("salt")};
    FString Need=TEXT("Need:");
    for(int32 I=0;I<4;++I)if(Q.MissingMaterials&(1u<<I))Need+=FString::Printf(TEXT(" %d %s"),FMath::Max(1,MoonfallOceanCrafting::MaterialCost(Recipe,I)-Workshop.RemainingMaterial(I,Gathering)),Names[I]);
-   if(Q.MissingFish)Need+=TEXT(" fish");return Need;
+   if(Q.MissingFish)Need+=TEXT(" fish");return Need+GetOceanGatheringAdvice(GetOceanBatchRequirements(Recipe,1));
   }
   return Q.OutputFull?FString(TEXT("Output storage full")):FString(TEXT("Craft unavailable"));
  }
@@ -436,7 +444,8 @@ public:
   FString Missing;
   for(int I=0;I<4;++I)if(Need.Missing[I]>0)Missing+=FString::Printf(TEXT(" %d %s"),Need.Missing[I],Names[I]);
   if(Need.FishMissing>0)Missing+=FString::Printf(TEXT(" %d fish"),Need.FishMissing);
-  if(!Missing.IsEmpty())return FString(TEXT("Need:"))+Missing;
+  if(!Need.Valid)return TEXT("Invalid ingredient stock");
+  if(!Missing.IsEmpty())return FString(TEXT("Need:"))+Missing+GetOceanGatheringAdvice(Need);
   const int Space=MissingBatchSpace(Workshop,Recipe,Count,GrottoGear);
   if(Space>0)return FString::Printf(TEXT("Free %d output space"),Space);
   if(Space<0)return TEXT("Invalid output stock");
