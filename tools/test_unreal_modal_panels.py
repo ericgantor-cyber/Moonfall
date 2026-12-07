@@ -131,7 +131,9 @@ class TestNativeModalPanels(unittest.TestCase):
         self.assertNotIn("const FLinearColor OathInk=bDown?", HUD)
         self.assertNotIn("DrawMoonfallSigil(X+W-17.f,Y+49.f,8.f,OathInk,2);", HUD)
         self.assertNotIn("(W-20.f)*HP/100.f", HUD)
-        self.assertIn('TEXT("%s STRIKE | GUARD")', HUD)
+        self.assertIn('TEXT("%s STRIKE")', HUD)
+        self.assertNotIn('TEXT("%s STRIKE | GUARD")', HUD)
+        self.assertIn("HudRect(FLinearColor(0.35f,0.75f,1.f),TellX+4.f", HUD)
 
     def test_boss_and_quest_engravings_preserve_existing_progress(self):
         self.assertIn("const FLinearColor BossFoil", HUD)
