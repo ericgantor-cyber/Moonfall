@@ -946,7 +946,7 @@ namespace MoonfallOceanCrafting
     // ready-node choices fail. Examine existing renewal deadlines in order.
     inline FRenewingFormula RecommendRenewingFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,
-        double Now,unsigned Visited,unsigned Discoveries,const MoonfallFishing::FSchoolStock (*Banks)[10]=nullptr){
+        double Now,unsigned Visited,unsigned Discoveries,const MoonfallFishing::FSchoolStock (*Banks)[10]=nullptr,int TrainingTarget=0){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return {};
         double Times[MoonfallOceanGathering::NodeCount+1]{};
         int Count=0;
