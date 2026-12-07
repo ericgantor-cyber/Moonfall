@@ -1126,6 +1126,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      NextAttackAt = Now + MoonfallAquaticTactics::AttackRecovery(Profile.Recovery,
          MoonfallAquatic::RecoveryScale(AquaticPhase),AquaticCommittedMove!=0,Move.bRadial,bHitEnvelope);
      AquaticResolvedRecoveryUntil=NextAttackAt;
+     AquaticAttackSequence=MoonfallAquaticTactics::AfterResolvedAttack(AquaticAttackSequence);
      RefreshAttackTellMarker(Now, Hero->bReduceMotion);
      if (bHitEnvelope) {
       const bool bParried = Move.bUnblockable
@@ -1140,10 +1141,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      return;
     }
     return;
-   } else if (DistanceSq <= FMath::Square(NextMove.Reach-20.f) && Now >= NextAttackAt) {
+   } else if (MoonfallAquaticTactics::MayCommitAttack(DistanceSq,NextMove.Reach,Now,NextAttackAt)) {
     AquaticResolvedRecoveryUntil=-1.f;
     AquaticCommittedMove = NextMoveId;
-    AquaticAttackSequence = (AquaticAttackSequence + 1) % 6;
     const auto Move = MoonfallAquatic::Move(AquaticProfileId, AquaticCommittedMove);
     LockedAttackDirection = (Target-Position).GetSafeNormal();
     if (!LockedAttackDirection.GetSafeNormal2D().IsNearlyZero())
