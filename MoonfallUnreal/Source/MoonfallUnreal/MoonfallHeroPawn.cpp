@@ -370,6 +370,7 @@ void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
  using namespace MoonfallRuneSockets;
  if(bRuneForgeMode&&bRuneCraftableOnly){
   RunePanelChoice=int32(NextCraftableForgeRecipe(RuneLedger.Bag,Jewelcrafting,Salvage,RunePanelChoice,Direction));
+  RuneForgeQuantity=CraftableQuantity(RuneForgeQuantity,GetAvailableRuneForgeQuantity());
   RunePanelFeedback.Reset();return;
  }
  for(int I=0;I<RuneCount;++I){
@@ -388,7 +389,8 @@ void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
 void AMoonfallHeroPawn::StepRunePanelSocket(int32 Direction){
  if(!IsRunePanelOpen()||(Direction!=1&&Direction!=-1))return;
  if(bRuneForgeMode){
-  RuneForgeQuantity=FMath::Clamp(RuneForgeQuantity+Direction,1,MoonfallRuneSockets::MaxForgeBatch);
+  const int32 Requested=FMath::Clamp(RuneForgeQuantity,1,MoonfallRuneSockets::MaxForgeBatch)+Direction;
+  RuneForgeQuantity=bRuneCraftableOnly?MoonfallRuneSockets::CraftableQuantity(Requested,GetAvailableRuneForgeQuantity()):FMath::Clamp(Requested,1,MoonfallRuneSockets::MaxForgeBatch);
   RunePanelFeedback.Reset();return;
  }
  for(int I=0;I<3;++I){
@@ -467,6 +469,10 @@ void AMoonfallHeroPawn::ConfirmRunePanel(){
  const bool Ok=bRuneForgeMode?CraftRuneBatch(RunePanelChoice,RuneForgeQuantity):
   ChangeBagRune(GetRunePanelBagIndex(),RunePanelInstance,RunePanelSocket,RunePanelChoice);
  RunePanelFeedback=Ok?(bRuneForgeMode?FString::Printf(TEXT("Crafted %d runes; saved"),RuneForgeQuantity):FString(TEXT("Saved successfully"))):FString(TEXT("Action failed; no change saved"));
+ // Preserve the selected recipe after crafting. Never silently switch to
+ // a different output that a repeated confirmation could purchase.
+ if(Ok&&bRuneForgeMode&&bRuneCraftableOnly)
+  RuneForgeQuantity=MoonfallRuneSockets::CraftableQuantity(RuneForgeQuantity,GetAvailableRuneForgeQuantity());
 }
 MoonfallRuneSockets::ForgeBatchQuote AMoonfallHeroPawn::GetRuneForgeQuote() const{
  using namespace MoonfallRuneSockets;
