@@ -569,12 +569,17 @@ struct ForgePrepBookmark {
 // does not assume which other recipes are used or their material costs.
 struct ForgeChainProgress {
  bool Valid=false;
- int ExtraTrainingCrafts=0,FirstBlockedRank=0,ResultRank=0;
+ int ExtraTrainingCrafts=0,FirstBlockedRank=0,ResultRank=0,MissingRankRecipes=0;
 };
 inline ForgeChainProgress PlanForgeProgress(const ForgeMaterialPlan& Plan,const ForgeProgress& P,Rune Output){
  ForgeChainProgress Result{};
  if(!Plan.Valid||!P.Valid()||!ValidRune(Output))return Result;
  ForgeProgress Progress=P;
+ // Estimate the entire material chain, but explicitly distinguish research
+ // requirements from training actions. No discovery is granted by this quote.
+ const int GoalRank=ForgeRecipe(Output).RequiredRank;
+ Result.MissingRankRecipes=GoalRank>P.RecipeRankLimit?GoalRank-P.RecipeRankLimit:0;
+ if(Result.MissingRankRecipes>0)Progress.RecipeRankLimit=GoalRank;
  for(int Q=1;Q<=RuneQuality(Output);++Q){
   const int Count=Plan.CraftsByQuality[Q-1];
   if(Count<0||Count>MaxForgeBatch*9)return {};
@@ -597,15 +602,15 @@ struct ForgeBatchQuote {
  int IngredientOwned=0,ResultIngredients=0;
  ForgeMaterialPlan MaterialPlan{};
  ForgeChainProgress ChainProgress{};
- int MissingChainSalvage=0;
+ int MissingChainSalvage=0,MissingRankRecipes=0;
  int ResultRank=0,ResultRankProgress=0,ResultSalvage=0,ResultOwned=0,NewRecipes=0;
- bool Ready()const{return Valid&&MissingSalvage==0&&MissingIngredients==0&&MissingSpace==0&&Available>0;}
+ bool Ready()const{return Valid&&MissingRankRecipes==0&&MissingSalvage==0&&MissingIngredients==0&&MissingSpace==0&&Available>0;}
 };
 inline ForgeBatchQuote QuoteForgeBatch(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output,int Count){
  ForgeBatchQuote Q{};
  const Recipe R=ForgeRecipe(Output);
  if(!Bag.Valid()||!P.Valid()||Salvage<0||!R.Valid()||Count<1||Count>MaxForgeBatch)return Q;
- Q.Valid=true;Q.RequiredRank=R.RequiredRank;Q.SalvageCost=R.Salvage*Count;Q.IngredientCost=R.Copies*Count;
+ Q.Valid=true;Q.RequiredRank=R.RequiredRank;Q.MissingRankRecipes=R.RequiredRank>P.RecipeRankLimit?R.RequiredRank-P.RecipeRankLimit:0;Q.SalvageCost=R.Salvage*Count;Q.IngredientCost=R.Copies*Count;
  Q.MissingSalvage=Q.SalvageCost>Salvage?Q.SalvageCost-Salvage:0;
  Q.IngredientOwned=R.Copies>0?Bag.Counts[int(R.Input)]:0;
  Q.MissingIngredients=Q.IngredientCost>Q.IngredientOwned?Q.IngredientCost-Q.IngredientOwned:0;
