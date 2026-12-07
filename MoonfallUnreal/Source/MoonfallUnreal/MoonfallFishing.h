@@ -123,21 +123,43 @@ namespace MoonfallFishing
         P.Missing=Missing;
         int Stock[10]{};
         unsigned Eligible=0;
+        int Total=0,OnRouteTotal=0;
         for(int Slot=0;Slot<10;++Slot){
             if(Slot>0&&!(Visited&(1u<<(Slot-1))))continue;
             Stock[Slot]=SchoolSupply(Banks[Slot],Now).Ready;
-            if(Stock[Slot]>0)Eligible|=1u<<Slot;
+            if(Stock[Slot]>0){
+                const unsigned Bit=1u<<Slot;
+                Eligible|=Bit;Total+=Stock[Slot];
+                if(RouteMask&Bit)OnRouteTotal+=Stock[Slot];
+            }
         }
+        const int Target=Total<Missing?Total:Missing;
         const unsigned PreferredBit=Preferred>=-1&&Preferred<9?1u<<(Preferred+1):0u;
         unsigned Selected=0;
+        // Every positive-stock bank is necessary if all known stock is needed.
+        if(Total<=Missing)Selected=Eligible;
+        // If the existing material route covers the demand, no off-route
+        // combination can improve the optimum of zero additional stops.
+        if(OnRouteTotal>=Target&&Target>0)Eligible&=RouteMask;
         int BestUnits=0,BestExtra=11,BestStops=11;
-        for(unsigned Mask=Eligible;Mask;Mask=(Mask-1u)&Eligible){
+        // A single sufficient on-route bank is globally optimal. The same
+        // holds for a single bank when there are no eligible shared stops.
+        if(!Selected&&Target>0){
+            for(int Slot=0;Slot<10;++Slot){
+                const unsigned Bit=1u<<Slot;
+                if(!(Eligible&Bit)||Stock[Slot]<Target)continue;
+                if(OnRouteTotal>0&&!(RouteMask&Bit))continue;
+                if(!Selected||Bit==PreferredBit)Selected=Bit;
+            }
+        }
+        if(!Selected)for(unsigned Mask=Eligible;Mask;Mask=(Mask-1u)&Eligible){
             int Units=0,Extra=0,Stops=0;
             for(int Slot=0;Slot<10;++Slot)if(Mask&(1u<<Slot)){
                 Units+=Stock[Slot];++Stops;
                 if(!(RouteMask&(1u<<Slot)))++Extra;
             }
-            if(Units>Missing)Units=Missing;
+            if(Units<Target)continue;
+            Units=Target;
             const bool Here=(Mask&PreferredBit)!=0,There=(Selected&PreferredBit)!=0;
             if(Units>BestUnits||(Units==BestUnits&&(Extra<BestExtra||(Extra==BestExtra&&
                 (Stops<BestStops||(Stops==BestStops&&(Here!=There?Here:Mask<Selected))))))){
