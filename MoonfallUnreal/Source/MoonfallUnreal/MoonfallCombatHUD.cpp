@@ -4786,9 +4786,10 @@ void AMoonfallCombatHUD::DrawHUD()
   const float Remaining=AquaticAlert.Remaining;
   const auto Move = MoonfallAquatic::Move(AquaticTarget->AquaticProfileId,AquaticTarget->GetAquaticCommittedMove());
   // Defense color stays stable through impact; shape provides a non-color cue.
-  const auto Defense=MoonfallAttackTellVisual::DefenseCue(Move.bUnblockable,true);
+  const auto Defense=static_cast<MoonfallAttackTellVisual::EDefenseCue>(AquaticTarget->GetActiveDefenseCue(WorldTime));
   const bool bAquaticRed=Defense==MoonfallAttackTellVisual::EDefenseCue::Red;
-  const FLinearColor Ink=bAquaticRed?FLinearColor(1.f,0.35f,0.30f):FLinearColor(0.35f,0.75f,1.f);
+  const bool bAquaticBlue=Defense==MoonfallAttackTellVisual::EDefenseCue::Blue;
+  const FLinearColor Ink=bAquaticRed?FLinearColor(1.f,0.35f,0.30f):bAquaticBlue?FLinearColor(0.35f,0.75f,1.f):FLinearColor::White;
   HudRect(FLinearColor(0.035f,0.055f,0.09f,0.96f),X,Y,W,MoonfallAquaticAlert::PanelHeight);
   HudRect(Ink,X,Y,3.f,MoonfallAquaticAlert::PanelHeight);
   const FString Heading=AquaticTarget->AquaticProfileId==5
@@ -4799,7 +4800,7 @@ void AMoonfallCombatHUD::DrawHUD()
   const TCHAR* Geometry=Move.bRadial?TEXT("AREA"):TEXT("DIRECTIONAL");
   HudText(Geometry,FLinearColor::White,X+8.f,Y+41.f,nullptr,0.76f);
   // Red paired bars versus blue single bar: readable without color alone.
-  HudRect(Ink,X+W-32.f,Y+43.f,24.f,4.f);
+  if(bAquaticRed||bAquaticBlue) HudRect(Ink,X+W-32.f,Y+43.f,24.f,4.f);
   if(bAquaticRed) HudRect(Ink,X+W-32.f,Y+50.f,24.f,4.f);
   HudText(AquaticAlert.InEnvelope?TEXT("IN RANGE / ARC"):TEXT("OUTSIDE RANGE / ARC"),Ink,X+8.f,Y+58.f,nullptr,0.70f);
  }
@@ -4921,10 +4922,7 @@ void AMoonfallCombatHUD::DrawHUD()
    // Phantom Blade-inspired readable parry/dodge vocabulary, paired with
    // Wukong-style anticipation. Bar count is redundant with defense color.
    // Red is truly dodge-only in the damage path. Blue stays parryable.
-   const auto Defense=MoonfallAttackTellVisual::DefenseCue(
-       bRegionalBoss && Boss->bDungeonBossAttackDodgeOnly,
-       bRegionalBoss && (MoveName == TEXT("MOON CLEAVE") || MoveName == TEXT("SPINNING SWEEP")),
-       !DivineMove.IsNone());
+   const auto Defense=static_cast<MoonfallAttackTellVisual::EDefenseCue>(Boss->GetActiveDefenseCue(WorldTime));
    const bool bRedDodge = Defense==MoonfallAttackTellVisual::EDefenseCue::Red;
    const bool bBlueParry = Defense==MoonfallAttackTellVisual::EDefenseCue::Blue;
    const FLinearColor CueColor = bRedDodge ? FLinearColor(1.f,0.35f,0.30f)
