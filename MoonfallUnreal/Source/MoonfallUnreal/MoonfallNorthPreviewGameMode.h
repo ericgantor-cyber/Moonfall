@@ -9,6 +9,7 @@
 #include "MoonfallOceanGathering.h"
 #include "MoonfallOceanCrafting.h"
 #include "MoonfallFishing.h"
+#include "MoonfallLegendaryFishingGuide.h"
 #include "MoonfallRegionalFishing.h"
 #include "MoonfallRegionalDiscovery.h"
 #include "MoonfallProfessionProgress.h"
@@ -191,6 +192,18 @@ public:
  bool WasLastFishLegendary() const { return Gathering.LastLegendary; }
  int32 GetLegendaryFishCount() const { return Gathering.Legendaries(); }
  bool HasLegendaryFish(int32 Id) const { return Gathering.HasLegendary(Id); }
+ FString GetLegendaryFishingGuidance(int32 Id,int32 Preferred=-2) const {
+  const TCHAR* Names[]={TEXT("Dawncrest"),TEXT("Stormcoil"),TEXT("Abyssal Crown")};
+  if(Id<0||Id>=MoonfallFishing::LegendaryCount)return FString();
+  if(HasLegendaryFish(Id))return FString::Printf(TEXT("%s | FOUND"),Names[Id]);
+  if(GetProfessionRank(0)<7)return FString::Printf(TEXT("%s | Fishing R7"),Names[Id]);
+  if(!GetWorld()||!Gathering.CanCatch())return FString::Printf(TEXT("%s | unavailable"),Names[Id]);
+  const auto P=MoonfallLegendaryFishingGuide::Find(Schools,GetWorld()->GetTimeSeconds(),Regions.Visited,GetEffectiveProfessionActions(0),Id,Preferred);
+  if(P.Province==-2)return FString::Printf(TEXT("%s | no known school"),Names[Id]);
+  const FString Place=MoonfallNorth::ValidZone(P.Province)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[P.Province].Name)):FString(TEXT("Island"));
+  return P.WaitSeconds==0.0?FString::Printf(TEXT("%s | %s now"),Names[Id],*Place):
+      FString::Printf(TEXT("%s | %s in %.0fs"),Names[Id],*Place,FMath::CeilToDouble(P.WaitSeconds));
+ }
  bool WasLastFishTrophy() const { return Gathering.LastTrophy; }
  int32 GetTrophyCatchCount() const { return Gathering.TrophyCatches; }
  int32 GetTrophySpeciesCount(int32 Id) const { return Gathering.Trophies(Id); }
