@@ -321,6 +321,13 @@ int main(){
    const auto FishWait=O::RecommendRenewingFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u,&RecipeBanks);
    assert(FishWait.Recipe>=0&&FishWait.WaitSeconds==25);
    assert(O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,1u<<3,0u,&RecipeBanks)>=0);
+   // A training-aware recommendation remains learned and within output capacity.
+   const int Training=O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,511u,0u,&RecipeBanks,3);
+   assert(Training>=0&&O::FormulaKnown(Training,0u)&&O::FormulaFamily(Training)==0);
+   assert(O::MissingBatchSpace(GatherWorkshop,Training,1,GatherGear)==0);
+   const int NoTraining=O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,511u,0u,&RecipeBanks,0);
+   assert(NoTraining==O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,511u,0u,&RecipeBanks));
+
 
    for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id)GatherStock.ReadyAt[Id]=30;
    assert(O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u)==-1);
