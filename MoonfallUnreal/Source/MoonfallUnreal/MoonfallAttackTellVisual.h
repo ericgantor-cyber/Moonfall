@@ -32,6 +32,17 @@ constexpr EMove Select(bool Counter, float DamageMultiplier, float RangeMultipli
   : DamageMultiplier > 1.5f ? EMove::Heavy
   : RangeMultiplier > 1.f ? EMove::Sweep : EMove::Quick;
 }
+// Special cue silhouettes remain recognizable regardless of move profile.
+constexpr FProfile DefenseProfile(FProfile Base, EDefenseCue Cue) {
+ return Cue == EDefenseCue::Red ? FProfile{0.24f,0.24f,0.68f,0.f}
+     : Cue == EDefenseCue::Blue ? FProfile{0.72f,0.24f,0.18f,0.f} : Base;
+}
+static_assert(DefenseProfile(Profile(EMove::Sweep),EDefenseCue::Red).Height >
+              DefenseProfile(Profile(EMove::Sweep),EDefenseCue::Red).Width);
+static_assert(DefenseProfile(Profile(EMove::Heavy),EDefenseCue::Blue).Width >
+              DefenseProfile(Profile(EMove::Heavy),EDefenseCue::Blue).Height);
+static_assert(DefenseProfile(Profile(EMove::Crush),EDefenseCue::Neutral).Width ==
+              Profile(EMove::Crush).Width);
 constexpr float Clamp01(float X) {
  return X < 0.f ? 0.f : X > 1.f ? 1.f : X;
 }
