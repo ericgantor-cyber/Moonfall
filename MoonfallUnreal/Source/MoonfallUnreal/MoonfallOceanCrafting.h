@@ -171,7 +171,7 @@ namespace MoonfallOceanCrafting
     struct FQuote {
         bool Valid=false,RankLocked=false,HuntLocked=false,MissingFish=false,MissingGear=false,MaxRarity=false,OutputFull=false;
         unsigned MissingMaterials=0;
-        int Rank=1,Required=1,Available=0,OutputPerCraft=0;
+        int Recipe=-1,Rank=1,Required=1,Available=0,OutputPerCraft=0;
         bool Ready()const{return Valid&&Available>0;}
     };
     struct FBatchPreview {
@@ -182,7 +182,7 @@ namespace MoonfallOceanCrafting
     inline FBatchPreview PreviewBatch(const FWorkshop& W,int Recipe,int Count,const FQuote& Q,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear){
         FBatchPreview P{};
-        if(!Q.Ready()||Count<1||Count>Q.Available||Count>MaxBatchCrafts)return P;
+        if(!Q.Ready()||Q.Recipe!=Recipe||Count<1||Count>Q.Available||Count>MaxBatchCrafts)return P;
         auto After=W;auto ResultGear=Gear;
         if(!(Count==1?After.Craft(Recipe,C,ResultGear):After.CraftBatch(Recipe,Count,C,ResultGear)))return P;
         P.Ready=true;
@@ -198,7 +198,7 @@ namespace MoonfallOceanCrafting
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear){
         FQuote Q{};const unsigned Mask=MaterialMask(Recipe);
         if(!Mask||Rank<1||Rank>10)return Q;
-        Q.Valid=true;Q.Rank=Rank;
+        Q.Valid=true;Q.Recipe=Recipe;Q.Rank=Rank;
         const int Piece=ArmorPiece(Recipe),Rarity=Piece>=0?Gear.Rarity(Piece):-1;
         Q.Required=RequiredRank(Recipe,Rarity);Q.RankLocked=Rank<Q.Required;
         Q.HuntLocked=!HuntUnlocked(Recipe,HuntRank);
