@@ -202,6 +202,17 @@ int main(){
    assert(PartialMulti.Count==1&&PartialMulti.Ready==32&&PartialMulti.ExtraStops==1);
    const auto CombinedMulti=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,1u<<3,32,3,1u);
    assert(CombinedMulti.Count==1&&CombinedMulti.Provinces[0]==-1&&CombinedMulti.ExtraStops==0);
+    MoonfallFishing::FSchoolStock SharedRoute[10]{};
+    for(int Slot=0;Slot<=4;Slot+=4)for(int I=0;I<MoonfallFishing::SchoolCount;++I){
+     SharedRoute[Slot].Used[I]=MoonfallFishing::SchoolCapacity;
+     SharedRoute[Slot].RecoverAt[I]=30;
+    }
+    SharedRoute[0].Used[0]=0;SharedRoute[4].Used[0]=0;
+    const auto Outside=MoonfallFishing::RecommendFishingSupply(SharedRoute,0,(1u<<3)|(1u<<4),8,4,1u|(1u<<4));
+    assert(Outside.Province==4&&Outside.Ready==32);
+    const auto Shared=MoonfallFishing::PlanFishingItinerary(SharedRoute,0,(1u<<3)|(1u<<4),8,4,1u|(1u<<4));
+    assert(Shared.Count==2&&Shared.Ready==8&&Shared.ExtraStops==0);
+
    const auto Combined=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2,3,1u);
    assert(Combined.Province==-1&&Combined.Ready==32);
    const auto Hidden=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,0u,2,-1,1u<<4);
