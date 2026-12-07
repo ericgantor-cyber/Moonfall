@@ -402,6 +402,13 @@ public:
  }
  FString GetOceanGatheringAdvice(const MoonfallOceanCrafting::FBatchRequirements& Need,int32 Preferred=-2) const {
   if(!GetWorld())return FString();
+  const auto Route=MoonfallOceanCrafting::PlanSupplyItinerary(Need,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited,Preferred);
+  if(Route.Count>1){
+   const int First=Route.Stops[0].Province,Second=Route.Stops[1].Province;
+   const FString FirstName=MoonfallNorth::ValidZone(First)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[First].Name)):FString(TEXT("Island"));
+   const FString SecondName=MoonfallNorth::ValidZone(Second)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Second].Name)):FString(TEXT("Island"));
+   return FString::Printf(TEXT(" | %s > %s%s | %d/%d ready"),*FirstName,*SecondName,Route.Count>2?TEXT(" + more"):TEXT(""),Route.ReadyUnits,Route.MissingUnits);
+  }
   const auto Trip=MoonfallOceanCrafting::PlanRegionalSupplies(Need,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited,Preferred);
   if(Trip.ReadyTypes>1){
    const FString Place=MoonfallNorth::ValidZone(Trip.Province)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Trip.Province].Name)):FString(TEXT("Island"));
