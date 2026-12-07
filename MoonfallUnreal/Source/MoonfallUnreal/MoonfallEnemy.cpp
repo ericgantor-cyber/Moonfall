@@ -871,35 +871,39 @@ void AMoonfallEnemy::RefreshDivineOrnament()
   DivineCrownGlow=nullptr;
  }
 
- // Refresh only the private preview material, never authored shared assets.
- // Use the existing AI clock and committed cast; no new tick or light.
- if(ActorHasTag(FName(TEXT("MoonfallDivineAuraPreview"))) &&
-    DivineOrnament->GetNumMaterials()==1)
- {
-  if(UMaterialInstanceDynamic* Aura=DivineCrownGlow.Get(); IsValid(Aura))
-  {
-   const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
-   const bool bClock=FMath::IsFinite(Now)&&Now>=0.f;
-   const AMoonfallHeroPawn* Viewer=CachedHero.Get();
-   const bool bMotion=IsValid(Viewer)&&!Viewer->bReduceMotion&&FMath::IsFinite(Viewer->Health)&&Viewer->Health>0.f;
-   const bool bTransition=bClock&&bMotion&&IsDivinePhaseTransition(Now);
-   const bool bCast=bClock&&bMotion&&!bTransition&&bDivineSignatureActive&&
-      FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now;
-   Aura->SetScalarParameterValue(FName(TEXT("SignatureActive")),bCast?1.f:0.f);
-   Aura->SetScalarParameterValue(FName(TEXT("FlameMotion")),bClock&&bMotion&&ActorHasTag(FName(TEXT("MoonfallDivineFlamePreview")))?1.f:0.f);
-  }
- }
+ // Refresh only the installed private preview material; never authored shared assets.
  const float PoseNow=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
+ const bool bClock=FMath::IsFinite(PoseNow)&&PoseNow>=0.f;
  const AMoonfallHeroPawn* PoseViewer=CachedHero.Get();
- const bool bStaticPose=!IsValid(PoseViewer)||PoseViewer->bReduceMotion||!FMath::IsFinite(PoseViewer->Health)||PoseViewer->Health<=0.f;
+ const bool bStaticPose=!bClock||!IsValid(PoseViewer)||!PoseViewer->IsPlayerControlled()||
+    PoseViewer->IsActorBeingDestroyed()||PoseViewer->bReduceMotion||
+    !FMath::IsFinite(PoseViewer->Health)||PoseViewer->Health<=0.f;
+ const bool bTransition=bClock&&IsDivinePhaseTransition(PoseNow);
+ const bool bCast=!bStaticPose&&!bTransition&&bDivineSignatureActive&&
+    FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>PoseNow;
  const auto PoseGod=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
  const auto CrownPose=MoonfallDivineTransitionVisual::Sample(static_cast<int>(PoseGod),
-    IsDivinePhaseTransition(PoseNow)?BossPhaseMessageUntil-PoseNow:0.f,MoonfallBossPhase::TransitionSeconds,bStaticPose);
+    bTransition?BossPhaseMessageUntil-PoseNow:0.f,MoonfallBossPhase::TransitionSeconds,bStaticPose);
+ const bool bCombatChoreography=bAuraEnabled&&ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview")));
+ const auto Snapshot=bCombatChoreography&&!bTransition?GetDivinePoseSnapshot(bStaticPose):FMoonfallDivinePoseSnapshot{};
+ const auto& A=Snapshot.Combat;
+ const auto& R=Snapshot.Recovery;
+ const auto CombatCrown=MoonfallDivineCombatVisual::SampleCrown(PoseGod,
+    {A.Charge,A.Brace,A.Reach,A.Sweep,A.Lift},{R.Release,R.Settle,R.Recoil},bStaticPose);
+ const float Scale=bTransition?CrownPose.CrownScale:CombatCrown.Scale;
+ const float Signature=bCombatChoreography?CombatCrown.Energy:(bCast?1.f:0.f);
+ const float FlameMotion=bFlameEnabled&&!bStaticPose?1.f:0.f;
+ const auto ApplyCrownSignals=[&](UMaterialInstanceDynamic* Aura){
+  Aura->SetScalarParameterValue(FName(TEXT("TransitionActive")),CrownPose.Energy);
+  Aura->SetScalarParameterValue(FName(TEXT("SignatureActive")),Signature);
+  Aura->SetScalarParameterValue(FName(TEXT("FlameMotion")),FlameMotion);
+ };
  if(bAuraEnabled)
  {
-  const FVector CrownScale((1.f+0.15f*float(FMath::Clamp(BossPhase,1,4)-1))*CrownPose.CrownScale);
+  const FVector CrownScale((1.f+0.15f*float(FMath::Clamp(BossPhase,1,4)-1))*Scale);
   if(!DivineOrnament->GetRelativeScale3D().Equals(CrownScale,0.001f))DivineOrnament->SetRelativeScale3D(CrownScale);
-  if(IsValid(DivineCrownGlow))DivineCrownGlow->SetScalarParameterValue(FName(TEXT("TransitionActive")),CrownPose.Energy);
+  if(IsValid(DivineCrownGlow)&&DivineOrnament->GetNumMaterials()==1&&
+     DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get())ApplyCrownSignals(DivineCrownGlow.Get());
  }
  if(DisplayedDivineOrnamentPhase==BossPhase&&bLastCrownAuraEnabled==bAuraEnabled&&bLastCrownFlameEnabled==bFlameEnabled)return;
  if(IsValid(DivineCrownGlow))
@@ -910,7 +914,7 @@ void AMoonfallEnemy::RefreshDivineOrnament()
  bLastCrownAuraEnabled=bAuraEnabled;bLastCrownFlameEnabled=bFlameEnabled;
  // Discrete, non-flashing phase silhouette. Only the ornament scales.
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
- DivineOrnament->SetRelativeScale3D(FVector((1.f+0.15f*float(Phase-1))*(bAuraEnabled?CrownPose.CrownScale:1.f)));
+ DivineOrnament->SetRelativeScale3D(FVector((1.f+0.15f*float(Phase-1))*(bAuraEnabled?Scale:1.f)));
  // Only the native, separately generated ornament is eligible. Never
  // replace a body material or a Blueprint-owned ornament. Preview assets
  // are opt-in via a tag; missing materials retain the authored finish.
@@ -944,9 +948,7 @@ void AMoonfallEnemy::RefreshDivineOrnament()
      if(UMaterialInstanceDynamic* Aura=UMaterialInstanceDynamic::Create(Material,DivineOrnament))
      {
       Aura->SetScalarParameterValue(FName(TEXT("AuraStrength")),0.25f+0.15f*float(Phase-1));
-      Aura->SetScalarParameterValue(FName(TEXT("TransitionActive")),CrownPose.Energy);
-      Aura->SetScalarParameterValue(FName(TEXT("SignatureActive")),0.f);
-      Aura->SetScalarParameterValue(FName(TEXT("FlameMotion")),0.f);
+      ApplyCrownSignals(Aura);
       DivineCrownGlow=Aura;
       DivineOrnament->SetMaterial(0,Aura);
      }
