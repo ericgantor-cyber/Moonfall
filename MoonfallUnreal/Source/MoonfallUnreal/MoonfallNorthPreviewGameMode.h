@@ -178,16 +178,19 @@ public:
   if(Track<0)return {};
   return MoonfallOceanCrafting::Quote(Workshop,Recipe,GetProfessionRank(Track),Guardians.Rank(),Gathering,GrottoGear);
  }
+ MoonfallOceanCrafting::FBatchPreview GetOceanBatchPreview(int32 Recipe,int32 Count,const MoonfallOceanCrafting::FQuote& Quote) const {
+  return MoonfallOceanCrafting::PreviewBatch(Workshop,Recipe,Count,Quote,Gathering,GrottoGear);
+ }
  MoonfallOceanCrafting::FBatchPreview GetOceanBatchPreview(int32 Recipe,int32 Count) const {
-  return MoonfallOceanCrafting::PreviewBatch(Workshop,Recipe,Count,GetOceanRecipeQuote(Recipe),Gathering,GrottoGear);
+  return GetOceanBatchPreview(Recipe,Count,GetOceanRecipeQuote(Recipe));
  }
  int32 GetOceanProjectedRank(int32 Recipe,int32 Actions) const {
   const int32 Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
   if(Track<0||Actions<0||Actions>MoonfallOceanCrafting::MaxBatchCrafts)return 0;
   return MoonfallProfessionProgress::Progress(Track,GetProfessionActions(Track)+Actions,GetDiscoveredProfessionRecipes()).Rank;
  }
- FString GetOceanRecipeBlocker(int32 Recipe) const {
-  const auto Q=GetOceanRecipeQuote(Recipe);
+ FString GetOceanRecipeBlocker(int32 Recipe,const MoonfallOceanCrafting::FQuote& Q) const {
+  if(Q.Recipe!=Recipe)return TEXT("Invalid recipe");
   if(Q.Ready())return FString();
   if(!Q.Valid)return TEXT("Invalid recipe");
   if(Q.RankLocked)return Q.Required>MoonfallProfessionProgress::RecipeRankLimit(GetDiscoveredProfessionRecipes())?
@@ -203,6 +206,7 @@ public:
   }
   return Q.OutputFull?FString(TEXT("Output storage full")):FString(TEXT("Craft unavailable"));
  }
+ FString GetOceanRecipeBlocker(int32 Recipe) const {return GetOceanRecipeBlocker(Recipe,GetOceanRecipeQuote(Recipe));}
  bool CraftOceanRecipe(int32 Recipe) { const bool OK=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()
       &&GetOceanRecipeQuote(Recipe).Ready()&&Workshop.Craft(Recipe,Gathering,GrottoGear); bProfessionDirty|=OK; return OK; }
  int32 GetOceanRecipeBatchCount(int32 Recipe) const { return MoonfallOceanCrafting::BatchRecipe(Recipe)?GetOceanRecipeQuote(Recipe).Available:0; }
