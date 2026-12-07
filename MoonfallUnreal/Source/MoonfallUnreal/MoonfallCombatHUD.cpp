@@ -1196,7 +1196,8 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    const int32 RecipePage=bIslandTrader?Hero->OceanRecipePage:-1;
    const bool bRecipeDetail=RecipePage>=0&&RecipePage<MoonfallOceanCrafting::RecipeCount;
-   const bool bRecipeReady=bRecipeDetail && IslandPreview->CanCraftOceanRecipe(RecipePage);
+   const auto DetailQuote=bRecipeDetail?IslandPreview->GetOceanRecipeQuote(RecipePage):MoonfallOceanCrafting::FQuote{};
+   const bool bRecipeReady=DetailQuote.Ready();
    const TCHAR* RecipeNames[]={TEXT("Water-breathing tonic"),TEXT("Tidebound accessory"),TEXT("Tidebound footwear"),TEXT("Moonkelp bait"),TEXT("Moonfish provisions"),TEXT("Tidebound leg armor"),TEXT("Pearl fishing tackle"),TEXT("Coral master tackle")};
    static_assert(UE_ARRAY_COUNT(RecipeNames)==MoonfallOceanCrafting::RecipeCount,"Workshop recipe labels match catalog");
    static_assert(UE_ARRAY_COUNT(Names)>MoonfallOceanCrafting::RecipeCount,"Workshop rows fit resident menu");
@@ -1224,7 +1225,7 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[2]=TEXT("Close");
      if(RecipePage==4) Names[3]=FString::Printf(TEXT("Eat provision (+30%% HP) | %d"),IslandPreview->GetProvisions());
      if(MoonfallOceanCrafting::BatchRecipe(RecipePage)) {
-      const auto Quote=IslandPreview->GetOceanRecipeQuote(RecipePage);
+      const auto& Quote=DetailQuote;
       for(int32 Row=MoonfallOceanCrafting::FirstBatchRow(RecipePage);Row<MoonfallOceanCrafting::DetailRowCount(RecipePage);++Row){
        const int32 Count=MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Row);
        Names[Row]=Count<=Quote.Available?FString::Printf(TEXT("Craft x%d | +%d%s"),Count,Count*Quote.OutputPerCraft,
@@ -1300,7 +1301,7 @@ void AMoonfallCombatHUD::DrawHUD()
      DrawSelectionRail(X,Y,ActionH);
     DrawHoverFrame(X,Y,ActionW,ActionH);
     const int32 BatchOption=bRecipeDetail?MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Row):0;
-    DrawText(Names[Row], (bRecipeDetail && ((Row==0 && !bRecipeReady)||(BatchOption>0&&BatchOption>IslandPreview->GetOceanRecipeBatchCount(RecipePage)))) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
+    DrawText(Names[Row], (bRecipeDetail && ((Row==0 && !bRecipeReady)||(BatchOption>0&&BatchOption>DetailQuote.Available))) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
         ? FLinearColor(0.64f,0.66f,0.72f) : FLinearColor::White,
         X + 11.f, Y + 4.f, nullptr, ActionW<225.f?0.62f:Pitch<40.f?0.75f:1.f);
    }
@@ -1357,7 +1358,7 @@ void AMoonfallCombatHUD::DrawHUD()
       Rank<1||Rank>5?FString(TEXT("Requires Tidebound loan gear")):
       Rank==5?FString(TEXT("Maximum rarity reached")):
       FString::Printf(TEXT("%s -> %s"),Ranks[Rank],Ranks[Rank+1]);
-    const auto CraftQuote=IslandPreview->GetOceanRecipeQuote(RecipePage);
+    const auto& CraftQuote=DetailQuote;
     const int32 SelectedBatch=MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Hero->ResidentContextSelection);
     const auto Batch=IslandPreview->GetOceanBatchPreview(RecipePage,SelectedBatch>0?SelectedBatch:1);
     if(Batch.Ready&&SelectedBatch>0){
@@ -1368,7 +1369,7 @@ void AMoonfallCombatHUD::DrawHUD()
      if(Fish>0)Reagents+=FString::Printf(TEXT(" %d fish"),Fish);
     }
     Reagents+=FString::Printf(TEXT(" | R%d/%d"),CraftQuote.Rank,CraftQuote.Required);
-    DrawText(Reagents,bRecipeReady?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,W<440.f?0.72f:0.88f);
+    DrawText(Reagents,(SelectedBatch>0?Batch.Ready:bRecipeReady)?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,W<440.f?0.72f:0.88f);
     if (!(Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds()<Hero->ResidentFeedbackUntil))
      DrawText(Batch.Ready&&SelectedBatch>0?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions)):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
    }
