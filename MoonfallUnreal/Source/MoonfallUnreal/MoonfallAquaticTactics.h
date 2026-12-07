@@ -95,6 +95,27 @@ namespace MoonfallAquaticTactics
            ||!std::isfinite(HitTime)||HitTime<0.0||HitTime>=1.0)return 0.0;
         return StepLength*(1.0-HitTime);
     }
+    // Engine collision recovery may consume more distance than hit time
+    // suggests. Never spend more than the remaining measured movement.
+    inline double MeasuredSlideBudget(double StepLength,double HitTime,double Travelled,bool Blocking,bool Penetrating) {
+        const double Budget=SlideBudget(StepLength,HitTime,Blocking,Penetrating);
+        if(Budget<=0.0||!std::isfinite(Travelled)||Travelled<0.0||Travelled>=StepLength)return 0.0;
+        const double Remaining=StepLength-Travelled;
+        return Budget<Remaining?Budget:Remaining;
+    }
+    // A displaced creature may slide toward home even before it can reach
+    // the legal envelope, but neither existing boundary violation may grow.
+    inline bool MaySlideWithinHome(double CurrentSq,double CurrentDepth,double CandidateSq,double CandidateDepth) {
+        if(WithinHome(CandidateSq,CandidateDepth))return true;
+        if(!std::isfinite(CurrentSq)||CurrentSq<0.0||!std::isfinite(CurrentDepth)
+           ||!std::isfinite(CandidateSq)||CandidateSq<0.0||!std::isfinite(CandidateDepth))return false;
+        const double R=HomeRadius*HomeRadius;
+        const double BeforeR=CurrentSq>R?CurrentSq-R:0.0;
+        const double AfterR=CandidateSq>R?CandidateSq-R:0.0;
+        const double BeforeZ=std::abs(CurrentDepth)>HomeHalfDepth?std::abs(CurrentDepth)-HomeHalfDepth:0.0;
+        const double AfterZ=std::abs(CandidateDepth)>HomeHalfDepth?std::abs(CandidateDepth)-HomeHalfDepth:0.0;
+        return AfterR<=BeforeR&&AfterZ<=BeforeZ&&(AfterR<BeforeR||AfterZ<BeforeZ);
+    }
     constexpr double SightMemorySeconds=1.5;
     inline bool MayInvestigate(bool Engaged,bool SightClear,double Now,double LastSeen) {
         return Engaged&&!SightClear&&std::isfinite(Now)&&std::isfinite(LastSeen)
