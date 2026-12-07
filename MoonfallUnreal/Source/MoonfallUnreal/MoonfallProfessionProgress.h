@@ -67,6 +67,15 @@ namespace MoonfallProfessionProgress
  static_assert(NextRequirement(3,4,0)==NextRankNeed::Folio);
  static_assert(NextRequirement(3,0,1)==NextRankNeed::Training);
  static_assert(NextRequirement(3,36,9)==NextRankNeed::Mastered);
+ // Discovering a folio can release previously banked training without
+ // granting any additional actions. Report only actual unlocked ranks.
+ constexpr int DiscoveryRankGain(int Id,int Actions,int BeforeFound,int AfterFound){
+  if(Id<0||Id>=TrackCount||Actions<0||BeforeFound<0||AfterFound<BeforeFound)return 0;
+  return Progress(Id,Actions,AfterFound).Rank-Progress(Id,Actions,BeforeFound).Rank;
+ }
+ static_assert(DiscoveryRankGain(3,12,0,1)==1);
+ static_assert(DiscoveryRankGain(3,0,0,1)==0);
+ static_assert(DiscoveryRankGain(0,30,8,10)==1);
  // A transaction report uses the actual before/after lifetime counters.
  // Processing supplies does not grant fishing or harvesting experience.
  struct FTrainingGain {
