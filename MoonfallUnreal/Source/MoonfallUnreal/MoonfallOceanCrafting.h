@@ -476,7 +476,7 @@ namespace MoonfallOceanCrafting
     // Negative means the request or current stock is invalid.
     inline int MissingBatchSpace(const FWorkshop& W,int Recipe,int Count,
         const MoonfallAquaticRewards::FSessionGear& Gear){
-        if(!BatchRecipe(Recipe)||Count<1||Count>MaxBatchCrafts)return -1;
+        if(!ValidRecipe(Recipe)||!BatchRecipe(Recipe)||Count<1||Count>MaxBatchCrafts)return -1;
         const int Yield=BatchOutputYield(Recipe);
         const int Capacity=BatchOutputCapacity(Recipe);
         const int Stock=FieldFormula(Recipe)?W.FieldStock(FieldType(Recipe)):BaitYield(Recipe)>0?W.Bait:MealYield(Recipe)>0?W.Provisions:Gear.TonicCharges;
@@ -547,7 +547,12 @@ namespace MoonfallOceanCrafting
             }
         };
         for(int Tier=1;Tier<=Rank;++Tier){
-            for(int Quantity=1;Quantity<=MaxBatchCrafts;++Quantity){
+            // All formulas of a family and tier share output yield. Stop
+            // before testing quantities impossible even with empty storage.
+            const int TierRecipe=AffordableRankFormula(Family,Tier,Stock);
+            if(TierRecipe<0)continue;
+            const int Limit=EmptyStorageBatchLimit(TierRecipe);
+            for(int Quantity=1;Quantity<=Limit;++Quantity){
                 int PerCraft[4]{};
                 for(int I=0;I<4;++I)PerCraft[I]=Stock[I]/Quantity;
                 Consider(AffordableRankFormula(Family,Tier,PerCraft));
