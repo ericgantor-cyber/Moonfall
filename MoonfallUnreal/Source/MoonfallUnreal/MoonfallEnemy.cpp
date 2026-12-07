@@ -423,6 +423,56 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
  // bones or physical feather movement. Never modify the root or hitbox.
  const float Span=bReduceMotion?1.f:(bTransition?0.82f:bCast?1.08f:1.f);
  const bool bArticulated=IsValid(DivineRightWing);
+ // Separate preview instances only; never mutate an authored shared material.
+ if(ActorHasTag(FName(TEXT("MoonfallDivineWingGlowPreview"))))
+ {
+  if(DivineWingGlowPhase!=Phase)
+  {
+   const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+   static const TCHAR* const Profiles[][4]={
+    {TEXT("ZVoid"),TEXT("ZAstral"),TEXT("ZSovereign"),TEXT("ZEternal")},
+    {TEXT("NyraLunar"),TEXT("NyraAscendant"),TEXT("NyraEclipse"),TEXT("NyraEternal")},
+    {TEXT("MorvellaCrimson"),TEXT("MorvellaSoul"),TEXT("MorvellaAscendant"),TEXT("MorvellaFinal")},
+    {TEXT("DomHeaven"),TEXT("DomInfernal"),TEXT("DomAbyss"),TEXT("DomHellvoid")}
+   };
+   const int32 Index=static_cast<int32>(God)-1;
+   if(Index>=0&&Index<4&&DivineWings->GetNumMaterials()==1&&
+       (!bArticulated||DivineRightWing->GetNumMaterials()==1))
+   {
+    const FString Name=FString(TEXT("M_MF_AuraPreview_"))+Profiles[Index][Phase-1];
+    const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/AuraPreview/"))+Name;
+    if(FPackageName::DoesPackageExist(Package))
+    {
+     if(UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,*(Package+TEXT(".")+Name)))
+     {
+      if(UMaterialInstanceDynamic* Glow=UMaterialInstanceDynamic::Create(Material,DivineWings))
+      {
+       DivineWingGlow=Glow;
+       DivineWings->SetMaterial(0,Glow);
+       if(bArticulated)DivineRightWing->SetMaterial(0,Glow);
+      }
+     }
+    }
+   }
+   DivineWingGlowPhase=Phase;
+  }
+  if(IsValid(DivineWingGlow))
+  {
+   const float Strength=0.15f+0.12f*float(Phase-1);
+   DivineWingGlow->SetScalarParameterValue(FName(TEXT("AuraStrength")),Strength);
+   DivineWingGlow->SetScalarParameterValue(FName(TEXT("SignatureActive")),!bReduceMotion&&bCast?1.f:0.f);
+   DivineWingGlow->SetScalarParameterValue(FName(TEXT("TransitionActive")),!bReduceMotion&&bTransition?1.f:0.f);
+  }
+ }
+ else if(IsValid(DivineWingGlow))
+ {
+  // Removing the opt-in tag restores the mesh's own material.
+  DivineWings->SetMaterial(0,nullptr);
+  if(bArticulated)DivineRightWing->SetMaterial(0,nullptr);
+  DivineWingGlow=nullptr;
+  DivineWingGlowPhase=0;
+ }
+
  const FVector Target(Size,Size*(bArticulated?1.f:Span),Size);
  const float Step=FMath::IsFinite(DeltaSeconds)?FMath::Clamp(DeltaSeconds,0.f,0.1f):0.f;
  const FVector Current=DivineWings->GetRelativeScale3D();
