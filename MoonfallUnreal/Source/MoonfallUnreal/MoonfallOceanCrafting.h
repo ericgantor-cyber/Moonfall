@@ -472,30 +472,40 @@ namespace MoonfallOceanCrafting
         if(!Q.RankLocked&&!Q.HuntLocked&&!Q.DiscoveryLocked)Q.Available=BatchRecipe(Recipe)?W.BatchCount(Recipe,C,Gear):int(W.CanCraft(Recipe,C,Gear));
         return Q;
     }
-    // Explicit smart selection considers affordable batches, not just one
-    // craft. At most 50 candidates; no catalog scan, spending or auto-craft.
-    // Maximize total ready output, then minimize total material expenditure.
+    // Explicit smart selection considers affordable batches and recovered
+    // treasure formulas. Bound work to 50 ordinary and 10 treasure candidates,
+    // quote each distinct recipe once, and never mutate inventory.
     inline int RecommendFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,unsigned Discoveries=1023u){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return -1;
         int Stock[4]{};
         for(int I=0;I<4;++I){Stock[I]=W.RemainingMaterial(I,C);if(Stock[I]<0)return -1;}
         int Best=-1,BestOutput=0,BestCost=0;
+        int Seen[10*MaxBatchCrafts+TreasureSources]{};
+        int SeenCount=0;
+        const auto Consider=[&](int R){
+            if(!Generated(R)||FormulaFamily(R)!=Family||!FormulaKnown(R,Discoveries)||FormulaRank(R)>Rank)return;
+            for(int I=0;I<SeenCount;++I)if(Seen[I]==R)return;
+            if(SeenCount>=10*MaxBatchCrafts+TreasureSources)return;
+            Seen[SeenCount++]=R;
+            const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
+            if(!Q.Ready())return;
+            const int Output=Q.OutputPerCraft*Q.Available;
+            int Cost=0;for(int I=0;I<4;++I)Cost+=MaterialCost(R,I)*Q.Available;
+            if(Output>BestOutput||(Output==BestOutput&&(Cost<BestCost||(Cost==BestCost&&R<Best)))){
+                Best=R;BestOutput=Output;BestCost=Cost;
+            }
+        };
         for(int Tier=1;Tier<=Rank;++Tier){
             for(int Quantity=1;Quantity<=MaxBatchCrafts;++Quantity){
                 int PerCraft[4]{};
                 for(int I=0;I<4;++I)PerCraft[I]=Stock[I]/Quantity;
-                const int R=AffordableRankFormula(Family,Tier,PerCraft);
-                if(R<0)continue;
-                const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
-                if(!Q.Ready()||Q.Available<Quantity)continue;
-                const int Output=Q.OutputPerCraft*Q.Available;
-                int Cost=0;for(int I=0;I<4;++I)Cost+=MaterialCost(R,I)*Q.Available;
-                if(Output>BestOutput||(Output==BestOutput&&(Cost<BestCost||(Cost==BestCost&&R<Best)))){
-                    Best=R;BestOutput=Output;BestCost=Cost;
-                }
+                Consider(AffordableRankFormula(Family,Tier,PerCraft));
             }
         }
+        const unsigned Learned=LearnedTreasureMask(Family,Rank,Discoveries);
+        for(int Source=0;Source<TreasureSources;++Source)
+            if(Learned&(1u<<Source))Consider(TreasureFormula(Family,Source));
         return Best;
     }
 }
