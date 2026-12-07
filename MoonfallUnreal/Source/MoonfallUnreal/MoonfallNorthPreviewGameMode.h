@@ -421,7 +421,13 @@ public:
    if(!Gathering.CanCatch()||Need.FishMissing>MoonfallOceanGathering::MaxSessionCatches-Gathering.Catches())FishNote=TEXT(" | Catch limit or invalid stock");
    else{
     const auto Fish=MoonfallFishing::RecommendFishingSupply(Schools,Now,Regions.Visited,Need.FishMissing,Preferred,RouteMask);
-    if(Fish.Province!=-2){
+    const auto FishingRoute=Fish.Ready<Need.FishMissing?MoonfallFishing::PlanFishingItinerary(Schools,Now,Regions.Visited,Need.FishMissing,Preferred,RouteMask):MoonfallFishing::FFishingItinerary{};
+    if(FishingRoute.Count>1){
+     const int First=FishingRoute.Provinces[0],Second=FishingRoute.Provinces[1];
+     const FString FirstName=MoonfallNorth::ValidZone(First)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[First].Name)):FString(TEXT("Island"));
+     const FString SecondName=MoonfallNorth::ValidZone(Second)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Second].Name)):FString(TEXT("Island"));
+     FishNote=FString::Printf(TEXT(" | Fish: %s > %s%s (%d/%d stock)"),*FirstName,*SecondName,FishingRoute.Count>2?TEXT(" + more"):TEXT(""),FishingRoute.Ready,FishingRoute.Missing);
+    }else if(Fish.Province!=-2){
      const FString Place=MoonfallNorth::ValidZone(Fish.Province)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Fish.Province].Name)):FString(TEXT("Island"));
      FishNote=Fish.Ready>0?FString::Printf(TEXT(" | Fish: %s (%d school stock)"),*Place,Fish.Ready):
       FString::Printf(TEXT(" | Fish: %s %.0fs"),*Place,FMath::CeilToDouble(Fish.NextSeconds));
