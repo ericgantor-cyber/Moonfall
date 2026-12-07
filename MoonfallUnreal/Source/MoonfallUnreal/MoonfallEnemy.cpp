@@ -54,6 +54,8 @@ AMoonfallEnemy::AMoonfallEnemy() {
   AttackTellMarker->SetCollisionResponseToAllChannels(ECR_Ignore);
   AttackTellMarker->SetGenerateOverlapEvents(false);
   AttackTellMarker->SetCastShadow(false);
+  // Own a separate material instance; never recolor the character's artwork.
+  AttackTellMarker->CreateDynamicMaterialInstance(0);
   AttackTellMarker->SetVisibility(false);
   PrimaryActorTick.bCanEverTick = true;
   PrimaryActorTick.TickInterval = 0.1f;
@@ -96,7 +98,22 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  const float Progress = MoonfallAttackTellVisual::Progress(
   WindupEndsAt - Now, CurrentWindup, bReduceMotion);
  const float Growth = MoonfallAttackTellVisual::Growth(Progress);
- const FVector Scale(Profile.Width * Growth, Profile.Depth * Growth, Profile.Height * Growth);
+ // Classify only actual committed damage rules, not heavy-attack animation size.
+ const bool bAquatic=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+ const bool bRedDodge=bAquatic&&MoonfallAquatic::Move(AquaticProfileId,AquaticCommittedMove).bUnblockable;
+ const bool bBlueParry=!bSupportCastCommitted&&!bCompanionAttackCommitted
+     && (bAquatic|| (bElite&&MoonfallOmniattack::ValidAngle(CommittedSwordAngle)))&&!bRedDodge;
+ // A tall red marker and a wide blue marker remain distinguishable without color.
+ const FVector Scale(Profile.Width * Growth * (bBlueParry?1.35f:1.f),
+     Profile.Depth * Growth, Profile.Height * Growth * (bRedDodge?1.6f:1.f));
+ if (UMaterialInstanceDynamic* CueMaterial=Cast<UMaterialInstanceDynamic>(AttackTellMarker->GetMaterial(0))) {
+  const FName ColorParameter(TEXT("Color"));
+  FLinearColor ExistingColor;
+  const FLinearColor Cue=bRedDodge?FLinearColor(1.f,0.35f,0.30f)
+      :bBlueParry?FLinearColor(0.35f,0.75f,1.f):FLinearColor(1.f,0.81f,0.35f);
+  if(CueMaterial->GetVectorParameterValue(FMaterialParameterInfo(ColorParameter),ExistingColor)
+      && !ExistingColor.Equals(Cue)) CueMaterial->SetVectorParameterValue(ColorParameter,Cue);
+ }
  const FVector Location(0.f, 0.f, 107.f + (bReduceMotion ? 0.f : 14.f * Progress));
  const FRotator Rotation(0.f, bReduceMotion ? 0.f : Profile.YawDegrees * Progress, 0.f);
  if (!AttackTellMarker->GetRelativeScale3D().Equals(Scale, KINDA_SMALL_NUMBER))
