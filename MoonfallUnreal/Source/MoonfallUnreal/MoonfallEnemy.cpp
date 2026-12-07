@@ -17,6 +17,7 @@
 #include "MoonfallWorldNPC.h"
 #include "MoonfallAttackTellVisual.h"
 #include "MoonfallDivineTransitionVisual.h"
+#include "MoonfallDivineCombatVisual.h"
 #include "MoonfallEliteTactics.h"
 #include "MoonfallPackTactics.h"
 #include "MoonfallOmniattack.h"
@@ -3185,6 +3186,31 @@ FMoonfallDivineBodyPose AMoonfallEnemy::GetDivineBodyPose(bool bReduceMotion) co
  Result.Lift=Pose.Lift;
  Result.Reach=Pose.Reach;
  Result.HeadTilt=Pose.HeadTilt;
+ return Result;
+}
+
+FMoonfallDivineCombatPose AMoonfallEnemy::GetDivineCombatPose(bool bReduceMotion) const
+{
+ FMoonfallDivineCombatPose Result;
+ const UWorld* World=GetWorld();
+ if(!World||GetNetMode()==NM_DedicatedServer||bReduceMotion||
+    !ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview"))))return Result;
+ const float Now=World->GetTimeSeconds();
+ if(IsDivinePhaseTransition(Now))return Result;
+ const FName MoveId=GetActiveDivineMove(Now);
+ if(MoveId.IsNone()||!FMath::IsFinite(CurrentWindup)||CurrentWindup<=0.f)return Result;
+ const AMoonfallHeroPawn* Viewer=CachedHero.Get();
+ if(!IsValid(Viewer)||Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
+ const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ const auto Move=MoonfallDivineAbilities::Find(TCHAR_TO_UTF8(*MoveId.ToString()));
+ if(!Move.Id||Move.Geometry!=DivineSignatureShape)return Result;
+ const auto Pose=MoonfallDivineCombatVisual::Sample(God,Move,WindupEndsAt-Now,CurrentWindup,false);
+ Result.MoveId=MoveId;
+ Result.Charge=Pose.Charge;
+ Result.Brace=Pose.Brace;
+ Result.Reach=Pose.Reach;
+ Result.Sweep=Pose.Sweep;
+ Result.Lift=Pose.Lift;
  return Result;
 }
 
