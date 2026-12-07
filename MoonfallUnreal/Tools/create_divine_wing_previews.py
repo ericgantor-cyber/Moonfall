@@ -18,6 +18,10 @@ PROFILES = (
 )
 
 def geometry(span, rise, sweep, count, sides=(-1, 1), outer_only=False):
+    if count < 2 or not sides or any(side not in (-1, 1) for side in sides):
+        raise ValueError("Invalid vane count or side")
+    if len(set(sides)) != len(sides) or any(not math.isfinite(x) or x <= 0 for x in (span, rise, sweep)):
+        raise ValueError("Invalid wing dimensions or duplicate side")
     vertices, faces = [], []
     for side in sides:
         for index in (range(1) if outer_only else range(count)):
@@ -27,7 +31,7 @@ def geometry(span, rise, sweep, count, sides=(-1, 1), outer_only=False):
             root = (0.0, side*(8+20*t), 28-45*t)
             mid = tuple(a + .50*(b-a) for a,b in zip(root,tip))
             width = 12 + 8*(1-t)
-            # Six-point tapered solid, closed on both sides. Coordinates
+            # Eight-vertex tapered solid, closed on both sides. Coordinates
             # use UE centimeters; OBJ export converts to right-handed Y-up.
             points = [root, (mid[0],mid[1],mid[2]+width), tip,
                       (mid[0],mid[1],mid[2]-width)]
@@ -59,7 +63,10 @@ def write_obj(path, vertices, faces):
 def validate(vertices, faces):
     if not vertices or not faces:
         raise ValueError("Empty wing geometry")
+    if any(len(v) != 3 or any(not math.isfinite(x) for x in v) for v in vertices):
+        raise ValueError("Nonfinite wing vertex")
     edges={}
+    oriented={}
     for face in faces:
         if len(set(face))!=3 or any(i<1 or i>len(vertices) for i in face):
             raise ValueError("Invalid face")
@@ -72,7 +79,8 @@ def validate(vertices, faces):
         for x,y in zip(face,face[1:]+face[:1]):
             key=tuple(sorted((x,y)))
             edges[key]=edges.get(key,0)+1
-    if any(n!=2 for n in edges.values()):
+            oriented[key]=oriented.get(key,0)+(1 if x<y else -1)
+    if any(n!=2 for n in edges.values()) or any(oriented.values()):
         raise ValueError("Open or nonmanifold vane")
 
 def main():
