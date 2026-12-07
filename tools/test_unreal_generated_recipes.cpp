@@ -235,6 +235,17 @@ int main(){
    const int Invalid[4]={9,0,0,0};
    assert(O::AffordableRankFormula(0,2,Supply,Invalid)==-1);
   }
+  // Fully depleted nodes must still produce a complete renewal forecast.
+  {
+   MoonfallOceanGathering::FCollection Depleted{};
+   O::FBatchRequirements Need{};
+   Need.Valid=true;Need.Missing[0]=2;
+   for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id)Depleted.ReadyAt[Id]=30;
+   Depleted.ReadyAt[0]=10;
+   const auto Route=O::PlanSupplyItinerary(Need,Depleted,0,0u);
+   const auto Forecast=O::ForecastSupplyRenewal(Need,Route,Depleted,0,0u);
+   assert(Route.Count==0&&Forecast.FutureUnits==2&&Forecast.NextSeconds==10&&Forecast.CompleteSeconds==30);
+  }
   // Future recipe suggestions use the earliest accessible renewal rather
   // than promising inaccessible or repeatedly harvested ingredients.
   {
