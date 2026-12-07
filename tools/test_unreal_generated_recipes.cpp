@@ -168,6 +168,23 @@ int main(){
    const auto Partial=O::PlanSupplyItinerary(SingleNeed,SingleStock,0,0u,8);
    assert(Partial.Count==1&&!Partial.Complete()&&Partial.ReadyUnits==3&&Partial.Remaining[0]==2);
   }
+  // Forecast only currently depleted nodes, with the exact last renewal
+  // needed to complete the outstanding material requirements.
+  {
+   MoonfallOceanGathering::FCollection RenewalStock{};
+   O::FBatchRequirements RenewalNeed{};
+   RenewalNeed.Valid=true;RenewalNeed.Missing[0]=3;RenewalNeed.Missing[2]=2;
+   RenewalStock.ReadyAt[0]=10;RenewalStock.ReadyAt[4]=20;
+   RenewalStock.ReadyAt[2]=15;RenewalStock.ReadyAt[6]=30;
+   const auto Route=O::PlanSupplyItinerary(RenewalNeed,RenewalStock,0,0u);
+   const auto Renewal=O::ForecastSupplyRenewal(RenewalNeed,Route,RenewalStock,0,0u);
+   assert(Route.ReadyUnits==2&&Renewal.FutureUnits==3&&Renewal.MissingUnits==3);
+   assert(Renewal.NextSeconds==10&&Renewal.CompleteSeconds==20);
+   RenewalNeed.Missing[0]=5;
+   const auto PartialRoute=O::PlanSupplyItinerary(RenewalNeed,RenewalStock,0,0u);
+   const auto Partial=O::ForecastSupplyRenewal(RenewalNeed,PartialRoute,RenewalStock,0,0u);
+   assert(Partial.FutureUnits==3&&Partial.MissingUnits==5&&Partial.CompleteSeconds<0);
+  }
   // An itinerary cannot count a region twice or invent undiscovered supply.
   {
    MoonfallOceanGathering::FCollection RouteStock{};
