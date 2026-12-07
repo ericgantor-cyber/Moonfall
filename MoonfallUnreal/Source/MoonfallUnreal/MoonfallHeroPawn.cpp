@@ -11929,7 +11929,15 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    const auto Learned=[Preview](int Id){return Preview->IsOceanRecipeLearned(Id);};
    const int32 LearnedRank=MoonfallProfessionProgress::RecipeRankLimit(Preview->GetDiscoveredProfessionRecipes());
    const unsigned DiscoveryMask=Preview->GetFormulaDiscoveryMask();
-   if(Choice==0){if(!Learned(OceanGeneratedRecipe))return false;OceanRecipePage=OceanGeneratedRecipe;}
+   if(Choice==0){
+    if(!Learned(OceanGeneratedRecipe))return false;
+    OceanRecipePage=OceanGeneratedRecipe;
+    const auto Quote=Preview->GetOceanRecipeQuote(OceanRecipePage);
+    const int32 Quantity=Preview->GetOceanRecommendedQuantity(OceanRecipePage,Quote);
+    // Focus only; the next explicit activation is required to craft.
+    const int32 Row=CraftRowForQuantity(OceanRecipePage,Quantity);
+    ResidentContextSelection=!IsRecentlyInCombatForAmbientAI()&&Row>=0?Row:0;
+   }
    else if(Choice==1||Choice==2){
     const unsigned Mask=Choice==1?Preview->GetRecentLearnedTreasureMask(FormulaFamily(OceanGeneratedRecipe)):
      LearnedTreasureMask(FormulaFamily(OceanGeneratedRecipe),LearnedRank,DiscoveryMask);
@@ -11961,7 +11969,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    }
    else if(Choice==8)OceanRecipePage=-1;
    else return false;
-   if(OceanRecipePage!=-3)ResidentContextSelection=0;
+   if(OceanRecipePage==-1)ResidentContextSelection=0;
    ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
   }
   if(OceanRecipePage==-2) {
