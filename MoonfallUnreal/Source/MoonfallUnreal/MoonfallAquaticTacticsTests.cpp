@@ -61,6 +61,12 @@ bool FMoonfallAquaticTacticsTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Never investigate future sightings"),MayInvestigate(true,false,9.0,10.0));
     TestFalse(TEXT("No fabricated memory"),MayInvestigate(true,false,0.0,-1.0));
     TestFalse(TEXT("Invalid memory rejected"),MayInvestigate(true,false,10.0,NaN));
+    TestEqual(TEXT("Half blocked step leaves half budget"),SlideBudget(20.0,0.5,true,false),10.0);
+    TestEqual(TEXT("Unblocked step cannot slide"),SlideBudget(20.0,0.5,false,false),0.0);
+    TestEqual(TEXT("Penetrating hit cannot slide"),SlideBudget(20.0,0.0,true,true),0.0);
+    TestEqual(TEXT("Completed step cannot slide"),SlideBudget(20.0,1.0,true,false),0.0);
+    TestEqual(TEXT("Invalid hit time cannot slide"),SlideBudget(20.0,NaN,true,false),0.0);
+    TestEqual(TEXT("Negative step cannot slide"),SlideBudget(-1.0,0.5,true,false),0.0);
     for(int Id=0;Id<6;++Id)
     {
         const auto B=Behavior(Id);
