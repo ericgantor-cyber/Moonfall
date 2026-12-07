@@ -21,10 +21,23 @@ def main():
         mat.set_editor_property("two_sided", True)
         mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
         edit = unreal.MaterialEditingLibrary
-        color = edit.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -100)
-        color.set_editor_property("constant", unreal.LinearColor(0.045, 0.27, 0.32, 1.0))
-        alpha = edit.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 80)
-        alpha.set_editor_property("r", 0.23)
+        # View-angle tint and opacity approximate a water surface without
+        # expensive scene-color sampling or moving collision geometry.
+        fresnel = edit.create_material_expression(mat, unreal.MaterialExpressionFresnel, -650, 220)
+        fresnel.set_editor_property("exponent", 4.0)
+        fresnel.set_editor_property("base_reflect_fraction", 0.02)
+        deep = edit.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -650, -240)
+        deep.set_editor_property("constant", unreal.LinearColor(0.025, 0.16, 0.22, 1.0))
+        edge = edit.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -650, -60)
+        edge.set_editor_property("constant", unreal.LinearColor(0.11, 0.36, 0.42, 1.0))
+        color = edit.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -300, -100)
+        alpha = edit.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -300, 220)
+        alpha.set_editor_property("const_a", 0.18)
+        alpha.set_editor_property("const_b", 0.40)
+        for source, target, pin in ((deep, color, "A"), (edge, color, "B"),
+                                    (fresnel, color, "Alpha"), (fresnel, alpha, "Alpha")):
+            if not edit.connect_material_expressions(source, "", target, pin):
+                raise RuntimeError("Water graph connection failed: " + pin)
         if not edit.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR):
             raise RuntimeError("Water color connection failed")
         if not edit.connect_material_property(alpha, "", unreal.MaterialProperty.MP_OPACITY):
