@@ -306,6 +306,12 @@ private:
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineTrails;
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineEmbers;
  void InitializeDivineWings();
+ void RefreshDivineFeathers(bool bActive,bool bReduceMotion,float DeltaSeconds);
+ UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineFeatherL;
+ UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineFeatherR;
+ bool bDivineFeatherLoadAttempted=false;
+ float DivineFeatherAngle=0.f;
+ float DivineFeatherVelocity=0.f;
  void RefreshDivineWings(bool bEncounterActive,float DeltaSeconds=0.f,bool bReduceMotion=true);
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineWings;
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineRightWing;
