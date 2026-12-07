@@ -252,6 +252,23 @@ namespace MoonfallOceanCrafting
         return FormulaId(Family,Found);
     }
     static_assert(BrowseLearnedRank(FormulaId(0,0),1,1,0u)==FormulaId(0,1));
+    // Navigate by learned recipe tier instead of arbitrary catalog offsets.
+    // Each tier representative is a cheap ordinary formula, independent of
+    // the player's inventory; treasure-only entries remain discovery gated.
+    constexpr int BrowseNextLearnedTier(int R,int LearnedRank,unsigned Mask){
+        if(!Generated(R)||LearnedRank<2||LearnedRank>10)return -1;
+        const int Family=FormulaFamily(R),Current=FormulaRank(R);
+        const int Stock[4]={ExpandedRadix,ExpandedRadix,ExpandedRadix,ExpandedRadix};
+        for(int Offset=1;Offset<=LearnedRank;++Offset){
+            const int Tier=(Current-1+Offset)%LearnedRank+1;
+            if(Tier==Current)continue;
+            const int Id=AffordableRankFormula(Family,Tier,Stock);
+            if(Generated(Id)&&FormulaRank(Id)==Tier&&FormulaKnown(Id,Mask))return Id;
+        }
+        return -1;
+    }
+    static_assert(BrowseNextLearnedTier(FormulaId(0,0),1,0u)==-1);
+    static_assert(FormulaRank(BrowseNextLearnedTier(FormulaId(0,0),2,0u))==2);
     constexpr int FieldYield(int R){return FieldFormula(R)?1+(FormulaRank(R)-1)/3:0;}
     constexpr int RecipesPerPage=6;
     constexpr int RecipePageCount=(RecipeCount+RecipesPerPage-1)/RecipesPerPage;
