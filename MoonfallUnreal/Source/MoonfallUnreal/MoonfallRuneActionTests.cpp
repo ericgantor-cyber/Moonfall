@@ -155,6 +155,16 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
     ForgeProgress Start{};Start.Crafts=Crafts;
     const auto Plan=PlanForgeMaterials(Stock,Output,Count);
     const auto Estimate=PlanForgeProgress(Plan,Start,Output);
+    ForgePrepBookmark Bookmark{};Rune Choice=Output;int Quantity=Count;
+    const bool Entered=Bookmark.Begin(Output,Count,Plan,Choice,Quantity);
+    if(Entered!=(Plan.Valid&&ValidRune(Plan.NextPrerequisite))){AddError(TEXT("Prep bookmark admission mismatch"));return false;}
+    if(Entered){
+     if(!Bookmark.Active()||Choice!=Plan.NextPrerequisite||Quantity!=FMath::Min(MaxForgeBatch,Plan.NextPrerequisiteCount)
+        ||Bookmark.Begin(Choice,Quantity,Plan,Choice,Quantity)||!Bookmark.Return(Choice,Quantity)
+        ||Choice!=Output||Quantity!=Count||Bookmark.Active()||Bookmark.Return(Choice,Quantity)){
+      AddError(TEXT("Prep bookmark round-trip mismatch"));return false;
+     }
+    }else if(Bookmark.Active()||Choice!=Output||Quantity!=Count){AddError(TEXT("Rejected prep mutated selection"));return false;}
     auto Actual=Start;int Extra=0,First=0;
     for(int Q=1;Q<=Quality;++Q){
      const auto Recipe=ForgeRecipe(AtQuality(Output,Q));
