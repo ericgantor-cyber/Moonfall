@@ -322,7 +322,7 @@ namespace MoonfallOceanCrafting
         int FirstAvailableFish(const MoonfallOceanGathering::FCollection& C) const {
             int FishId=-1;
             for(int I=0;I<3;++I) {
-                if(FishSpent[I]<0||FishSpent[I]>C.Species(I)) return -1;
+                if(RemainingSpecies(I,C)<0) return -1;
                 if(FishId<0&&FishSpent[I]<C.Species(I)) FishId=I;
             }
             return FishId;
@@ -345,23 +345,27 @@ namespace MoonfallOceanCrafting
         }
         bool UseBait() { if(Bait<=0||Bait>BaitCapacity) return false; --Bait; return true; }
         int RemainingSpecies(int Id,const MoonfallOceanGathering::FCollection& C) const {
-            return Id>=0&&Id<3?C.Species(Id)-FishSpent[Id]:0;
+            if(Id<0||Id>=3)return 0;
+            const int Total=C.Species(Id),Used=FishSpent[Id];
+            return Total>=0&&Total<=MoonfallOceanGathering::MaxSessionCatches&&Used>=0&&Used<=Total?Total-Used:-1;
         }
         int RemainingFish(const MoonfallOceanGathering::FCollection& C) const {
             int N=0;
-            for(int I=0;I<3;++I) N+=RemainingSpecies(I,C);
+            for(int I=0;I<3;++I){const int Stock=RemainingSpecies(I,C);if(Stock<0)return -1;N+=Stock;}
             return N;
         }
         int AvailableMaterials(const MoonfallOceanGathering::FCollection& C) const {
             int N=0;
-            for(int I=0;I<4;++I) N+=C.Material(I)-Spent[I];
+            for(int I=0;I<4;++I){const int Stock=RemainingMaterial(I,C);if(Stock<0)return -1;N+=Stock;}
             return N;
         }
         int RemainingMaterial(int Id,const MoonfallOceanGathering::FCollection& C) const {
-            return Id>=0&&Id<4?C.Material(Id)-Spent[Id]:0;
+            if(Id<0||Id>=4)return 0;
+            const int Total=C.Material(Id),Used=Spent[Id];
+            return Total>=0&&Total<=MoonfallOceanGathering::MaxMaterialPerType&&Used>=0&&Used<=Total?Total-Used:-1;
         }
         bool HasMaterial(int Id,const MoonfallOceanGathering::FCollection& C) const {
-            return Id>=0&&Id<4&&Spent[Id]>=0&&Spent[Id]<C.Material(Id);
+            return Id>=0&&Id<4&&RemainingMaterial(Id,C)>0;
         }
         int BatchCount(int Recipe,const MoonfallOceanGathering::FCollection& C,
                        const MoonfallAquaticRewards::FSessionGear& Gear) const {
@@ -451,7 +455,8 @@ namespace MoonfallOceanCrafting
     inline FBatchRequirements BatchRequirements(const FWorkshop& W,int Recipe,int Count,
         const MoonfallOceanGathering::FCollection& C){
         FBatchRequirements P{};
-        if(!ValidRecipe(Recipe)||Count<1||Count>MaxBatchCrafts||(Count>1&&!BatchRecipe(Recipe)))return P;
+        if(!ValidRecipe(Recipe)||Count<1||Count>MaxBatchCrafts||(Count>1&&!BatchRecipe(Recipe))
+           ||W.AvailableMaterials(C)<0||(NeedsFish(Recipe)&&W.RemainingFish(C)<0))return P;
         P.Valid=true;
         for(int I=0;I<4;++I){
             P.Required[I]=MaterialCost(Recipe,I)*Count;
