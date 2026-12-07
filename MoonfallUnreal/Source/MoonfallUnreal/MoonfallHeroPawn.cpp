@@ -282,11 +282,18 @@ bool AMoonfallHeroPawn::HasSocketedBagItem(int32 Index) const{
 int32 AMoonfallHeroPawn::GetLooseRuneCount(int32 RuneId) const{
  return RuneId>0&&RuneId<MoonfallRuneSockets::RuneCount?RuneLedger.Bag.Counts[RuneId]:0;
 }
-int32 AMoonfallHeroPawn::GetJewelcraftingRank() const{return Jewelcrafting.Rank();}
-int32 AMoonfallHeroPawn::GetJewelcraftingRankProgress() const{return Jewelcrafting.RankProgress();}
-int32 AMoonfallHeroPawn::GetUnlockedRuneRecipeCount() const{return MoonfallRuneSockets::UnlockedForgeRecipes(Jewelcrafting);}
-int32 AMoonfallHeroPawn::GetNextRuneUnlockRank() const{return MoonfallRuneSockets::NextForgeUnlockRank(Jewelcrafting);}
-int32 AMoonfallHeroPawn::GetCraftsUntilJewelcraftingRank(int32 Rank) const{return Jewelcrafting.CraftsUntilRank(Rank);}
+int32 AMoonfallHeroPawn::GetRunecraftingRecipeRankLimit() const{
+ int32 Found=0;for(int32 State:DungeonTreasureStates)if(State==-1&&++Found>=9)break;
+ return 1+Found;
+}
+MoonfallRuneSockets::ForgeProgress AMoonfallHeroPawn::GetRunecraftingProgress() const{
+ auto P=Jewelcrafting;P.RecipeRankLimit=GetRunecraftingRecipeRankLimit();return P;
+}
+int32 AMoonfallHeroPawn::GetJewelcraftingRank() const{return GetRunecraftingProgress().Rank();}
+int32 AMoonfallHeroPawn::GetJewelcraftingRankProgress() const{return GetRunecraftingProgress().RankProgress();}
+int32 AMoonfallHeroPawn::GetUnlockedRuneRecipeCount() const{return MoonfallRuneSockets::UnlockedForgeRecipes(GetRunecraftingProgress());}
+int32 AMoonfallHeroPawn::GetNextRuneUnlockRank() const{return MoonfallRuneSockets::NextForgeUnlockRank(GetRunecraftingProgress());}
+int32 AMoonfallHeroPawn::GetCraftsUntilJewelcraftingRank(int32 Rank) const{return GetRunecraftingProgress().CraftsUntilRank(Rank);}
 int32 AMoonfallHeroPawn::GetBagSocketRune(int32 Index,int32 SocketIndex) const{
  if(SocketIndex<0||SocketIndex>2)return 0;
  const int64 Id=GetBagItemInstanceId(Index);
@@ -309,7 +316,9 @@ bool AMoonfallHeroPawn::CraftRuneBatch(int32 RuneId,int32 Count){
  using namespace MoonfallRuneSockets;
  if(!CanChangeRunes()||RuneId<=0||RuneId>=RuneCount||Count<1||Count>MaxForgeBatch)return false;
  Ledger Before=RuneLedger;const auto OldProgress=Jewelcrafting;const int32 OldSalvage=Salvage;
- if(!ForgeBatch(RuneLedger.Bag,Jewelcrafting,Salvage,static_cast<Rune>(RuneId),Count))return false;
+ auto Progress=GetRunecraftingProgress();
+ if(!ForgeBatch(RuneLedger.Bag,Progress,Salvage,static_cast<Rune>(RuneId),Count))return false;
+ Jewelcrafting=Progress;
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
  if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;return false;}
  MarkEquipmentInventoryDirty();return true;
@@ -370,7 +379,7 @@ void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
  if(!IsRunePanelOpen()||(Direction!=1&&Direction!=-1))return;
  using namespace MoonfallRuneSockets;
  if(bRuneForgeMode&&bRuneCraftableOnly){
-  RunePanelChoice=int32(NextCraftableForgeRecipe(RuneLedger.Bag,Jewelcrafting,Salvage,RunePanelChoice,Direction));
+  RunePanelChoice=int32(NextCraftableForgeRecipe(RuneLedger.Bag,GetRunecraftingProgress(),Salvage,RunePanelChoice,Direction));
   RuneForgeQuantity=CraftableQuantity(RuneForgeQuantity,GetAvailableRuneForgeQuantity());
   RunePanelFeedback.Reset();return;
  }
@@ -414,7 +423,7 @@ void AMoonfallHeroPawn::SetRunePanelMode(int32 Mode){
  RuneForgeQuantity=1;
  RunePanelChoice=bRuneForgeMode?1:0;
  if(bRuneCraftableOnly)
-  RunePanelChoice=int32(MoonfallRuneSockets::NextCraftableForgeRecipe(RuneLedger.Bag,Jewelcrafting,Salvage,0,1));
+  RunePanelChoice=int32(MoonfallRuneSockets::NextCraftableForgeRecipe(RuneLedger.Bag,GetRunecraftingProgress(),Salvage,0,1));
  RunePanelFeedback.Reset();
 }
 void AMoonfallHeroPawn::OpenRunePrerequisite(){
@@ -440,10 +449,12 @@ FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
  if(bRuneForgeMode){
   if(bRuneCraftableOnly&&RunePanelChoice==0)return TEXT("No craftable recipes");
   if(RuneForgeQuantity<1||RuneForgeQuantity>MaxForgeBatch)return TEXT("Invalid craft quantity");
-  const auto Quote=QuoteForgeBatch(RuneLedger.Bag,Jewelcrafting,Salvage,Choice,RuneForgeQuantity);
+  const auto Quote=QuoteForgeBatch(RuneLedger.Bag,GetRunecraftingProgress(),Salvage,Choice,RuneForgeQuantity);
   if(!Quote.Valid)return TEXT("Invalid rune or craft data");
-  if(Jewelcrafting.Rank()<Quote.RequiredRank)
-   return FString::Printf(TEXT("Rank %d: %d more crafts"),Quote.RequiredRank,Jewelcrafting.CraftsUntilRank(Quote.RequiredRank));
+  if(Quote.RequiredRank>GetRunecraftingRecipeRankLimit())
+   return FString::Printf(TEXT("Find %d rank recipes in dungeon treasure"),Quote.RequiredRank-GetRunecraftingRecipeRankLimit());
+  if(GetJewelcraftingRank()<Quote.RequiredRank)
+   return FString::Printf(TEXT("Rank %d: %d more crafts"),Quote.RequiredRank,GetCraftsUntilJewelcraftingRank(Quote.RequiredRank));
   if(Quote.MissingSalvage>0)return FString::Printf(TEXT("Need %d more salvage | Max %d"),Quote.MissingSalvage,Quote.Available);
   if(Quote.MissingSpace>0)return FString::Printf(TEXT("Need %d free rune slots | Max %d"),Quote.MissingSpace,Quote.Available);
   if(Quote.MissingIngredients>0)return FString::Printf(TEXT("Need %d more runes | Max %d"),Quote.MissingIngredients,Quote.Available);
@@ -466,7 +477,7 @@ FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
   case ActionStatus::Ready:return FString();
   case ActionStatus::Rank:{
    const int Required=ForgeRecipe(Choice).RequiredRank;
-   return FString::Printf(TEXT("Rank %d: %d more crafts"),Required,Jewelcrafting.CraftsUntilRank(Required));
+   return FString::Printf(TEXT("Rank %d: %d more crafts"),Required,GetCraftsUntilJewelcraftingRank(Required));
   }
   case ActionStatus::Salvage:return TEXT("Not enough salvage");
   case ActionStatus::Ingredients:return TEXT("Missing lower-quality runes");
@@ -500,11 +511,11 @@ void AMoonfallHeroPawn::ConfirmRunePanel(){
 MoonfallRuneSockets::ForgeBatchQuote AMoonfallHeroPawn::GetRuneForgeQuote() const{
  using namespace MoonfallRuneSockets;
  if(!CanChangeRunes()||!bRuneForgeMode||RunePanelChoice<=0||RunePanelChoice>=RuneCount)return {};
- return QuoteForgeBatch(RuneLedger.Bag,Jewelcrafting,Salvage,static_cast<Rune>(RunePanelChoice),RuneForgeQuantity);
+ return QuoteForgeBatch(RuneLedger.Bag,GetRunecraftingProgress(),Salvage,static_cast<Rune>(RunePanelChoice),RuneForgeQuantity);
 }
 int32 AMoonfallHeroPawn::GetAvailableRuneForgeQuantity() const{
  if(!CanChangeRunes()||RunePanelChoice<=0||RunePanelChoice>=MoonfallRuneSockets::RuneCount)return 0;
- return MoonfallRuneSockets::AvailableForgeBatch(RuneLedger.Bag,Jewelcrafting,Salvage,static_cast<MoonfallRuneSockets::Rune>(RunePanelChoice));
+ return MoonfallRuneSockets::AvailableForgeBatch(RuneLedger.Bag,GetRunecraftingProgress(),Salvage,static_cast<MoonfallRuneSockets::Rune>(RunePanelChoice));
 }
 bool AMoonfallHeroPawn::HandleRunePanelPointer(){
  const bool Open=IsRunePanelOpen();
@@ -7500,7 +7511,7 @@ bool AMoonfallHeroPawn::IsFishingWaterValid(bool bCheckSight) const {
       ||!MoonfallFishingCastPolicy::BankHeight(Eye.Z,B.Max.Z)) return false;
   const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   if(!IsValid(Preview)||!MoonfallFishing::InCastRange(
-      FVector::DistSquared2D(Eye,FishingBobber),MoonfallFishing::CastReach(Preview->GetOceanCatchCount()))) return false;
+      FVector::DistSquared2D(Eye,FishingBobber),MoonfallFishing::CastReach(Preview->GetEffectiveProfessionActions(0)))) return false;
   FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallFishingAnchorSight),false,this);
   FHitResult Hit;
   if (GetWorld()->LineTraceSingleByChannel(Hit,Eye,FishingBobber,ECC_Visibility,Query)) return false;
@@ -7598,7 +7609,7 @@ void AMoonfallHeroPawn::RefreshFishingSchools(float Now) {
  const FVector Start=GetPawnViewLocation();
  const FVector Forward=GetActorForwardVector().GetSafeNormal2D();
  if(Start.ContainsNaN()||Forward.ContainsNaN()||Forward.IsNearlyZero()) return;
- const float Reach=MoonfallFishing::CastReach(Preview->GetOceanCatchCount());
+ const float Reach=MoonfallFishing::CastReach(Preview->GetEffectiveProfessionActions(0));
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallSchoolSight),false,this);
  for(TActorIterator<APhysicsVolume> It(GetWorld());It;++It) {
   if(!IsValid(*It)||It->IsActorBeingDestroyed()||!It->bWaterVolume) continue;
@@ -7712,7 +7723,7 @@ bool AMoonfallHeroPawn::TryFishingAction() {
  FishingProvince=-1;
  // Prefer the nearest visible school in the same cast cone; ordinary water stays valid.
  FVector BestSchool=FVector::ZeroVector;
- const float MaxReach=MoonfallFishing::CastReach(Preview->GetOceanCatchCount());
+ const float MaxReach=MoonfallFishing::CastReach(Preview->GetEffectiveProfessionActions(0));
  double BestDistance=FMath::Square(MaxReach);
  unsigned BestVolumeId=0;
  int32 BestSchoolId=-1;
@@ -7739,7 +7750,7 @@ bool AMoonfallHeroPawn::TryFishingAction() {
   }
  }
  if(BestSchoolId>=0) {
-  if(!Fishing.Start(Now,MoonfallFishing::SchoolWait(MoonfallFishing::CastWait(FMath::FRand(),Preview->GetOceanCatchCount())),Preview->GetOceanCatchCount())) return false;
+  if(!Fishing.Start(Now,MoonfallFishing::SchoolWait(MoonfallFishing::CastWait(FMath::FRand(),Preview->GetEffectiveProfessionActions(0))),Preview->GetEffectiveProfessionActions(0))) return false;
   FishingSchoolId=BestSchoolId; FishingProvince=BestProvince; FishingOrigin=GetActorLocation(); FishingBobber=BestSchool; FishingWaterVolume=BestVolume; FishingNoticeUntil=0.f; FishingEndNotice=MoonfallFishing::EEndNotice::None;
   SyncFishingPresentation();
   return true;
@@ -7759,7 +7770,7 @@ bool AMoonfallHeroPawn::TryFishingAction() {
        ||!MoonfallFishing::InCastRange(FVector::DistSquared2D(Start,Target),MaxReach)) continue;
    FHitResult Hit;
    if(GetWorld()->LineTraceSingleByChannel(Hit,Start,Target,ECC_Visibility,Params)) continue;
-   if(!Fishing.Start(Now,MoonfallFishing::CastWait(FMath::FRand(),Preview->GetOceanCatchCount()),Preview->GetOceanCatchCount())) return false;
+   if(!Fishing.Start(Now,MoonfallFishing::CastWait(FMath::FRand(),Preview->GetEffectiveProfessionActions(0)),Preview->GetEffectiveProfessionActions(0))) return false;
    FishingOrigin=GetActorLocation();
    FishingBobber=Target;
    FishingWaterVolume=Volume;
