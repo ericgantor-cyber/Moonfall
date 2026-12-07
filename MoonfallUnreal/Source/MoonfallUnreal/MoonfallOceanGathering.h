@@ -69,12 +69,12 @@ namespace MoonfallOceanGathering
         }
         // Global node ledger forecast; this does not imply proximity or
         // access to a particular region.
-        FMaterialRenewal MaterialRenewal(int Type,double Now) const {
+        FMaterialRenewal MaterialRenewal(int Type,double Now,int Province=-2) const {
             FMaterialRenewal P{};
-            if(Type<0||Type>=4||!std::isfinite(Now)||Now<0.0||Materials()<0
+            if(Type<0||Type>=4||Province<-2||Province>=9||!std::isfinite(Now)||Now<0.0||Materials()<0
                 ||Harvested[Type]>=MaxMaterialPerType)return P;
             for(int Id=0;Id<NodeCount;++Id){
-                if(MaterialType(Id)!=Type||!std::isfinite(ReadyAt[Id])||ReadyAt[Id]<0.0)continue;
+                if(MaterialType(Id)!=Type||(Province!=-2&&ResourceProvince(Id)!=Province)||!std::isfinite(ReadyAt[Id])||ReadyAt[Id]<0.0)continue;
                 if(Ready(Id,Now)){++P.ReadyNodes;P.NextSeconds=0.0;}
                 else if(ReadyAt[Id]>Now){
                     const double Delay=ReadyAt[Id]-Now;
