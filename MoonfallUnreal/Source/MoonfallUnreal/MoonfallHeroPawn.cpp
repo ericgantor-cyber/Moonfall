@@ -7679,6 +7679,12 @@ bool DeepWaterSchoolPoint(const FBox& Bounds,int32 Id,float Now,FVector& Out) {
 }
 }
 
+int32 AMoonfallHeroPawn::GetCurrentRegionalWaterProvince() const {
+ if(!HasWaterProfessionsPage())return -1;
+ const auto* Volume=GetPhysicsVolume();
+ return IsValid(Volume)&&Volume->bWaterVolume?ResolveFishingProvince(Volume):-1;
+}
+
 bool AMoonfallHeroPawn::HasRegionalWaypoint() const {
  return HasWaterProfessionsPage()&&MoonfallNorth::ValidZone(RegionalWaypoint)&&
   (RegionalWaypointAvailable&(1u<<RegionalWaypoint))&&!RegionalWaypointLocation.ContainsNaN();
