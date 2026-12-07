@@ -554,6 +554,13 @@ inline Rune NextCraftableForgeRecipe(const Inventory& Bag,const ForgeProgress& P
  }
  return Rune::Empty;
 }
+// Only the filtered craftable view constrains quantity to available stock.
+// Zero available keeps the quantity at one; the transaction stays blocked.
+constexpr int CraftableQuantity(int Requested,int Available){
+ const int Limit=Available<1?1:Available>MaxForgeBatch?MaxForgeBatch:Available;
+ return Requested<1?1:Requested>Limit?Limit:Requested;
+}
+static_assert(CraftableQuantity(5,2)==2&&CraftableQuantity(3,0)==1,"bounded craftable quantity");
 inline bool ForgeBatch(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output,int Count){
  if(Count<1||Count>AvailableForgeBatch(Bag,P,Salvage,Output))return false;
  Inventory Candidate=Bag;ForgeProgress Progress=P;int Funds=Salvage;
