@@ -29,17 +29,62 @@ namespace MoonfallFishing
     struct FSchoolStock {
         int Used[SchoolCount]={};
         double RecoverAt[SchoolCount]={};
-        bool Available(int Id,double Now) const {
-            return SchoolSpecies(Id)>=0 && std::isfinite(Now) && Now>=0 &&
-                (Used[Id]<SchoolCapacity || Now>=RecoverAt[Id]);
+        int Remaining(int Id,double Now) const {
+            if(SchoolSpecies(Id)<0||!std::isfinite(Now)||Now<0||
+                Used[Id]<0||Used[Id]>SchoolCapacity||!std::isfinite(RecoverAt[Id]))return 0;
+            return Used[Id]<SchoolCapacity?SchoolCapacity-Used[Id]:Now>=RecoverAt[Id]?SchoolCapacity:0;
         }
-        bool Take(int Id,double Now) {
-            if(!Available(Id,Now)||!std::isfinite(Now+SchoolRecovery)||Now+SchoolRecovery<=Now) return false;
+        bool Available(int Id,double Now) const { return Remaining(Id,Now)>0; }
+        bool Take(int Id,double Now,double Recovery=SchoolRecovery) {
+            if(!Available(Id,Now)||!std::isfinite(Recovery)||Recovery<75.0||Recovery>SchoolRecovery
+                ||!std::isfinite(Now+Recovery)||Now+Recovery<=Now) return false;
             if(Used[Id]>=SchoolCapacity) Used[Id]=0;
-            if(++Used[Id]==SchoolCapacity) RecoverAt[Id]=Now+SchoolRecovery;
+            if(++Used[Id]==SchoolCapacity) RecoverAt[Id]=Now+Recovery;
             return true;
         }
     };
+    struct FSchoolSupply {
+        int Ready=0;
+        double NextSeconds=-1.0;
+    };
+    inline FSchoolSupply SchoolSupply(const FSchoolStock& S,double Now){
+        FSchoolSupply P{};
+        if(!std::isfinite(Now)||Now<0.0)return P;
+        for(int I=0;I<SchoolCount;++I){
+            if(S.Used[I]<0||S.Used[I]>SchoolCapacity||!std::isfinite(S.RecoverAt[I])||S.RecoverAt[I]<0.0)continue;
+            P.Ready+=S.Remaining(I,Now);
+            if(S.Used[I]==SchoolCapacity&&S.RecoverAt[I]>Now){
+                const double Delay=S.RecoverAt[I]-Now;
+                if(P.NextSeconds<0.0||Delay<P.NextSeconds)P.NextSeconds=Delay;
+            }
+        }
+        return P;
+    }
+    struct FFishingSupplyAdvice {
+        int Province=-2,Ready=0;
+        double NextSeconds=-1.0;
+    };
+    // Each bank describes school stock, not guaranteed landed fish.
+    inline FFishingSupplyAdvice RecommendFishingSupply(const FSchoolStock (&Banks)[10],
+        double Now,unsigned Visited,int Missing,int Preferred=-2){
+        FFishingSupplyAdvice Best{};
+        if(Missing<=0||!std::isfinite(Now)||Now<0.0)return Best;
+        for(int Slot=0;Slot<10;++Slot){
+            const int Province=Slot-1;
+            if(Slot>0&&!(Visited&(1u<<Province)))continue;
+            const auto P=SchoolSupply(Banks[Slot],Now);
+            if(P.Ready<=0&&P.NextSeconds<0.0)continue;
+            const int Coverage=P.Ready<Missing?P.Ready:Missing;
+            const int BestCoverage=Best.Ready<Missing?Best.Ready:Missing;
+            const bool Here=Province==Preferred,There=Best.Province==Preferred;
+            const bool Better=Best.Province==-2||Coverage>BestCoverage||
+                (Coverage==BestCoverage&&(Coverage>0?
+                    (Here!=There?Here:P.Ready>Best.Ready):
+                    (P.NextSeconds<Best.NextSeconds||(P.NextSeconds==Best.NextSeconds&&Here&&!There))));
+            if(Better)Best={Province,P.Ready,P.NextSeconds};
+        }
+        return Best;
+    }
     // Trophy quality is a catch record, not a separate crafting item.
     constexpr int TrophyChance(int Catches,bool School,int Event,bool Bait=false) {
         return 2+(Rank(Catches)-1)/2+(School?4:0)+(Event==1?3:0)+(Bait?5:0);
@@ -47,10 +92,16 @@ namespace MoonfallFishing
     // Legendary specimens share ordinary species stock; their unique records
     // are independent from consumable fish and never grant campaign items.
     constexpr int LegendaryCount=3;
-    constexpr int LegendarySpecies(int Catches,int SchoolId,int Event,int Roll,bool Bait=false) {
-        return Rank(Catches)<7||SchoolSpecies(SchoolId)<0||Event<0||Event>=LegendaryCount||
-               Roll<0||Roll>=(Bait?5:3)||SchoolSpecies(SchoolId)!=Event ? -1 : Event;
+    // Grandmaster anglers improve rare specimen odds but still require
+    // the matching school and ocean activity. No guaranteed catches.
+    constexpr int LegendaryChance(int Catches,bool Bait=false){
+        return Rank(Catches)<7?0:Rank(Catches)>=10?(Bait?8:5):(Bait?5:3);
     }
+    constexpr int LegendarySpecies(int Catches,int SchoolId,int Event,int Roll,bool Bait=false) {
+        return SchoolSpecies(SchoolId)<0||Event<0||Event>=LegendaryCount||
+               Roll<0||Roll>=LegendaryChance(Catches,Bait)||SchoolSpecies(SchoolId)!=Event ? -1 : Event;
+    }
+    static_assert(LegendaryChance(17,true)==0&&LegendaryChance(18,true)==5&&LegendaryChance(27,true)==8);
     struct FSchoolPosition { double X=0,Y=0; };
     inline FSchoolPosition SchoolPosition(int Id,double Now,double Width,double Length) {
         if(SchoolSpecies(Id)<0||!std::isfinite(Now)||Now<0||!std::isfinite(Width)||!std::isfinite(Length)||Width<600||Length<600) return {};

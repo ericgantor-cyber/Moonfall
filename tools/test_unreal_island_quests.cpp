@@ -1971,6 +1971,27 @@ int main() {
     assert(Behavior(2).StrafeDistance>Behavior(3).StrafeDistance);
     assert(Behavior(3).RecoveryDistance>Behavior(2).RecoveryDistance);
     assert(Behavior(-1).PatrolRadius==Behavior(0).PatrolRadius);
+    for(int Radius=0;Radius<=300;Radius+=5)
+        for(int Depth=-100;Depth<=100;Depth+=5)
+            for(int Margin:{0,5,10}){
+                const double Sq=double(Radius)*Radius+double(Depth)*Depth;
+                const bool Expected=Sq<=double(270+Margin)*(270+Margin)&&std::abs(Depth)<=55+Margin;
+                assert(WithinHome(Sq,Depth,Margin)==Expected);
+            }
+    for(int Reach=50;Reach<=350;Reach+=5)
+        for(int Offset=-2;Offset<=2;++Offset)
+            for(int Now=0;Now<=10;++Now){
+                const double Distance=Reach-20+Offset;
+                assert(MayCommitAttack(Distance*Distance,float(Reach),Now,5.0)==(Offset<=0&&Now>=5));
+            }
+    for(int Sequence=-2;Sequence<=8;++Sequence)
+        assert(AfterResolvedAttack(Sequence)==(Sequence>=0&&Sequence<6?(Sequence+1)%6:0));
+    assert(!MayCommitAttack(-1.0,160.f,10.0,10.0));
+    assert(!MayCommitAttack(0.0,160.f,std::numeric_limits<double>::quiet_NaN(),0.0));
+    assert(!MayCommitAttack(0.0,160.f,10.0,std::numeric_limits<double>::infinity()));
+    assert(!WithinHome(0.0,std::numeric_limits<double>::quiet_NaN()));
+    assert(!WithinHome(0.0,0.0,-1.0));
+    assert(!WithinHome(0.0,0.0,11.0));
     assert(MayPatrol(true,false,false,850.f));
     assert(!MayPatrol(true,false,false,851.f));
     assert(!MayPatrol(false,false,false,500.f));
@@ -1978,6 +1999,74 @@ int main() {
     assert(!MayPatrol(true,false,true,500.f));
     assert(!MayPatrol(true,false,false,-1.f));
     assert(!MayPatrol(true,false,false,std::numeric_limits<float>::quiet_NaN()));
+    for(int Now=0;Now<=20;++Now)
+        for(int Attack=-1;Attack<=20;++Attack)
+            for(int Recovery=-1;Recovery<=20;++Recovery){
+                const bool Expected=Attack==Recovery&&Now<Recovery;
+                assert(ResolvedRecovery(Now,Attack,Recovery)==Expected);
+                assert(MayReposition(true,ResolvedRecovery(Now,Attack,Recovery),false)==Expected);
+            }
+    assert(!ResolvedRecovery(std::numeric_limits<double>::quiet_NaN(),12.0,12.0));
+    assert(!ResolvedRecovery(0.0,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::infinity()));
+    assert(!ResolvedRecovery(-1.0,12.0,12.0));
+    for(int Now=0;Now<=10;++Now)
+        for(int Attack=0;Attack<=12;++Attack)
+            for(int Recovery=-1;Recovery<=12;++Recovery)
+                for(int Minimum=Now;Minimum<=13;++Minimum)
+                    for(bool Broken:{false,true}){
+                        const bool Expected=!Broken&&Attack==Recovery&&Now<Recovery&&Minimum<=Recovery;
+                        assert(PreserveRecoveryDuringFlinch(Now,Attack,Recovery,Minimum,Broken)==Expected);
+                    }
+    assert(!PreserveRecoveryDuringFlinch(10,12,12,std::numeric_limits<double>::quiet_NaN(),false));
+    for(int Seen=-1;Seen<=20;++Seen)
+        for(int Tick=0;Tick<=100;++Tick)
+            for(bool Engaged:{false,true})
+                for(bool Clear:{false,true}){
+                    const double Now=Tick*0.25;
+                    assert(MayInvestigate(Engaged,Clear,Now,Seen)==
+                        (Engaged&&!Clear&&Seen>=0&&Now>=Seen&&Now-Seen<1.5));
+                }
+    assert(!MayInvestigate(true,false,std::numeric_limits<double>::infinity(),0.0));
+    assert(!MayInvestigate(true,false,1.0,std::numeric_limits<double>::quiet_NaN()));
+    for(int Length=0;Length<=30;++Length)
+        for(int Time=-1;Time<=21;++Time)
+            for(bool Blocked:{false,true})
+                for(bool Penetrating:{false,true}){
+                    const double T=Time/20.0;
+                    const double Expected=Blocked&&!Penetrating&&Length>0&&T>=0&&T<1?Length*(1-T):0.0;
+                    assert(std::abs(SlideBudget(Length,T,Blocked,Penetrating)-Expected)<1e-9);
+                }
+    assert(SlideBudget(20.0,std::numeric_limits<double>::quiet_NaN(),true,false)==0.0);
+    for(int Length=1;Length<=30;++Length)
+        for(int Hit=0;Hit<=20;++Hit)
+            for(int Travel=0;Travel<=35;++Travel){
+                const double Budget=MeasuredSlideBudget(Length,Hit/20.0,Travel,true,false);
+                const double Remaining=Length>Travel?Length-Travel:0;
+                const double FromHit=Length*(1-Hit/20.0);
+                assert(std::abs(Budget-(Remaining<FromHit?Remaining:FromHit))<1e-9);
+            }
+    for(int BeforeR=250;BeforeR<=300;BeforeR+=10)
+        for(int AfterR=250;AfterR<=300;AfterR+=10)
+            for(int BeforeZ=45;BeforeZ<=75;BeforeZ+=5)
+                for(int AfterZ=45;AfterZ<=75;AfterZ+=5){
+                    const int BR=BeforeR>270?BeforeR-270:0,AR=AfterR>270?AfterR-270:0;
+                    const int BZ=BeforeZ>55?BeforeZ-55:0,AZ=AfterZ>55?AfterZ-55:0;
+                    const bool Expected=(AR==0&&AZ==0)||(AR<=BR&&AZ<=BZ&&(AR<BR||AZ<BZ));
+                    assert(MaySlideWithinHome(BeforeR*BeforeR,BeforeZ,AfterR*AfterR,AfterZ)==Expected);
+                }
+    {
+        const double NaN=std::numeric_limits<double>::quiet_NaN();
+        const double Inf=std::numeric_limits<double>::infinity();
+        for(double Bad:{NaN,Inf,-Inf,-1.0}){
+            assert(!MaySlideWithinHome(Bad,0.0,0.0,0.0));
+            assert(!MaySlideWithinHome(0.0,0.0,Bad,0.0));
+        }
+        for(double Bad:{NaN,Inf,-Inf}){
+            assert(!MaySlideWithinHome(0.0,Bad,0.0,0.0));
+            assert(!MaySlideWithinHome(0.0,0.0,0.0,Bad));
+        }
+        assert(MaySlideWithinHome(300.0*300.0,70.0,0.0,0.0));
+    }
     assert(MayReposition(true,true,false));
     assert(!MayReposition(false,true,false));
     assert(!MayReposition(true,false,false));
@@ -2027,8 +2116,64 @@ int main() {
     }
     FCollection Invalid;
     assert(!Invalid.Collect(4,3,0) && Invalid.Catches()==0);
+    // Invalid trophy records cannot advance fishing or fabricate legendary discoveries.
+    {
+        FCollection Log{};
+        assert(Log.Catch(0,0,0,true,0)&&Log.ValidTrophies());
+        for(int Bad:{-1,2,std::numeric_limits<int>::max()}){
+            auto Broken=Log;
+            Broken.TrophySpecies[0]=Bad;
+            assert(!Broken.ValidTrophies()&&!Broken.CanCatch()&&!Broken.Catch(0,0,0,true));
+            assert(Broken.Fish[0]==1&&Broken.TrophySpecies[0]==Bad);
+        }
+        auto Broken=Log;
+        Broken.TrophyCatches=std::numeric_limits<int>::max();
+        assert(!Broken.CanCatch()&&!Broken.Catch(0,0));
+        Broken=Log;Broken.LegendarySeen|=8u;
+        assert(!Broken.CanCatch()&&!Broken.Catch(0,0));
+        Broken=Log;Broken.TrophySpecies[0]=0;Broken.TrophyCatches=0;
+        assert(!Broken.CanCatch()&&!Broken.Catch(0,0));
+        assert(Log.Catch(0,0,0,false,0)&&Log.ValidTrophies());
+        assert(Log.Catches()==2&&Log.TrophyCatches==1&&!Log.LastLegendary);
+    }
+    // Invalid collection state never overflows counters or awards resources.
+    for(int Bad:{std::numeric_limits<int>::min(),-1,std::numeric_limits<int>::max()}){
+        FCollection Corrupt{};
+        Corrupt.Harvested[1]=Bad;
+        assert(Corrupt.Materials()==-1&&!Corrupt.Collect(0,0,0));
+        assert(Corrupt.Harvested[0]==0&&Corrupt.ReadyAt[0]==0);
+        Corrupt.Fish[1]=Bad;
+        assert(Corrupt.Catches()==-1&&!Corrupt.CanCatch()&&!Corrupt.Catch(0,0));
+        MoonfallOceanCrafting::FWorkshop Ledger{};
+        assert(Ledger.RemainingFish(Corrupt)==-1&&Ledger.FirstAvailableFish(Corrupt)==-1);
+    }
+    {
+        FCollection Corrupt{};
+        Corrupt.Fish[0]=MaxSessionCatches;
+        Corrupt.Fish[1]=1;
+        assert(Corrupt.Catches()==-1&&!Corrupt.CanCatch());
+        for(double Bad:{std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity(),-std::numeric_limits<double>::infinity()}){
+            Corrupt.ReadyAt[0]=Bad;
+            assert(!Corrupt.Ready(0,10)&&!Corrupt.Collect(0,0,10));
+            assert(Corrupt.RemainingCooldown(0,10)==0);
+        }
+    }
     assert(!CanCollect(4,false,false,true));
     assert(!Invalid.Catch(3,0) && !Invalid.Catch(0,100));
+    // Workshop readiness must match consumption eligibility.
+    {
+        using namespace MoonfallOceanCrafting;
+        using P=ProvisionReadiness;
+        assert(CanEatProvision(1,50.f,100.f,false)==P::Ready);
+        assert(CanEatProvision(0,50.f,100.f,false)==P::Empty);
+        assert(CanEatProvision(1,100.f,100.f,false)==P::FullHealth);
+        assert(CanEatProvision(1,50.f,100.f,true)==P::Combat);
+        assert(CanEatProvision(-1,50.f,100.f,false)==P::Invalid);
+        assert(CanEatProvision(ProvisionCapacity+1,50.f,100.f,false)==P::Invalid);
+        assert(CanEatProvision(1,0.f,100.f,false)==P::Invalid);
+        assert(CanEatProvision(1,101.f,100.f,false)==P::Invalid);
+        assert(CanEatProvision(1,std::numeric_limits<float>::quiet_NaN(),100.f,false)==P::Invalid);
+    }
     MoonfallOceanCrafting::FWorkshop Workshop;
     MoonfallOceanGathering::FCollection Supplies;
     MoonfallAquaticRewards::FSessionGear Loan;
@@ -2321,6 +2466,18 @@ int main() {
     assert(!LegendaryLog.Catch(0,0,-1,false,3));
     assert(TrophyChance(27,true,1,true)==18);
     assert(LegendarySpecies(18,0,0,4,true)==0 && LegendarySpecies(18,0,0,5,true)==-1);
+    // Legendary mastery improves odds, never bypasses school/activity gates.
+    for(int Caught=0;Caught<=30;++Caught)
+     for(bool Baited:{false,true})
+      for(int School=0;School<SchoolCount;++School)
+       for(int Activity=0;Activity<3;++Activity){
+        int Hits=0;
+        for(int Roll=0;Roll<100;++Roll)
+         Hits+=int(LegendarySpecies(Caught,School,Activity,Roll,Baited)==Activity);
+        const int ExpectedChance=Caught<18?0:Caught<27?(Baited?5:3):(Baited?8:5);
+        assert(Hits==(SchoolSpecies(School)==Activity?ExpectedChance:0));
+       }
+
     MoonfallOceanCrafting::FWorkshop BaitWorkshop;
     FCollection BaitMaterials;
     MoonfallAquaticRewards::FSessionGear BaitGear;
@@ -2483,13 +2640,133 @@ int main() {
      assert(Smith.Spent[1]==1&&Smith.Spent[2]==1&&Smith.Spent[3]==1&&Smith.SmithingCrafts==1);
      assert(!Smith.Craft(5,Minerals,Armor)&&!Smith.CraftBatch(5,2,Minerals,Armor));
     }
+    {
+      using namespace MoonfallOceanCrafting;
+      MoonfallProfessionLedger::FSnapshot S;
+      for(int I=0;I<4;++I)S.Gathering.Harvested[I]=10;
+      S.Gathering.Fish[0]=10;
+      assert(S.Workshop.Craft(8,S.Gathering,S.Gear));
+      assert(S.Workshop.CraftBatch(9,2,S.Gathering,S.Gear));
+      assert(S.Workshop.Craft(11,S.Gathering,S.Gear));
+      int Encoded[MoonfallProfessionLedger::Count]{};
+      S.Encode(Encoded);
+      MoonfallProfessionLedger::FSnapshot AdvancedRestored;
+      assert(AdvancedRestored.Decode(Encoded,MoonfallProfessionLedger::Count));
+      assert(AdvancedRestored.Workshop.Provisions==4&&AdvancedRestored.Workshop.CookingCrafts==2);
+      assert(AdvancedRestored.Gear.TonicCharges==2&&AdvancedRestored.Workshop.Bait==15);
+      assert(!AdvancedRestored.Workshop.Craft(9,AdvancedRestored.Gathering,AdvancedRestored.Gear));
+      for(int Id=0;Id<RecipeCount;++Id)
+       assert(RecipeAtRow(RecipePageFor(Id),Id%RecipesPerPage)==Id);
+    }
+    {
+      using namespace MoonfallOceanCrafting;
+      for(int Id=RecipeCount;Id<RecipeCount+WorkshopGeneratedCount;++Id){
+        const int Family=FormulaFamily(Id),Variant=FormulaVariant(Id);
+        int Key=0,Place=1;
+        for(int I=0;I<4;++I){
+          const int Cost=MaterialCost(Id,I)-int(I==(Family==2?3:0));
+          assert(Cost>=0&&Cost<=20);
+          Key+=Cost*Place;Place*=21;
+        }
+        assert(Key==Variant&&MaterialMask(Id)!=0&&FormulaRank(Id)>=1&&FormulaRank(Id)<=10);
+        assert(BrowseFormula(BrowseFormula(Id,4000),-4000)==Id);
+        assert(BrowseFamily(BrowseFamily(Id,1),-1)==Id);
+        assert(ProfessionTrack(Id)==(Family==0?3:Family==1?4:Family==2?5:0));
+      }
+      for(int Family=0;Family<4;++Family){
+        MoonfallProfessionLedger::FSnapshot GeneratedState;
+        for(int I=0;I<4;++I)GeneratedState.Gathering.Harvested[I]=30;
+        GeneratedState.Gathering.Fish[0]=10;
+        const int Id=RecipeCount+Family+4*22222;
+        const auto Q=Quote(GeneratedState.Workshop,Id,10,3,GeneratedState.Gathering,GeneratedState.Gear);
+        assert(Q.Ready());
+        const auto P=PreviewBatch(GeneratedState.Workshop,Id,1,Q,GeneratedState.Gathering,GeneratedState.Gear);
+        assert(P.Ready&&GeneratedState.Workshop.Craft(Id,GeneratedState.Gathering,GeneratedState.Gear));
+        for(int I=0;I<4;++I)assert(P.MaterialCost[I]==MaterialCost(Id,I)&&GeneratedState.Workshop.Spent[I]==P.MaterialCost[I]);
+        assert(P.ProfessionActions==(Family==3?0:1));
+        int FormulaLedger[MoonfallProfessionLedger::Count]{};
+        GeneratedState.Encode(FormulaLedger);
+        MoonfallProfessionLedger::FSnapshot FormulaRestored;
+        assert(FormulaRestored.Decode(FormulaLedger,MoonfallProfessionLedger::Count));
+      }
+    }
+    {
+      using namespace MoonfallOceanCrafting;
+      const int First=RecipeCount+WorkshopGeneratedCount;
+      for(int Id=First;Id<ExtensionStart;++Id){
+        const int Family=FieldType(Id);
+        int Key=0,Place=1;
+        for(int I=0;I<4;++I){
+          const int Digit=MaterialCost(Id,I)-int(I==(Family==0?0:Family==1?3:2));
+          assert(Digit>=0&&Digit<=21);
+          Key+=Digit*Place;Place*=22;
+        }
+        assert(Key==FormulaVariant(Id)&&FieldYield(Id)>=1&&FieldYield(Id)<=4);
+        assert(BrowseFamily(BrowseFamily(Id,1),-1)==Id);
+        assert(ProfessionTrack(Id)==(Family==2?6:Family+1));
+      }
+      MoonfallProfessionLedger::FSnapshot FieldState;
+      for(int I=0;I<4;++I)FieldState.Gathering.Harvested[I]=30;
+      for(int Type=0;Type<3;++Type){
+        const int Id=First+Type;
+        const auto Q=Quote(FieldState.Workshop,Id,1,1,FieldState.Gathering,FieldState.Gear);
+        assert(Q.Ready()&&FieldState.Workshop.CraftBatch(Id,2,FieldState.Gathering,FieldState.Gear));
+        assert(FieldState.Workshop.FieldStock(Type)==2);
+      }
+      const int Kit=FieldState.Workshop.AvailableFieldKit(0);
+      assert(Kit==0&&FieldState.Gathering.Collect(0,0,0,0,true));
+      assert(FieldState.Workshop.UseFieldKit(Kit)&&FieldState.Workshop.FieldStock(0)==1);
+      assert(FieldState.Gathering.RemainingCooldown(0,0)==75);
+      assert(!FieldState.Gathering.Collect(0,0,1,0,true));
+      assert(FieldState.Workshop.FieldStock(0)==1);
+      int FieldLedger[MoonfallProfessionLedger::Count]{};
+      FieldState.Encode(FieldLedger);
+      MoonfallProfessionLedger::FSnapshot FieldRestored;
+      assert(FieldRestored.Decode(FieldLedger,MoonfallProfessionLedger::Count));
+      assert(FieldRestored.Workshop.FieldStock(0)==1&&FieldRestored.Workshop.FieldStock(2)==2);
+      assert(FieldRestored.Decode(FieldLedger,MoonfallProfessionLedger::GuardianCount));
+      assert(FieldRestored.Workshop.FieldStock(0)==0&&FieldRestored.Workshop.FieldStock(2)==0);
+      FieldLedger[MoonfallProfessionLedger::GuardianCount]=21;
+      assert(!FieldRestored.Decode(FieldLedger,MoonfallProfessionLedger::Count));
+      FieldLedger[MoonfallProfessionLedger::GuardianCount]=20;
+      assert(!FieldRestored.Decode(FieldLedger,MoonfallProfessionLedger::Count));
+    }
     assert(MoonfallProfessionUI::Rows(280)==2);
     assert(MoonfallProfessionUI::Rows(860)==29);
     assert(MoonfallProfessionUI::Rows(1000)==35);
     assert(MoonfallProfessionUI::Rows(1100)==40);
-    assert(MoonfallProfessionUI::Start(99,2)==38);
-    assert(MoonfallProfessionUI::Step(38,2,1)==38);
-    assert(MoonfallProfessionUI::Step(22,40,-1)==0);
+    assert(MoonfallProfessionUI::Rows(1200)==42);
+    for(int General=0;General<=40;++General)for(int Specialty=0;Specialty<=40;++Specialty){
+     const float Ordinary=MoonfallOceanGathering::SpecializedRecovery(General,Specialty,false);
+     const float Prepared=MoonfallOceanGathering::SpecializedRecovery(General,Specialty,true);
+     assert(Ordinary>=45&&Ordinary<=90&&Prepared>=30&&Prepared==Ordinary-15);
+     MoonfallOceanGathering::FCollection Node;
+     assert(Node.Collect(0,0,0,General,true,Specialty));
+     assert(Node.RemainingCooldown(0,0)==Prepared);
+     assert(!Node.Collect(0,0,Prepared-0.01,General,true,Specialty));
+     assert(Node.Collect(0,0,Prepared,General,true,Specialty));
+     assert(Node.Material(0)==2);
+    }
+    // Dedicated supplies gain a rank-seven bonus without breaking the renewal floor.
+    for(int General=0;General<=40;++General)for(int Specialty=0;Specialty<=40;++Specialty)
+     for(bool Mastered:{false,true}){
+      using namespace MoonfallOceanGathering;
+      const float Base=SpecializedRecovery(General,Specialty,false,Mastered);
+      const float Generic=SpecializedRecovery(General,Specialty,true,Mastered);
+      const float Dedicated=SpecializedRecovery(General,Specialty,true,Mastered,true);
+      const float Expected=Generic-(Specialty>=36?8.f:Specialty>=24?5.f:Specialty>=12?2.f:0.f);
+      assert(Dedicated==(Expected<30.f?30.f:Expected));
+      assert(BenefitsFromKit(General,Specialty,Mastered,true)==(Dedicated<Base));
+      assert(SpecializedRecovery(General,Specialty,false,Mastered,true)==Base);
+      FCollection SpecialistNode{};
+      assert(SpecialistNode.Collect(0,0,0,General,true,Specialty,Mastered,true));
+      assert(SpecialistNode.RemainingCooldown(0,0)==Dedicated);
+     }
+    assert(MoonfallProfessionUI::Start(99,2)==40);
+    assert(MoonfallProfessionUI::Step(40,2,1)==40);
+    assert(MoonfallProfessionUI::Step(22,40,-1)==1);
+    assert(MoonfallProfessionUI::Step(1,40,-1)==0);
+    assert(MoonfallProfessionUI::Step(22,42,-1)==0);
     for(int Height=280;Height<=2160;++Height) {
      const int Rows=MoonfallProfessionUI::Rows(float(Height));
      int Offset=0;

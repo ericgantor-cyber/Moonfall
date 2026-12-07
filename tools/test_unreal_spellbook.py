@@ -175,6 +175,21 @@ int main() {
   const auto BV=MoonfallMenuScale::Viewport(float(W),float(H));
   if(std::fabs(Bag.Left-(BV.Width-Bag.Width-12.f))>0.001f||std::fabs(Bag.Top-(BV.Height-Bag.Height)*0.5f)>0.001f)return 71;
  }
+ // Malformed reinforcement must not amplify an existing elemental effect.
+ {
+  FPeriodicState P{};
+  if(!ApplyPeriodic(P,5,20.f,10.f,true))return 101;
+  const auto Before=P.Poison;
+  for(int School:{-1,2,3,4,6})
+   if(ReinforcePeriodic(P,School,20.f,10.5f))return 102;
+  for(float Damage:{-1.f,0.f,std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity()})
+   if(ReinforcePeriodic(P,5,Damage,10.5f))return 103;
+  if(P.Poison.Damage!=Before.Damage||P.Poison.Next!=Before.Next
+     ||P.Poison.Until!=Before.Until||P.Poison.Remaining!=Before.Remaining)return 104;
+  if(!ReinforcePeriodic(P,5,20.f,10.5f)||P.Poison.Damage<=Before.Damage
+     ||P.Poison.Next!=Before.Next||P.Poison.Until!=Before.Until
+     ||P.Poison.Remaining!=Before.Remaining)return 105;
+ }
  const auto ready = Evaluate(0,100.f,100.f,70.f,100.f,1.f,5.f,-100.f,0.f);
  if (ready.State!=EReadiness::Ready || ready.CooldownRemaining!=0.f) return 12;
  const auto cooldown = Evaluate(0,100.f,100.f,70.f,100.f,1.f,0.2f,0.f,0.f);
@@ -240,7 +255,12 @@ int main() {
         self.assertIn("ActiveTechnique(PreparedTechnique,School,",hero)
         self.assertIn("ApplySageTechnique(Technique,Enemy->ElementDebuffs,Time,true)",hero)
         self.assertIn("SageRowActionBase",hero)
-        self.assertIn("bCanEquip=!bSagePage||Hero->HasSageTechnique",hud)
+        self.assertIn("bCanEquip=VisibleSelection==Hero->SpellBookSelection",hud)
+        self.assertIn("SB::LearnedSage(SB::SageTechniqueId(VisibleSelection),LearnedMask)",hud)
+        self.assertIn("SB::LearnedSageAt(RowIndex,LearnedMask)",hud)
+        self.assertIn("if(LearnedMask&&SB::SageTabWidth(Book)>=70.f)",hud)
+        self.assertIn("LearnedSageAt(Hit-MoonfallSpellBook::SageRowActionBase",hero)
+        self.assertNotIn('TEXT("[LOCKED]")',hud.split("if(bSagePage){",1)[1].split("}else{",1)[0])
 
     def test_options_and_wait_use_shared_resolution_transform(self):
         hero=HERO.read_text()
@@ -426,8 +446,8 @@ int main() {
                         left_mouse.index("HitTestInventorySortButton()"))
         self.assertLess(right_mouse.index("HandleSpellBookPointer() || bSpellBookOpen"),
                         right_mouse.index("HitTestInventorySortButton()"))
-        for direction, expected in (("Up", "SpellBookSelection - 1"),
-                                    ("Down", "SpellBookSelection + 1")):
+        for direction, expected in (("Up", "StepLearnedEntry(SpellBookSelection,-1,GetLearnedSageMask())"),
+                                    ("Down", "StepLearnedEntry(SpellBookSelection,1,GetLearnedSageMask())")):
             fn = hero.split(f"void AMoonfallHeroPawn::Options{direction}()", 1)[1].split("\n}",1)[0]
             self.assertIn("if (bSpellBookOpen)", fn)
             self.assertIn(expected, fn)

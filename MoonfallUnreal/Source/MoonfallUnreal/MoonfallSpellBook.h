@@ -319,6 +319,9 @@ inline constexpr const char* ReactionName(ReactionId Id){
 // A reaction may strengthen an existing periodic effect but never refresh
 // its tick count/deadline. Base caps still apply.
 inline bool ReinforcePeriodic(FPeriodicState& P,int School,float Damage,float Now){
+ // Invalid hits cannot strengthen a pre-existing effect through the fallback.
+ if((School!=0&&School!=1&&School!=5)||!std::isfinite(Damage)||Damage<=0.f
+    ||!std::isfinite(Now)||Now<0.f)return false;
  const bool Applied=ApplyPeriodic(P,School,Damage,Now,true);
  if(Applied)return true;
  auto& E=School==0?P.Burn:School==1?P.Frost:P.Poison;
@@ -530,6 +533,30 @@ inline constexpr int None = -1;
 inline constexpr int SageEntryCount=12,SagePage=10,SageRowActionBase=20;
 constexpr bool IsSageEntry(int Entry){return Entry>=6&&Entry<SageEntryCount;}
 constexpr int SageTechniqueId(int Entry){return IsSageEntry(Entry)?Entry-5:0;}
+constexpr bool LearnedSage(int Id,unsigned Mask){return Id>=1&&Id<=6&&(Mask&(1u<<(Id-1)))!=0;}
+constexpr int LearnedSageCount(unsigned Mask){
+ int N=0;for(int Id=1;Id<=6;++Id)if(LearnedSage(Id,Mask))++N;return N;
+}
+constexpr int LearnedSageAt(int Row,unsigned Mask){
+ if(Row<0)return 0;
+ for(int Id=1;Id<=6;++Id)if(LearnedSage(Id,Mask)&&Row--==0)return Id;
+ return 0;
+}
+constexpr int NormalizeLearnedEntry(int Entry,unsigned Mask){
+ if(Entry>=0&&Entry<SpellCount)return Entry;
+ if(LearnedSage(SageTechniqueId(Entry),Mask))return Entry;
+ const int First=LearnedSageAt(0,Mask);
+ return First>0?First+5:0;
+}
+constexpr int StepLearnedEntry(int Entry,int Direction,unsigned Mask){
+ Entry=NormalizeLearnedEntry(Entry,Mask);
+ if(Direction!=1&&Direction!=-1)return Entry;
+ for(int Next=Entry+Direction;Next>=0&&Next<SageEntryCount;Next+=Direction)
+  if(Next<SpellCount||LearnedSage(SageTechniqueId(Next),Mask))return Next;
+ return Entry;
+}
+static_assert(LearnedSageAt(0,32u)==6&&StepLearnedEntry(5,1,32u)==11);
+static_assert(NormalizeLearnedEntry(6,0u)==0&&StepLearnedEntry(5,1,0u)==5);
 constexpr int TechniqueSchool(int Id){
  switch(Id){case 1:return 1;case 2:return 4;case 3:return 0;case 4:return 5;case 5:return 2;case 6:return 5;default:return -1;}
 }

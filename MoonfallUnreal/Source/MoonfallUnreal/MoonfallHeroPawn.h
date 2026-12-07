@@ -355,6 +355,7 @@ public:
  struct FNearbyFishingSchool {
   FVector Position=FVector::ZeroVector;
   int32 Species=-1;
+  int32 Remaining=0;
  };
  TArray<FNearbyFishingSchool> NearbyFishingSchools;
  float NextFishingSchoolScan=0.f;
@@ -536,8 +537,10 @@ public:
  FBox2D GetResidentContextActionBounds(int32 Row,float PanelWidth,float PanelHeight) const;
  bool HasResidentContextPointerSurface(float ViewportWidth, float ViewportHeight) const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC") int32 ResidentContextSelection = 0;
- // -1 merchant, -2 recipe list, 0-2 recipe detail.
+ // -1 merchant, -2 paged recipe list, nonnegative recipe detail ID.
  int32 OceanRecipePage = -1;
+ int32 OceanRecipeListPage=0;
+ int32 OceanGeneratedRecipe=12;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC") bool bResidentTurnInPending = false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC") float ResidentTurnInConfirmUntil = 0.f;
  float ResidentTurnInConfirmAfter = 0.f;
@@ -900,23 +903,35 @@ public:
  // Confirmed collection feedback is transient and independent of drop rolls.
  int32 LastCollectedEquipmentCode=0;
  int32 LastCollectedEquipmentGain=0;
+ int32 LastCollectedRuneFormula=-1;
+ int32 LastLearnedRuneFormula=-1;
  float LastCollectedEquipmentAt=-1000.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") TArray<int32> InventoryItemCodes;
  UFUNCTION(BlueprintPure, Category="Moonfall|Loot") int64 GetBagItemInstanceId(int32 Index) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetLooseRuneCount(int32 RuneId) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetJewelcraftingRank() const;
  int32 GetJewelcraftingRankProgress() const;
+ int32 GetRunecraftingRecipeRankLimit() const;
+ bool IsRuneFormulaKnown(int32 Id) const;
+ int32 GetRecoveredRuneFormulaCount() const;
+ FString GetRuneFormulaDiscoveryLabel(int32 Id) const;
+ MoonfallRuneSockets::ForgeProgress GetRunecraftingProgress() const;
  int32 GetUnlockedRuneRecipeCount() const;
  int32 GetNextRuneUnlockRank() const;
  int32 GetCraftsUntilJewelcraftingRank(int32 Rank) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetBagSocketRune(int32 Index,int32 SocketIndex) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRune(int32 RuneId);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRuneBatch(int32 RuneId,int32 Count);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetGeneratedRuneFormulaCount() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Runes") FString DescribeGeneratedRuneFormula(int32 FormulaId) const;
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftGeneratedRuneFormula(int32 FormulaId,int32 Count);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32 SocketIndex,int32 RuneId);
- bool bRunePanelOpen=false,bRuneForgeMode=false,bRuneCraftableOnly=false;
+ bool bRunePanelOpen=false,bRuneForgeMode=false,bRuneCraftableOnly=false,bRuneFormulaMode=false;
+ int32 RuneFormulaId=0,RuneFormulaStep=0;
  int64 RunePanelInstance=0;
  int32 RunePanelSocket=0,RunePanelChoice=0;
  int32 RuneForgeQuantity=1;
+ MoonfallRuneSockets::ForgePrepBookmark RunePrepBookmark{};
  int32 GetAvailableRuneForgeQuantity() const;
  MoonfallRuneSockets::ForgeBatchQuote GetRuneForgeQuote() const;
  FString RunePanelFeedback;
@@ -1033,6 +1048,7 @@ public:
  // only when actually casting, never by the UI every frame.
  MoonfallSpellBook::FCastState GetSpellBookCastState(int32 School, bool bLeftHand) const;
  bool HandleSpellBookPointer();
+ unsigned GetLearnedSageMask() const;
 
  UFUNCTION(BlueprintCallable, Category="Moonfall|Inventory") void ToggleCharacterStats();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") int32 InventorySelection = 0;

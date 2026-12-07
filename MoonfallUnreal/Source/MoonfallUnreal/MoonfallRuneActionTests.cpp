@@ -1,10 +1,49 @@
 #include "MoonfallRuneSockets.h"
+#include "MoonfallGeneratedRecipes.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallRuneActionTest,"Moonfall.Inventory.RuneActionFeedback",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
  using namespace MoonfallRuneSockets;
+ namespace Generated=MoonfallGeneratedRecipes;
+ for(int Id=0;Id<Generated::Count;++Id)for(int Mode=0;Mode<Generated::StepCount;++Mode){
+  const int Next=Generated::Navigate(Id,1,Mode);
+  if(Next<0||Next>=Generated::Count||Generated::Navigate(Next,-1,Mode)!=Id||(Mode>0&&Next%Generated::OutputCount!=Id%Generated::OutputCount)){
+   AddError(TEXT("Generated formula navigation mismatch"));return false;
+  }
+ }
+ for(int Output=1;Output<RuneCount;++Output){
+  bool Seen[Generated::Variants]{};
+  for(int Id=Output-1;Id<Generated::Count;Id+=Generated::OutputCount){
+   const auto F=Generated::Decode(Id);const auto Base=ForgeRecipe(F.Output);
+   int Indices[3]{};const int Excluded=int(BaseRune(F.Output));
+   for(int I=0;I<3;++I){
+    const int Catalyst=int(F.Catalyst[I]);
+    if(Catalyst<1||Catalyst>RuneFamilies||Catalyst==Excluded||F.Copies[I]<1||F.Copies[I]>3){AddError(TEXT("Invalid formula catalyst"));return false;}
+    Indices[I]=Catalyst-1-int(Catalyst>Excluded);
+   }
+   int Triple=0;
+   for(int A=0;A<Indices[0];++A)Triple+=Generated::Choose2(16-A);
+   for(int B=Indices[0]+1;B<Indices[1];++B)Triple+=16-B;
+   Triple+=Indices[2]-Indices[1]-1;
+   const int Pattern=F.Copies[0]-1+3*(F.Copies[1]-1)+9*(F.Copies[2]-1);
+   const int Key=Triple+Generated::TripleCount*Pattern;
+   if(!F.Valid()||int(F.Output)!=Output||Indices[0]>=Indices[1]||Indices[1]>=Indices[2]||Key<0||Key>=Generated::Variants||Seen[Key]||F.Salvage<=0||F.Salvage>=Base.Salvage||F.RequiredRank<Base.RequiredRank||F.RequiredRank>10){AddError(TEXT("Generated formula collision or invalid cost"));return false;}
+   Seen[Key]=true;
+  }
+ }
+ for(int Id:{0,53,54,12345,Generated::Count-1}){
+  const auto F=Generated::Decode(Id);Inventory Stock{};
+  for(int I=1;I<RuneCount;++I)Stock.Counts[I]=15;
+  ForgeProgress Progress{};Progress.Crafts=45;int Funds=9999;
+  const auto Q=Generated::Inspect(Id,1,Stock,Progress,Funds);
+  if(!Q.Ready()||!Generated::Craft(Id,1,Stock,Progress,Funds)||Stock.Counts[int(F.Output)]!=16||Funds!=9999-Q.SalvageCost||Progress.Crafts!=46){AddError(TEXT("Generated formula transaction mismatch"));return false;}
+  for(int I=0;I<3;++I)if(Stock.Counts[int(F.Catalyst[I])]!=15-F.Copies[I]){AddError(TEXT("Generated formula catalyst mismatch"));return false;}
+  Progress.RecipeRankLimit=1;const auto Before=Stock;const int OldFunds=Funds;
+  if(F.RequiredRank>1&&(Generated::Craft(Id,1,Stock,Progress,Funds)||Funds!=OldFunds)){AddError(TEXT("Generated recipe rank bypass"));return false;}
+  for(int I=0;I<RuneCount;++I)if(F.RequiredRank>1&&Stock.Counts[I]!=Before.Counts[I]){AddError(TEXT("Rejected formula mutated inventory"));return false;}
+ }
  Inventory Bag{};ForgeProgress P{};
  TestTrue(TEXT("Rank locked"),ForgeStatus(Bag,P,999,Rune::FlamePerk)==ActionStatus::Rank);
  TestTrue(TEXT("Insufficient salvage"),ForgeStatus(Bag,P,0,Rune::Might)==ActionStatus::Salvage);
@@ -145,10 +184,69 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
     AddError(TEXT("Material chain plan mismatch"));return false;
    }
   }
+ // Progress-aware planning must agree with sequential rank gates across
+ // all rune families, including meta and prismatic requirements.
+ for(int Id=1;Id<=RuneFamilies;++Id)for(int Quality=2;Quality<=3;++Quality)
+  for(int Crafts=0;Crafts<=45;++Crafts)for(int Count=1;Count<=MaxForgeBatch;++Count)
+   for(int Low:{0,4,15,45})for(int Mid:{0,4,15}){
+    const auto Output=AtQuality(static_cast<Rune>(Id),Quality);
+    Inventory Stock{};Stock.Counts[Id]=Low;Stock.Counts[Id+RuneFamilies]=Mid;
+    ForgeProgress Start{};Start.Crafts=Crafts;
+    const auto Plan=PlanForgeMaterials(Stock,Output,Count);
+    const auto Estimate=PlanForgeProgress(Plan,Start,Output);
+    ForgePrepBookmark Bookmark{};Rune Choice=Output;int Quantity=Count;
+    const bool Entered=Bookmark.Begin(Output,Count,Plan,Choice,Quantity);
+    if(Entered!=(Plan.Valid&&ValidRune(Plan.NextPrerequisite))){AddError(TEXT("Prep bookmark admission mismatch"));return false;}
+    if(Entered){
+     if(!Bookmark.Active()||Choice!=Plan.NextPrerequisite||Quantity!=FMath::Min(MaxForgeBatch,Plan.NextPrerequisiteCount)
+        ||Bookmark.Begin(Choice,Quantity,Plan,Choice,Quantity)||!Bookmark.Return(Choice,Quantity)
+        ||Choice!=Output||Quantity!=Count||Bookmark.Active()||Bookmark.Return(Choice,Quantity)){
+      AddError(TEXT("Prep bookmark round-trip mismatch"));return false;
+     }
+    }else if(Bookmark.Active()||Choice!=Output||Quantity!=Count){AddError(TEXT("Rejected prep mutated selection"));return false;}
+    auto Actual=Start;int Extra=0,First=0;
+    for(int Q=1;Q<=Quality;++Q){
+     const auto Recipe=ForgeRecipe(AtQuality(Output,Q));
+     const int Actions=Plan.CraftsByQuality[Q-1];
+     if(!Actions)continue;
+     while(Actual.Rank()<Recipe.RequiredRank){
+      if(!First)First=Recipe.RequiredRank;
+      ++Actual.Crafts;++Extra;
+     }
+     Actual.Crafts+=Actions;
+    }
+    if(!Estimate.Valid||Estimate.ExtraTrainingCrafts!=Extra||Estimate.FirstBlockedRank!=First||Estimate.ResultRank!=Actual.Rank()){
+     AddError(TEXT("Chain progression estimate mismatch"));return false;
+    }
+    const auto Quote=QuoteForgeBatch(Stock,Start,0,Output,Count);
+    if(Quote.MaterialPlan.Valid&&Quote.MissingChainSalvage!=Quote.MaterialPlan.TotalSalvage){
+     AddError(TEXT("Chain salvage deficit mismatch"));return false;
+    }
+   }
  Inventory FullChainBag{};FullChainBag.Counts[int(High)]=MaxOwned;
  TestFalse(TEXT("Full output rejects material plan"),PlanForgeMaterials(FullChainBag,High,1).Valid);
  TestFalse(TEXT("Invalid quantity rejects material plan"),PlanForgeMaterials(FullChainBag,Rune::Might,6).Valid);
  TestFalse(TEXT("Invalid output rejects material plan"),PlanForgeMaterials(FullChainBag,Rune::Empty,1).Valid);
+ for(int Limit=1;Limit<=10;++Limit)for(int Actions=0;Actions<=50;++Actions){
+  ForgeProgress Gated{};Gated.Crafts=Actions;Gated.RecipeRankLimit=Limit;
+  if(Gated.Rank()!=FMath::Min(Limit,1+Actions/5)){AddError(TEXT("Runecrafting discovery gate mismatch"));return false;}
+  for(int Id=1;Id<RuneCount;++Id){
+   Inventory Stock{};for(int R=1;R<RuneCount;++R)Stock.Counts[R]=15;
+   const auto Output=static_cast<Rune>(Id);
+   if(CanForge(Stock,Gated,9999,Output)!=(ForgeRecipe(Output).RequiredRank<=Gated.Rank())){
+    AddError(TEXT("Runecrafting recipe authorization mismatch"));return false;
+   }
+  }
+ }
+ for(int Cap=1;Cap<=10;++Cap)for(int Id=1;Id<RuneCount;++Id){
+  const auto R=static_cast<Rune>(Id);ForgeProgress P{};P.RecipeRankLimit=Cap;
+  const auto Plan=PlanForgeMaterials(Inventory{},R,1);
+  const auto Estimate=PlanForgeProgress(Plan,P,R);
+  const int Missing=FMath::Max(0,ForgeRecipe(R).RequiredRank-Cap);
+  if(!Estimate.Valid||Estimate.MissingRankRecipes!=Missing){AddError(TEXT("Discovery-aware chain planning mismatch"));return false;}
+  const auto Q=QuoteForgeBatch(Inventory{},P,9999,R,1);
+  if(Q.MissingRankRecipes!=Missing||(Missing>0&&Q.Ready())){AddError(TEXT("Discovery gate quote mismatch"));return false;}
+ }
  ForgeProgress RankProgress{};
  int PriorUnlocked=0;
  for(int Crafts=0;Crafts<=10000;++Crafts){

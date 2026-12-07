@@ -7,7 +7,8 @@ namespace MoonfallProfessionLedger {
  constexpr int LegacyCount=31;
  constexpr int RegionalCount=34;
  constexpr int CraftCount=39;
- constexpr int Count=47;
+ constexpr int GuardianCount=47;
+ constexpr int Count=50;
  struct FSnapshot {
   MoonfallOceanGathering::FCollection Gathering;
   MoonfallOceanCrafting::FWorkshop Workshop;
@@ -34,9 +35,10 @@ namespace MoonfallProfessionLedger {
    Out[N++]=Workshop.Provisions; Out[N++]=int(Workshop.DeliveredContracts);
    Out[N++]=int(Guardians.Defeated); Out[N++]=int(Guardians.SpeciesDefeated);
    for(int Species:Guardians.SpeciesBySlot)Out[N++]=Species;
+   for(int Charges:Workshop.FieldCharges)Out[N++]=Charges;
   }
   bool Decode(const int* In,int Size) {
-   if(!In||(Size!=Count&&Size!=CraftCount&&Size!=RegionalCount&&Size!=LegacyCount)) return false;
+   if(!In||(Size!=Count&&Size!=GuardianCount&&Size!=CraftCount&&Size!=RegionalCount&&Size!=LegacyCount)) return false;
    FSnapshot S;
    int N=0;
    for(int& I:S.Gathering.Harvested) I=In[N++];
@@ -51,10 +53,11 @@ namespace MoonfallProfessionLedger {
    S.Sightings.Seen=unsigned(In[N++]); S.Wrecks=unsigned(In[N++]); S.Caves=unsigned(In[N++]);
    if(Size>=RegionalCount) { S.Regions.Visited=unsigned(In[N++]); S.Regions.Caught=unsigned(In[N++]); S.Regions.Harvested=unsigned(In[N++]); }
    if(Size>=CraftCount) { S.Workshop.CookingCrafts=In[N++]; S.Workshop.AlchemyCrafts=In[N++]; S.Workshop.SmithingCrafts=In[N++]; S.Workshop.Provisions=In[N++]; S.Workshop.DeliveredContracts=unsigned(In[N++]); }
-   if(Size==Count){
+   if(Size>=GuardianCount){
     S.Guardians.Defeated=unsigned(In[N++]); S.Guardians.SpeciesDefeated=unsigned(In[N++]);
     for(int& Species:S.Guardians.SpeciesBySlot)Species=In[N++];
    }
+   if(Size==Count)for(int& Charges:S.Workshop.FieldCharges){Charges=In[N++];if(Charges<0||Charges>MoonfallOceanCrafting::FieldCapacity)return false;}
    if(!S.Guardians.Valid()||(S.Guardians.SpeciesDefeated&~S.Sightings.Seen))return false;
    if(!S.Regions.Valid()) return false;
    for(int I=0;I<4;++I) if(S.Gathering.Harvested[I]<0||S.Gathering.Harvested[I]>MoonfallOceanGathering::MaxMaterialPerType||
@@ -72,8 +75,11 @@ namespace MoonfallProfessionLedger {
    using namespace MoonfallOceanCrafting;
    if(W.CookingCrafts<0||W.CookingCrafts>MaxCraftCount||W.AlchemyCrafts<0||W.AlchemyCrafts>MaxCraftCount||
       W.SmithingCrafts<0||W.SmithingCrafts>MaxCraftCount||W.Provisions<0||W.Provisions>ProvisionCapacity||
-      W.Provisions>W.CookingCrafts||(W.DeliveredContracts&~ContractMask)||
+      W.Provisions>MaxMealYield*W.CookingCrafts||(W.DeliveredContracts&~ContractMask)||
       (W.DeliveredContracts&~(S.Regions.Visited&S.Regions.Caught&S.Regions.Harvested))) return false;
+   // Each field supply craft consumes at least one specialty reagent and yields at most four charges.
+   // Validate the upper bound without reinterpreting old spending records.
+   if(W.FieldCharges[0]>4*W.Spent[0]||W.FieldCharges[1]>4*W.Spent[3]||W.FieldCharges[2]>4*W.Spent[2])return false;
    const int Delivered=W.ContractCount();
    if(W.CookingCrafts+W.AlchemyCrafts+Delivered>W.Spent[0]||
       W.CookingCrafts+W.AlchemyCrafts+Delivered>W.FishSpent[0]+W.FishSpent[1]+W.FishSpent[2]||
@@ -84,7 +90,7 @@ namespace MoonfallProfessionLedger {
      if(W.HasDelivered(Province)&&ContractMineral(Province)==Mineral) ++Required;
     if(Required>W.Spent[Mineral]) return false;
    }
-   if(S.Gathering.Catches()>MoonfallOceanGathering::MaxSessionCatches||S.Gathering.LegendarySeen>7||
+   if(S.Gathering.Catches()<0||S.Gathering.LegendarySeen>7||
     S.Workshop.Bait<0||S.Workshop.Bait>MoonfallOceanCrafting::BaitCapacity||
     S.Gear.Claims>63||S.Gear.TonicCharges<0||S.Gear.TonicCharges>3||
     S.Journal.Accepted>7||S.Journal.Completed>7||(S.Journal.Completed&~S.Journal.Accepted)||

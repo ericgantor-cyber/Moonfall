@@ -46,8 +46,71 @@ bool FMoonfallOceanBatchCraftTest::RunTest(const FString& Parameters)
  TestEqual(TEXT("Salt consumed"),Smith.Spent[3],1);
  TestEqual(TEXT("Smithing advancement"),Smith.SmithingCrafts,1);
  TestFalse(TEXT("Leg armor not batch crafted"),Smith.CraftBatch(5,2,C,Armor));
+ FWorkshop Tackle;MoonfallAquaticRewards::FSessionGear TackleGear;
+ TestTrue(TEXT("Basic smithing tackle starts at rank one"),Quote(Tackle,6,1,1,C,TackleGear).Ready());
+ TestFalse(TEXT("Master tackle requires rank four"),Quote(Tackle,7,3,1,C,TackleGear).Ready());
+ TestTrue(TEXT("Master tackle unlocks at rank four"),Quote(Tackle,7,4,1,C,TackleGear).Ready());
+ TestTrue(TEXT("Repeatable smithing training batch"),Tackle.CraftBatch(6,4,C,TackleGear));
+ TestEqual(TEXT("Tackle output"),Tackle.Bait,20);
+ TestEqual(TEXT("Tackle earns smithing actions"),Tackle.SmithingCrafts,4);
+ TestEqual(TEXT("Tackle uses pearls"),Tackle.Spent[1],4);
+ TestEqual(TEXT("Tackle uses salt"),Tackle.Spent[3],4);
+ TestFalse(TEXT("Full tackle stock cannot craft"),Quote(Tackle,7,10,1,C,TackleGear).Ready());
+ for(int I=0;I<20;++I)Tackle.UseBait();
+ TestTrue(TEXT("Master tackle batch"),Tackle.CraftBatch(7,2,C,TackleGear));
+ TestEqual(TEXT("Master tackle doubles bait output"),Tackle.Bait,20);
+ TestEqual(TEXT("Master tackle advances smithing"),Tackle.SmithingCrafts,6);
+ TestEqual(TEXT("Master tackle consumes coral"),Tackle.Spent[2],2);
+ TestEqual(TEXT("Epic upgrade rank gate"),RequiredRank(1,3),4);
+ TestEqual(TEXT("Highest upgrade rank gate"),RequiredRank(1,4),7);
  TestFalse(TEXT("Single is not a batch"),W.CraftBatch(4,1,C,Gear));
  TestFalse(TEXT("Oversized request"),W.CraftBatch(4,6,C,Gear));
+ for(int Page=0;Page<RecipePageCount;++Page)for(int Row=0;Row<RecipesPerPage;++Row){
+  const int Recipe=RecipeAtRow(Page,Row);
+  TestEqual(TEXT("Paged catalog round trip"),RecipePageFor(Recipe),Page);
+  TestEqual(TEXT("Stable catalog ID"),Recipe,Page*RecipesPerPage+Row);
+ }
+ TestEqual(TEXT("Navigation row is not a recipe"),RecipeAtRow(0,RecipesPerPage),-1);
+ FWorkshop Advanced;MoonfallAquaticRewards::FSessionGear AdvancedGear;
+ TestFalse(TEXT("Infusion requires discovered rank four"),Quote(Advanced,8,3,3,C,AdvancedGear).Ready());
+ TestTrue(TEXT("Infusion crafts two charges"),Advanced.Craft(8,C,AdvancedGear));
+ TestEqual(TEXT("Infusion yield"),AdvancedGear.TonicCharges,2);
+ TestFalse(TEXT("Infusion cannot overflow"),Advanced.Craft(8,C,AdvancedGear));
+ TestTrue(TEXT("Feast cooks two provisions"),Advanced.CraftBatch(9,2,C,AdvancedGear));
+ TestEqual(TEXT("Feast yield"),Advanced.Provisions,4);
+ TestEqual(TEXT("Feast awards two actions"),Advanced.CookingCrafts,2);
+ TestFalse(TEXT("Feast cannot overflow"),Advanced.Craft(9,C,AdvancedGear));
+ TestFalse(TEXT("Master angler rank six blocked"),Quote(Advanced,11,6,3,C,AdvancedGear).Ready());
+ TestTrue(TEXT("Master angler rank seven ready"),Quote(Advanced,11,7,3,C,AdvancedGear).Ready());
+ TestTrue(TEXT("Master angler crafts fifteen bait"),Advanced.Craft(11,C,AdvancedGear));
+ TestEqual(TEXT("Master angler yield"),Advanced.Bait,15);
+ const MoonfallAquaticRewards::FSessionGear EmptyGear{};
+ const auto WrongQuote=Quote(FWorkshop{},0,10,3,C,EmptyGear);
+ TestTrue(TEXT("Quote is ready for its own recipe"),WrongQuote.Ready());
+ TestTrue(TEXT("Correct recipe preview accepted"),PreviewBatch(FWorkshop{},0,1,WrongQuote,C,EmptyGear).Ready);
+ TestFalse(TEXT("Cross-recipe quote rejected"),PreviewBatch(FWorkshop{},9,1,WrongQuote,C,EmptyGear).Ready);
+ for(int Recipe=0;Recipe<RecipeCount;++Recipe){
+  for(int Row=0;Row<9;++Row){
+   const int Quantity=BatchQuantityForRow(Recipe,Row);
+   const bool IsBatch=BatchRecipe(Recipe)&&Row>=FirstBatchRow(Recipe)&&Row<DetailRowCount(Recipe);
+   TestEqual(TEXT("Batch navigation row mapping"),Quantity,IsBatch?2+Row-FirstBatchRow(Recipe):0);
+  }
+  TestTrue(TEXT("Details fit existing menu"),DetailRowCount(Recipe)<=9);
+ }
+ for(int Recipe:{0,3,4,6,7,8,9,10,11})for(int Count=1;Count<=5;++Count){
+  FWorkshop Before{};MoonfallAquaticRewards::FSessionGear BeforeGear;
+  const auto Q=Quote(Before,Recipe,10,3,C,BeforeGear);
+  const auto P=PreviewBatch(Before,Recipe,Count,Q,C,BeforeGear);
+  auto Actual=Before;auto ActualGear=BeforeGear;
+  const bool Ok=Count==1?Actual.Craft(Recipe,C,ActualGear):Actual.CraftBatch(Recipe,Count,C,ActualGear);
+  TestEqual(TEXT("Preview matches actual batch"),P.Ready,Ok);
+  if(Ok){
+   for(int I=0;I<4;++I)TestEqual(TEXT("Exact material cost"),P.MaterialCost[I],Actual.Spent[I]);
+   for(int I=0;I<3;++I)TestEqual(TEXT("Exact fish cost"),P.FishCost[I],Actual.FishSpent[I]);
+   TestEqual(TEXT("Exact output"),P.Output,Count*Q.OutputPerCraft);
+   TestEqual(TEXT("Exact profession actions"),P.ProfessionActions,Actual.CookingCrafts+Actual.AlchemyCrafts+Actual.SmithingCrafts);
+  }
+ }
  return true;
 }
 #endif

@@ -121,7 +121,17 @@ bool AMoonfallEnemy::IsWithinAquaticWarningEnvelope(float Now,const FVector& Tar
 void AMoonfallEnemy::ApplyAquaticFrost(float Now) {
  if(!HasAuthority()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
      ||!FMath::IsFinite(Now)||Now<0.f||!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))return;
- AquaticFrostUntil=Now+2.f;
+ const float Duration=MoonfallAquatic::FrostDuration(AquaticProfileId);
+ if(Duration>0.f&&FMath::IsFinite(Now+Duration))AquaticFrostUntil=Now+Duration;
+}
+void AMoonfallEnemy::ApplyAquaticStorm(float Now){
+ if(!HasAuthority()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!FMath::IsFinite(Now)||Now<0.f
+    ||!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))return;
+ if(!MoonfallAquatic::CanExtendStormRecovery(AquaticProfileId,Now,NextAttackAt,
+     AquaticResolvedRecoveryUntil,AquaticStormReadyAt,WindupEndsAt))return;
+ NextAttackAt+=MoonfallAquatic::StormRecoveryBonus(AquaticProfileId);
+ AquaticResolvedRecoveryUntil=NextAttackAt;
+ AquaticStormReadyAt=Now+MoonfallAquatic::StormCooldown;
 }
 int32 AMoonfallEnemy::GetAquaticPhase() const {
  return MoonfallAquatic::Phase(AquaticProfileId, MaxHealthAtSpawn > 0.f ? Health / MaxHealthAtSpawn : 1.f);
@@ -1050,6 +1060,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    Body->SetRelativeScale3D(DesiredScale);
  }
  if (bBoss && Now < BossPhaseMessageUntil) {
+  AquaticResolvedRecoveryUntil=-1.f;
   // A readable phase-change recovery: no movement or attacks during the transition.
   WindupEndsAt = -1.f;
   BossWarningEndTime = -1.f;
@@ -1058,6 +1069,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  if (Staggered) {
+  // An ordinary flinch suspends movement, but must not discard a longer
+  // resolved aquatic recovery (including a confirmed storm extension).
+  if(!MoonfallAquaticTactics::PreserveRecoveryDuringFlinch(
+      Now,NextAttackAt,AquaticResolvedRecoveryUntil,Now+0.35f,Now<PostureBrokenUntil))
+   AquaticResolvedRecoveryUntil=-1.f;
   // A successful hit interrupts an enemy's windup, rewarding reactive combat.
   bCompanionAttackCommitted=false;LockedCompanionTarget.Reset();
   CancelDivineSignature();
@@ -1084,7 +1100,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const bool bValid = IsValid(Preview) && !Preview->IsActorBeingDestroyed()
        && !Position.ContainsNaN() && !Target.ContainsNaN() && !DungeonHomePosition.ContainsNaN()
        && FMath::IsFinite(SelfHomeSq) && FMath::IsFinite(TargetHomeSq);
-   const bool bEngaged = bValid && MoonfallAquaticTactics::CanEngage(
+   const double SelfDepthOffset=Position.Z-DungeonHomePosition.Z;
+   const bool bEngaged = bValid && MoonfallAquaticTactics::WithinHome(SelfHomeSq,SelfDepthOffset,10.0)
+       && MoonfallAquaticTactics::CanEngage(
        bNativeSwim,Hero->bWaterSwimming,Hero->bInsideAirPocket,TargetHomeSq,
        MoonfallOceanEvents::AwarenessRadius(OceanActivity,AquaticProfileId),SelfHomeSq);
    FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallAquaticSight), false);
@@ -1094,6 +1112,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const double DistanceSq = FVector::DistSquared(Position, Target);
    const bool bClear = bEngaged && FMath::IsFinite(DistanceSq) && !GetWorld()->LineTraceSingleByChannel(
        Sight, Position, Target, ECC_Visibility, Params);
+   // Remember only genuinely visible positions; never track through a wall.
+   if(bClear){
+    AquaticLastSeenPosition=Target;
+    AquaticLastSeenAt=Now;
+   }else if(!bEngaged){
+    AquaticLastSeenAt=-1.f;
+   }
    // Sightings require genuine proximity and clear visibility, not a spawn roll.
    if (bClear && DistanceSq<=FMath::Square(420.f) && !Preview->HasAquaticSighting(AquaticProfileId))
     Preview->DiscoverAquaticCreature(AquaticProfileId);
@@ -1103,7 +1128,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (!bClear) {
     WindupEndsAt = -1.f;
     LockedAttackDirection=FVector::ZeroVector;
-    NextAttackAt = FMath::Max(NextAttackAt, Now + 0.35f);
+    // Losing sight cannot erase a genuine recovery or fabricate a new one.
+    if(!MoonfallAquaticTactics::ResolvedRecovery(Now,NextAttackAt,AquaticResolvedRecoveryUntil)){
+     AquaticResolvedRecoveryUntil=-1.f;
+     NextAttackAt = FMath::Max(NextAttackAt, Now + 0.35f);
+    }
    } else if (WindupEndsAt >= 0.f) {
     if (Now >= WindupEndsAt) {
      WindupEndsAt = -1.f;
@@ -1111,6 +1140,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      const bool bHitEnvelope=MoonfallAquatic::Hits(Move, Target-Position, LockedAttackDirection);
      NextAttackAt = Now + MoonfallAquaticTactics::AttackRecovery(Profile.Recovery,
          MoonfallAquatic::RecoveryScale(AquaticPhase),AquaticCommittedMove!=0,Move.bRadial,bHitEnvelope);
+     AquaticResolvedRecoveryUntil=NextAttackAt;
+     AquaticAttackSequence=MoonfallAquaticTactics::AfterResolvedAttack(AquaticAttackSequence);
      RefreshAttackTellMarker(Now, Hero->bReduceMotion);
      if (bHitEnvelope) {
       const bool bParried = Move.bUnblockable
@@ -1125,9 +1156,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      return;
     }
     return;
-   } else if (DistanceSq <= FMath::Square(NextMove.Reach-20.f) && Now >= NextAttackAt) {
+   } else if (MoonfallAquaticTactics::MayCommitAttack(DistanceSq,NextMove.Reach,Now,NextAttackAt)) {
+    AquaticResolvedRecoveryUntil=-1.f;
     AquaticCommittedMove = NextMoveId;
-    AquaticAttackSequence = (AquaticAttackSequence + 1) % 6;
     const auto Move = MoonfallAquatic::Move(AquaticProfileId, AquaticCommittedMove);
     LockedAttackDirection = (Target-Position).GetSafeNormal();
     if (!LockedAttackDirection.GetSafeNormal2D().IsNearlyZero())
@@ -1143,12 +1174,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (!bValid) return;
    FVector Destination = bClear ? Target : DungeonHomePosition;
    float SpeedScale=1.f;
-   const bool bRecovering=Now<NextAttackAt;
+   const bool bRecovering=MoonfallAquaticTactics::ResolvedRecovery(Now,NextAttackAt,AquaticResolvedRecoveryUntil);
+   if(!bRecovering)AquaticResolvedRecoveryUntil=-1.f;
    const bool bReposition=MoonfallAquaticTactics::MayReposition(bClear,bRecovering,false);
    const bool bPatrol=MoonfallAquaticTactics::MayPatrol(bNativeSwim&&Hero->bWaterSwimming,
        Hero->bInsideAirPocket,bEngaged,float(FMath::Sqrt(TargetHomeSq)))
-       && MoonfallAquaticTactics::WithinTerritory(SelfHomeSq,MoonfallAquaticTactics::HomeRadius);
-   if (bPatrol) {
+       && MoonfallAquaticTactics::WithinHome(SelfHomeSq,SelfDepthOffset);
+   if(!bRecovering&&MoonfallAquaticTactics::MayInvestigate(bEngaged,bClear,Now,AquaticLastSeenAt)
+      &&!AquaticLastSeenPosition.ContainsNaN()){
+    Destination=AquaticLastSeenPosition;
+    SpeedScale=0.70f;
+   }else if (bPatrol) {
     const double Angle=MoonfallAquaticTactics::PatrolAngle(Now,Tactics.PatrolRate,GetUniqueID(),AquaticProfileId);
     const float Radius=Tactics.PatrolRadius*MoonfallOceanEvents::PatrolScale(OceanActivity,AquaticProfileId);
     Destination+=FVector(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,
@@ -1173,9 +1209,33 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const float FrostScale=Now<AquaticFrostUntil?MoonfallAquatic::FrostSwimScale(AquaticProfileId):1.f;
     const FVector Step = (Destination-Position).GetClampedToMaxSize(Profile.Speed*SafeAIDelta*SpeedScale*FrostScale);
     if (!Step.IsNearlyZero()) {
-     SetActorRotation(FRotator(0.f, Step.Rotation().Yaw, 0.f));
+     // Pure vertical motion preserves the last horizontal facing.
+     if(!Step.GetSafeNormal2D().IsNearlyZero())
+      SetActorRotation(FRotator(0.f, Step.Rotation().Yaw, 0.f));
      FHitResult MoveHit;
      AddActorWorldOffset(Step, true, &MoveHit);
+     if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+     const FVector Current=GetActorLocation();
+     const double SlideBudget=MoonfallAquaticTactics::MeasuredSlideBudget(
+         Step.Size(),MoveHit.Time,FVector::Dist(Position,Current),MoveHit.bBlockingHit,MoveHit.bStartPenetrating);
+     if(SlideBudget>0.0&&!Current.ContainsNaN()&&!MoveHit.Normal.ContainsNaN()
+        &&!MoveHit.Normal.IsNearlyZero()){
+      const FVector Normal=MoveHit.Normal.GetSafeNormal();
+      const FVector Tangent=FVector::VectorPlaneProject(Step*(1.0-MoveHit.Time),Normal)
+          .GetClampedToMaxSize(SlideBudget);
+      const FVector Candidate=Current+Tangent;
+      const double CandidateHomeSq=FVector::DistSquared(Candidate,DungeonHomePosition);
+      // Outside the authored envelope only permit a strictly inward
+      // correction; never increase an existing depth or radius violation.
+      if(!Tangent.IsNearlyZero()&&!Candidate.ContainsNaN()
+         &&MoonfallAquaticTactics::MaySlideWithinHome(
+             FVector::DistSquared(Current,DungeonHomePosition),Current.Z-DungeonHomePosition.Z,
+             CandidateHomeSq,Candidate.Z-DungeonHomePosition.Z)
+         &&FVector::DistSquared(Candidate,Destination)<FVector::DistSquared(Current,Destination)){
+       FHitResult SlideHit;
+       AddActorWorldOffset(Tangent,true,&SlideHit);
+      }
+     }
     }
    }
    return;
