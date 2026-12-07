@@ -84,7 +84,7 @@ namespace MoonfallFishing
     };
     // Each bank describes school stock, not guaranteed landed fish.
     inline FFishingSupplyAdvice RecommendFishingSupply(const FSchoolStock (&Banks)[10],
-        double Now,unsigned Visited,int Missing,int Preferred=-2){
+        double Now,unsigned Visited,int Missing,int Preferred=-2,unsigned RouteMask=0u){
         FFishingSupplyAdvice Best{};
         if(Missing<=0||!std::isfinite(Now)||Now<0.0)return Best;
         for(int Slot=0;Slot<10;++Slot){
@@ -95,10 +95,12 @@ namespace MoonfallFishing
             const int Coverage=P.Ready<Missing?P.Ready:Missing;
             const int BestCoverage=Best.Ready<Missing?Best.Ready:Missing;
             const bool Here=Province==Preferred,There=Best.Province==Preferred;
+            const bool OnRoute=(RouteMask&(1u<<Slot))!=0;
+            const bool BestOnRoute=Best.Province>=-1&&(RouteMask&(1u<<(Best.Province+1)))!=0;
             const bool Better=Best.Province==-2||Coverage>BestCoverage||
                 (Coverage==BestCoverage&&(Coverage>0?
-                    (Here!=There?Here:P.Ready>Best.Ready):
-                    (P.NextSeconds<Best.NextSeconds||(P.NextSeconds==Best.NextSeconds&&Here&&!There))));
+                    (OnRoute!=BestOnRoute?OnRoute:Here!=There?Here:P.Ready>Best.Ready):
+                    (P.NextSeconds<Best.NextSeconds||(P.NextSeconds==Best.NextSeconds&&(OnRoute!=BestOnRoute?OnRoute:Here&&!There)))));
             const double Deadline=SchoolSupplyDeadline(Banks[Slot],Now,Missing);
             const bool SameCoverage=Best.Province!=-2&&Coverage==BestCoverage&&Coverage<Missing;
             const bool EarlierComplete=Deadline>=0.0&&(Best.CompleteSeconds<0.0||Deadline<Best.CompleteSeconds);
