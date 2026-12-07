@@ -1202,10 +1202,15 @@ int main(){
         report=subsystem.split("bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport(",1)[1].split(
             "bool UMoonfallLivingWorldSubsystem::ReportWitnessToGuard(",1)[0]
         for condition in ("R.bCrime","R.bDirectWitness","R.bWitnessReport","R.Hops<1",
-                          "R.Confidence<40","R.ExpiresAt<=Time","NearbyCombat_",
-                          "FMath::Square(1800.0)"):
+                          "R.ExpiresAt-Time","NearbyCombat_",
+                          "MoonfallGuardReports::Valid(Candidate,false)"):
             self.assertIn(condition,report)
-        self.assertIn("R.Confidence>Report.Confidence",report)
+        self.assertIn("MoonfallGuardReports::Prefer(Candidate,Best,false)",report)
+        policy=(SRC/"MoonfallGuardReportPolicy.h").read_text()
+        for condition in ("WatchRadius=1800.0","C.Confidence>=40&&C.Confidence<=75",
+                          "C.DistanceSq<=WatchRadius*WatchRadius","C.Remaining>0.0",
+                          "C.Confidence==90||C.Confidence==100"):
+            self.assertIn(condition,policy)
         movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
             "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("bReviewingCombatReport=false;",movement)
@@ -2623,10 +2628,10 @@ int main(){
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         world=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         evidence=world.split("bool UMoonfallLivingWorldSubsystem::GetGuardCrimeEvidence(",1)[1].split("bool UMoonfallLivingWorldSubsystem::RegisterEncounter(",1)[0]
-        for token in ("!R.bCrime","R.ExpiresAt<=Time","ResidentCrime_",
+        for token in ("!R.bCrime","R.ExpiresAt-Time","ResidentCrime_",
                       "R.bDirectWitness&&!R.bWitnessReport&&R.Hops==0&&R.Confidence==100",
                       "!R.bDirectWitness&&R.bWitnessReport&&R.Hops==1&&R.Confidence==90",
-                      "if(!bDirect&&!bReported)continue;", "FMath::Square(1800.0)"):
+                      "if(!bDirect&&!bReported)continue;", "MoonfallGuardReports::Valid(Candidate,true)"):
             self.assertIn(token,evidence)
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("bGuard&&bUsePersonalityRoutines&&!bInConversation&&!bHoldCompanion",move)
