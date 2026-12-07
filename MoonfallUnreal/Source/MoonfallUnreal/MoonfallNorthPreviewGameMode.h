@@ -159,15 +159,37 @@ public:
   bProfessionDirty|=OK; return OK;
  }
  bool ConsumeProvision() { const bool OK=HasAuthority()&&Workshop.ConsumeProvision(); bProfessionDirty|=OK; return OK; }
+ MoonfallOceanCrafting::FQuote GetOceanRecipeQuote(int32 Recipe) const {
+  const int32 Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
+  if(Track<0)return {};
+  return MoonfallOceanCrafting::Quote(Workshop,Recipe,GetProfessionRank(Track),Guardians.Rank(),Gathering,GrottoGear);
+ }
+ FString GetOceanRecipeBlocker(int32 Recipe) const {
+  const auto Q=GetOceanRecipeQuote(Recipe);
+  if(Q.Ready())return FString();
+  if(!Q.Valid)return TEXT("Invalid recipe");
+  if(Q.RankLocked)return Q.Required>MoonfallProfessionProgress::RecipeRankLimit(GetDiscoveredProfessionRecipes())?
+      FString::Printf(TEXT("Find rank %d recipe folios"),Q.Required):FString::Printf(TEXT("Requires profession rank %d"),Q.Required);
+  if(Q.HuntLocked)return TEXT("Requires veteran hunt rank");
+  if(Q.MissingGear)return TEXT("Recover Tidebound gear first");
+  if(Q.MaxRarity)return TEXT("Maximum rarity reached");
+  if(Q.MissingMaterials||Q.MissingFish){
+   const TCHAR* Names[]={TEXT("kelp"),TEXT("pearls"),TEXT("coral"),TEXT("salt")};
+   FString Need=TEXT("Need:");
+   for(int32 I=0;I<4;++I)if(Q.MissingMaterials&(1u<<I))Need+=FString::Printf(TEXT(" %s"),Names[I]);
+   if(Q.MissingFish)Need+=TEXT(" fish");return Need;
+  }
+  return Q.OutputFull?FString(TEXT("Output storage full")):FString(TEXT("Craft unavailable"));
+ }
  bool CraftOceanRecipe(int32 Recipe) { const bool OK=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()
-      &&MoonfallOceanCrafting::HuntUnlocked(Recipe,Guardians.Rank())&&Workshop.Craft(Recipe,Gathering,GrottoGear); bProfessionDirty|=OK; return OK; }
- int32 GetOceanRecipeBatchCount(int32 Recipe) const { return Workshop.BatchCount(Recipe,Gathering,GrottoGear); }
+      &&GetOceanRecipeQuote(Recipe).Ready()&&Workshop.Craft(Recipe,Gathering,GrottoGear); bProfessionDirty|=OK; return OK; }
+ int32 GetOceanRecipeBatchCount(int32 Recipe) const { return MoonfallOceanCrafting::BatchRecipe(Recipe)?GetOceanRecipeQuote(Recipe).Available:0; }
  bool CraftOceanRecipeBatch(int32 Recipe,int32 Count) {
   const bool OK=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()
-      &&Workshop.CraftBatch(Recipe,Count,Gathering,GrottoGear);
+      &&Count>=2&&Count<=GetOceanRecipeBatchCount(Recipe)&&Workshop.CraftBatch(Recipe,Count,Gathering,GrottoGear);
   bProfessionDirty|=OK; return OK;
  }
- bool CanCraftOceanRecipe(int32 Recipe) const { return MoonfallOceanCrafting::HuntUnlocked(Recipe,Guardians.Rank())&&Workshop.CanCraft(Recipe,Gathering,GrottoGear); }
+ bool CanCraftOceanRecipe(int32 Recipe) const { return GetOceanRecipeQuote(Recipe).Ready(); }
  bool HasOceanCraftMaterial(int32 Id) const { return Workshop.HasMaterial(Id,Gathering); }
  int32 GetAvailableOceanMaterials() const { return Workshop.AvailableMaterials(Gathering); }
  int32 GetAvailableOceanFish() const { return Workshop.RemainingFish(Gathering); }
