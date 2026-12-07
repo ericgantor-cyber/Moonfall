@@ -116,6 +116,34 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
  TestEqual(TEXT("Unavailable recipe retains one but cannot craft"),CraftableQuantity(5,0),1);
  TestEqual(TEXT("Changing recipe reduces excessive quantity"),CraftableQuantity(5,2),2);
  TestEqual(TEXT("Affordable batch preserved"),CraftableQuantity(3,5),3);
+ // Verify the material-only chain against individual real forge actions.
+ // Max rank isolates material cost from progression eligibility.
+ const Rune High=AtQuality(Rune::Might,3);
+ for(int Count=1;Count<=MaxForgeBatch;++Count)
+  for(int Low=0;Low<=45;++Low)for(int Mid=0;Mid<=15;++Mid){
+   Inventory ChainBag{};ForgeProgress ChainProgress{};ChainProgress.Crafts=45;
+   ChainBag.Counts[int(Rune::Might)]=Low;ChainBag.Counts[int(Rune::GreaterMight)]=Mid;
+   const auto Plan=PlanForgeMaterials(ChainBag,High,Count);
+   int Funds=10000,Prep=0;
+   const int NeedMid=FMath::Max(0,3*Count-Mid);
+   const int NeedLow=FMath::Max(0,3*NeedMid-Low);
+   for(int I=0;I<NeedLow;++I){
+    if(!ForgeRune(ChainBag,ChainProgress,Funds,Rune::Might)){AddError(TEXT("Base prerequisite failed"));return false;}
+    ++Prep;
+   }
+   for(int I=0;I<NeedMid;++I){
+    if(!ForgeRune(ChainBag,ChainProgress,Funds,Rune::GreaterMight)){AddError(TEXT("Middle prerequisite failed"));return false;}
+    ++Prep;
+   }
+   if(!Plan.Valid||!ForgeBatch(ChainBag,ChainProgress,Funds,High,Count)
+      ||Plan.TotalSalvage!=10000-Funds||Plan.PrerequisiteCrafts!=Prep){
+    AddError(TEXT("Material chain plan mismatch"));return false;
+   }
+  }
+ Inventory FullChainBag{};FullChainBag.Counts[int(High)]=MaxOwned;
+ TestFalse(TEXT("Full output rejects material plan"),PlanForgeMaterials(FullChainBag,High,1).Valid);
+ TestFalse(TEXT("Invalid quantity rejects material plan"),PlanForgeMaterials(FullChainBag,Rune::Might,6).Valid);
+ TestFalse(TEXT("Invalid output rejects material plan"),PlanForgeMaterials(FullChainBag,Rune::Empty,1).Valid);
  ForgeProgress RankProgress{};
  int PriorUnlocked=0;
  for(int Crafts=0;Crafts<=10000;++Crafts){
