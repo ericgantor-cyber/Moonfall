@@ -1434,7 +1434,8 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    else if(bFormulaBrowser&&bFormulaLearned){
     FString Summary;
-    if(bWorkshopCombatLocked)Summary=TEXT("Cannot craft in combat");
+    if(Hero->ResidentContextSelection==6)Summary=IslandPreview->GetOceanMasterySummary(Hero->OceanGeneratedRecipe);
+    else if(bWorkshopCombatLocked)Summary=TEXT("Cannot craft in combat");
     else if(!FormulaQuote.Ready())Summary=IslandPreview->GetOceanRecipeBlocker(Hero->OceanGeneratedRecipe,FormulaQuote);
     else{
      const auto Need=IslandPreview->GetOceanBatchRequirements(Hero->OceanGeneratedRecipe,SuggestedQuantity);
