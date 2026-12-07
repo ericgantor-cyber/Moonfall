@@ -55,8 +55,7 @@ AMoonfallEnemy::AMoonfallEnemy() {
   AttackTellMarker->SetGenerateOverlapEvents(false);
   AttackTellMarker->SetCastShadow(false);
   AttackTellMarker->SetCanEverAffectNavigation(false);
-  // Own a separate material instance; never recolor the character's artwork.
-  AttackTellMarker->CreateDynamicMaterialInstance(0);
+  // Allocate a separate cue material lazily, only when this enemy needs it.
   AttackTellMarker->SetVisibility(false);
   PrimaryActorTick.bCanEverTick = true;
   PrimaryActorTick.TickInterval = 0.1f;
@@ -122,8 +121,8 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  // A tall red marker and a wide blue marker remain distinguishable without color.
  const FVector Scale(Profile.Width * Growth * (bBlueParry?1.35f:1.f),
      Profile.Depth * Growth, Profile.Height * Growth * (bRedDodge?1.6f:1.f));
- // Retry material setup on the first live warning if construction-time
- // setup was unavailable; reuse the instance thereafter.
+ // Allocate only on warning startup, never on the class default object.
+ // Reuse this component-local material on subsequent attacks.
  UMaterialInstanceDynamic* CueMaterial=Cast<UMaterialInstanceDynamic>(AttackTellMarker->GetMaterial(0));
  if(!IsValid(CueMaterial)&&!AttackTellMarker->IsVisible())
   CueMaterial=AttackTellMarker->CreateDynamicMaterialInstance(0);
