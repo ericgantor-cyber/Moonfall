@@ -72,9 +72,11 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
  // maximum profession counter and final rank.
  for(int Crafts=0;Crafts<=ForgeProgress::MaxCrafts;++Crafts)for(int Count=1;Count<=MaxForgeBatch;++Count){
   Inventory PreviewBag{};ForgeProgress PreviewProgress{};PreviewProgress.Crafts=Crafts;int PreviewFunds=100;
+  const int BeforeRecipes=UnlockedForgeRecipes(PreviewProgress);
   const auto Q=QuoteForgeBatch(PreviewBag,PreviewProgress,PreviewFunds,Rune::Might,Count);
   if(!Q.Ready()||!ForgeBatch(PreviewBag,PreviewProgress,PreviewFunds,Rune::Might,Count)
      ||Q.ResultRank!=PreviewProgress.Rank()||Q.ResultRankProgress!=PreviewProgress.RankProgress()
+     ||Q.NewRecipes!=UnlockedForgeRecipes(PreviewProgress)-BeforeRecipes
      ||Q.ResultSalvage!=PreviewFunds||Q.ResultOwned!=PreviewBag.Counts[int(Rune::Might)]){
    AddError(TEXT("Successful forge preview mismatch"));return false;
   }
