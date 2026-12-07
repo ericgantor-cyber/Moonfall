@@ -326,13 +326,25 @@ public:
   const auto Plan=PlanNextMastery(Track,Actions,Found);
   if(!Plan.Valid)return FString::Printf(TEXT("R%d | Mastered"),P.Rank);
   const int R=Plan.TargetRank;
-  const FString Reward=Track==0?FString::Printf(TEXT("+%d%% trophy"),TrophyMasteryBonus(R)):
+  return FString::Printf(TEXT("R%d: %d actions / %d folios | %s"),R,Plan.MissingActions,Plan.MissingFolios,*GetMasteryRewardLabel(Track,R));
+ }
+ FString GetMasteryRewardLabel(int32 Track,int32 R) const {
+  using namespace MoonfallProfessionProgress;
+  if(Track<0||Track>=TrackCount||R<1||R>MaxRank)return FString();
+  return Track==0?FString::Printf(TEXT("+%d%% trophy"),TrophyMasteryBonus(R)):
    Track==1||Track==2?FString::Printf(TEXT("kit -%ds"),15+int(MoonfallOceanGathering::SpecialistKitBonus((R-1)*4,true))):
    Track==3?FString::Printf(TEXT("%d%% heal"),ProvisionHealPercent(R)):
    Track==4?FString::Printf(TEXT("%ds tonic"),TonicDurationSeconds(R)):
    Track==5?FString::Printf(TEXT("%d%% bait saved"),BaitPreservationPercent(R)):
    FString::Printf(TEXT("region -%ds"),int(MoonfallOceanGathering::RegionalRenewalBonus((R-1)*4,true)));
-  return FString::Printf(TEXT("R%d: %d actions / %d folios | %s"),R,Plan.MissingActions,Plan.MissingFolios,*Reward);
+ }
+ FString GetOceanBatchMasteryPreview(int32 Recipe,int32 Actions) const {
+  using namespace MoonfallProfessionProgress;
+  const int Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
+  if(Track<0||Actions<=0||Actions>MoonfallOceanCrafting::MaxBatchCrafts)return FString();
+  const int Before=GetProfessionRank(Track),After=GetOceanProjectedRank(Recipe,Actions);
+  if(MasteryGain(Before,After)==0)return FString();
+  return FString::Printf(TEXT(" | Mastery: %s"),*GetMasteryRewardLabel(Track,After));
  }
  int32 GetOceanTrainingTarget(int32 Recipe) const {
   using namespace MoonfallOceanCrafting;
