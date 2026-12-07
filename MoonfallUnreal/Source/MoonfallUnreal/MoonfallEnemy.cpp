@@ -119,7 +119,8 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  // footprint attacks retain their dedicated geometry presentation.
  const bool bRegionalCue=bBoss&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
      && !bDivineSignatureActive && ActiveGuardianFootprint<0;
- const bool bWindup = (!bBoss||bRegionalCue) && !IsActorBeingDestroyed()
+ const bool bAquaticCue=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+ const bool bWindup = (!bBoss||bRegionalCue||bAquaticCue) && !IsActorBeingDestroyed()
   && FMath::IsFinite(Now) && FMath::IsFinite(Health) && Health > 0.f
   && FMath::IsFinite(WindupEndsAt) && WindupEndsAt > Now
   && FMath::IsFinite(CurrentWindup) && CurrentWindup > 0.f
@@ -172,7 +173,7 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
 }
 FString AMoonfallEnemy::GetRaceName() const { return FString(MoonfallRaces::Name(RaceId)); }
 float AMoonfallEnemy::GetAquaticWarningRemaining(float Now) const {
- if (!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))) || Health <= 0.f
+ if (IsActorBeingDestroyed() || !ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))) || Health <= 0.f
      || !FMath::IsFinite(Health) || !FMath::IsFinite(Now) || !FMath::IsFinite(WindupEndsAt)) return 0.f;
  return FMath::Max(0.f, WindupEndsAt - Now);
 }
@@ -1191,6 +1192,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (!bClear) {
     WindupEndsAt = -1.f;
     LockedAttackDirection=FVector::ZeroVector;
+    RefreshAttackTellMarker(Now, Hero->bReduceMotion);
     // Losing sight cannot erase a genuine recovery or fabricate a new one.
     if(!MoonfallAquaticTactics::ResolvedRecovery(Now,NextAttackAt,AquaticResolvedRecoveryUntil)){
      AquaticResolvedRecoveryUntil=-1.f;
