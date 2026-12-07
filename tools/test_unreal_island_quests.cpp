@@ -2571,6 +2571,8 @@ int main() {
       assert(FieldRestored.Workshop.FieldStock(0)==0&&FieldRestored.Workshop.FieldStock(2)==0);
       FieldLedger[MoonfallProfessionLedger::GuardianCount]=21;
       assert(!FieldRestored.Decode(FieldLedger,MoonfallProfessionLedger::Count));
+      FieldLedger[MoonfallProfessionLedger::GuardianCount]=20;
+      assert(!FieldRestored.Decode(FieldLedger,MoonfallProfessionLedger::Count));
     }
     assert(MoonfallProfessionUI::Rows(280)==2);
     assert(MoonfallProfessionUI::Rows(860)==29);
@@ -2590,7 +2592,9 @@ int main() {
     }
     assert(MoonfallProfessionUI::Start(99,2)==40);
     assert(MoonfallProfessionUI::Step(40,2,1)==40);
-    assert(MoonfallProfessionUI::Step(22,40,-1)==0);
+    assert(MoonfallProfessionUI::Step(22,40,-1)==1);
+    assert(MoonfallProfessionUI::Step(1,40,-1)==0);
+    assert(MoonfallProfessionUI::Step(22,42,-1)==0);
     for(int Height=280;Height<=2160;++Height) {
      const int Rows=MoonfallProfessionUI::Rows(float(Height));
      int Offset=0;
