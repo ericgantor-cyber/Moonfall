@@ -223,6 +223,38 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
      AddError(TEXT("Chain salvage deficit mismatch"));return false;
     }
    }
+ // Training recommendations respect research, inventory capacity and
+ // the exact number of actions needed; entering a bookmark never crafts.
+ for(int GoalId=1;GoalId<RuneCount;++GoalId)for(int Limit=1;Limit<=10;++Limit)
+  for(int Crafts=0;Crafts<=45;++Crafts)for(int Funds:{0,19,20,45,100,300}){
+   const Rune Goal=static_cast<Rune>(GoalId);
+   Inventory Stock{};Stock.Counts[int(Rune::Might)]=MaxOwned;
+   ForgeProgress Start{};Start.Crafts=Crafts;Start.RecipeRankLimit=Limit;
+   const auto Plan=PlanForgeTraining(Stock,Start,Funds,Goal);
+   const int Need=Start.CraftsUntilRank(ForgeRecipe(Goal).RequiredRank);
+   int Best=0,Cost=0;
+   for(int Id=1;Id<=RuneFamilies;++Id){
+    const auto R=static_cast<Rune>(Id);
+    const int N=FMath::Max(0,FMath::Min(Need,AvailableForgeBatch(Stock,Start,Funds,R)));
+    const int Price=N*ForgeRecipe(R).Salvage;
+    if(N>Best||(N>0&&N==Best&&Price<Cost)){Best=N;Cost=Price;}
+   }
+   if(Plan.Ready()!=(Best>0)||Plan.Count!=Best||(Best>0&&Plan.SalvageCost!=Cost)){
+    AddError(TEXT("Training suggestion mismatch"));return false;
+   }
+   if(Plan.Ready()){
+    ForgePrepBookmark Mark{};Rune Selected=Goal;int Quantity=3;
+    if(!Mark.BeginTraining(Goal,3,Plan,Selected,Quantity)||Selected!=Plan.Selection||Quantity!=Best
+       ||!Mark.Return(Selected,Quantity)||Selected!=Goal||Quantity!=3){
+     AddError(TEXT("Training bookmark mismatch"));return false;
+    }
+    auto After=Start;auto BagAfter=Stock;int Remaining=Funds;
+    if(!ForgeBatch(BagAfter,After,Remaining,Plan.Selection,Best)||After.Crafts!=Crafts+Best
+       ||Remaining!=Funds-Cost||After.Rank()>ForgeRecipe(Goal).RequiredRank){
+     AddError(TEXT("Training batch transaction mismatch"));return false;
+    }
+   }
+  }
  Inventory FullChainBag{};FullChainBag.Counts[int(High)]=MaxOwned;
  TestFalse(TEXT("Full output rejects material plan"),PlanForgeMaterials(FullChainBag,High,1).Valid);
  TestFalse(TEXT("Invalid quantity rejects material plan"),PlanForgeMaterials(FullChainBag,Rune::Might,6).Valid);
