@@ -94,7 +94,9 @@ inline int Phase(float time, float duration) {
 }
 constexpr int RegionFromWorldX(float x) {
  if(!(x>=-20250.f&&x<20250.f))return -1;
- return static_cast<int>((x+20250.f)/6750.f);
+ // Compare directly: adding the world offset in float can round a valid
+ // coordinate across a province boundary or into nonexistent region six.
+ return x<-13500.f?0:x<-6750.f?1:x<0.f?2:x<6750.f?3:x<13500.f?4:5;
 }
 // Road encounters should appear ahead of actual east/west travel, not
 // permanently on the east. A candidate may never cross a province boundary:
@@ -576,8 +578,8 @@ static_assert(CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,64,true));
 static_assert(!CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,65,true));
 static_assert(!CanStartSupplyCaravan(EEvent::Merchant,EWeather::Snow,0,true));
 static_assert(!CanStartSupplyCaravan(EEvent::Patrol,EWeather::Clear,0,true));
-constexpr int DeliveredSupplyPressure(int pressure){return ClampPressure(pressure-4);}
-constexpr bool EscortArrivalEligible(int nearbySteps,int totalSteps){return totalSteps>=3&&nearbySteps>=3&&nearbySteps<=totalSteps&&nearbySteps*2>=totalSteps;}
+constexpr int DeliveredSupplyPressure(int pressure){return pressure<=4?0:ClampPressure(pressure-4);}
+constexpr bool EscortArrivalEligible(int nearbySteps,int totalSteps){return totalSteps>=3&&nearbySteps>=3&&nearbySteps<=totalSteps&&nearbySteps>=totalSteps-nearbySteps;}
 static_assert(EscortArrivalEligible(3,5)&&!EscortArrivalEligible(2,3)&&!EscortArrivalEligible(3,7));
 static_assert(CaravanDestinationX(-20000.f,0,-1.f)==-19520.f);
 static_assert(CaravanDestinationX(0.f,3,1.f)==480.f);
@@ -652,6 +654,10 @@ static_assert(ResidentWindowCount(80)==20,"Large settlement pulse");
 static_assert(ResidentWindowIndex(60,19,80)==79,"Final resident in a pulse");
 static_assert(ResidentWindowIndex(60,20,80)==0,"Registry wrap");
 static_assert(ResidentWindowIndex(0,0,0)==-1,"No empty modulo");
+static_assert(RegionFromWorldX(20249.998f)==5&&RegionFromWorldX(-0.001f)==2);
+static_assert(RegionFromWorldX(6749.9995f)==3&&RegionFromWorldX(13500.f)==5);
+static_assert(EscortArrivalEligible(std::numeric_limits<int>::max(),std::numeric_limits<int>::max()));
+static_assert(DeliveredSupplyPressure(std::numeric_limits<int>::min())==0);
 static_assert(RegionFromWorldX(0.f)==3,"World region mapping");
 static_assert(ActivityFor(ERole::Merchant,0,EWeather::Storm)==EActivity::Shelter,"Weather routines");
 static_assert(!MayEncounter(2,true,true,false,false),"Sanctuary is safe");
