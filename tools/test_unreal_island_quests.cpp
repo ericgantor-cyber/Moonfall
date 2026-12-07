@@ -2028,6 +2028,23 @@ int main() {
                     assert(std::abs(SlideBudget(Length,T,Blocked,Penetrating)-Expected)<1e-9);
                 }
     assert(SlideBudget(20.0,std::numeric_limits<double>::quiet_NaN(),true,false)==0.0);
+    for(int Length=1;Length<=30;++Length)
+        for(int Hit=0;Hit<=20;++Hit)
+            for(int Travel=0;Travel<=35;++Travel){
+                const double Budget=MeasuredSlideBudget(Length,Hit/20.0,Travel,true,false);
+                const double Remaining=Length>Travel?Length-Travel:0;
+                const double FromHit=Length*(1-Hit/20.0);
+                assert(std::abs(Budget-(Remaining<FromHit?Remaining:FromHit))<1e-9);
+            }
+    for(int BeforeR=250;BeforeR<=300;BeforeR+=10)
+        for(int AfterR=250;AfterR<=300;AfterR+=10)
+            for(int BeforeZ=45;BeforeZ<=75;BeforeZ+=5)
+                for(int AfterZ=45;AfterZ<=75;AfterZ+=5){
+                    const int BR=BeforeR>270?BeforeR-270:0,AR=AfterR>270?AfterR-270:0;
+                    const int BZ=BeforeZ>55?BeforeZ-55:0,AZ=AfterZ>55?AfterZ-55:0;
+                    const bool Expected=(AR==0&&AZ==0)||(AR<=BR&&AZ<=BZ&&(AR<BR||AZ<BZ));
+                    assert(MaySlideWithinHome(BeforeR*BeforeR,BeforeZ,AfterR*AfterR,AfterZ)==Expected);
+                }
     assert(MayReposition(true,true,false));
     assert(!MayReposition(false,true,false));
     assert(!MayReposition(true,false,false));
