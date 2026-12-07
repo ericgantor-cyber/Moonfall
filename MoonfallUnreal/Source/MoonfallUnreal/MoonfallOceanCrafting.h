@@ -951,7 +951,8 @@ namespace MoonfallOceanCrafting
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,
         double Now,unsigned Visited,unsigned Discoveries,const MoonfallFishing::FSchoolStock (*Banks)[10]=nullptr,int TrainingTarget=0){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return {};
-        double Times[MoonfallOceanGathering::NodeCount+1]{};
+        const int Target=Family<=2&&TrainingTarget>0?(TrainingTarget<MaxBatchCrafts?TrainingTarget:MaxBatchCrafts):1;
+        double Times[MoonfallOceanGathering::NodeCount+MaxBatchCrafts]{};
         int Count=0;
         for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id){
             const int Province=MoonfallOceanGathering::ResourceProvince(Id);
@@ -965,8 +966,11 @@ namespace MoonfallOceanCrafting
             for(int I=Count;I>Pos;--I)Times[I]=Times[I-1];
             Times[Pos]=At;++Count;
         }
-        if(Banks&&W.RemainingFish(C)==0&&C.CanCatch()){
-            const auto Fish=MoonfallFishing::ForecastFishingRenewal(*Banks,Now,Visited,1);
+        const int OwnedFish=W.RemainingFish(C);
+        const int CatchRoom=C.CanCatch()?MoonfallOceanGathering::MaxSessionCatches-C.Catches():0;
+        if(Banks&&OwnedFish>=0&&OwnedFish<Target&&CatchRoom>0)
+        for(int Quantity=OwnedFish+1;Quantity<=Target&&Quantity-OwnedFish<=CatchRoom;++Quantity){
+            const auto Fish=MoonfallFishing::ForecastFishingRenewal(*Banks,Now,Visited,Quantity-OwnedFish);
             const double At=Now+Fish.CompleteSeconds;
             if(Fish.CompleteSeconds>0.0&&std::isfinite(At)&&At>Now){
                 int Pos=Count;
@@ -977,11 +981,16 @@ namespace MoonfallOceanCrafting
                 }
             }
         }
+        FRenewingFormula Best{};
         for(int I=0;I<Count;++I){
             int Quantity=0;
             const int Recipe=RecommendGatherableFormula(Family,Rank,HuntRank,W,C,Gear,Times[I],Visited,Discoveries,Banks,TrainingTarget,&Quantity);
-            if(Recipe>=0)return {Recipe,Times[I]-Now,Quantity};
+            if(Recipe<0||Quantity<=0)continue;
+            if(Quantity>Best.Quantity)Best={Recipe,Times[I]-Now,Quantity};
+            // A full training target needs no further search. Non-training
+            // recommendations retain the earliest feasible single craft.
+            if(Best.Quantity>=Target)break;
         }
-        return {};
+        return Best;
     }
 }
