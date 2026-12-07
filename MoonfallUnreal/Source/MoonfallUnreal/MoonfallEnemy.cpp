@@ -779,7 +779,8 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
        MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))!=MoonfallDivineAbilities::God::None)
    {
     for (const FName Control : {FName(TEXT("Divine.AuraStrength")),
-         FName(TEXT("Divine.SignatureActive")), FName(TEXT("Divine.TransitionActive"))})
+         FName(TEXT("Divine.SignatureActive")), FName(TEXT("Divine.TransitionActive")),
+       FName(TEXT("Divine.WingEnergy")), FName(TEXT("Divine.CrownEnergy"))})
      if (CharacterRig->MaterialScalars.Contains(Control))
       CharacterRig->SetRigMaterialScalar(Control,0.f);
    }
@@ -910,7 +911,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (!bBoss || GetNetMode()==NM_DedicatedServer || !IsValid(CharacterRig) ||
       MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))==MoonfallDivineAbilities::God::None) return;
   for (const FName Control : {FName(TEXT("Divine.AuraStrength")),
-       FName(TEXT("Divine.SignatureActive")), FName(TEXT("Divine.TransitionActive"))})
+       FName(TEXT("Divine.SignatureActive")), FName(TEXT("Divine.TransitionActive")),
+       FName(TEXT("Divine.WingEnergy")), FName(TEXT("Divine.CrownEnergy"))})
    if (CharacterRig->MaterialScalars.Contains(Control))
     CharacterRig->SetRigMaterialScalar(Control,0.f);
  };
@@ -1061,6 +1063,24 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     CharacterRig->SetRigMaterialScalar(CastControl,bCast?1.f:0.f);
    if(CharacterRig->MaterialScalars.Contains(FormControl))
     CharacterRig->SetRigMaterialScalar(FormControl,bTransition?1.f:0.f);
+   // Optional authored wing/crown material slots only; no mesh creation
+   // or replacement. Each form has a steady, bounded energy level.
+   static const FName WingControl(TEXT("Divine.WingEnergy"));
+   static const FName CrownControl(TEXT("Divine.CrownEnergy"));
+   static constexpr float WingLevels[][4]={
+    {0.15f,0.35f,0.65f,0.90f},
+    {0.25f,0.50f,0.70f,0.95f},
+    {0.10f,0.30f,0.60f,0.85f},
+    {0.55f,0.65f,0.75f,1.00f}
+   };
+   const int32 GodIndex=static_cast<int32>(VisualGod)-1;
+   const int32 FormIndex=FMath::Clamp(BossPhase,1,4)-1;
+   const float Wings=bLiving&&GodIndex>=0&&GodIndex<4?WingLevels[GodIndex][FormIndex]:0.f;
+   const float Crown=bLiving?FMath::Clamp(0.35f+0.45f*PhaseWeight,0.f,1.f):0.f;
+   if(CharacterRig->MaterialScalars.Contains(WingControl))
+    CharacterRig->SetRigMaterialScalar(WingControl,Wings);
+   if(CharacterRig->MaterialScalars.Contains(CrownControl))
+    CharacterRig->SetRigMaterialScalar(CrownControl,Crown);
   }
   // Authored wear/damage appearance is independent of boss phase and combat.
   // Quantize to ten steps to avoid tiny changes from frequent health updates.
