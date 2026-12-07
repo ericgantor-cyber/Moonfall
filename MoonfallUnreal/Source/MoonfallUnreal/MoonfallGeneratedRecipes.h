@@ -7,6 +7,18 @@ namespace MoonfallGeneratedRecipes {
  using namespace MoonfallRuneSockets;
  constexpr int Count=666666;
  constexpr int OutputCount=RuneCount-1;
+ constexpr int StepCount=5;
+ constexpr int StepSize(int Mode){return Mode==0?1:Mode==1?OutputCount:Mode==2?OutputCount*10:Mode==3?OutputCount*100:Mode==4?OutputCount*1000:1;}
+ constexpr int NextStep(int Mode){return Mode>=0&&Mode<StepCount?(Mode+1)%StepCount:0;}
+ constexpr int Navigate(int Id,int Direction,int Mode){
+  if(Id<0||Id>=Count||(Direction!=1&&Direction!=-1)||Mode<0||Mode>=StepCount)return Id;
+  if(Mode==0)return (Id+Count+Direction)%Count;
+  // Larger jumps keep the selected output even at either end of its formula bank.
+  const int Output=Id%OutputCount;
+  const int Rows=(Count-1-Output)/OutputCount+1;
+  const int Delta=StepSize(Mode)/OutputCount;
+  return Output+OutputCount*((Id/OutputCount+Rows+Direction*(Delta%Rows))%Rows);
+ }
  constexpr int TripleCount=680; // choose(17,3), excluding output family
  constexpr int Variants=TripleCount*27;
  static_assert(OutputCount==54&&RuneFamilies==18);
@@ -47,7 +59,7 @@ namespace MoonfallGeneratedRecipes {
  // A bounded quote; no preallocated recipe table or save data.
  struct Quote {
   Formula Recipe{};
-  int Requested=0,Available=0,SalvageCost=0,MissingRankRecipes=0;
+  int Requested=0,Available=0,SalvageCost=0,MissingRankRecipes=0,MissingSalvage=0,MissingBase=0,MissingSpace=0;
   int MissingCatalysts[3]{};
   bool Ready()const{return Recipe.Valid()&&Requested>=1&&Requested<=Available;}
  };
@@ -59,6 +71,11 @@ namespace MoonfallGeneratedRecipes {
   const auto Base=ForgeRecipe(F.Output);
   int N=MaxForgeBatch;
   const int Space=MaxOwned-Bag.Counts[int(F.Output)];
+  Q.MissingSpace=Quantity>Space?Quantity-Space:0;
+  Q.MissingSalvage=Q.SalvageCost>Salvage?Q.SalvageCost-Salvage:0;
+  const int BaseNeeded=Base.Copies*Quantity;
+  const int BaseHave=Base.Copies>0?Bag.Counts[int(Base.Input)]:0;
+  Q.MissingBase=BaseNeeded>BaseHave?BaseNeeded-BaseHave:0;
   if(Space<N)N=Space;
   if(Salvage/F.Salvage<N)N=Salvage/F.Salvage;
   if(Base.Copies>0&&Bag.Counts[int(Base.Input)]/Base.Copies<N)N=Bag.Counts[int(Base.Input)]/Base.Copies;
