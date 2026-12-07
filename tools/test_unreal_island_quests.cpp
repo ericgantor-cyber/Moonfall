@@ -2503,7 +2503,7 @@ int main() {
     }
     {
       using namespace MoonfallOceanCrafting;
-      for(int Id=RecipeCount;Id<TotalRecipeCount;++Id){
+      for(int Id=RecipeCount;Id<RecipeCount+WorkshopGeneratedCount;++Id){
         const int Family=FormulaFamily(Id),Variant=FormulaVariant(Id);
         int Key=0,Place=1;
         for(int I=0;I<4;++I){
@@ -2532,6 +2532,45 @@ int main() {
         MoonfallProfessionLedger::FSnapshot FormulaRestored;
         assert(FormulaRestored.Decode(FormulaLedger,MoonfallProfessionLedger::Count));
       }
+    }
+    {
+      using namespace MoonfallOceanCrafting;
+      const int First=RecipeCount+WorkshopGeneratedCount;
+      for(int Id=First;Id<TotalRecipeCount;++Id){
+        const int Family=FieldType(Id);
+        int Key=0,Place=1;
+        for(int I=0;I<4;++I){
+          const int Digit=MaterialCost(Id,I)-int(I==(Family==0?0:Family==1?3:2));
+          assert(Digit>=0&&Digit<=21);
+          Key+=Digit*Place;Place*=22;
+        }
+        assert(Key==FormulaVariant(Id)&&FieldYield(Id)>=1&&FieldYield(Id)<=4);
+        assert(BrowseFamily(BrowseFamily(Id,1),-1)==Id);
+        assert(ProfessionTrack(Id)==(Family==2?6:Family+1));
+      }
+      MoonfallProfessionLedger::FSnapshot FieldState;
+      for(int I=0;I<4;++I)FieldState.Gathering.Harvested[I]=30;
+      for(int Type=0;Type<3;++Type){
+        const int Id=First+Type;
+        const auto Q=Quote(FieldState.Workshop,Id,1,1,FieldState.Gathering,FieldState.Gear);
+        assert(Q.Ready()&&FieldState.Workshop.CraftBatch(Id,2,FieldState.Gathering,FieldState.Gear));
+        assert(FieldState.Workshop.FieldStock(Type)==2);
+      }
+      const int Kit=FieldState.Workshop.AvailableFieldKit(0);
+      assert(Kit==0&&FieldState.Gathering.Collect(0,0,0,0,true));
+      assert(FieldState.Workshop.UseFieldKit(Kit)&&FieldState.Workshop.FieldStock(0)==1);
+      assert(FieldState.Gathering.RemainingCooldown(0,0)==75);
+      assert(!FieldState.Gathering.Collect(0,0,1,0,true));
+      assert(FieldState.Workshop.FieldStock(0)==1);
+      int FieldLedger[MoonfallProfessionLedger::Count]{};
+      FieldState.Encode(FieldLedger);
+      MoonfallProfessionLedger::FSnapshot FieldRestored;
+      assert(FieldRestored.Decode(FieldLedger,MoonfallProfessionLedger::Count));
+      assert(FieldRestored.Workshop.FieldStock(0)==1&&FieldRestored.Workshop.FieldStock(2)==2);
+      assert(FieldRestored.Decode(FieldLedger,MoonfallProfessionLedger::GuardianCount));
+      assert(FieldRestored.Workshop.FieldStock(0)==0&&FieldRestored.Workshop.FieldStock(2)==0);
+      FieldLedger[MoonfallProfessionLedger::GuardianCount]=21;
+      assert(!FieldRestored.Decode(FieldLedger,MoonfallProfessionLedger::Count));
     }
     assert(MoonfallProfessionUI::Rows(280)==2);
     assert(MoonfallProfessionUI::Rows(860)==29);
