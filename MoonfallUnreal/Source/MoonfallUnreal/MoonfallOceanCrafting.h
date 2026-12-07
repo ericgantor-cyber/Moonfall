@@ -19,6 +19,11 @@ namespace MoonfallOceanCrafting
     constexpr int MaxBatchCrafts=5;
     // Gear upgrades remain explicit single-rarity decisions.
     constexpr bool BatchRecipe(int Recipe) { return Recipe==0||Recipe==3||Recipe==4||TackleRecipe(Recipe); }
+    constexpr int FirstBatchRow(int Recipe){return Recipe==4?4:3;}
+    constexpr int BatchQuantityForRow(int Recipe,int Row){
+        return BatchRecipe(Recipe)&&Row>=FirstBatchRow(Recipe)&&Row<FirstBatchRow(Recipe)+MaxBatchCrafts-1?2+Row-FirstBatchRow(Recipe):0;
+    }
+    constexpr int DetailRowCount(int Recipe){return BatchRecipe(Recipe)?FirstBatchRow(Recipe)+MaxBatchCrafts-1:3;}
     constexpr int ProvisionCapacity=5;
     constexpr int MaxCraftCount=1000000;
     constexpr int ContractRegionCount=9;
@@ -161,6 +166,26 @@ namespace MoonfallOceanCrafting
         int Rank=1,Required=1,Available=0,OutputPerCraft=0;
         bool Ready()const{return Valid&&Available>0;}
     };
+    struct FBatchPreview {
+        bool Ready=false;
+        int MaterialCost[4]{},FishCost[3]{},Output=0,ResultStock=0;
+        int ProfessionActions=0;
+    };
+    inline FBatchPreview PreviewBatch(const FWorkshop& W,int Recipe,int Count,const FQuote& Q,
+        const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear){
+        FBatchPreview P{};
+        if(!Q.Ready()||Count<1||Count>Q.Available||Count>MaxBatchCrafts)return P;
+        auto After=W;auto ResultGear=Gear;
+        if(!(Count==1?After.Craft(Recipe,C,ResultGear):After.CraftBatch(Recipe,Count,C,ResultGear)))return P;
+        P.Ready=true;
+        for(int I=0;I<4;++I)P.MaterialCost[I]=After.Spent[I]-W.Spent[I];
+        for(int I=0;I<3;++I)P.FishCost[I]=After.FishSpent[I]-W.FishSpent[I];
+        P.Output=Count*Q.OutputPerCraft;
+        const int Piece=ArmorPiece(Recipe);
+        P.ResultStock=BaitYield(Recipe)>0?After.Bait:Recipe==0?ResultGear.TonicCharges:Recipe==4?After.Provisions:ResultGear.Rarity(Piece);
+        P.ProfessionActions=After.CookingCrafts-W.CookingCrafts+After.AlchemyCrafts-W.AlchemyCrafts+After.SmithingCrafts-W.SmithingCrafts;
+        return P;
+    }
     inline FQuote Quote(const FWorkshop& W,int Recipe,int Rank,int HuntRank,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear){
         FQuote Q{};const unsigned Mask=MaterialMask(Recipe);
