@@ -3,6 +3,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGeneratedRecipes.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallOceanCrafting.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallFishing.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionProgress.h"
 #include <cassert>
 int main(){
