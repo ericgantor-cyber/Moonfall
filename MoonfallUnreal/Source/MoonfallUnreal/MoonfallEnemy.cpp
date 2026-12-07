@@ -1107,6 +1107,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const double DistanceSq = FVector::DistSquared(Position, Target);
    const bool bClear = bEngaged && FMath::IsFinite(DistanceSq) && !GetWorld()->LineTraceSingleByChannel(
        Sight, Position, Target, ECC_Visibility, Params);
+   // Remember only genuinely visible positions; never track through a wall.
+   if(bClear){
+    AquaticLastSeenPosition=Target;
+    AquaticLastSeenAt=Now;
+   }else if(!bEngaged){
+    AquaticLastSeenAt=-1.f;
+   }
    // Sightings require genuine proximity and clear visibility, not a spawn roll.
    if (bClear && DistanceSq<=FMath::Square(420.f) && !Preview->HasAquaticSighting(AquaticProfileId))
     Preview->DiscoverAquaticCreature(AquaticProfileId);
@@ -1114,10 +1121,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const int32 NextMoveId=MoonfallAquatic::SelectMove(AquaticProfileId,AquaticPhase,AquaticAttackSequence);
    const auto NextMove=MoonfallAquatic::Move(AquaticProfileId,NextMoveId);
    if (!bClear) {
-    AquaticResolvedRecoveryUntil=-1.f;
     WindupEndsAt = -1.f;
     LockedAttackDirection=FVector::ZeroVector;
-    NextAttackAt = FMath::Max(NextAttackAt, Now + 0.35f);
+    // Losing sight cannot erase a genuine recovery or fabricate a new one.
+    if(!MoonfallAquaticTactics::ResolvedRecovery(Now,NextAttackAt,AquaticResolvedRecoveryUntil)){
+     AquaticResolvedRecoveryUntil=-1.f;
+     NextAttackAt = FMath::Max(NextAttackAt, Now + 0.35f);
+    }
    } else if (WindupEndsAt >= 0.f) {
     if (Now >= WindupEndsAt) {
      WindupEndsAt = -1.f;
@@ -1165,7 +1175,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const bool bPatrol=MoonfallAquaticTactics::MayPatrol(bNativeSwim&&Hero->bWaterSwimming,
        Hero->bInsideAirPocket,bEngaged,float(FMath::Sqrt(TargetHomeSq)))
        && MoonfallAquaticTactics::WithinHome(SelfHomeSq,SelfDepthOffset);
-   if (bPatrol) {
+   if(!bRecovering&&MoonfallAquaticTactics::MayInvestigate(bEngaged,bClear,Now,AquaticLastSeenAt)
+      &&!AquaticLastSeenPosition.ContainsNaN()){
+    Destination=AquaticLastSeenPosition;
+    SpeedScale=0.70f;
+   }else if (bPatrol) {
     const double Angle=MoonfallAquaticTactics::PatrolAngle(Now,Tactics.PatrolRate,GetUniqueID(),AquaticProfileId);
     const float Radius=Tactics.PatrolRadius*MoonfallOceanEvents::PatrolScale(OceanActivity,AquaticProfileId);
     Destination+=FVector(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,
