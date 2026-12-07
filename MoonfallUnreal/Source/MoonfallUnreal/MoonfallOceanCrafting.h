@@ -626,12 +626,26 @@ namespace MoonfallOceanCrafting
         const unsigned PreferredBit=Preferred>=-1&&Preferred<9?1u<<(Preferred+1):0u;
         unsigned Selected=0;
         int BestUnits=0,BestStops=11;
-        for(unsigned Mask=Eligible;Mask;Mask=(Mask-1u)&Eligible){
+        int AllStock[4]{},MaxUnits=0;
+        for(int Slot=0;Slot<10;++Slot)if(Eligible&(1u<<Slot))
+            for(int I=0;I<4;++I)AllStock[I]+=Stock[Slot][I];
+        for(int I=0;I<4;++I)MaxUnits+=AllStock[I]<Need.Missing[I]?AllStock[I]:Need.Missing[I];
+        // A single stop attaining the global maximum is provably optimal.
+        for(int Slot=0;Slot<10;++Slot)if(Eligible&(1u<<Slot)){
+            int Units=0;
+            for(int I=0;I<4;++I)Units+=Stock[Slot][I]<Need.Missing[I]?Stock[Slot][I]:Need.Missing[I];
+            if(Units!=MaxUnits)continue;
+            const unsigned Bit=1u<<Slot;
+            if(!Selected||Bit==PreferredBit){Selected=Bit;BestUnits=Units;BestStops=1;}
+        }
+        for(unsigned Mask=BestStops==1?0u:Eligible;Mask;Mask=(Mask-1u)&Eligible){
             int Totals[4]{},Stops=0,Units=0;
             for(int Slot=0;Slot<10;++Slot)if(Mask&(1u<<Slot)){
                 ++Stops;
+                if(BestUnits==MaxUnits&&Stops>BestStops)break;
                 for(int I=0;I<4;++I)Totals[I]+=Stock[Slot][I];
             }
+            if(BestUnits==MaxUnits&&Stops>BestStops)continue;
             for(int I=0;I<4;++I)Units+=Totals[I]<Need.Missing[I]?Totals[I]:Need.Missing[I];
             const bool Here=(Mask&PreferredBit)!=0,There=(Selected&PreferredBit)!=0;
             if(Units>BestUnits||(Units==BestUnits&&(Stops<BestStops||
