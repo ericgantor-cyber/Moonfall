@@ -109,6 +109,8 @@ int main(){
     }
   assert(O::MissingBatchSpace(W,1,2,Gear)==-1);
   assert(O::MissingBatchSpace(W,0,6,Gear)==-1);
+  assert(O::MissingBatchSpace(W,-1,1,Gear)==-1);
+  assert(O::MissingBatchSpace(W,O::TotalRecipeCount,1,Gear)==-1);
   for(int Family=0;Family<O::FamilyCount;++Family)
    for(int Rank:{1,4,7,10}){
     const int R=O::FormulaId(Family,0);
