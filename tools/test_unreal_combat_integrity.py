@@ -239,5 +239,18 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("GetWorld()!=DrowningWorld",drowning)
         self.assertIn("Health<=0.f",drowning)
 
+    def test_loot_identity_rolls_back_on_failed_pickup(self):
+        collect=self.hero.split("bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl",1)[1].split(
+            "bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops",1)[0]
+        self.assertLess(collect.index("NextInventoryInstanceId>=MAX_int64"),collect.index("InventoryItemCodes.Add(ItemCode)"))
+        self.assertEqual(collect.count("NextInventoryInstanceId=PreviousNextInstanceId;"),2)
+
+    def test_restored_loot_uses_guarded_snapshot(self):
+        restore=self.hero.split("void AMoonfallHeroPawn::RestorePendingWorldEquipmentDrops()",1)[1].split(
+            "void AMoonfallHeroPawn::SpawnGroundEquipmentDrop",1)[0]
+        self.assertLess(restore.index("TGuardValue<bool> RestoreLootGuard"),restore.index("Loot->Destroy();"))
+        self.assertIn("const auto RestoreRecords=PendingWorldLoot;",restore)
+        self.assertIn("if(!CanRestoreLoot())return;",restore)
+
 if __name__ == "__main__":
     unittest.main()

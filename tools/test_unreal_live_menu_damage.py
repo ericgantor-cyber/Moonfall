@@ -74,7 +74,9 @@ assert cleanup.index("CloseResidentContext()") < cleanup.index("if(!IsValid(this
 assert "if (bInventoryOpen) ToggleInventory();" not in respawn
 assert respawn.index("if (!LoadWorldProgress())") < respawn.index(recovery_guard)
 loader = cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
-assert "if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())ReconcileMasteryOrbOverlaps();" in loader
+assert "if(!CanFinishRestore())return false;" in loader
+assert loader.index("if(!CanFinishRestore())return false;",loader.index("OnHealthChanged(Health, MaxHealth);")) < loader.index("ReconcileMasteryOrbOverlaps();")
+assert "return CanFinishRestore();" in loader
 
 # The hostile world is NEVER paused by browsing a menu. All menu variants
 # receive the cue, but only for a brief finite-time window.

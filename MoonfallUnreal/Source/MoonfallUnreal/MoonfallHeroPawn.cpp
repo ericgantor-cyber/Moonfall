@@ -7447,8 +7447,9 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
  // SaveGameToSlot is synchronous here; a failed save must leave pickup and
  // all last-loot UI values untouched, even when this code already exists.
  if (InventoryItemCodes.Num() >= 10000) return false;
- if (!HasBagRoom()) return false;
+ if (!HasBagRoom()||NextInventoryInstanceId<=0||NextInventoryInstanceId>=MAX_int64) return false;
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
+ const int64 PreviousNextInstanceId=NextInventoryInstanceId;
  const int32 OldLootAffix = LastLootAffix;
  const int32 OldLootSlot = LastLootSlot;
  const int32 OldLootRarity = LastLootRarity;
@@ -7466,6 +7467,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
   if (PreviousTreasureState != ItemCode) {
    InventoryItemCodes.RemoveAt(AddedIndex);
   BagInstanceIds.RemoveAt(AddedIndex);
+  NextInventoryInstanceId=PreviousNextInstanceId;
   MarkEquipmentInventoryDirty();
    return false;
   }
@@ -7486,6 +7488,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
   RuneLedger.Bag=OldRunes;
   InventoryItemCodes.RemoveAt(AddedIndex);
   BagInstanceIds.RemoveAt(AddedIndex);
+  NextInventoryInstanceId=PreviousNextInstanceId;
   MarkEquipmentInventoryDirty();
   if (DungeonTreasureKey != INDEX_NONE)
    DungeonTreasureStates[DungeonTreasureKey] = PreviousTreasureState;
@@ -7572,7 +7575,11 @@ bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops(const TArray<FMoonfallW
 
 void AMoonfallHeroPawn::RestorePendingWorldEquipmentDrops()
 {
- if (!GetWorld() || bPersistentSaveWritesBlocked) return;
+ if (!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bPersistentSaveWritesBlocked
+     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bMerchantSaleInProgress)return;
+ TGuardValue<bool> RestoreLootGuard(bMerchantSaleInProgress,true);
+ UWorld* const LootWorld=GetWorld();
+ const auto CanRestoreLoot=[&](){return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()==LootWorld;};
  const FName LevelId(*UGameplayStatics::GetCurrentLevelName(this, true));
  TSet<FGuid> Expected, Present;
  for (const FMoonfallWorldLootRecord& Record : PendingWorldLoot)
@@ -7587,10 +7594,17 @@ void AMoonfallHeroPawn::RestorePendingWorldEquipmentDrops()
       && Record.ItemCode == Loot->GetItemCode();
    });
   if (!Expected.Contains(Id) || Present.Contains(Id) || MatchingRecord == INDEX_NONE
-      || Loot->IsActorBeingDestroyed()) { Loot->Destroy(); continue; }
+      || Loot->IsActorBeingDestroyed()) {
+   Loot->Destroy();
+   if(!CanRestoreLoot())return;
+   continue;
+  }
   Present.Add(Id);
  }
- for (const FMoonfallWorldLootRecord& Record : PendingWorldLoot) {
+ // Snapshot the bounded ledger before actor spawning can run callbacks.
+ const auto RestoreRecords=PendingWorldLoot;
+ for (const FMoonfallWorldLootRecord& Record : RestoreRecords) {
+  if(!CanRestoreLoot())return;
   if (Record.LevelId != LevelId || Present.Contains(Record.DropId)) continue;
   FActorSpawnParameters Params;
   Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
