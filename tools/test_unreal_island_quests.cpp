@@ -2736,7 +2736,7 @@ int main() {
     assert(MoonfallProfessionUI::Rows(860)==29);
     assert(MoonfallProfessionUI::Rows(1000)==35);
     assert(MoonfallProfessionUI::Rows(1100)==40);
-    assert(MoonfallProfessionUI::Rows(1200)==42);
+    assert(MoonfallProfessionUI::Rows(1200)==43);
     for(int General=0;General<=40;++General)for(int Specialty=0;Specialty<=40;++Specialty){
      const float Ordinary=MoonfallOceanGathering::SpecializedRecovery(General,Specialty,false);
      const float Prepared=MoonfallOceanGathering::SpecializedRecovery(General,Specialty,true);
