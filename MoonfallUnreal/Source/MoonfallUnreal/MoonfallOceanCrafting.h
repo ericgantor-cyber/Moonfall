@@ -530,6 +530,9 @@ namespace MoonfallOceanCrafting
         bool Ready=false;
         int MaterialCost[4]{},FishCost[3]{},Output=0,ResultStock=0;
         int ProfessionActions=0;
+        unsigned NextMissingMaterials=0;
+        bool NextMissingFish=false;
+        int NextMissingSpace=0;
     };
     inline FBatchPreview PreviewBatch(const FWorkshop& W,int Recipe,int Count,const FQuote& Q,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear){
@@ -544,6 +547,16 @@ namespace MoonfallOceanCrafting
         const int Piece=ArmorPiece(Recipe);
         P.ResultStock=FieldFormula(Recipe)?After.FieldStock(FieldType(Recipe)):BaitYield(Recipe)>0?After.Bait:TonicYield(Recipe)>0?ResultGear.TonicCharges:MealYield(Recipe)>0?After.Provisions:ResultGear.Rarity(Piece);
         P.ProfessionActions=After.CookingCrafts-W.CookingCrafts+After.AlchemyCrafts-W.AlchemyCrafts+After.SmithingCrafts-W.SmithingCrafts;
+        // Forecast the next unit from the simulated post-craft stock, not
+        // the current inventory. Keep all simultaneous shortages visible.
+        if(BatchRecipe(Recipe)){
+            const auto Next=BatchRequirements(After,Recipe,1,C);
+            if(Next.Valid){
+                for(int I=0;I<4;++I)if(Next.Missing[I]>0)P.NextMissingMaterials|=1u<<I;
+                P.NextMissingFish=Next.FishMissing>0;
+            }
+            P.NextMissingSpace=MissingBatchSpace(After,Recipe,1,ResultGear);
+        }
         return P;
     }
     inline FQuote Quote(const FWorkshop& W,int Recipe,int Rank,int HuntRank,
