@@ -1726,8 +1726,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     AddActorWorldOffset(DashVector * Step, true, &DashHit);
    }
   }
-  // Boss warnings are intentionally cheap: one short-lived debug ring per AI tick,
-  // no spawned particles, persistent actors, dynamic materials or extra tick loops.
+  // Debug geometry reuses the existing AI tick. No extra actors or tick loops.
   const AMoonfallHeroPawn* Viewer = bBoss ? Hero : nullptr;
   const float WarningScale = IsValid(Viewer) ? Viewer->BossWarningScale : 1.f;
   // Debug geometry must not advertise a different defense from the live cue.
@@ -1747,8 +1746,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const float Reach = AttackRange * CurrentAttackRangeMultiplier;
    const FVector Origin = GuardianOrigin - FVector(0.f,0.f,55.f);
    const FVector Target = GuardianTarget - FVector(0.f,0.f,55.f);
-   const FColor ShapeColor = Shape == MoonfallGuardianFootprint::Shape::VenomPool ? FColor::Green
-     : (Shape == MoonfallGuardianFootprint::Shape::EclipseCross ? FColor::Purple : FColor::Orange);
+   // Elemental identity stays in the attack name and footprint shape;
+   // neutral guardian geometry must not imply a special defense rule.
+   const FColor ShapeColor = FColor::White;
    auto Circle = [&](const FVector& Center,float Radius) {
     DrawDebugCircle(GetWorld(), Center, Radius, 32, ShapeColor, false, 0.12f, 0, 3.f,
       FVector(1.f,0.f,0.f), FVector(0.f,1.f,0.f), false);
