@@ -3340,7 +3340,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_ai_batch_clamps_chase_and_dash_simulation_steps(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
-        self.assertIn("if (!FMath::IsFinite(Now)) return;", tick)
+        self.assertIn("if (!FMath::IsFinite(Now)) { ClearDivinePresentation(); return; }", tick)
         self.assertIn("const float SafeAIDelta = FMath::IsFinite(DeltaSeconds) ? FMath::Clamp(DeltaSeconds, 0.f, 0.1f) : 0.f;", tick)
         self.assertIn("FMath::Min(960.f * SafeAIDelta, Remaining)", tick)
         self.assertIn("FMath::IsFinite(ChaseSpeed) ? ChaseSpeed : 0.f", tick)
