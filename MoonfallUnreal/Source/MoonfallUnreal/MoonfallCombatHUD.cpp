@@ -5393,6 +5393,7 @@ void AMoonfallCombatHUD::DrawHUD()
    FString Notice=TEXT("Profession folio recovered");
    if(RecipePreview->LastRecipeDiscoveryRank>0)Notice+=FString::Printf(TEXT(" | Rank %d recipes learned"),RecipePreview->LastRecipeDiscoveryRank);
    if(RecipePreview->LastRecipeDiscoveryCount>0)Notice+=FString::Printf(TEXT(" | +%d treasure recipes"),RecipePreview->LastRecipeDiscoveryCount);
+   if(RecipePreview->LastDiscoveryProfessionRankGains>0)Notice+=FString::Printf(TEXT(" | +%d ranks (%d professions)"),RecipePreview->LastDiscoveryProfessionRankGains,RecipePreview->LastDiscoveryAdvancedTracks);
    HudText(Notice,FLinearColor(0.95f,0.84f,0.47f),24.f,HudViewport.Height-55.f,nullptr,0.8f);
   }
   const auto Collected=MoonfallEquipmentLayout::DecodeFullItem(Hero->LastCollectedEquipmentCode);
