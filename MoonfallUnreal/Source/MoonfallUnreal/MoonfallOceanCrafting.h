@@ -195,6 +195,33 @@ namespace MoonfallOceanCrafting
         if(!Generated(Recipe)||Rank<1||Rank>10||FormulaRank(Recipe)>Rank||!FormulaKnown(Recipe,Mask))return 0;
         return LearnedFamilyPrefix(FormulaFamily(Recipe),Rank,Mask,FormulaVariant(Recipe)+1);
     }
+    // Invert the monotonic learned-prefix count on explicit navigation.
+    // At most 20 binary-search iterations for a 666,666-entry family.
+    constexpr int LearnedFormulaAt(int Family,int Rank,unsigned Mask,int Position){
+        if(Position<1||Position>LearnedFamilyCount(Family,Rank,Mask))return -1;
+        int Low=0,High=FormulasPerProfession-1;
+        while(Low<High){
+            const int Mid=Low+(High-Low)/2;
+            if(LearnedFamilyPrefix(Family,Rank,Mask,Mid+1)>=Position)High=Mid;
+            else Low=Mid+1;
+        }
+        return FormulaId(Family,Low);
+    }
+    // Retain the same material variant if learned in the next profession.
+    // Otherwise preserve the learned ordinal, clamped to that family's size.
+    constexpr int BrowseLearnedProfession(int Recipe,int Rank,unsigned Mask){
+        if(!Generated(Recipe)||Rank<1||Rank>10)return -1;
+        const int Family=(FormulaFamily(Recipe)+1)%FamilyCount;
+        const int Next=FormulaId(Family,FormulaVariant(Recipe));
+        if(LearnedFormulaPosition(Next,Rank,Mask)>0)return Next;
+        const int Position=LearnedFormulaPosition(Recipe,Rank,Mask);
+        const int Count=LearnedFamilyCount(Family,Rank,Mask);
+        if(Count<=0)return -1;
+        return LearnedFormulaAt(Family,Rank,Mask,Position<1?1:Position>Count?Count:Position);
+    }
+    static_assert(LearnedFormulaAt(0,1,0u,1)==FormulaId(0,0));
+    static_assert(LearnedFormulaAt(0,1,0u,211)==-1);
+    static_assert(LearnedFormulaAt(6,10,1023u,FormulasPerProfession)==TreasureFormula(6,9));
     static_assert(LearnedFormulaPosition(FormulaId(0,0),1,0u)==1);
     static_assert(LearnedFormulaPosition(TreasureFormula(0,9),10,0u)==0);
     static_assert(LearnedFormulaPosition(TreasureFormula(0,9),10,1023u)==FormulasPerProfession);

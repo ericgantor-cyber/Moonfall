@@ -1127,12 +1127,24 @@ int main(){
      Expected+=Hist[Rank];
      assert(O::LearnedFamilyPrefix(Family,Rank,Mask,V+1)==Expected);
      assert(O::LearnedFormulaPosition(Id,Rank,Mask)==(Known&&Tier<=Rank?Expected:0));
+     if(Known&&Tier<=Rank){
+      assert(O::LearnedFormulaAt(Family,Rank,Mask,Expected)==Id);
+      const int Next=O::BrowseLearnedProfession(Id,Rank,Mask);
+      assert(O::FormulaFamily(Next)==(Family+1)%O::FamilyCount);
+      assert(O::LearnedFormulaPosition(Next,Rank,Mask)>0);
+      const int Same=O::FormulaId((Family+1)%O::FamilyCount,V);
+      if(O::LearnedFormulaPosition(Same,Rank,Mask)>0)assert(Next==Same);
+      else assert(O::LearnedFormulaPosition(Next,Rank,Mask)==std::min(Expected,O::LearnedFamilyCount((Family+1)%O::FamilyCount,Rank,Mask)));
+     }
     }
    }
   }
   assert(O::LearnedFamilyPrefix(0,1,0u,0)==0);
   assert(O::LearnedFamilyPrefix(0,1,0u,-1)==0);
   assert(O::LearnedFormulaPosition(-1,10,1023u)==0);
+  assert(O::LearnedFormulaAt(0,1,0u,0)==-1);
+  assert(O::LearnedFormulaAt(0,1,0u,211)==-1);
+  assert(O::BrowseLearnedProfession(-1,1,0u)==-1);
  }
  return 0;
 }
