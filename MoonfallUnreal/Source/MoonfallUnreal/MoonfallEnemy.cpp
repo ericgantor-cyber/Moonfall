@@ -318,6 +318,7 @@ void AMoonfallEnemy::BeginPlay() {
  Posture = 0.f;
  BasePostureAtSpawn = MaxPosture;
  InitializeDivineOrnament();
+ InitializeDivineWings();
 }
 
 void AMoonfallEnemy::InitializeDivineOrnament()
@@ -351,6 +352,51 @@ void AMoonfallEnemy::InitializeDivineOrnament()
  AddInstanceComponent(DivineOrnament);
  DivineOrnament->RegisterComponent();
  RefreshDivineOrnament();
+}
+
+void AMoonfallEnemy::InitializeDivineWings()
+{
+ if(!bBoss||!IsValid(Body)||IsValid(DivineWings)||GetNetMode()==NM_DedicatedServer||
+    GetClass()!=AMoonfallEnemy::StaticClass()||
+    !ActorHasTag(FName(TEXT("MoonfallDivineWingPreview"))))return;
+ const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ static const TCHAR* const Names[]={TEXT("SM_MF_Z_Wings"),TEXT("SM_MF_Nyra_Wings"),
+  TEXT("SM_MF_Morvella_Wings"),TEXT("SM_MF_Dom_Wings")};
+ const int32 Index=static_cast<int32>(God)-1;
+ if(Index<0||Index>=4)return;
+ const FString Name=Names[Index];
+ const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/Ornaments/"))+Name;
+ if(!FPackageName::DoesPackageExist(Package))return;
+ UStaticMesh* Mesh=LoadObject<UStaticMesh>(nullptr,*(Package+TEXT(".")+Name));
+ if(!IsValid(Mesh))return;
+ DivineWings=NewObject<UStaticMeshComponent>(this,TEXT("DivineWingPreview"));
+ if(!IsValid(DivineWings))return;
+ DivineWings->SetupAttachment(Body);
+ DivineWings->SetAbsolute(false,false,true);
+ DivineWings->SetRelativeLocation(FVector(-35.f,0.f,55.f));
+ DivineWings->SetStaticMesh(Mesh);
+ DivineWings->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ DivineWings->SetCollisionResponseToAllChannels(ECR_Ignore);
+ DivineWings->SetGenerateOverlapEvents(false);
+ DivineWings->SetCanEverAffectNavigation(false);
+ DivineWings->SetCastShadow(false);
+ DivineWings->SetVisibility(false);
+ AddInstanceComponent(DivineWings);
+ DivineWings->RegisterComponent();
+}
+void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive)
+{
+ if(!IsValid(DivineWings))return;
+ const bool bVisible=bEncounterActive&&bBoss&&FMath::IsFinite(Health)&&Health>0.f&&
+    !IsActorBeingDestroyed()&&ActorHasTag(FName(TEXT("MoonfallDivineWingPreview")));
+ if(DivineWings->IsVisible()!=bVisible)DivineWings->SetVisibility(bVisible);
+ if(!bVisible)return;
+ const int32 Phase=FMath::Clamp(BossPhase,1,4);
+ if(DisplayedDivineWingPhase!=Phase)
+ {
+  DivineWings->SetRelativeScale3D(FVector(1.f+0.12f*float(Phase-1)));
+  DisplayedDivineWingPhase=Phase;
+ }
 }
 
 void AMoonfallEnemy::RefreshDivineOrnament()
@@ -774,6 +820,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   }
   if (Health <= 0.0f) {
+   RefreshDivineWings(false);
    // Clear optional divine effects before death callbacks and animation.
    if (bBoss && GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig) &&
        MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))!=MoonfallDivineAbilities::God::None)
@@ -908,6 +955,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // presentation before any early exit that skips the normal visual pass.
  const auto ClearDivinePresentation = [this]()
  {
+  RefreshDivineWings(false);
   if (!bBoss || GetNetMode()==NM_DedicatedServer || !IsValid(CharacterRig) ||
       MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))==MoonfallDivineAbilities::God::None) return;
   for (const FName Control : {FName(TEXT("Divine.AuraStrength")),
@@ -984,6 +1032,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, Now + 0.35f);
   return;
  }
+ RefreshDivineWings(true);
  // Periodic effects may kill through the shared defeat pipeline, but do
  // not stagger, consume wards or build posture and on-hit resources.
  if(HasAuthority()&&(ElementPeriodic.Burn.Remaining>0||ElementPeriodic.Poison.Remaining>0||ElementPeriodic.Frost.Remaining>0)){
