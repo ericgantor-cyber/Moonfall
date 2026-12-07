@@ -64,7 +64,14 @@ int main(){
   C.Harvested[0]=24; C.Fish[0]=10;
   const int Meal=O::RecommendFormula(0,4,10,W,C,Gear);
   const auto MealQuote=O::Quote(W,Meal,4,10,C,Gear);
-  assert(O::FormulaRank(Meal)==1&&MealQuote.OutputPerCraft*MealQuote.Available==5);
+  assert(O::FormulaRank(Meal)==1&&MealQuote.BatchOutput()==5);
+  assert(O::FQuote{}.BatchOutput()==0);
+  for(int Family=0;Family<O::FamilyCount;++Family)
+   for(int Rank:{1,4,7,10}){
+    const int R=O::FormulaId(Family,0);
+    const auto Q=O::Quote(W,R,Rank,10,C,Gear);
+    assert(Q.BatchOutput()==(Q.Ready()?Q.Available*Q.OutputPerCraft:0));
+   }
   C.Harvested[0]=100;
   const int Bait=O::RecommendFormula(3,10,10,W,C,Gear);
   const auto BaitQuote=O::Quote(W,Bait,10,10,C,Gear);
