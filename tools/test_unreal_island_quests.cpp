@@ -2019,6 +2019,15 @@ int main() {
                 }
     assert(!MayInvestigate(true,false,std::numeric_limits<double>::infinity(),0.0));
     assert(!MayInvestigate(true,false,1.0,std::numeric_limits<double>::quiet_NaN()));
+    for(int Length=0;Length<=30;++Length)
+        for(int Time=-1;Time<=21;++Time)
+            for(bool Blocked:{false,true})
+                for(bool Penetrating:{false,true}){
+                    const double T=Time/20.0;
+                    const double Expected=Blocked&&!Penetrating&&Length>0&&T>=0&&T<1?Length*(1-T):0.0;
+                    assert(std::abs(SlideBudget(Length,T,Blocked,Penetrating)-Expected)<1e-9);
+                }
+    assert(SlideBudget(20.0,std::numeric_limits<double>::quiet_NaN(),true,false)==0.0);
     assert(MayReposition(true,true,false));
     assert(!MayReposition(false,true,false));
     assert(!MayReposition(true,false,false));
