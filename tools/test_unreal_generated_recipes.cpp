@@ -135,6 +135,19 @@ int main(){
      const int Fish=O::NeedsFish(R)?Qty:0;
      assert(Need.FishRequired==Fish&&Need.FishMissing==(Fish>Stock?Fish-Stock:0));
     }
+  // Post-batch shortages must reflect the simulated inventory, not live stock.
+  {
+   MoonfallOceanGathering::FCollection LimitStock{};
+   LimitStock.Fish[0]=5;LimitStock.Harvested[0]=5;
+   O::FWorkshop LimitWorkshop{};
+   MoonfallAquaticRewards::FSessionGear LimitGear{};
+   const auto LimitQuote=O::Quote(LimitWorkshop,4,1,1,LimitStock,LimitGear);
+   const auto PartialBatch=O::PreviewBatch(LimitWorkshop,4,4,LimitQuote,LimitStock,LimitGear);
+   assert(PartialBatch.Ready&&!PartialBatch.NextMissingMaterials&&!PartialBatch.NextMissingFish&&PartialBatch.NextMissingSpace==0);
+   const auto FullBatch=O::PreviewBatch(LimitWorkshop,4,5,LimitQuote,LimitStock,LimitGear);
+   assert(FullBatch.Ready&&FullBatch.NextMissingMaterials==1u&&FullBatch.NextMissingFish&&FullBatch.NextMissingSpace==1);
+   assert(LimitWorkshop.Provisions==0&&LimitWorkshop.Spent[0]==0&&LimitWorkshop.FishSpent[0]==0);
+  }
   // Balanced fish consumption is deterministic, and previews match commits.
   {
    MoonfallOceanGathering::FCollection FishStock{};
