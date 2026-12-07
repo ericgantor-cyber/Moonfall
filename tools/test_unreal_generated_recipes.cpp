@@ -88,6 +88,26 @@ int main(){
   assert(!O::BatchRequirements(W,-1,1,C).Valid);
   assert(!O::BatchRequirements(W,0,0,C).Valid);
   assert(!O::BatchRequirements(W,1,2,C).Valid);
+  // Exact storage deficit, independent of ingredient affordability.
+  for(int Family=0;Family<O::FamilyCount;++Family)
+   for(int Variant:{0,1000,666665})
+    for(int Qty=1;Qty<=O::MaxBatchCrafts;++Qty){
+     const int R=O::FormulaId(Family,Variant);
+     const int Capacity=Family==0?O::ProvisionCapacity:Family==1?3:Family<4?O::BaitCapacity:O::FieldCapacity;
+     const int Yield=Family==0?O::MealYield(R):Family==1?O::TonicYield(R):Family<4?O::BaitYield(R):O::FieldYield(R);
+     for(int Stock=0;Stock<=Capacity;++Stock){
+      O::FWorkshop Ledger{};
+      MoonfallAquaticRewards::FSessionGear Supplies{};
+      if(Family==0)Ledger.Provisions=Stock;
+      else if(Family==1)Supplies.TonicCharges=Stock;
+      else if(Family<4)Ledger.Bait=Stock;
+      else Ledger.FieldCharges[Family-4]=Stock;
+      const int Missing=Qty*Yield+Stock-Capacity;
+      assert(O::MissingBatchSpace(Ledger,R,Qty,Supplies)==(Missing>0?Missing:0));
+     }
+    }
+  assert(O::MissingBatchSpace(W,1,2,Gear)==-1);
+  assert(O::MissingBatchSpace(W,0,6,Gear)==-1);
   for(int Family=0;Family<O::FamilyCount;++Family)
    for(int Rank:{1,4,7,10}){
     const int R=O::FormulaId(Family,0);
