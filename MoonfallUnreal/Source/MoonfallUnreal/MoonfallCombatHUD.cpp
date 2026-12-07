@@ -1422,9 +1422,17 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
     Reagents+=FString::Printf(TEXT(" | R%d/%d"),CraftQuote.Rank,CraftQuote.Required);
+    FString NextBatchNote;
+    if(Batch.Ready&&PreviewCount>0&&MoonfallOceanCrafting::BatchRecipe(RecipePage)){
+     if(Batch.NextMissingSpace>0)NextBatchNote+=TEXT(" space");
+     if(Batch.NextMissingFish)NextBatchNote+=TEXT(" fish");
+     const TCHAR* NextNames[]={TEXT(" kelp"),TEXT(" pearl"),TEXT(" coral"),TEXT(" salt")};
+     for(int I=0;I<4;++I)if(Batch.NextMissingMaterials&(1u<<I))NextBatchNote+=NextNames[I];
+     if(!NextBatchNote.IsEmpty())NextBatchNote=TEXT(" | Next needs:")+NextBatchNote;
+    }
     DrawText(Reagents,(!bWorkshopCombatLocked&&(SelectedBatch>0?Batch.Ready:bRecipeReady))?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,W<440.f?0.72f:0.88f);
     if (!(Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds()<Hero->ResidentFeedbackUntil))
-     DrawText(bWorkshopCombatLocked?FString(TEXT("Cannot craft in combat")):Batch.Ready&&PreviewCount>0&&MoonfallOceanCrafting::BatchRecipe(RecipePage)?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions))+IslandPreview->GetOceanBatchMasteryPreview(RecipePage,Batch.ProfessionActions):SelectedBatch>0?IslandPreview->GetOceanBatchBlocker(RecipePage,SelectedBatch,CraftQuote):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
+     DrawText(bWorkshopCombatLocked?FString(TEXT("Cannot craft in combat")):Batch.Ready&&PreviewCount>0&&MoonfallOceanCrafting::BatchRecipe(RecipePage)?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions))+IslandPreview->GetOceanBatchMasteryPreview(RecipePage,Batch.ProfessionActions)+NextBatchNote:SelectedBatch>0?IslandPreview->GetOceanBatchBlocker(RecipePage,SelectedBatch,CraftQuote):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
    }
    if (Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds() < Hero->ResidentFeedbackUntil)
     DrawText(Hero->ResidentFeedbackMessage, FLinearColor(0.96f,0.78f,0.41f),
