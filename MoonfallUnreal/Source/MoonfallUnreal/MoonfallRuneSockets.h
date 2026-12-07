@@ -513,6 +513,86 @@ inline int AvailableForgeBatch(const Inventory& Bag,const ForgeProgress& P,int S
  if(R.Copies>0&&Count>Bag.Counts[int(R.Input)]/R.Copies)Count=Bag.Counts[int(R.Input)]/R.Copies;
  return Count;
 }
+// Material-only plan for making missing prerequisite runes, not a transaction
+// or a promise of rank access. Each step descends one quality tier.
+struct ForgeMaterialPlan {
+ bool Valid=false;
+ int TotalSalvage=0,PrerequisiteCrafts=0;
+ Rune NextPrerequisite=Rune::Empty;
+ int NextPrerequisiteCount=0;
+};
+inline ForgeMaterialPlan PlanForgeMaterials(const Inventory& Bag,Rune Output,int Count){
+ ForgeMaterialPlan Plan{};
+ if(!Bag.Valid()||!ValidRune(Output)||Count<1||Count>MaxForgeBatch
+    ||Count>MaxOwned-Bag.Counts[int(Output)])return Plan;
+ Rune Current=Output;int Needed=Count;
+ for(int Depth=0;Depth<3;++Depth){
+  const Recipe R=ForgeRecipe(Current);
+  if(!R.Valid()||Needed<1||Needed>MaxOwned-Bag.Counts[int(Current)])return {};
+  Plan.TotalSalvage+=R.Salvage*Needed;
+  if(Depth>0){
+   Plan.PrerequisiteCrafts+=Needed;
+   Plan.NextPrerequisite=Current;Plan.NextPrerequisiteCount=Needed;
+  }
+  if(R.Copies==0){Plan.Valid=true;return Plan;}
+  if(!ValidRune(R.Input)||RuneQuality(R.Input)>=RuneQuality(Current))return {};
+  const int Missing=R.Copies*Needed-Bag.Counts[int(R.Input)];
+  if(Missing<=0){Plan.Valid=true;return Plan;}
+  Current=R.Input;Needed=Missing;
+ }
+ return {};
+}
+// Read-only exact batch requirements and successful-transaction preview.
+// Invalid input is rejected before catalog indexing.
+struct ForgeBatchQuote {
+ bool Valid=false;
+ int RequiredRank=0,SalvageCost=0,IngredientCost=0,MissingSalvage=0,MissingIngredients=0,MissingSpace=0,Available=0;
+ int IngredientOwned=0,ResultIngredients=0;
+ ForgeMaterialPlan MaterialPlan{};
+ int ResultRank=0,ResultRankProgress=0,ResultSalvage=0,ResultOwned=0,NewRecipes=0;
+ bool Ready()const{return Valid&&MissingSalvage==0&&MissingIngredients==0&&MissingSpace==0&&Available>0;}
+};
+inline ForgeBatchQuote QuoteForgeBatch(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output,int Count){
+ ForgeBatchQuote Q{};
+ const Recipe R=ForgeRecipe(Output);
+ if(!Bag.Valid()||!P.Valid()||Salvage<0||!R.Valid()||Count<1||Count>MaxForgeBatch)return Q;
+ Q.Valid=true;Q.RequiredRank=R.RequiredRank;Q.SalvageCost=R.Salvage*Count;Q.IngredientCost=R.Copies*Count;
+ Q.MissingSalvage=Q.SalvageCost>Salvage?Q.SalvageCost-Salvage:0;
+ Q.IngredientOwned=R.Copies>0?Bag.Counts[int(R.Input)]:0;
+ Q.MissingIngredients=Q.IngredientCost>Q.IngredientOwned?Q.IngredientCost-Q.IngredientOwned:0;
+ const int Space=MaxOwned-Bag.Counts[int(Output)];
+ Q.MissingSpace=Count>Space?Count-Space:0;
+ Q.Available=AvailableForgeBatch(Bag,P,Salvage,Output);
+ if(Q.MissingIngredients>0)Q.MaterialPlan=PlanForgeMaterials(Bag,Output,Count);
+ if(Q.Ready()){
+  ForgeProgress After=P;
+  const int Remaining=ForgeProgress::MaxCrafts-P.Crafts;
+  After.Crafts+=Count<Remaining?Count:Remaining;
+  Q.ResultRank=After.Rank();Q.ResultRankProgress=After.RankProgress();
+  if(Q.ResultRank>P.Rank())Q.NewRecipes=UnlockedForgeRecipes(After)-UnlockedForgeRecipes(P);
+  Q.ResultSalvage=Salvage-Q.SalvageCost;Q.ResultOwned=Bag.Counts[int(Output)]+Count;
+  Q.ResultIngredients=Q.IngredientOwned-Q.IngredientCost;
+ }
+ return Q;
+}
+// Bounded, wrapping navigation across recipes affordable for one craft.
+// A zero result means no affordable recipe; never silently changes inventory.
+inline Rune NextCraftableForgeRecipe(const Inventory& Bag,const ForgeProgress& P,int Salvage,int Current,int Direction){
+ if(!Bag.Valid()||!P.Valid()||Salvage<0||Current<0||Current>=RuneCount||(Direction!=1&&Direction!=-1))return Rune::Empty;
+ int Choice=Current;
+ for(int I=0;I<RuneCount;++I){
+  Choice=(Choice+RuneCount+Direction)%RuneCount;
+  if(Choice>0&&CanForge(Bag,P,Salvage,static_cast<Rune>(Choice)))return static_cast<Rune>(Choice);
+ }
+ return Rune::Empty;
+}
+// Only the filtered craftable view constrains quantity to available stock.
+// Zero available keeps the quantity at one; the transaction stays blocked.
+constexpr int CraftableQuantity(int Requested,int Available){
+ const int Limit=Available<1?1:Available>MaxForgeBatch?MaxForgeBatch:Available;
+ return Requested<1?1:Requested>Limit?Limit:Requested;
+}
+static_assert(CraftableQuantity(5,2)==2&&CraftableQuantity(3,0)==1,"bounded craftable quantity");
 inline bool ForgeBatch(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output,int Count){
  if(Count<1||Count>AvailableForgeBatch(Bag,P,Salvage,Output))return false;
  Inventory Candidate=Bag;ForgeProgress Progress=P;int Funds=Salvage;

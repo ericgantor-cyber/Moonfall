@@ -40,6 +40,115 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
  TestEqual(TEXT("Exact ingredient consumption"),BatchBag.Counts[int(Rune::Might)],2);
  BatchBag.Counts[int(Rune::Might)]=998;
  TestEqual(TEXT("Storage caps batch"),AvailableForgeBatch(BatchBag,BatchProgress,Funds,Rune::Might),1);
+ // Exact batch quote agrees with the atomic transaction gate.
+ Inventory QuoteBag{};ForgeProgress QuoteProgress{};QuoteProgress.Crafts=45;
+ for(int Count=0;Count<=6;++Count)for(int Salvage=0;Salvage<=150;Salvage+=5)
+  for(int Ingredients=0;Ingredients<=15;++Ingredients)for(int Space=0;Space<=6;++Space){
+   QuoteBag.Counts[int(Rune::Might)]=Ingredients;
+   QuoteBag.Counts[int(Rune::GreaterMight)]=MaxOwned-Space;
+   const auto Q=QuoteForgeBatch(QuoteBag,QuoteProgress,Salvage,Rune::GreaterMight,Count);
+   const bool Expected=Count>=1&&Count<=AvailableForgeBatch(QuoteBag,QuoteProgress,Salvage,Rune::GreaterMight);
+   if(Q.Ready()!=Expected){AddError(TEXT("Forge quote admission mismatch"));return false;}
+   if(Q.Valid&&Q.IngredientOwned!=Ingredients){AddError(TEXT("Forge ingredient balance mismatch"));return false;}
+   if(Q.Ready()){
+    auto ActualBag=QuoteBag;auto ActualProgress=QuoteProgress;int ActualFunds=Salvage;
+    if(!ForgeBatch(ActualBag,ActualProgress,ActualFunds,Rune::GreaterMight,Count)
+       ||Q.ResultIngredients!=ActualBag.Counts[int(Rune::Might)]){
+     AddError(TEXT("Projected ingredient balance mismatch"));return false;
+    }
+   }
+   if(Q.Valid&&(Q.SalvageCost!=30*Count||Q.IngredientCost!=3*Count
+       ||Q.MissingSalvage!=FMath::Max(0,30*Count-Salvage)
+       ||Q.MissingIngredients!=FMath::Max(0,3*Count-Ingredients)
+       ||Q.MissingSpace!=FMath::Max(0,Count-Space))){
+    AddError(TEXT("Forge quote requirement mismatch"));return false;
+   }
+  }
+ QuoteProgress.Crafts=0;
+ TestFalse(TEXT("Rank-locked quote cannot craft"),QuoteForgeBatch(QuoteBag,QuoteProgress,999,Rune::GreaterMight,1).Ready());
+ TestFalse(TEXT("Negative funds invalidate quote"),QuoteForgeBatch(QuoteBag,QuoteProgress,-1,Rune::Might,1).Valid);
+ TestFalse(TEXT("Invalid rune cannot be quoted"),QuoteForgeBatch(QuoteBag,QuoteProgress,999,Rune::Empty,1).Valid);
+ // Projected results must match actual atomic crafting, including the
+ // maximum profession counter and final rank.
+ for(int Crafts=0;Crafts<=ForgeProgress::MaxCrafts;++Crafts)for(int Count=1;Count<=MaxForgeBatch;++Count){
+  Inventory PreviewBag{};ForgeProgress PreviewProgress{};PreviewProgress.Crafts=Crafts;int PreviewFunds=100;
+  const int BeforeRecipes=UnlockedForgeRecipes(PreviewProgress);
+  const auto Q=QuoteForgeBatch(PreviewBag,PreviewProgress,PreviewFunds,Rune::Might,Count);
+  if(!Q.Ready()||!ForgeBatch(PreviewBag,PreviewProgress,PreviewFunds,Rune::Might,Count)
+     ||Q.ResultRank!=PreviewProgress.Rank()||Q.ResultRankProgress!=PreviewProgress.RankProgress()
+     ||Q.NewRecipes!=UnlockedForgeRecipes(PreviewProgress)-BeforeRecipes
+     ||Q.ResultSalvage!=PreviewFunds||Q.ResultOwned!=PreviewBag.Counts[int(Rune::Might)]){
+   AddError(TEXT("Successful forge preview mismatch"));return false;
+  }
+ }
+ Inventory BlockedPreview{};ForgeProgress BlockedProgress{};
+ const auto BlockedQuote=QuoteForgeBatch(BlockedPreview,BlockedProgress,0,Rune::Might,1);
+ TestFalse(TEXT("Blocked batch has no successful preview"),BlockedQuote.Ready());
+ TestEqual(TEXT("Blocked preview rank"),BlockedQuote.ResultRank,0);
+ // Filter navigation must wrap in either direction, never offer locked
+ // or unaffordable recipes, and return Empty when nothing is craftable.
+ Inventory FilterBag{};ForgeProgress FilterProgress{};
+ for(int I=1;I<RuneCount;++I)FilterBag.Counts[I]=15;
+ for(int Rank=1;Rank<=10;++Rank)for(int Funds=0;Funds<=100;Funds+=5){
+  FilterProgress.Crafts=(Rank-1)*5;
+  for(int Current=0;Current<RuneCount;++Current)for(int Direction:{-1,1}){
+   int Best=0,BestDistance=RuneCount+1;
+   for(int Id=1;Id<RuneCount;++Id){
+    if(!CanForge(FilterBag,FilterProgress,Funds,static_cast<Rune>(Id)))continue;
+    int Distance=(Direction*(Id-Current)+RuneCount)%RuneCount;
+    if(Distance==0)Distance=RuneCount;
+    if(Distance<BestDistance){Best=Id;BestDistance=Distance;}
+   }
+   if(int(NextCraftableForgeRecipe(FilterBag,FilterProgress,Funds,Current,Direction))!=Best){
+    AddError(TEXT("Craftable recipe navigation mismatch"));return false;
+   }
+  }
+ }
+ for(int I=1;I<RuneCount;++I)FilterBag.Counts[I]=MaxOwned;
+ TestTrue(TEXT("Full storage has no craftable recipes"),NextCraftableForgeRecipe(FilterBag,FilterProgress,999,0,1)==Rune::Empty);
+ TestTrue(TEXT("Invalid direction rejected"),NextCraftableForgeRecipe(FilterBag,FilterProgress,999,0,0)==Rune::Empty);
+ TestTrue(TEXT("Invalid current rejected"),NextCraftableForgeRecipe(FilterBag,FilterProgress,999,-1,1)==Rune::Empty);
+ // Filtered quantity must never exceed the affordable batch or global cap.
+ for(int Requested=-10;Requested<=15;++Requested)for(int Available=-10;Available<=15;++Available){
+  const int Expected=FMath::Clamp(Requested,1,FMath::Clamp(Available,1,MaxForgeBatch));
+  TestEqual(TEXT("Craftable quantity matches resource cap"),CraftableQuantity(Requested,Available),Expected);
+ }
+ TestEqual(TEXT("Unavailable recipe retains one but cannot craft"),CraftableQuantity(5,0),1);
+ TestEqual(TEXT("Changing recipe reduces excessive quantity"),CraftableQuantity(5,2),2);
+ TestEqual(TEXT("Affordable batch preserved"),CraftableQuantity(3,5),3);
+ // Verify the material-only chain against individual real forge actions.
+ // Max rank isolates material cost from progression eligibility.
+ const Rune High=AtQuality(Rune::Might,3);
+ for(int Count=1;Count<=MaxForgeBatch;++Count)
+  for(int Low=0;Low<=45;++Low)for(int Mid=0;Mid<=15;++Mid){
+   Inventory ChainBag{};ForgeProgress ChainProgress{};ChainProgress.Crafts=45;
+   ChainBag.Counts[int(Rune::Might)]=Low;ChainBag.Counts[int(Rune::GreaterMight)]=Mid;
+   const auto Plan=PlanForgeMaterials(ChainBag,High,Count);
+   int Funds=10000,Prep=0;
+   const int NeedMid=FMath::Max(0,3*Count-Mid);
+   const int NeedLow=FMath::Max(0,3*NeedMid-Low);
+   const Rune ExpectedPrep=NeedLow>0?Rune::Might:NeedMid>0?Rune::GreaterMight:Rune::Empty;
+   const int ExpectedCount=NeedLow>0?NeedLow:NeedMid;
+   if(Plan.NextPrerequisite!=ExpectedPrep||Plan.NextPrerequisiteCount!=ExpectedCount){
+    AddError(TEXT("First missing prerequisite mismatch"));return false;
+   }
+   for(int I=0;I<NeedLow;++I){
+    if(!ForgeRune(ChainBag,ChainProgress,Funds,Rune::Might)){AddError(TEXT("Base prerequisite failed"));return false;}
+    ++Prep;
+   }
+   for(int I=0;I<NeedMid;++I){
+    if(!ForgeRune(ChainBag,ChainProgress,Funds,Rune::GreaterMight)){AddError(TEXT("Middle prerequisite failed"));return false;}
+    ++Prep;
+   }
+   if(!Plan.Valid||!ForgeBatch(ChainBag,ChainProgress,Funds,High,Count)
+      ||Plan.TotalSalvage!=10000-Funds||Plan.PrerequisiteCrafts!=Prep){
+    AddError(TEXT("Material chain plan mismatch"));return false;
+   }
+  }
+ Inventory FullChainBag{};FullChainBag.Counts[int(High)]=MaxOwned;
+ TestFalse(TEXT("Full output rejects material plan"),PlanForgeMaterials(FullChainBag,High,1).Valid);
+ TestFalse(TEXT("Invalid quantity rejects material plan"),PlanForgeMaterials(FullChainBag,Rune::Might,6).Valid);
+ TestFalse(TEXT("Invalid output rejects material plan"),PlanForgeMaterials(FullChainBag,Rune::Empty,1).Valid);
  ForgeProgress RankProgress{};
  int PriorUnlocked=0;
  for(int Crafts=0;Crafts<=10000;++Crafts){
