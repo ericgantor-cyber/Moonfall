@@ -16,6 +16,12 @@ bool FMoonfallAquaticTacticsTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Invalid target distance"),CanEngage(true,true,false,NaN,480.0,0.0));
     TestFalse(TEXT("Negative squared distance"),WithinTerritory(-1.0,270.0));
     TestFalse(TEXT("Invalid radius"),WithinTerritory(0.0,NaN));
+    TestTrue(TEXT("Authored depth boundary"),WithinHome(55.0*55.0,55.0));
+    TestFalse(TEXT("Displaced above patrol depth"),WithinHome(56.0*56.0,56.0));
+    TestFalse(TEXT("Displaced below attack depth"),WithinHome(66.0*66.0,-66.0,10.0));
+    TestTrue(TEXT("Attack depth tolerance boundary"),WithinHome(65.0*65.0,-65.0,10.0));
+    TestFalse(TEXT("No unbounded leash tolerance"),WithinHome(0.0,0.0,11.0));
+    TestFalse(TEXT("Invalid home depth"),WithinHome(0.0,NaN));
     TestTrue(TEXT("Patrol within authored bounds"),MayPatrol(true,false,false,850.f));
     TestFalse(TEXT("No patrol when engaged"),MayPatrol(true,false,true,600.f));
     TestEqual(TEXT("Pearlback remains grounded in recovery lane"),RecoveryHeight(1),0.f);
