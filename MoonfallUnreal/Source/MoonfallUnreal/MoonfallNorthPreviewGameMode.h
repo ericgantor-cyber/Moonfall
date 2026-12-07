@@ -198,7 +198,7 @@ public:
   if(Q.MissingMaterials||Q.MissingFish){
    const TCHAR* Names[]={TEXT("kelp"),TEXT("pearls"),TEXT("coral"),TEXT("salt")};
    FString Need=TEXT("Need:");
-   for(int32 I=0;I<4;++I)if(Q.MissingMaterials&(1u<<I))Need+=FString::Printf(TEXT(" %s"),Names[I]);
+   for(int32 I=0;I<4;++I)if(Q.MissingMaterials&(1u<<I))Need+=FString::Printf(TEXT(" %d %s"),FMath::Max(1,MoonfallOceanCrafting::MaterialCost(Recipe,I)-Workshop.RemainingMaterial(I,Gathering)),Names[I]);
    if(Q.MissingFish)Need+=TEXT(" fish");return Need;
   }
   return Q.OutputFull?FString(TEXT("Output storage full")):FString(TEXT("Craft unavailable"));
