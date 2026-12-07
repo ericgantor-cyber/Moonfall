@@ -2160,6 +2160,20 @@ int main() {
     }
     assert(!CanCollect(4,false,false,true));
     assert(!Invalid.Catch(3,0) && !Invalid.Catch(0,100));
+    // Workshop readiness must match consumption eligibility.
+    {
+        using namespace MoonfallOceanCrafting;
+        using P=ProvisionReadiness;
+        assert(CanEatProvision(1,50.f,100.f,false)==P::Ready);
+        assert(CanEatProvision(0,50.f,100.f,false)==P::Empty);
+        assert(CanEatProvision(1,100.f,100.f,false)==P::FullHealth);
+        assert(CanEatProvision(1,50.f,100.f,true)==P::Combat);
+        assert(CanEatProvision(-1,50.f,100.f,false)==P::Invalid);
+        assert(CanEatProvision(ProvisionCapacity+1,50.f,100.f,false)==P::Invalid);
+        assert(CanEatProvision(1,0.f,100.f,false)==P::Invalid);
+        assert(CanEatProvision(1,101.f,100.f,false)==P::Invalid);
+        assert(CanEatProvision(1,std::numeric_limits<float>::quiet_NaN(),100.f,false)==P::Invalid);
+    }
     MoonfallOceanCrafting::FWorkshop Workshop;
     MoonfallOceanGathering::FCollection Supplies;
     MoonfallAquaticRewards::FSessionGear Loan;
