@@ -1203,6 +1203,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const bool bFormulaBrowser=RecipePage==-3;
    const bool bFormulaLearned=bFormulaBrowser&&IslandPreview->IsOceanRecipeLearned(Hero->OceanGeneratedRecipe);
    const auto FormulaQuote=bFormulaLearned?IslandPreview->GetOceanRecipeQuote(Hero->OceanGeneratedRecipe):MoonfallOceanCrafting::FQuote{};
+   const int32 SuggestedQuantity=bFormulaLearned?IslandPreview->GetOceanRecommendedQuantity(Hero->OceanGeneratedRecipe,FormulaQuote):0;
    const TCHAR* RecipeNames[]={TEXT("Water-breathing tonic"),TEXT("Tidebound accessory"),TEXT("Tidebound footwear"),TEXT("Moonkelp bait"),TEXT("Moonfish provisions"),TEXT("Tidebound leg armor"),TEXT("Pearl fishing tackle"),TEXT("Coral master tackle"),TEXT("Pearl infusion"),TEXT("Salted moonfish feast"),TEXT("Abyssal bait"),TEXT("Master angler bait")};
    static_assert(UE_ARRAY_COUNT(RecipeNames)==MoonfallOceanCrafting::RecipeCount,"Workshop recipe labels match catalog");
    static_assert(UE_ARRAY_COUNT(Names)>=MoonfallOceanCrafting::RecipeListRows,"Workshop rows fit resident menu");
@@ -1227,7 +1228,7 @@ void AMoonfallCombatHUD::DrawHUD()
     }
     if(RecipePage==-3){
      Names[0]=!bFormulaLearned?TEXT("Select learned formula"):bWorkshopCombatLocked?FString(TEXT("Inspect | combat")):FormulaQuote.Ready()
-       ?FString::Printf(TEXT("Inspect | %d crafts / %d output"),FormulaQuote.Available,FormulaQuote.BatchOutput())
+       ?FString::Printf(TEXT("Inspect | x%d / +%d output"),SuggestedQuantity,SuggestedQuantity*FormulaQuote.OutputPerCraft)
        :FString(TEXT("Inspect | not ready"));Names[1]=FString::Printf(TEXT("Recently learned (%d)"),MoonfallProfessionProgress::CountBits(IslandPreview->GetRecentLearnedTreasureMask(MoonfallOceanCrafting::FormulaFamily(Hero->OceanGeneratedRecipe))));Names[2]=TEXT("Next learned treasure recipe");
      Names[3]=TEXT("Previous same profession");Names[4]=TEXT("Next same profession");
      Names[5]=IslandPreview->GetOceanTrainingTarget(Hero->OceanGeneratedRecipe)>0?TEXT("Find rank training batch"):TEXT("Find best ready batch");Names[6]=TEXT("Same profession +4,000");Names[7]=TEXT("Next profession");Names[8]=TEXT("Back to merchant");
@@ -1424,9 +1425,9 @@ void AMoonfallCombatHUD::DrawHUD()
     if(bWorkshopCombatLocked)Summary=TEXT("Cannot craft in combat");
     else if(!FormulaQuote.Ready())Summary=IslandPreview->GetOceanRecipeBlocker(Hero->OceanGeneratedRecipe,FormulaQuote);
     else{
-     const auto Need=IslandPreview->GetOceanBatchRequirements(Hero->OceanGeneratedRecipe,FormulaQuote.Available);
+     const auto Need=IslandPreview->GetOceanBatchRequirements(Hero->OceanGeneratedRecipe,SuggestedQuantity);
      const TCHAR* MatNames[]={TEXT("kelp"),TEXT("pearl"),TEXT("coral"),TEXT("salt")};
-     Summary=TEXT("Batch cost:");
+     Summary=FString::Printf(TEXT("x%d cost:"),SuggestedQuantity);
      for(int I=0;I<4;++I)if(Need.Required[I]>0)Summary+=FString::Printf(TEXT(" %d %s"),Need.Required[I],MatNames[I]);
      if(Need.FishRequired>0)Summary+=FString::Printf(TEXT(" %d fish"),Need.FishRequired);
     }
