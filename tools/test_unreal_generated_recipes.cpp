@@ -87,14 +87,27 @@ int main(){
       assert(O::TrainingPriority(Family,Available,Target)==(Family<=2?std::min(Available,Target):0));
       assert(O::RecommendedQuantity(Family,Available,Target)==(Family<=2&&Target>0?std::min(Available,Target):Available));
      }
+  // Check the sparse stock case independently: neither objective may
+  // fabricate a ready recipe when a profession has no matching materials.
+  for(int Family=0;Family<O::FamilyCount;++Family){
+   const int Regular=O::RecommendFormula(Family,10,10,W,C,Gear);
+   const int Training=O::RecommendFormula(Family,10,10,W,C,Gear,1023u,4);
+   if(Regular<0)assert(Training<0);
+   else assert(Training>=0&&O::Quote(W,Training,10,10,C,Gear).Ready());
+  }
+  // The prior low-material test intentionally depleted minerals. Use an
+  // independent stocked fixture for the cross-profession comparisons.
+  MoonfallOceanGathering::FCollection TrainingStock{};
+  for(int I=0;I<4;++I)TrainingStock.Harvested[I]=100;
+  TrainingStock.Fish[0]=10;
   for(int Family=0;Family<O::FamilyCount;++Family)
    for(int Target=1;Target<=4;++Target){
-    const int Regular=O::RecommendFormula(Family,10,10,W,C,Gear);
-    const int Training=O::RecommendFormula(Family,10,10,W,C,Gear,1023u,Target);
+    const int Regular=O::RecommendFormula(Family,10,10,W,TrainingStock,Gear);
+    const int Training=O::RecommendFormula(Family,10,10,W,TrainingStock,Gear,1023u,Target);
     assert(Regular>=0&&Training>=0);
     if(Family>2)assert(Training==Regular);
     else{
-     const auto A=O::Quote(W,Regular,10,10,C,Gear),B=O::Quote(W,Training,10,10,C,Gear);
+     const auto A=O::Quote(W,Regular,10,10,TrainingStock,Gear),B=O::Quote(W,Training,10,10,TrainingStock,Gear);
      assert(B.Ready()&&O::TrainingPriority(Family,B.Available,Target)>=O::TrainingPriority(Family,A.Available,Target));
      const int AQ=O::RecommendedQuantity(Family,A.Available,Target),BQ=O::RecommendedQuantity(Family,B.Available,Target);
      if(AQ==BQ){
