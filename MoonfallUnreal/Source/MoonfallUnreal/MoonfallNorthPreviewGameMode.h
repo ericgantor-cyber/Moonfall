@@ -369,7 +369,11 @@ public:
   const int Family=FormulaFamily(Recipe),Rank=GetProfessionRank(ProfessionTrack(Recipe));
   const int Immediate=RecommendFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,GetFormulaDiscoveryMask(),GetOceanTrainingTarget(Recipe));
   if(Immediate>=0||!GetWorld())return Immediate;
-  return RecommendGatherableFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,GetWorld()->GetTimeSeconds(),Regions.Visited,GetFormulaDiscoveryMask());
+  const double Now=GetWorld()->GetTimeSeconds();
+  const unsigned Discovered=GetFormulaDiscoveryMask();
+  const int Gatherable=RecommendGatherableFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,Now,Regions.Visited,Discovered);
+  if(Gatherable>=0)return Gatherable;
+  return RecommendRenewingFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,Now,Regions.Visited,Discovered).Recipe;
  }
  MoonfallOceanCrafting::FQuote GetOceanRecipeQuote(int32 Recipe) const {
   const int32 Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
