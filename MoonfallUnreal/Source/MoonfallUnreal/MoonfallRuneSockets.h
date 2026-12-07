@@ -254,9 +254,23 @@ struct Ledger {
   }
   return true;
  }
+ // Valid ledgers maintain strictly ascending IDs. Retain the public
+ // linear Find behavior for callers that may inspect an invalid ledger.
+ std::size_t FindSortedIndex(uint64_t Id)const{
+  std::size_t First=0,Last=Items.size();
+  while(First<Last){
+   const auto Mid=First+(Last-First)/2;
+   if(Items[Mid].Item.Instance<Id)First=Mid+1;else Last=Mid;
+  }
+  return First<Items.size()&&Items[First].Item.Instance==Id?First:Items.size();
+ }
  ItemRecord* Find(uint64_t Id){
   for(auto& R:Items)if(R.Item.Instance==Id)return &R;
   return nullptr;
+ }
+ ItemRecord* FindValidated(uint64_t Id){
+  const auto I=FindSortedIndex(Id);
+  return I<Items.size()?&Items[I]:nullptr;
  }
  uint64_t Add(int Rarity,Target T,bool PerkEligible){
   if(!Valid()||Items.size()>=Capacity||NextId==UINT64_MAX||Rarity<0||Rarity>5||!ValidTarget(T))return 0;
@@ -265,16 +279,16 @@ struct Ledger {
  }
  bool InsertRune(uint64_t Id,int Index,Rune R){
   if(!Valid())return false;
-  auto* P=Find(Id);return P&&Socket(Bag,P->Item,P->Rarity,P->Gear,P->PerkEligible,Index,R);
+  auto* P=FindValidated(Id);return P&&Socket(Bag,P->Item,P->Rarity,P->Gear,P->PerkEligible,Index,R);
  }
  bool RemoveRune(uint64_t Id,int Index){
   if(!Valid())return false;
-  auto* P=Find(Id);return P&&Unsocket(Bag,P->Item,P->Rarity,P->Gear,P->PerkEligible,Index);
+  auto* P=FindValidated(Id);return P&&Unsocket(Bag,P->Item,P->Rarity,P->Gear,P->PerkEligible,Index);
  }
  // Upgrade metadata only if every installed rune remains compatible.
  bool UpdateQuality(uint64_t Id,int Rarity,bool PerkEligible){
   if(!Valid())return false;
-  auto* P=Find(Id);if(!P)return false;
+  auto* P=FindValidated(Id);if(!P)return false;
   ItemRecord Candidate=*P;Candidate.Rarity=Rarity;Candidate.PerkEligible=PerkEligible;
   if(!Candidate.Valid())return false;
   *P=Candidate;return true;
@@ -299,24 +313,38 @@ struct Ledger {
 
 
 // Resolve color counts only from distinct, explicitly equipped instances.
-inline bool EquippedColors(const Ledger& L,const std::vector<uint64_t>& Equipped,ColorCounts& Out){
- if(!L.Valid()||Equipped.size()>24)return false;
- ColorCounts C{};
+inline constexpr std::size_t MaxEquippedRuneItems=24;
+namespace Detail {
+inline bool ResolveEquipped(const Ledger& L,const std::vector<uint64_t>& Equipped,
+                            const ItemRecord* (&Records)[MaxEquippedRuneItems]){
+ if(!L.Valid()||Equipped.size()>MaxEquippedRuneItems)return false;
  for(std::size_t I=0;I<Equipped.size();++I){
   const auto Id=Equipped[I];
   if(!Id)return false;
   for(std::size_t J=0;J<I;++J)if(Equipped[J]==Id)return false;
-  const ItemRecord* Found=nullptr;
-  for(const auto& R:L.Items)if(R.Item.Instance==Id){Found=&R;break;}
-  if(!Found)return false;
-  for(Rune R:Found->Item.Sockets){
+  const auto Index=L.FindSortedIndex(Id);
+  if(Index==L.Items.size())return false;
+  Records[I]=&L.Items[Index];
+ }
+ return true;
+}
+inline ColorCounts CountColors(const ItemRecord* const (&Records)[MaxEquippedRuneItems],std::size_t Count){
+ ColorCounts C{};
+ for(std::size_t I=0;I<Count;++I){
+  for(Rune R:Records[I]->Item.Sockets){
    const auto Color=RuneColor(R);
    if(MatchesColor(MoonfallRuneSockets::Color::Red,Color))++C.Red;
    if(MatchesColor(MoonfallRuneSockets::Color::Yellow,Color))++C.Yellow;
    if(MatchesColor(MoonfallRuneSockets::Color::Blue,Color))++C.Blue;
   }
  }
- Out=C;return true;
+ return C;
+}
+} // namespace Detail
+inline bool EquippedColors(const Ledger& L,const std::vector<uint64_t>& Equipped,ColorCounts& Out){
+ const ItemRecord* Records[MaxEquippedRuneItems]{};
+ if(!Detail::ResolveEquipped(L,Equipped,Records))return false;
+ Out=Detail::CountColors(Records,Equipped.size());return true;
 }
 
 
@@ -362,12 +390,12 @@ inline void AddRoundBonus(RuneBonuses& B,Rune R){
  }
 }
 inline bool EvaluateEquippedRunes(const Ledger& L,const std::vector<uint64_t>& Equipped,RuneBonuses& Out){
- ColorCounts Colors{};
- if(!EquippedColors(L,Equipped,Colors))return false;
+ const ItemRecord* Records[MaxEquippedRuneItems]{};
+ if(!Detail::ResolveEquipped(L,Equipped,Records))return false;
+ const auto Colors=Detail::CountColors(Records,Equipped.size());
  RuneBonuses B{};
- for(const auto Id:Equipped){
-  for(const auto& R:L.Items){
-   if(R.Item.Instance!=Id)continue;
+ for(std::size_t I=0;I<Equipped.size();++I){
+   const auto& R=*Records[I];
    for(Rune S:R.Item.Sockets){
     if(!ValidRune(S))continue;
     if(Catalog[int(S)].Form==Shape::Round)AddRoundBonus(B,S);
@@ -391,8 +419,6 @@ inline bool EvaluateEquippedRunes(const Ledger& L,const std::vector<uint64_t>& E
     if(R.Gear==Target::Weapon)B.CritBps=BoundedAdd(B.CritBps,25,600);
     else B.HasteBps=BoundedAdd(B.HasteBps,25,600);
    }
-   break;
-  }
  }
  Out=B;return true;
 }
