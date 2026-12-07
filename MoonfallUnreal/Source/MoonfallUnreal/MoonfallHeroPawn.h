@@ -919,7 +919,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") FString DescribeGeneratedRuneFormula(int32 FormulaId) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftGeneratedRuneFormula(int32 FormulaId,int32 Count);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32 SocketIndex,int32 RuneId);
- bool bRunePanelOpen=false,bRuneForgeMode=false,bRuneCraftableOnly=false;
+ bool bRunePanelOpen=false,bRuneForgeMode=false,bRuneCraftableOnly=false,bRuneFormulaMode=false;
+ int32 RuneFormulaId=0,RuneFormulaStep=0;
  int64 RunePanelInstance=0;
  int32 RunePanelSocket=0,RunePanelChoice=0;
  int32 RuneForgeQuantity=1;
