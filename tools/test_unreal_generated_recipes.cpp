@@ -1091,6 +1091,7 @@ int main(){
  }
  // Count every ordinary formula independently and check all learned ranks.
  {
+  namespace O=MoonfallOceanCrafting;
   for(int Family=0;Family<O::FamilyCount;++Family){
    int Histogram[11]{};
    for(int Variant=0;Variant<O::FormulasPerProfession-O::TreasureSources;++Variant)
@@ -1112,6 +1113,7 @@ int main(){
  }
  // Stable ordinal positions among learned entries, not raw catalog IDs.
  {
+  namespace O=MoonfallOceanCrafting;
   for(int Family=0;Family<O::FamilyCount;++Family){
    int Hist[11]{};
    constexpr unsigned Mask=0x155u;
