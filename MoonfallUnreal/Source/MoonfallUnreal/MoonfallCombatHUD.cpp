@@ -1389,17 +1389,22 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto& CraftQuote=DetailQuote;
     const int32 SelectedBatch=MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Hero->ResidentContextSelection);
     const auto Batch=SelectedBatch>0?IslandPreview->GetOceanBatchPreview(RecipePage,SelectedBatch,DetailQuote):MoonfallOceanCrafting::FBatchPreview{};
+    FString Shortage;
     if(SelectedBatch>0){
+     const auto Need=IslandPreview->GetOceanBatchRequirements(RecipePage,SelectedBatch);
      Reagents=FString::Printf(TEXT("x%d:"),SelectedBatch);
      const TCHAR* MatNames[]={TEXT("kelp"),TEXT("pearl"),TEXT("coral"),TEXT("salt")};
-     for(int I=0;I<4;++I)if(Mask&(1u<<I))Reagents+=FString::Printf(TEXT(" %d/%d %s"),IslandPreview->GetOceanMaterialStock(I),SelectedBatch*MoonfallOceanCrafting::MaterialCost(RecipePage,I),MatNames[I]);
-     const int32 Fish=MoonfallOceanCrafting::NeedsFish(RecipePage)?SelectedBatch:0;
-     if(Fish>0)Reagents+=FString::Printf(TEXT(" %d/%d fish"),IslandPreview->GetAvailableOceanFish(),Fish);
+     for(int I=0;I<4;++I)if(Need.Required[I]>0){
+      Reagents+=FString::Printf(TEXT(" %d/%d %s"),IslandPreview->GetOceanMaterialStock(I),Need.Required[I],MatNames[I]);
+      if(Need.Missing[I]>0)Shortage+=FString::Printf(TEXT(" %d %s"),Need.Missing[I],MatNames[I]);
+     }
+     if(Need.FishRequired>0)Reagents+=FString::Printf(TEXT(" %d/%d fish"),IslandPreview->GetAvailableOceanFish(),Need.FishRequired);
+     if(Need.FishMissing>0)Shortage+=FString::Printf(TEXT(" %d fish"),Need.FishMissing);
     }
     Reagents+=FString::Printf(TEXT(" | R%d/%d"),CraftQuote.Rank,CraftQuote.Required);
     DrawText(Reagents,(SelectedBatch>0?Batch.Ready:bRecipeReady)?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,W<440.f?0.72f:0.88f);
     if (!(Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds()<Hero->ResidentFeedbackUntil))
-     DrawText(Batch.Ready&&SelectedBatch>0?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions)):SelectedBatch>0?FString::Printf(TEXT("Requested x%d | Available x%d"),SelectedBatch,CraftQuote.Available):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
+     DrawText(Batch.Ready&&SelectedBatch>0?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions)):SelectedBatch>0?(!Shortage.IsEmpty()?FString(TEXT("Need:"))+Shortage:FString::Printf(TEXT("Requested x%d | Available x%d"),SelectedBatch,CraftQuote.Available)):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
    }
    if (Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds() < Hero->ResidentFeedbackUntil)
     DrawText(Hero->ResidentFeedbackMessage, FLinearColor(0.96f,0.78f,0.41f),
@@ -1413,7 +1418,19 @@ void AMoonfallCombatHUD::DrawHUD()
    else if(Hero->bResidentMoralMenu){
     DrawText(MoralReview.IsEmpty()?FString(TEXT("Choose an outcome to review")):MoralReview,FLinearColor(0.96f,0.82f,0.58f),L+18.f,T+99.f,nullptr,W<440.f?0.60f:0.72f);
    }
-   else if (bQuestRewardVisible) {
+   else if(bFormulaBrowser&&bFormulaLearned){
+    FString Summary;
+    if(!FormulaQuote.Ready())Summary=IslandPreview->GetOceanRecipeBlocker(Hero->OceanGeneratedRecipe,FormulaQuote);
+    else{
+     const auto Need=IslandPreview->GetOceanBatchRequirements(Hero->OceanGeneratedRecipe,FormulaQuote.Available);
+     const TCHAR* MatNames[]={TEXT("kelp"),TEXT("pearl"),TEXT("coral"),TEXT("salt")};
+     Summary=TEXT("Batch cost:");
+     for(int I=0;I<4;++I)if(Need.Required[I]>0)Summary+=FString::Printf(TEXT(" %d %s"),Need.Required[I],MatNames[I]);
+     if(Need.FishRequired>0)Summary+=FString::Printf(TEXT(" %d fish"),Need.FishRequired);
+    }
+    DrawText(Summary,FormulaQuote.Ready()?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+99.f,nullptr,W<440.f?0.60f:0.72f);
+   }
+   else if (bQuestRewardVisible&&!bRecipeDetail&&!bFormulaBrowser) {
     FString RewardLabel=FString::Printf(TEXT("%d salvage | +%d XP"),ContractCost,QuestReward.RewardXP);
     if (Hero->Level==100) RewardLabel=FString::Printf(TEXT("%d salvage | MAX LEVEL"),ContractCost);
     else if (QuestReward.LevelsGained>0) RewardLabel+=FString::Printf(TEXT(" | Lv %d"),QuestReward.FinalLevel);
