@@ -7,6 +7,12 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallRuneActionTest,"Moonfall.Inventory.Run
 bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
  using namespace MoonfallRuneSockets;
  namespace Generated=MoonfallGeneratedRecipes;
+ for(int Id=0;Id<Generated::Count;++Id)for(int Mode=0;Mode<Generated::StepCount;++Mode){
+  const int Next=Generated::Navigate(Id,1,Mode);
+  if(Next<0||Next>=Generated::Count||Generated::Navigate(Next,-1,Mode)!=Id||(Mode>0&&Next%Generated::OutputCount!=Id%Generated::OutputCount)){
+   AddError(TEXT("Generated formula navigation mismatch"));return false;
+  }
+ }
  for(int Output=1;Output<RuneCount;++Output){
   bool Seen[Generated::Variants]{};
   for(int Id=Output-1;Id<Generated::Count;Id+=Generated::OutputCount){
