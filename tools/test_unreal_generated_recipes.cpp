@@ -155,6 +155,19 @@ int main(){
    assert(!Restricted.Complete()&&Restricted.Count==2&&Restricted.ReadyUnits==3);
    assert(Restricted.Remaining[3]==1);
   }
+  // Single-stop optimality includes partial supply and stable destination ties.
+  {
+   MoonfallOceanGathering::FCollection SingleStock{};
+   O::FBatchRequirements SingleNeed{};
+   SingleNeed.Valid=true;SingleNeed.Missing[0]=1;
+   const auto Preferred=O::PlanSupplyItinerary(SingleNeed,SingleStock,0,511u,8);
+   assert(Preferred.Count==1&&Preferred.Complete()&&Preferred.Stops[0].Province==8);
+   const auto Stable=O::PlanSupplyItinerary(SingleNeed,SingleStock,0,511u);
+   assert(Stable.Count==1&&Stable.Stops[0].Province==-1);
+   SingleNeed.Missing[0]=5;
+   const auto Partial=O::PlanSupplyItinerary(SingleNeed,SingleStock,0,0u,8);
+   assert(Partial.Count==1&&!Partial.Complete()&&Partial.ReadyUnits==3&&Partial.Remaining[0]==2);
+  }
   // An itinerary cannot count a region twice or invent undiscovered supply.
   {
    MoonfallOceanGathering::FCollection RouteStock{};
