@@ -256,6 +256,19 @@ public:
  int32 LearnedOceanPageCount() const {
   return FMath::Max(1,(LearnedOceanRecipeCount()+MoonfallOceanCrafting::RecipesPerPage-1)/MoonfallOceanCrafting::RecipesPerPage);
  }
+ FString GetOceanAdvancementSummary(int32 Recipe) const {
+  using namespace MoonfallProfessionProgress;
+  const int Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
+  const int Actions=GetProfessionActions(Track),Found=GetDiscoveredProfessionRecipes();
+  const auto P=Progress(Track,Actions,Found);
+  switch(NextRequirement(Track,Actions,Found)){
+   case NextRankNeed::Mastered:return TEXT("Rank 10 mastered");
+   case NextRankNeed::Training:return FString::Printf(TEXT("R%d: %d training left"),P.Rank+1,P.Remaining);
+   case NextRankNeed::Folio:return FString::Printf(TEXT("R%d: find folio"),P.Rank+1);
+   case NextRankNeed::Both:return FString::Printf(TEXT("R%d: %d training + folio"),P.Rank+1,P.Remaining);
+   default:return FString();
+  }
+ }
  int32 GetOceanTrainingTarget(int32 Recipe) const {
   using namespace MoonfallOceanCrafting;
   const int Family=FormulaFamily(Recipe),Track=ProfessionTrack(Recipe);
