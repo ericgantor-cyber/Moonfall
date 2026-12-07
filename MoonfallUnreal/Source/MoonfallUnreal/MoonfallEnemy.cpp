@@ -1210,9 +1210,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      FHitResult MoveHit;
      AddActorWorldOffset(Step, true, &MoveHit);
      if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
-     const double SlideBudget=MoonfallAquaticTactics::SlideBudget(
-         Step.Size(),MoveHit.Time,MoveHit.bBlockingHit,MoveHit.bStartPenetrating);
      const FVector Current=GetActorLocation();
+     const double SlideBudget=MoonfallAquaticTactics::MeasuredSlideBudget(
+         Step.Size(),MoveHit.Time,FVector::Dist(Position,Current),MoveHit.bBlockingHit,MoveHit.bStartPenetrating);
      if(SlideBudget>0.0&&!Current.ContainsNaN()&&!MoveHit.Normal.ContainsNaN()
         &&!MoveHit.Normal.IsNearlyZero()){
       const FVector Normal=MoveHit.Normal.GetSafeNormal();
@@ -1220,10 +1220,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
           .GetClampedToMaxSize(SlideBudget);
       const FVector Candidate=Current+Tangent;
       const double CandidateHomeSq=FVector::DistSquared(Candidate,DungeonHomePosition);
-      // Never slide beyond the authored home envelope; displaced creatures
-      // still use the direct swept return route rather than detouring outward.
+      // Outside the authored envelope only permit a strictly inward
+      // correction; never increase an existing depth or radius violation.
       if(!Tangent.IsNearlyZero()&&!Candidate.ContainsNaN()
-         &&MoonfallAquaticTactics::WithinHome(CandidateHomeSq,Candidate.Z-DungeonHomePosition.Z)
+         &&MoonfallAquaticTactics::MaySlideWithinHome(
+             FVector::DistSquared(Current,DungeonHomePosition),Current.Z-DungeonHomePosition.Z,
+             CandidateHomeSq,Candidate.Z-DungeonHomePosition.Z)
          &&FVector::DistSquared(Candidate,Destination)<FVector::DistSquared(Current,Destination)){
        FHitResult SlideHit;
        AddActorWorldOffset(Tangent,true,&SlideHit);
