@@ -384,19 +384,30 @@ void AMoonfallEnemy::InitializeDivineWings()
  AddInstanceComponent(DivineWings);
  DivineWings->RegisterComponent();
 }
-void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive)
+void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds,bool bReduceMotion)
 {
  if(!IsValid(DivineWings))return;
  const bool bVisible=bEncounterActive&&bBoss&&FMath::IsFinite(Health)&&Health>0.f&&
     !IsActorBeingDestroyed()&&ActorHasTag(FName(TEXT("MoonfallDivineWingPreview")));
  if(DivineWings->IsVisible()!=bVisible)DivineWings->SetVisibility(bVisible);
- if(!bVisible)return;
+ if(!bVisible){DisplayedDivineWingPhase=0;return;}
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
- if(DisplayedDivineWingPhase!=Phase)
- {
-  DivineWings->SetRelativeScale3D(FVector(1.f+0.12f*float(Phase-1)));
-  DisplayedDivineWingPhase=Phase;
- }
+ const float Size=1.f+0.12f*float(Phase-1);
+ const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
+ const bool bValidClock=FMath::IsFinite(Now)&&Now>=0.f;
+ const bool bTransition=bValidClock&&IsDivinePhaseTransition(Now);
+ const bool bCast=bValidClock&&!bTransition&&bDivineSignatureActive&&
+    FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now;
+ // Bilateral static mesh: a span compression preview, not articulated
+ // bones or physical feather movement. Never modify the root or hitbox.
+ const float Span=bReduceMotion?1.f:(bTransition?0.82f:bCast?1.08f:1.f);
+ const FVector Target(Size,Size*Span,Size);
+ const float Step=FMath::IsFinite(DeltaSeconds)?FMath::Clamp(DeltaSeconds,0.f,0.1f):0.f;
+ const FVector Current=DivineWings->GetRelativeScale3D();
+ const FVector Desired=(bReduceMotion||DisplayedDivineWingPhase==0||Current.ContainsNaN())
+    ?Target:FMath::VInterpTo(Current,Target,Step,5.f);
+ if(!Current.Equals(Desired,0.001f))DivineWings->SetRelativeScale3D(Desired);
+ DisplayedDivineWingPhase=Phase;
 }
 
 void AMoonfallEnemy::RefreshDivineOrnament()
@@ -1032,7 +1043,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, Now + 0.35f);
   return;
  }
- RefreshDivineWings(true);
+ RefreshDivineWings(true,SafeAIDelta,Hero->bReduceMotion);
  // Periodic effects may kill through the shared defeat pipeline, but do
  // not stagger, consume wards or build posture and on-hit resources.
  if(HasAuthority()&&(ElementPeriodic.Burn.Remaining>0||ElementPeriodic.Poison.Remaining>0||ElementPeriodic.Frost.Remaining>0)){
