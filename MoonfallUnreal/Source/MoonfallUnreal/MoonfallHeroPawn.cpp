@@ -11084,7 +11084,7 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
      && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) return OceanRecipePage>=0?MoonfallOceanCrafting::DetailRowCount(OceanRecipePage):
-      OceanRecipePage==-2?MoonfallOceanCrafting::RecipeListRows:5;
+      OceanRecipePage==-2?MoonfallOceanCrafting::RecipeListRows:OceanRecipePage==-3?9:6;
  if(IsValid(Resident)&&Resident->bAmbientVisitor){
   const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
   if(IsValid(Mode)&&(Mode->CanOfferSupplyEscort(Resident)||Mode->IsSupplyEscortActive(Resident)))return 4;
@@ -11847,6 +11847,21 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   if(!IsValid(Preview)||!bPersistentSaveWritesBlocked||bWaterSwimming||!HasAuthority()) {
    CloseResidentContext();return false;
   }
+  if(OceanRecipePage==-3){
+   using namespace MoonfallOceanCrafting;
+   if(Choice==0)OceanRecipePage=OceanGeneratedRecipe;
+   else if(Choice==1)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,-1);
+   else if(Choice==2)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,1);
+   else if(Choice==3)OceanGeneratedRecipe=BrowseFamily(OceanGeneratedRecipe,-1);
+   else if(Choice==4)OceanGeneratedRecipe=BrowseFamily(OceanGeneratedRecipe,1);
+   else if(Choice==5)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,-4000);
+   else if(Choice==6)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,4000);
+   else if(Choice==7)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,40000);
+   else if(Choice==8)OceanRecipePage=-1;
+   else return false;
+   if(OceanRecipePage!=-3)ResidentContextSelection=0;
+   ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
+  }
   if(OceanRecipePage==-2) {
    using namespace MoonfallOceanCrafting;
    if(Choice==RecipesPerPage+2) OceanRecipePage=-1;
@@ -11857,7 +11872,8 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   }
   if(OceanRecipePage>=0) {
    if(Choice==2){CloseResidentContext();return true;}
-   if(Choice==1){OceanRecipeListPage=MoonfallOceanCrafting::RecipePageFor(OceanRecipePage);const int32 RecipeRow=OceanRecipePage%MoonfallOceanCrafting::RecipesPerPage;OceanRecipePage=-2;ResidentContextSelection=RecipeRow;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+   if(Choice==1){if(MoonfallOceanCrafting::Generated(OceanRecipePage)){OceanGeneratedRecipe=OceanRecipePage;OceanRecipePage=-3;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+    OceanRecipeListPage=MoonfallOceanCrafting::RecipePageFor(OceanRecipePage);const int32 RecipeRow=OceanRecipePage%MoonfallOceanCrafting::RecipesPerPage;OceanRecipePage=-2;ResidentContextSelection=RecipeRow;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
    if(MoonfallOceanCrafting::MealYield(OceanRecipePage)>0&&Choice==3) {
     const bool bEligible=!IsRecentlyInCombatForAmbientAI() && FMath::IsFinite(Health)
       && FMath::IsFinite(MaxHealth) && Health>0.f && MaxHealth>0.f && Health<MaxHealth;
@@ -11879,13 +11895,14 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
     ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
     return bCrafted;
    }
-   if(Choice!=0||OceanRecipePage>=MoonfallOceanCrafting::RecipeCount)return false;
+   if(Choice!=0||!MoonfallOceanCrafting::ValidRecipe(OceanRecipePage))return false;
    const bool bCrafted=!IsRecentlyInCombatForAmbientAI() && Preview->CraftOceanRecipe(OceanRecipePage);
    ResidentFeedbackMessage=bCrafted?FString(TEXT("Recipe crafted.")):IsRecentlyInCombatForAmbientAI()?FString(TEXT("Cannot craft in combat")):Preview->GetOceanRecipeBlocker(OceanRecipePage);
    if(ResidentFeedbackMessage.IsEmpty())ResidentFeedbackMessage=TEXT("Craft unavailable");
    ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
    return bCrafted;
   }
+  if(Choice==5){OceanRecipePage=-3;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
   if(Choice==3){OceanRecipeListPage=0;OceanRecipePage=-2;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
   if(Choice==4) {
    const int32 Id=Preview->NextRegionalContract();
