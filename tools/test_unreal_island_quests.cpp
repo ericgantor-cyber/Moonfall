@@ -2116,6 +2116,26 @@ int main() {
     }
     FCollection Invalid;
     assert(!Invalid.Collect(4,3,0) && Invalid.Catches()==0);
+    // Invalid trophy records cannot advance fishing or fabricate legendary discoveries.
+    {
+        FCollection Log{};
+        assert(Log.Catch(0,0,0,true,0)&&Log.ValidTrophies());
+        for(int Bad:{-1,2,std::numeric_limits<int>::max()}){
+            auto Broken=Log;
+            Broken.TrophySpecies[0]=Bad;
+            assert(!Broken.ValidTrophies()&&!Broken.CanCatch()&&!Broken.Catch(0,0,0,true));
+            assert(Broken.Fish[0]==1&&Broken.TrophySpecies[0]==Bad);
+        }
+        auto Broken=Log;
+        Broken.TrophyCatches=std::numeric_limits<int>::max();
+        assert(!Broken.CanCatch()&&!Broken.Catch(0,0));
+        Broken=Log;Broken.LegendarySeen|=8u;
+        assert(!Broken.CanCatch()&&!Broken.Catch(0,0));
+        Broken=Log;Broken.TrophySpecies[0]=0;Broken.TrophyCatches=0;
+        assert(!Broken.CanCatch()&&!Broken.Catch(0,0));
+        assert(Log.Catch(0,0,0,false,0)&&Log.ValidTrophies());
+        assert(Log.Catches()==2&&Log.TrophyCatches==1&&!Log.LastLegendary);
+    }
     // Invalid collection state never overflows counters or awards resources.
     for(int Bad:{std::numeric_limits<int>::min(),-1,std::numeric_limits<int>::max()}){
         FCollection Corrupt{};
