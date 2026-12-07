@@ -608,7 +608,18 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
  const auto TransitionGod=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
  const auto Choreography=MoonfallDivineTransitionVisual::Sample(static_cast<int>(TransitionGod),
     bTransition?BossPhaseMessageUntil-Now:0.f,MoonfallBossPhase::TransitionSeconds,bReduceMotion);
- const float Span=bTransition?Choreography.Span:(!bReduceMotion&&bCast?1.08f:1.f);
+ // Existing wing preview remains compatible; the combat pose opt-in adds
+ // committed-move choreography without introducing any skeletal dependency.
+ const bool bCombatChoreography=ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview")));
+ const auto CombatSnapshot=bCombatChoreography&&!bTransition
+    ?GetDivinePoseSnapshot(bReduceMotion):FMoonfallDivinePoseSnapshot{};
+ const auto& A=CombatSnapshot.Combat;
+ const auto& R=CombatSnapshot.Recovery;
+ const auto CombatWings=MoonfallDivineCombatVisual::SampleWings(TransitionGod,
+    {A.Charge,A.Brace,A.Reach,A.Sweep,A.Lift},{R.Release,R.Settle,R.Recoil},bReduceMotion);
+ const bool bRecovering=CombatSnapshot.Stage==EMoonfallDivinePoseStage::Recovery;
+ const float Span=bTransition?Choreography.Span:
+    bCombatChoreography?CombatWings.Span:(!bReduceMotion&&bCast?1.08f:1.f);
  const bool bArticulated=IsValid(DivineRightWing);
  // Separate preview instances only; never mutate an authored shared material.
  if(ActorHasTag(FName(TEXT("MoonfallDivineWingGlowPreview"))))
@@ -654,7 +665,8 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
   {
    const float Strength=0.15f+0.12f*float(Phase-1);
    DivineWingGlow->SetScalarParameterValue(FName(TEXT("AuraStrength")),Strength);
-   DivineWingGlow->SetScalarParameterValue(FName(TEXT("SignatureActive")),!bReduceMotion&&bCast?1.f:0.f);
+   DivineWingGlow->SetScalarParameterValue(FName(TEXT("SignatureActive")),
+      bCombatChoreography?CombatWings.Energy:(!bReduceMotion&&bCast?1.f:0.f));
    DivineWingGlow->SetScalarParameterValue(FName(TEXT("TransitionActive")),Choreography.Energy);
   }
  }
@@ -670,7 +682,7 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
   DivineWingGlowPhase=0;
  }
 
- const FVector Target(Size,Size*(bArticulated?1.f:Span),Size);
+ const FVector Target(Size,Size*(bArticulated&&!bCombatChoreography?1.f:Span),Size);
  const float Step=FMath::IsFinite(DeltaSeconds)?FMath::Clamp(DeltaSeconds,0.f,0.1f):0.f;
  const FVector Current=DivineWings->GetRelativeScale3D();
  const FVector Desired=(bReduceMotion||DisplayedDivineWingPhase==0||Current.ContainsNaN())
@@ -678,13 +690,14 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
  if(!Current.Equals(Desired,0.001f))DivineWings->SetRelativeScale3D(Desired);
  if(bArticulated)
  {
-  const float Fold=bTransition?Choreography.Fold:(!bReduceMotion&&bCast?-12.f:0.f);
+  const float Fold=bTransition?Choreography.Fold:
+     bCombatChoreography?CombatWings.Fold:(!bReduceMotion&&bCast?-12.f:0.f);
   // Bounded cosmetic secondary motion; no physics bodies, additional tick
   // or changes to collision. Sample velocity in the actor's local frame.
   const FVector Velocity=GetVelocity();
   const FVector Local=Velocity.ContainsNaN()?FVector::ZeroVector:
      GetActorQuat().UnrotateVector(Velocity);
-  const bool bMotion=!bReduceMotion&&bValidClock&&!bTransition&&!bCast;
+  const bool bMotion=!bReduceMotion&&bValidClock&&!bTransition&&!bCast&&!bRecovering;
   const float Travel=bMotion&&!Local.ContainsNaN()
     ?FMath::Clamp(float(Local.X)/600.f,-1.f,1.f):0.f;
   const float SideTravel=bMotion&&!Local.ContainsNaN()
