@@ -3668,7 +3668,10 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
-   if(bAquaticSpellTarget&&School==1&&TargetUsable()&&Enemy->Health>0.f)Enemy->ApplyAquaticFrost(Time);
+   if(bAquaticSpellTarget&&TargetUsable()&&Enemy->Health>0.f){
+    if(School==1)Enemy->ApplyAquaticFrost(Time);
+    else if(School==4)Enemy->ApplyAquaticStorm(Time);
+   }
    if(bReactionEligible&&TargetUsable()){
     RecordSageDiscovery(School,Reaction>1.f?static_cast<int32>(ReactionKind):0,ActualSpellDamage);
     if(CanUseCampaignElementMastery()&&FMath::IsFinite(Health)&&Health>0.f)
