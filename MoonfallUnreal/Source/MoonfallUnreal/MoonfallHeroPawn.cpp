@@ -11044,7 +11044,7 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
      && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) return OceanRecipePage>=0?MoonfallOceanCrafting::DetailRowCount(OceanRecipePage):
-      OceanRecipePage==-2?MoonfallOceanCrafting::RecipeCount+1:5;
+      OceanRecipePage==-2?MoonfallOceanCrafting::RecipeListRows:5;
  if(IsValid(Resident)&&Resident->bAmbientVisitor){
   const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
   if(IsValid(Mode)&&(Mode->CanOfferSupplyEscort(Resident)||Mode->IsSupplyEscortActive(Resident)))return 4;
@@ -11808,15 +11808,17 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    CloseResidentContext();return false;
   }
   if(OceanRecipePage==-2) {
-   if(Choice==MoonfallOceanCrafting::RecipeCount) OceanRecipePage=-1;
-   else if(Choice>=0&&Choice<MoonfallOceanCrafting::RecipeCount) OceanRecipePage=Choice;
-   else return false;
+   using namespace MoonfallOceanCrafting;
+   if(Choice==RecipesPerPage+2) OceanRecipePage=-1;
+   else if(Choice==RecipesPerPage&&OceanRecipeListPage>0)--OceanRecipeListPage;
+   else if(Choice==RecipesPerPage+1&&OceanRecipeListPage+1<RecipePageCount)++OceanRecipeListPage;
+   else {const int32 Recipe=RecipeAtRow(OceanRecipeListPage,Choice);if(Recipe<0)return false;OceanRecipePage=Recipe;}
    ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
   }
   if(OceanRecipePage>=0) {
    if(Choice==2){CloseResidentContext();return true;}
-   if(Choice==1){OceanRecipePage=-2;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
-   if(OceanRecipePage==4&&Choice==3) {
+   if(Choice==1){OceanRecipeListPage=MoonfallOceanCrafting::RecipePageFor(OceanRecipePage);const int32 RecipeRow=OceanRecipePage%MoonfallOceanCrafting::RecipesPerPage;OceanRecipePage=-2;ResidentContextSelection=RecipeRow;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+   if(MoonfallOceanCrafting::MealYield(OceanRecipePage)>0&&Choice==3) {
     const bool bEligible=!IsRecentlyInCombatForAmbientAI() && FMath::IsFinite(Health)
       && FMath::IsFinite(MaxHealth) && Health>0.f && MaxHealth>0.f && Health<MaxHealth;
     const bool bAte=bEligible&&Preview->ConsumeProvision();
@@ -11844,7 +11846,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
    return bCrafted;
   }
-  if(Choice==3){OceanRecipePage=-2;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+  if(Choice==3){OceanRecipeListPage=0;OceanRecipePage=-2;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
   if(Choice==4) {
    const int32 Id=Preview->NextRegionalContract();
    const bool bDelivered=!IsRecentlyInCombatForAmbientAI()&&Preview->DeliverRegionalContract(Id);
