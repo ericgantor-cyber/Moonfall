@@ -1775,7 +1775,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     bBoss ? 24 : 16, TellColor, false, 0.12f, 0, bBoss ? 1.f + WarningScale : 1.f);
   if(bRangedCombatRole&&!LockedRangedAimPoint.ContainsNaN()){
    const FVector Muzzle=GetActorLocation()+GetActorForwardVector()*90.f+FVector(0.f,0.f,65.f);
-   const FColor RangedColor=bCasterCombatRole?FColor::Cyan:FColor::Orange;
+   // Projectile geometry is neutral unless its damage rule declares a defense cue.
+   const FColor RangedColor=FColor::White;
    DrawDebugLine(GetWorld(),Muzzle,LockedRangedAimPoint,RangedColor,false,0.12f,0,3.f);
    DrawDebugSphere(GetWorld(),LockedRangedAimPoint,bCasterCombatRole?24.f:15.f,12,
      RangedColor,false,0.12f,0,2.f);
@@ -1787,8 +1788,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     AttackRange * CurrentAttackRangeMultiplier, 24, TellColor, false, 0.12f, 0, 3.f * WarningScale,
     FVector(1.f,0.f,0.f), FVector(0.f,1.f,0.f), false);
   if (bDivineSignatureActive) {
-   const FColor DivineColor=DivineBossId==FName(TEXT("z_void_reaper"))?FColor::Purple:
-     DivineBossId==FName(TEXT("nyra_eclipse_queen"))?FColor::Cyan:FColor::Red;
+   // Divine footprint geometry describes space, not a dodge-only rule.
+   const FColor DivineColor=FColor::White;
    const FVector Marker=DivineSignatureCenter-FVector(0.f,0.f,55.f);
    if(DivineSignatureShape==MoonfallDivineAbilities::Shape::Radial){
     DrawDebugCircle(GetWorld(),Marker,DivineSignatureRadius,48,DivineColor,
@@ -1817,7 +1818,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(Label)DrawDebugString(GetWorld(),DivineSignatureCenter+FVector(0.f,0.f,120.f),
       UTF8_TO_TCHAR(Label),nullptr,FColor::White,0.12f,false);
   }
-  DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f,0.f,160.f), BossSpecialMove == 5 ? TEXT("SKYFALL SLAM") : (BossSpecialMove == 4 ? TEXT("SPINNING SWEEP") : (BossSpecialMove == 3 ? TEXT("DASH STRIKE") : (bComboSecondHitActive ? TEXT("COMBO FOLLOW-UP") : (BossSpecialMove == 2 ? TEXT("ECLIPSE SLAM") : (BossSpecialMove == 1 ? TEXT("MOON CLEAVE") : (CurrentAttackMultiplier > 2.f ? (bBoss ? TEXT("BOSS CRUSH") : TEXT("ELITE CRUSH")) : (CurrentAttackMultiplier > 1.5f ? TEXT("HEAVY") : (CurrentAttackRangeMultiplier > 1.f ? TEXT("SWEEP") : TEXT("STRIKE"))))))))), nullptr, FColor::Red, 0.12f, false);
+  DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f,0.f,160.f), BossSpecialMove == 5 ? TEXT("SKYFALL SLAM") : (BossSpecialMove == 4 ? TEXT("SPINNING SWEEP") : (BossSpecialMove == 3 ? TEXT("DASH STRIKE") : (bComboSecondHitActive ? TEXT("COMBO FOLLOW-UP") : (BossSpecialMove == 2 ? TEXT("ECLIPSE SLAM") : (BossSpecialMove == 1 ? TEXT("MOON CLEAVE") : (CurrentAttackMultiplier > 2.f ? (bBoss ? TEXT("BOSS CRUSH") : TEXT("ELITE CRUSH")) : (CurrentAttackMultiplier > 1.5f ? TEXT("HEAVY") : (CurrentAttackRangeMultiplier > 1.f ? TEXT("SWEEP") : TEXT("STRIKE"))))))))), nullptr, TellColor, 0.12f, false);
   return;
  }
  // Ordinary enemies investigate a recently seen hero rather than tracking
