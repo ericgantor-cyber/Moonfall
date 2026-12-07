@@ -1,6 +1,7 @@
 #include "MoonfallProfessionSavePolicy.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include <initializer_list>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallProfessionSaveTest,"Moonfall.Traversal.ProfessionSaveVerification",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FMoonfallProfessionSaveTest::RunTest(const FString& Parameters)
@@ -57,6 +58,26 @@ bool FMoonfallProfessionSaveTest::RunTest(const FString& Parameters)
   TestFalse(TEXT("Every altered word rejects verification"),SameLedger(Expected,Count,Actual,Count));
   --Actual[I];
  }
+ // Failed decodes must leave the live ledger untouched, even when the
+ // invalid word is near the end of the payload.
+ TestTrue(TEXT("Restore baseline before corruption checks"),Decoded.Decode(Expected,Count));
+ int Before[Count]={},After[Count]={};
+ Decoded.Encode(Before);
+ for(int Size : {0,LegacyCount-1,RegionalCount-1,CraftCount-1,GuardianCount-1,Count-1,Count+1}){
+  TestFalse(TEXT("Unsupported ledger length rejected"),Decoded.Decode(Expected,Size));
+  Decoded.Encode(After);
+  TestTrue(TEXT("Invalid length preserves live ledger"),SameLedger(Before,Count,After,Count));
+ }
+ for(int I=GuardianCount;I<Count;++I){
+  Actual[I]=-1;
+  TestFalse(TEXT("Negative field charge rejected"),Decoded.Decode(Actual,Count));
+  Decoded.Encode(After);
+  TestTrue(TEXT("Late corruption preserves live ledger"),SameLedger(Before,Count,After,Count));
+  Actual[I]=Expected[I];
+ }
+ TestFalse(TEXT("Null payload rejected"),Decoded.Decode(nullptr,Count));
+ Decoded.Encode(After);
+ TestTrue(TEXT("Null payload preserves live ledger"),SameLedger(Before,Count,After,Count));
  TestFalse(TEXT("Short readback rejected"),SameLedger(Expected,Count,Actual,Count-1));
  TestFalse(TEXT("Missing readback rejected"),SameLedger(Expected,Count,nullptr,Count));
  return true;
