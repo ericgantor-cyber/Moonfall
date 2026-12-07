@@ -15,13 +15,14 @@ namespace MoonfallOceanGathering
     constexpr float RegionalRenewalBonus(int Harvests,bool Mastered){
         return Mastered?5.f*(ToolTier(Harvests)-1):0.f;
     }
-    constexpr float SpecializedRecovery(int Harvests,int SpecialtyActions,bool Prepared,bool Mastered=false){
-        const float Seconds=RecoverySeconds(Harvests)-5.f*(ToolTier(SpecialtyActions)-1)-(Prepared?15.f:0.f)-RegionalRenewalBonus(Harvests,Mastered);
+    constexpr float SpecialistKitBonus(int SpecialtyActions,bool Specialist){return Specialist&&GatheringRank(SpecialtyActions)>=7?5.f:0.f;}
+    constexpr float SpecializedRecovery(int Harvests,int SpecialtyActions,bool Prepared,bool Mastered=false,bool Specialist=false){
+        const float Seconds=RecoverySeconds(Harvests)-5.f*(ToolTier(SpecialtyActions)-1)-(Prepared?15.f+SpecialistKitBonus(SpecialtyActions,Specialist):0.f)-RegionalRenewalBonus(Harvests,Mastered);
         return Seconds<30.f?30.f:Seconds;
     }
     // A supply is never consumed when the minimum renewal time already applies.
-    constexpr bool BenefitsFromKit(int Harvests,int SpecialtyActions,bool Mastered){
-        return SpecializedRecovery(Harvests,SpecialtyActions,true,Mastered)
+    constexpr bool BenefitsFromKit(int Harvests,int SpecialtyActions,bool Mastered,bool Specialist=false){
+        return SpecializedRecovery(Harvests,SpecialtyActions,true,Mastered,Specialist)
             <SpecializedRecovery(Harvests,SpecialtyActions,false,Mastered);
     }
     constexpr bool IsResource(int Id) { return Id>=0 && Id<NodeCount; }
@@ -48,9 +49,9 @@ namespace MoonfallOceanGathering
                 && std::isfinite(Now+RespawnSeconds) && Now+RespawnSeconds>Now
                 && Harvested[MaterialType(Id)]<MaxMaterialPerType;
         }
-        bool Collect(int Id,int Event,double Now,int EffectiveHarvests=-1,bool Prepared=false,int SpecialtyActions=0,bool Mastered=false) {
+        bool Collect(int Id,int Event,double Now,int EffectiveHarvests=-1,bool Prepared=false,int SpecialtyActions=0,bool Mastered=false,bool Specialist=false) {
             if(Event<0||Event>2||!Ready(Id,Now)) return false;
-            ReadyAt[Id]=Now+SpecializedRecovery(EffectiveHarvests<0?Materials():EffectiveHarvests,SpecialtyActions,Prepared,Mastered);
+            ReadyAt[Id]=Now+SpecializedRecovery(EffectiveHarvests<0?Materials():EffectiveHarvests,SpecialtyActions,Prepared,Mastered,Specialist);
             ++Harvested[MaterialType(Id)];
             return true;
         }
