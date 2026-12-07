@@ -310,6 +310,18 @@ int main(){
    const int Suggested=O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u);
    assert(Suggested>=0&&O::FormulaKnown(Suggested,0u)&&O::FormulaFamily(Suggested)==0);
    assert(!O::Quote(GatherWorkshop,Suggested,1,1,GatherStock,GatherGear,0u).Ready());
+   // Recipes needing fish can wait on a school even when all materials are ready.
+   assert(O::NeedsFish(Suggested));
+   MoonfallFishing::FSchoolStock RecipeBanks[10]{};
+   for(int I=0;I<MoonfallFishing::SchoolCount;++I){
+    RecipeBanks[0].Used[I]=MoonfallFishing::SchoolCapacity;
+    RecipeBanks[0].RecoverAt[I]=25;
+   }
+   assert(O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u,&RecipeBanks)==-1);
+   const auto FishWait=O::RecommendRenewingFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u,&RecipeBanks);
+   assert(FishWait.Recipe>=0&&FishWait.WaitSeconds==25);
+   assert(O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,1u<<3,0u,&RecipeBanks)>=0);
+
    for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id)GatherStock.ReadyAt[Id]=30;
    assert(O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u)==-1);
    GatherWorkshop.Provisions=O::ProvisionCapacity;
