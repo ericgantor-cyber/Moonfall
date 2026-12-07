@@ -6507,16 +6507,7 @@ void AMoonfallHeroPawn::OpenOptions() {
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (bResidentContextOpen || FocusedResident.IsValid()) { CloseResidentContext(); return; }
  // The bag is the sole exception: Esc/X closes it without opening Options.
- if (Health == 0.f && bInventoryOpen) {
-  bInventoryOpen=false;bCharacterStatsOpen=false;bCharacterRacePageOpen=false;
-  bCharacterRepPageOpen=false;bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
-  bInventoryScrollbarDragging=false;bRunePanelOpen=false;bRuneSearchPress=false;
-  ClearRingNavigationFocus();ClearRingPointerDrag();ClearMasterMenuFocus();
-  CloseInventorySearch();
-  if(IsValid(this)&&!IsActorBeingDestroyed())
-   if(auto* PC=Cast<APlayerController>(Controller))PC->bShowMouseCursor=false;
-  return;
- }
+ if (Health == 0.f && bInventoryOpen) { ToggleInventory(); return; }
  // The defeat screen owns other input until respawn; do not reopen other gameplay menus.
  if (Health <= 0.f || !FMath::IsFinite(Health)) return;
  if (bAtlasOpen) { ToggleAtlas(); return; }
