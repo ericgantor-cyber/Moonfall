@@ -188,6 +188,17 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
  TestFalse(TEXT("Full output rejects material plan"),PlanForgeMaterials(FullChainBag,High,1).Valid);
  TestFalse(TEXT("Invalid quantity rejects material plan"),PlanForgeMaterials(FullChainBag,Rune::Might,6).Valid);
  TestFalse(TEXT("Invalid output rejects material plan"),PlanForgeMaterials(FullChainBag,Rune::Empty,1).Valid);
+ for(int Limit=1;Limit<=10;++Limit)for(int Actions=0;Actions<=50;++Actions){
+  ForgeProgress Gated{};Gated.Crafts=Actions;Gated.RecipeRankLimit=Limit;
+  if(Gated.Rank()!=FMath::Min(Limit,1+Actions/5)){AddError(TEXT("Runecrafting discovery gate mismatch"));return false;}
+  for(int Id=1;Id<RuneCount;++Id){
+   Inventory Stock{};for(int R=1;R<RuneCount;++R)Stock.Counts[R]=15;
+   const auto Output=static_cast<Rune>(Id);
+   if(CanForge(Stock,Gated,9999,Output)!=(ForgeRecipe(Output).RequiredRank<=Gated.Rank())){
+    AddError(TEXT("Runecrafting recipe authorization mismatch"));return false;
+   }
+  }
+ }
  ForgeProgress RankProgress{};
  int PriorUnlocked=0;
  for(int Crafts=0;Crafts<=10000;++Crafts){
