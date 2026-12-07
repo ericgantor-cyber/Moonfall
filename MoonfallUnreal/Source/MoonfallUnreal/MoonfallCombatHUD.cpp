@@ -2474,6 +2474,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const int32 Unlocked=Hero->GetUnlockedRuneRecipeCount();
     const FString UnlockLine=NextUnlock>0?(Quote.Ready()&&Quote.NewRecipes>0?
         FString::Printf(TEXT("Recipes %d -> %d/%d (+%d)"),Unlocked,Unlocked+Quote.NewRecipes,RuneCount-1,Quote.NewRecipes):
+        NextUnlock>Hero->GetRunecraftingRecipeRankLimit()?FString::Printf(TEXT("Find rank recipe | Dungeon treasure (%d/9)"),Hero->GetRunecraftingRecipeRankLimit()-1):
         FString::Printf(TEXT("Recipes %d/%d | R%d in %d crafts"),Unlocked,RuneCount-1,NextUnlock,Hero->GetCraftsUntilJewelcraftingRank(NextUnlock))):
         FString::Printf(TEXT("Recipes %d/%d unlocked"),Unlocked,RuneCount-1);
     DrawText(UnlockLine,FLinearColor(0.78f,0.82f,0.94f),L+12.f,T+126.f,nullptr,Scale*0.65f);
@@ -2829,7 +2830,7 @@ void AMoonfallCombatHUD::DrawHUD()
    if (bProfessions) {
     const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
     if(IsValid(Preview)) {
-     const int32 Caught=Preview->GetOceanCatchCount(), Harvests=Preview->GetOceanMaterialCount();
+     const int32 Caught=Preview->GetEffectiveProfessionActions(0), Harvests=Preview->GetEffectiveProfessionActions(6);
      const TCHAR* ProfessionNames[]={TEXT("FISHING"),TEXT("HERBALISM"),TEXT("MINING"),
       TEXT("COOKING"),TEXT("ALCHEMY"),TEXT("SMITHING"),TEXT("GATHERING")};
      static_assert(UE_ARRAY_COUNT(ProfessionNames)==MoonfallProfessionProgress::TrackCount,"Profession tracks agree");
@@ -2839,6 +2840,7 @@ void AMoonfallCombatHUD::DrawHUD()
       Progress[Id]=Preview->GetProfessionProgress(Id);
       const auto& P=Progress[Id];
       RankLines[Id]=P.Maxed()?FString::Printf(TEXT("%s %d/10 | MAX"),ProfessionNames[Id],P.Rank):
+       P.RecipeRequired?FString::Printf(TEXT("%s %d/10 | FIND RECIPE"),ProfessionNames[Id],P.Rank):
        FString::Printf(TEXT("%s %d/10 | %d/%d"),ProfessionNames[Id],P.Rank,P.WithinRank,P.Required);
       if(Id==3) RankLines[Id]+=FString::Printf(TEXT(" | meals %d"),Preview->GetProvisions());
      }
