@@ -553,6 +553,22 @@ int main(){
     }
    }
   }
+  // Every profession supports cyclic jumps across learned recipe ranks.
+  for(int Family=0;Family<O::FamilyCount;++Family)
+   for(int Limit=1;Limit<=10;++Limit)
+    for(unsigned Mask:{0u,1u,1023u}){
+     int Id=O::FormulaId(Family,0);
+     if(Limit==1){assert(O::BrowseNextLearnedTier(Id,Limit,Mask)==-1);continue;}
+     for(int Step=0;Step<Limit;++Step){
+      const int Current=O::FormulaRank(Id);
+      const int Next=O::BrowseNextLearnedTier(Id,Limit,Mask);
+      assert(O::Generated(Next)&&O::FormulaFamily(Next)==Family);
+      assert(O::FormulaKnown(Next,Mask)&&O::FormulaRank(Next)==Current%Limit+1);
+      Id=Next;
+     }
+    }
+  assert(O::BrowseNextLearnedTier(-1,10,1023u)==-1);
+  assert(O::BrowseNextLearnedTier(O::FormulaId(0,0),11,1023u)==-1);
   assert(O::BrowseLearnedRank(-1,1,1,0u)==-1);
   assert(O::BrowseLearnedRank(O::FormulaId(0,0),1,0,0u)==-1);
  }
