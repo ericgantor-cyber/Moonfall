@@ -73,6 +73,39 @@ int main(){
   W.Spent[0]=101;
   assert(O::RecommendFormula(3,10,10,W,C,Gear)==-1);
  }
+ // Every learned treasure formula competes with ordinary recipes, and
+ // no undiscovered formula can be recommended even with unlimited stock.
+ {
+  namespace O=MoonfallOceanCrafting;
+  for(int Family=0;Family<O::FamilyCount;++Family)
+   for(int Rank:{1,4,7,10})for(unsigned Mask:{0u,341u,682u,1023u})
+    for(int Stock:{8,40,100}){
+     MoonfallOceanGathering::FCollection C{};
+     MoonfallAquaticRewards::FSessionGear Gear{};
+     O::FWorkshop W{};
+     for(int I=0;I<4;++I)C.Harvested[I]=Stock;
+     C.Fish[0]=10;
+     const int Selected=O::RecommendFormula(Family,Rank,10,W,C,Gear,Mask);
+     int Output=0,Cost=0;
+     if(Selected>=0){
+      assert(O::FormulaKnown(Selected,Mask)&&O::FormulaRank(Selected)<=Rank);
+      const auto Q=O::Quote(W,Selected,Rank,10,C,Gear,Mask);
+      assert(Q.Ready()&&O::FormulaFamily(Selected)==Family);
+      Output=Q.OutputPerCraft*Q.Available;
+      for(int I=0;I<4;++I)Cost+=O::MaterialCost(Selected,I)*Q.Available;
+     }
+     for(int Source=0;Source<O::TreasureSources;++Source){
+      const int R=O::TreasureFormula(Family,Source);
+      const auto Q=O::Quote(W,R,Rank,10,C,Gear,Mask);
+      if(!Q.Ready())continue;
+      int OtherCost=0;for(int I=0;I<4;++I)OtherCost+=O::MaterialCost(R,I)*Q.Available;
+      const int OtherOutput=Q.OutputPerCraft*Q.Available;
+      assert(Output>OtherOutput||(Output==OtherOutput&&(Cost<OtherCost||(Cost==OtherCost&&Selected<=R))));
+     }
+     assert(W.Bait==0&&W.CookingCrafts==0&&W.AlchemyCrafts==0&&W.SmithingCrafts==0);
+     for(int I=0;I<4;++I)assert(W.Spent[I]==0);
+    }
+ }
  // Compare the optimized selector with the authoritative quote for each output.
  for(int Rank:{1,4,7,10})for(int Quantity:{1,3,5}){
   Inventory Stock{};
