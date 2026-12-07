@@ -11834,13 +11834,14 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
     const int32 Count=Preview->GetOceanRecipeBatchCount(OceanRecipePage);
     const bool bCrafted=!IsRecentlyInCombatForAmbientAI()&&Preview->CraftOceanRecipeBatch(OceanRecipePage,Count);
     ResidentFeedbackMessage=bCrafted?FString::Printf(TEXT("Completed %d crafts."),Count):
-      FString(TEXT("Batch needs at least 2 crafts, room and no combat."));
+      IsRecentlyInCombatForAmbientAI()?FString(TEXT("Cannot craft in combat")):Preview->CanCraftOceanRecipe(OceanRecipePage)?FString(TEXT("Batch needs at least 2 crafts")):Preview->GetOceanRecipeBlocker(OceanRecipePage);
     ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
     return bCrafted;
    }
    if(Choice!=0||OceanRecipePage>=MoonfallOceanCrafting::RecipeCount)return false;
    const bool bCrafted=!IsRecentlyInCombatForAmbientAI() && Preview->CraftOceanRecipe(OceanRecipePage);
-   ResidentFeedbackMessage=bCrafted?TEXT("Recipe crafted."):TEXT("Need reagents, eligible gear or room; no combat.");
+   ResidentFeedbackMessage=bCrafted?FString(TEXT("Recipe crafted.")):IsRecentlyInCombatForAmbientAI()?FString(TEXT("Cannot craft in combat")):Preview->GetOceanRecipeBlocker(OceanRecipePage);
+   if(ResidentFeedbackMessage.IsEmpty())ResidentFeedbackMessage=TEXT("Craft unavailable");
    ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
    return bCrafted;
   }
