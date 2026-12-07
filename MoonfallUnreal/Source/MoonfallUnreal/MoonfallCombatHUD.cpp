@@ -2967,19 +2967,19 @@ void AMoonfallCombatHUD::DrawHUD()
       if(Id==5) RankLines[Id]+=FString::Printf(TEXT(" | %d%% bait saved"),Preview->GetBaitPreservationPercent());
      }
      // Show a compact roadmap without revealing undiscovered formula names.
-     const auto RoadmapLabel=[](const TCHAR* Name,const MoonfallProfessionProgress::FMasteryRoadmap& M){
+     const auto RoadmapLabel=[](const TCHAR* Name,const TCHAR* ResearchUnit,const MoonfallProfessionProgress::FMasteryRoadmap& M){
       if(!M.Valid)return FString::Printf(TEXT("%s | unavailable"),Name);
       if(M.TargetRank==0)return FString::Printf(TEXT("%s R10 | MAX"),Name);
-      FString Line=FString::Printf(TEXT("%s R%d>%d | %dA %dF"),Name,M.CurrentRank,M.TargetRank,M.ActionsLeft,M.FoliosLeft);
+      FString Line=FString::Printf(TEXT("%s R%d>%d | %dA %d%s"),Name,M.CurrentRank,M.TargetRank,M.ActionsLeft,M.FoliosLeft,ResearchUnit);
       if(M.BankedRanks>0)Line+=FString::Printf(TEXT(" | +%d bank"),M.BankedRanks);
       return Line;
      };
      FString MasteryLines[MoonfallProfessionProgress::TrackCount];
      const int32 RankLimit=MoonfallProfessionProgress::RecipeRankLimit(Preview->GetDiscoveredProfessionRecipes());
      for(int32 Id=0;Id<MoonfallProfessionProgress::TrackCount;++Id)
-      MasteryLines[Id]=RoadmapLabel(ProfessionNames[Id],MoonfallProfessionProgress::MasteryRoadmap(Preview->GetProfessionActions(Id),Id==0?3:4,RankLimit));
+      MasteryLines[Id]=RoadmapLabel(ProfessionNames[Id],TEXT("F"),MoonfallProfessionProgress::MasteryRoadmap(Preview->GetProfessionActions(Id),Id==0?3:4,RankLimit));
      const auto RuneProgress=Hero->GetRunecraftingProgress();
-     const FString RuneMastery=RoadmapLabel(TEXT("RUNES"),MoonfallProfessionProgress::MasteryRoadmap(RuneProgress.Crafts,5,RuneProgress.RecipeRankLimit));
+     const FString RuneMastery=RoadmapLabel(TEXT("RUNES"),TEXT("T"),RuneProgress.Valid()?MoonfallProfessionProgress::MasteryRoadmap(RuneProgress.Crafts,5,RuneProgress.RecipeRankLimit):MoonfallProfessionProgress::FMasteryRoadmap{});
      const int32 Pieces=Preview->GetGrottoSetPieces();
      const TCHAR* GearRarities[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
      const auto GearLabel=[&](int32 Piece) {
@@ -2994,7 +2994,7 @@ void AMoonfallCombatHUD::DrawHUD()
      };
      const FString Lines[]={
       RankLines[0],RankLines[1],RankLines[2],RankLines[3],RankLines[4],RankLines[5],RankLines[6],
-      TEXT("MASTERY ROADMAP | A: actions F: folios"),
+      TEXT("MASTERY ROADMAP | A actions F folios T treasure"),
       MasteryLines[0],MasteryLines[1],MasteryLines[2],MasteryLines[3],MasteryLines[4],MasteryLines[5],MasteryLines[6],RuneMastery,
       FString::Printf(TEXT("Folios %d/9 | Wreck %d/2 Cave %d/2 Grotto %d/6"),FMath::Min(9,Preview->GetDiscoveredProfessionRecipes()),Preview->GetWreckDiscoveryCount(),Preview->GetCaveDiscoveryCount(),Preview->GetGrottoClaimCount()),
       FString::Printf(TEXT("Species %d/3 | Trophies %d"),Preview->GetDiscoveredFishSpecies(),Preview->GetTrophyCatchCount()),
