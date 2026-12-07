@@ -347,10 +347,13 @@ namespace MoonfallOceanCrafting
         }
         int FirstAvailableFish(const MoonfallOceanGathering::FCollection& C) const {
             if(C.Catches()<0)return -1;
-            int FishId=-1;
+            // Use the largest remaining stack first, retaining a stable
+            // species order for ties. Trophy records are independent of stock.
+            int FishId=-1,BestStock=0;
             for(int I=0;I<3;++I) {
-                if(RemainingSpecies(I,C)<0) return -1;
-                if(FishId<0&&FishSpent[I]<C.Species(I)) FishId=I;
+                const int Stock=RemainingSpecies(I,C);
+                if(Stock<0)return -1;
+                if(Stock>BestStock){FishId=I;BestStock=Stock;}
             }
             return FishId;
         }
