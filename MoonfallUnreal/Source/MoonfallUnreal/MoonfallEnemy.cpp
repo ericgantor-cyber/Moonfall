@@ -470,6 +470,58 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
  DisplayedDivineWingPhase=Phase;
 }
 
+void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion)
+{
+ const bool bShow=bActive&&!bReduceMotion&&bBoss&&IsValid(DivineOrnament)&&
+    DivineOrnament->IsVisible()&&FMath::IsFinite(Health)&&Health>0.f&&
+    !IsActorBeingDestroyed()&&GetNetMode()!=NM_DedicatedServer&&
+    ActorHasTag(FName(TEXT("MoonfallDivineEmberPreview")));
+ const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
+ if(!bShow||!FMath::IsFinite(Now)||Now<0.f)
+ {
+  if(IsValid(DivineEmbers))DivineEmbers->SetVisibility(false);
+  return;
+ }
+ UMaterialInterface* Material=DivineOrnament->GetMaterial(0);
+ if(!IsValid(Material))return;
+ if(!IsValid(DivineEmbers))
+ {
+  if(!IsValid(AttackTellMarker)||!IsValid(AttackTellMarker->GetStaticMesh()))return;
+  DivineEmbers=NewObject<UInstancedStaticMeshComponent>(this,TEXT("DivineCrownEmbers"));
+  if(!IsValid(DivineEmbers))return;
+  DivineEmbers->SetupAttachment(DivineOrnament);
+  DivineEmbers->SetStaticMesh(AttackTellMarker->GetStaticMesh());
+  DivineEmbers->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  DivineEmbers->SetCollisionResponseToAllChannels(ECR_Ignore);
+  DivineEmbers->SetGenerateOverlapEvents(false);
+  DivineEmbers->SetCanEverAffectNavigation(false);
+  DivineEmbers->SetCastShadow(false);
+  DivineEmbers->SetMaterial(0,Material);
+  AddInstanceComponent(DivineEmbers);
+  DivineEmbers->RegisterComponent();
+ }
+ if(DivineEmbers->GetMaterial(0)!=Material)DivineEmbers->SetMaterial(0,Material);
+ const int32 Phase=FMath::Clamp(BossPhase,1,4);
+ const int32 Count=4+2*Phase;
+ if(DivineEmbers->GetInstanceCount()!=Count)
+ {
+  DivineEmbers->ClearInstances();
+  for(int32 I=0;I<Count;++I)DivineEmbers->AddInstance(FTransform::Identity);
+ }
+ const float Clock=FMath::Fmod(Now,120.f);
+ for(int32 I=0;I<Count;++I)
+ {
+  const float Angle=2.f*PI*float(I)/float(Count)+Clock*0.45f;
+  const float Rise=FMath::Fmod(Clock*0.5f+float(I)/float(Count),1.f);
+  const float Radius=28.f+8.f*Rise;
+  const FVector Position(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,10.f+Rise*45.f);
+  const float Size=0.025f+0.015f*(1.f-Rise);
+  const FTransform Pose(FRotator(0.f,Angle*180.f/PI,0.f),Position,FVector(Size,Size,Size*2.f));
+  DivineEmbers->UpdateInstanceTransform(I,Pose,false,I==Count-1,true);
+ }
+ DivineEmbers->SetVisibility(true);
+}
+
 void AMoonfallEnemy::RefreshDivineOrnament()
 {
  if(!IsValid(DivineOrnament))return;
@@ -918,6 +970,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   if (Health <= 0.0f) {
    RefreshDivineWings(false);
+   RefreshDivineEmbers(false,true);
    if(IsValid(DivineOrnament))DivineOrnament->SetVisibility(false);
    // Clear optional divine effects before death callbacks and animation.
    if (bBoss && GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig) &&
@@ -1054,6 +1107,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const auto ClearDivinePresentation = [this]()
  {
   RefreshDivineWings(false);
+  RefreshDivineEmbers(false,true);
   if (!bBoss || GetNetMode()==NM_DedicatedServer || !IsValid(CharacterRig) ||
       MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))==MoonfallDivineAbilities::God::None) return;
   for (const FName Control : {FName(TEXT("Divine.AuraStrength")),
@@ -1131,6 +1185,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  RefreshDivineWings(true,SafeAIDelta,Hero->bReduceMotion);
+ RefreshDivineEmbers(true,Hero->bReduceMotion);
  // Periodic effects may kill through the shared defeat pipeline, but do
  // not stagger, consume wards or build posture and on-hit resources.
  if(HasAuthority()&&(ElementPeriodic.Burn.Remaining>0||ElementPeriodic.Poison.Remaining>0||ElementPeriodic.Frost.Remaining>0)){
