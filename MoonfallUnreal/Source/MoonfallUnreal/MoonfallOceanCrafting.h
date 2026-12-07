@@ -525,12 +525,16 @@ namespace MoonfallOceanCrafting
     // Explicit smart selection considers affordable batches and recovered
     // treasure formulas. Bound work to 50 ordinary and 10 treasure candidates,
     // quote each distinct recipe once, and never mutate inventory.
+    // Only processing professions gain training from these recipes.
+    constexpr int TrainingPriority(int Family,int Available,int Target){
+        return Family>=0&&Family<=2&&Target>0&&Available>0?(Available<Target?Available:Target):0;
+    }
     inline int RecommendFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
-        const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,unsigned Discoveries=1023u){
+        const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,unsigned Discoveries=1023u,int TrainingTarget=0){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return -1;
         int Stock[4]{};
         for(int I=0;I<4;++I){Stock[I]=W.RemainingMaterial(I,C);if(Stock[I]<0)return -1;}
-        int Best=-1,BestOutput=0,BestCost=0;
+        int Best=-1,BestOutput=0,BestCost=0,BestTraining=0;
         int Seen[10*MaxBatchCrafts+TreasureSources]{};
         int SeenCount=0;
         const auto Consider=[&](int R){
@@ -542,8 +546,9 @@ namespace MoonfallOceanCrafting
             if(!Q.Ready())return;
             const int Output=Q.BatchOutput();
             int Cost=0;for(int I=0;I<4;++I)Cost+=MaterialCost(R,I)*Q.Available;
-            if(Output>BestOutput||(Output==BestOutput&&(Cost<BestCost||(Cost==BestCost&&R<Best)))){
-                Best=R;BestOutput=Output;BestCost=Cost;
+            const int Training=TrainingPriority(Family,Q.Available,TrainingTarget);
+            if(Training>BestTraining||(Training==BestTraining&&(Output>BestOutput||(Output==BestOutput&&(Cost<BestCost||(Cost==BestCost&&R<Best)))))){
+                Best=R;BestOutput=Output;BestCost=Cost;BestTraining=Training;
             }
         };
         for(int Tier=1;Tier<=Rank;++Tier){
