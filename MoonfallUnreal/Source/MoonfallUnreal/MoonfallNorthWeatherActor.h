@@ -50,7 +50,7 @@ public:
  TObjectPtr<UPointLightComponent> WeatherLight;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  TObjectPtr<UTextRenderComponent> WeatherText;
- // Maximum 18 noncolliding cube flakes/streaks, updated on one shared timer.
+ // Maximum 48 noncolliding cube flakes/streaks, updated on one shared timer.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  TObjectPtr<UInstancedStaticMeshComponent> WeatherParticles;
 private:
