@@ -13,9 +13,13 @@ namespace MoonfallOceanGathering
     constexpr float RecoverySeconds(int Harvests) { return RespawnSeconds-10.f*(ToolTier(Harvests)-1); }
     // Specialization improves renewal without creating extra materials or XP.
     constexpr float RegionalRenewalBonus(int Harvests,bool Mastered){
-        return Mastered?5.f*(ToolTier(Harvests)-1):0.f;
+        const int Tier=ToolTier(Harvests)-1;
+        return !Mastered?0.f:Tier==3?20.f:Tier==2?12.f:Tier==1?5.f:0.f;
     }
-    constexpr float SpecialistKitBonus(int SpecialtyActions,bool Specialist){return Specialist&&GatheringRank(SpecialtyActions)>=7?5.f:0.f;}
+    constexpr float SpecialistKitBonus(int SpecialtyActions,bool Specialist){
+        const int Tier=ToolTier(SpecialtyActions)-1;
+        return !Specialist?0.f:Tier==3?8.f:Tier==2?5.f:Tier==1?2.f:0.f;
+    }
     constexpr float SpecializedRecovery(int Harvests,int SpecialtyActions,bool Prepared,bool Mastered=false,bool Specialist=false){
         const float Seconds=RecoverySeconds(Harvests)-5.f*(ToolTier(SpecialtyActions)-1)-(Prepared?15.f+SpecialistKitBonus(SpecialtyActions,Specialist):0.f)-RegionalRenewalBonus(Harvests,Mastered);
         return Seconds<30.f?30.f:Seconds;
@@ -27,7 +31,7 @@ namespace MoonfallOceanGathering
     }
     constexpr bool IsResource(int Id) { return Id>=0 && Id<NodeCount; }
     constexpr int ResourceProvince(int Id){return IsResource(Id)&&Id>=BaseNodeCount?(Id-BaseNodeCount)/4:-1;}
-    static_assert(RegionalRenewalBonus(36,true)==15.f&&RegionalRenewalBonus(36,false)==0.f);
+    static_assert(RegionalRenewalBonus(36,true)==20.f&&RegionalRenewalBonus(36,false)==0.f);
     static_assert(SpecializedRecovery(36,36,true,true)==30.f);
     constexpr int MaterialType(int Id) { return IsResource(Id)?Id%4:-1; }
     constexpr bool CanCollect(int Id,bool Swimming,bool /*Grounded*/,bool Manual) {
