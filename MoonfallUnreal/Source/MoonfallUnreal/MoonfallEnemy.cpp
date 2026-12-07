@@ -146,8 +146,8 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
   return;
  }
  // A tall red marker and a wide blue marker remain distinguishable without color.
- const FVector Scale(Profile.Width * Growth * (bBlueParry?1.35f:1.f),
-     Profile.Depth * Growth, Profile.Height * Growth * (bRedDodge?1.6f:1.f));
+ const auto CueProfile=MoonfallAttackTellVisual::DefenseProfile(Profile,Defense);
+ const FVector Scale(CueProfile.Width*Growth,CueProfile.Depth*Growth,CueProfile.Height*Growth);
  // Allocate only on warning startup, never on the class default object.
  // Reuse this component-local material on subsequent attacks.
  UMaterialInstanceDynamic* CueMaterial=Cast<UMaterialInstanceDynamic>(AttackTellMarker->GetMaterial(0));
@@ -162,7 +162,7 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
       && !ExistingColor.Equals(Cue)) CueMaterial->SetVectorParameterValue(ColorParameter,Cue);
  }
  const FVector Location(0.f, 0.f, 107.f + (bReduceMotion ? 0.f : 14.f * Progress));
- const FRotator Rotation(0.f, bReduceMotion ? 0.f : Profile.YawDegrees * Progress, 0.f);
+ const FRotator Rotation(0.f, bReduceMotion ? 0.f : CueProfile.YawDegrees * Progress, 0.f);
  if (!AttackTellMarker->GetRelativeScale3D().Equals(Scale, KINDA_SMALL_NUMBER))
   AttackTellMarker->SetRelativeScale3D(Scale);
  if (!AttackTellMarker->GetRelativeLocation().Equals(Location, KINDA_SMALL_NUMBER))
