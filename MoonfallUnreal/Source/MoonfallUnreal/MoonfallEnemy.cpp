@@ -971,19 +971,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Optional authored boss material communicates the current phase without
   // playing a montage, changing attack timing, or replacing any base art.
   // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
-  const int32 VisualPhaseCount=MoonfallDivineAbilities::FormCount(
-    MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString())));
+  const auto VisualGod=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+  const int32 VisualPhaseCount=MoonfallDivineAbilities::FormCount(VisualGod);
   if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=VisualPhaseCount)
   {
    static const FName PhaseControl(TEXT("Combat.BossPhase"));
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
     CharacterRig->SetRigMaterialScalar(PhaseControl, float(BossPhase-1)/float(VisualPhaseCount-1));
   }
-  // Z and Nyra retain their original meshes and materials. Only explicitly
-  // authored rig controls receive non-flashing, normalized presentation data.
+  // All catalog gods retain original meshes and materials. Catalog identity
+  // is presentation-only: it never enables Dom's live combat scheduler.
   if (bBoss && bVisualEligible && FMath::IsFinite(Now) &&
-      (DivineBossId==FName(TEXT("z_void_reaper")) ||
-       DivineBossId==FName(TEXT("nyra_eclipse_queen"))))
+      VisualGod!=MoonfallDivineAbilities::God::None)
   {
    static const FName AuraControl(TEXT("Divine.AuraStrength"));
    static const FName CastControl(TEXT("Divine.SignatureActive"));
