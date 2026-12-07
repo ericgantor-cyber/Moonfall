@@ -4574,7 +4574,7 @@ void AMoonfallCombatHUD::DrawHUD()
       const bool bActiveSpecies=Cycle.Valid&&Cycle.Activity==School.Species;
       const FLinearColor SchoolInk=bActiveSpecies?FLinearColor(.96f,.79f,.38f):FLinearColor(.44f,.88f,.91f);
       DrawRect(SchoolInk,Screen.X-9.f,Screen.Y-2.f,18.f,4.f);
-      DrawText(FString(SpeciesNames[School.Species]),SchoolInk,Screen.X-32.f,Screen.Y-18.f,nullptr,0.65f);
+      DrawText(FString::Printf(TEXT("%s %d/%d"),SpeciesNames[School.Species],School.Remaining,MoonfallFishing::SchoolCapacity),SchoolInk,Screen.X-42.f,Screen.Y-18.f,nullptr,0.65f);
      }
     }
    }
