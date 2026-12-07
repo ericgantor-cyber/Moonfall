@@ -112,6 +112,19 @@ public:
  int32 GetRegionalHarvestBonus()const{
   return int32(MoonfallOceanGathering::RegionalRenewalBonus(GetEffectiveProfessionActions(6),true));
  }
+ // Transient notice, derived only from successful gathering transactions.
+ FString LastGatheringAdvancement;
+ float LastGatheringAdvancementAt=-1000.f;
+ FString GatheringAdvancement(int32 Track,int32 Before) const {
+  using namespace MoonfallProfessionProgress;
+  const int After=GetProfessionActions(Track),Found=GetDiscoveredProfessionRecipes();
+  const auto Gain=TrainingGain(Track,Before,After,Found);
+  if(!Gain.Valid||Gain.Actions<=0)return FString();
+  const TCHAR* Names[]={TEXT("Fishing"),TEXT("Herbalism"),TEXT("Mining"),TEXT("Cooking"),TEXT("Alchemy"),TEXT("Smithing"),TEXT("Gathering")};
+  if(Gain.RankAfter>Gain.RankBefore)return FString::Printf(TEXT("%s rank %d"),Names[Track],Gain.RankAfter);
+  if(NewlyBanked(Track,Before,After,Found))return FString::Printf(TEXT("%s: find rank folio"),Names[Track]);
+  return FString();
+ }
  bool CollectOceanResource(int32 Id) {
   if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!MoonfallOceanGathering::IsResource(Id))return false;
   const int32 Material=MoonfallOceanGathering::MaterialType(Id);
@@ -119,8 +132,18 @@ public:
   const bool bMastered=Regions.Complete(Province);
   const int32 General=GetEffectiveProfessionActions(6),Specialty=GetOceanSpecialtyActions(Material);
   const int32 Kit=MoonfallOceanGathering::BenefitsFromKit(General,Specialty,bMastered)?Workshop.AvailableFieldKit(Material):-1;
+  const int32 Track=Material==0?1:2;
+  const int32 BeforeGeneral=GetProfessionActions(6),BeforeSpecialty=GetProfessionActions(Track);
   const bool OK=Gathering.Collect(Id,GetOceanActivity(),GetWorld()->GetTimeSeconds(),General,Kit>=0,Specialty,bMastered);
-  if(OK){if(Kit>=0)Workshop.UseFieldKit(Kit);if(Province>=0)Regions.Gather(Province);bProfessionDirty=true;}
+  if(OK){
+   if(Kit>=0)Workshop.UseFieldKit(Kit);
+   if(Province>=0)Regions.Gather(Province);
+   bProfessionDirty=true;
+   FString Notice=GatheringAdvancement(Track,BeforeSpecialty);
+   const FString GeneralNotice=GatheringAdvancement(6,BeforeGeneral);
+   if(!GeneralNotice.IsEmpty()){if(!Notice.IsEmpty())Notice+=TEXT(" | ");Notice+=GeneralNotice;}
+   if(!Notice.IsEmpty()){LastGatheringAdvancement=Notice;LastGatheringAdvancementAt=GetWorld()->GetTimeSeconds();}
+  }
   return OK;
  }
  int32 GetFieldKitStock(int32 Type)const{return Workshop.FieldStock(Type);}
@@ -141,12 +164,17 @@ public:
   const int32 Bonus=MoonfallRegionalFishing::TrophyBonus(Province,Rank,bSchool)+(bSchool&&Regions.Complete(Province)?2:0);
   const bool bTrophy=FMath::RandRange(0,99)<MoonfallFishing::TrophyChance(GetEffectiveProfessionActions(0),bSchool,Event,bBait)+Bonus;
   const int32 Legendary=bSchool?MoonfallFishing::LegendarySpecies(GetEffectiveProfessionActions(0),SchoolId,Event,FMath::RandRange(0,99),bBait):-1;
+  const int32 BeforeCatch=GetProfessionActions(0);
   const bool bCaught=Gathering.Catch(Event,FMath::RandRange(0,99),bSchool?MoonfallFishing::SchoolSpecies(SchoolId):MoonfallRegionalFishing::Preferred(Province,Rank),bTrophy,Legendary);
   if(bCaught&&bBait){
    const int32 SmithRank=GetProfessionRank(5);
    if(GetBaitPreservationPercent()==0||!MoonfallProfessionProgress::PreserveBait(SmithRank,FMath::RandRange(0,99)))Workshop.UseBait();
   }
-  if(bCaught) Regions.Fish(Province);
+  if(bCaught){
+   Regions.Fish(Province);
+   const FString Notice=GatheringAdvancement(0,BeforeCatch);
+   if(!Notice.IsEmpty()){LastGatheringAdvancement=Notice;LastGatheringAdvancementAt=GetWorld()->GetTimeSeconds();}
+  }
   bProfessionDirty|=bCaught;
   return bCaught;
  }
