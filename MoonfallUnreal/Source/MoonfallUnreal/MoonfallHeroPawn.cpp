@@ -11965,7 +11965,12 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
     OceanGeneratedRecipe=Suggested;
    }
    else if(Choice==6){
-    const int32 Next=BrowseLearnedRank(OceanGeneratedRecipe,4000,LearnedRank,DiscoveryMask);if(Next>=0)OceanGeneratedRecipe=Next;
+    const int32 Next=BrowseNextLearnedTier(OceanGeneratedRecipe,LearnedRank,DiscoveryMask);
+    if(Next<0){
+     ResidentFeedbackMessage=TEXT("No other learned recipe rank for this profession.");
+     ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;
+    }
+    OceanGeneratedRecipe=Next;
    }
    else if(Choice==7){
     const int32 Next=BrowseProfession(OceanGeneratedRecipe);
