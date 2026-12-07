@@ -54,6 +54,12 @@ bool FMoonfallAquaticTacticsTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Other delay cannot prolong retreat"),ResolvedRecovery(10.0,13.0,12.0));
     TestFalse(TEXT("Exact expiry resumes pursuit"),ResolvedRecovery(12.0,12.0,12.0));
     TestFalse(TEXT("Invalid clock cannot recover"),ResolvedRecovery(NaN,12.0,12.0));
+    TestTrue(TEXT("Brief flinch preserves longer resolved recovery"),PreserveRecoveryDuringFlinch(10.0,12.0,12.0,10.35,false));
+    TestTrue(TEXT("Equal deadline preserves recovery"),PreserveRecoveryDuringFlinch(10.0,12.0,12.0,12.0,false));
+    TestFalse(TEXT("Longer independent delay supersedes recovery"),PreserveRecoveryDuringFlinch(10.0,12.0,12.0,12.1,false));
+    TestFalse(TEXT("Posture break supersedes recovery"),PreserveRecoveryDuringFlinch(10.0,12.0,12.0,10.35,true));
+    TestFalse(TEXT("Acquisition delay is not preserved as recovery"),PreserveRecoveryDuringFlinch(10.0,12.0,-1.0,10.35,false));
+    TestFalse(TEXT("Invalid flinch deadline"),PreserveRecoveryDuringFlinch(10.0,12.0,12.0,NaN,false));
     TestTrue(TEXT("Brief lost sight permits investigation"),MayInvestigate(true,false,10.5,10.0));
     TestFalse(TEXT("Expired sight memory"),MayInvestigate(true,false,11.5,10.0));
     TestFalse(TEXT("No investigation outside engagement"),MayInvestigate(false,false,10.5,10.0));
