@@ -555,6 +555,42 @@ namespace MoonfallOceanCrafting
         }
         return Best;
     }
+    // A gathering trip groups all missing materials available in one known
+    // region. Count only immediately harvestable nodes, never future yields.
+    struct FRegionalSupplyPlan {
+        int Province=-2,ReadyUnits=0,MissingUnits=0,ReadyTypes=0;
+        int Ready[4]{};
+        constexpr bool Complete()const{return MissingUnits>0&&ReadyUnits==MissingUnits;}
+    };
+    inline FRegionalSupplyPlan PlanRegionalSupplies(const FBatchRequirements& Need,
+        const MoonfallOceanGathering::FCollection& C,double Now,unsigned Visited,int Preferred=-2){
+        FRegionalSupplyPlan Best{};
+        if(!Need.Valid||!std::isfinite(Now)||Now<0.0)return Best;
+        int Total=0;
+        for(int I=0;I<4;++I){
+            if(Need.Missing[I]<0||Need.Missing[I]>MaxBatchCrafts*ExpandedRadix)return Best;
+            Total+=Need.Missing[I];
+        }
+        if(Total==0)return Best;
+        for(int Province=-1;Province<9;++Province){
+            if(Province>=0&&!(Visited&(1u<<Province)))continue;
+            FRegionalSupplyPlan Candidate{};
+            Candidate.Province=Province;Candidate.MissingUnits=Total;
+            for(int I=0;I<4;++I){
+                if(Need.Missing[I]==0)continue;
+                const int Stock=C.MaterialRenewal(I,Now,Province).ReadyNodes;
+                Candidate.Ready[I]=Stock<Need.Missing[I]?Stock:Need.Missing[I];
+                Candidate.ReadyUnits+=Candidate.Ready[I];
+                Candidate.ReadyTypes+=int(Candidate.Ready[I]>0);
+            }
+            if(Candidate.ReadyUnits<=0)continue;
+            const bool Better=Candidate.ReadyUnits>Best.ReadyUnits||
+                (Candidate.ReadyUnits==Best.ReadyUnits&&
+                 ((Province==Preferred)!=(Best.Province==Preferred)?Province==Preferred:Candidate.ReadyTypes>Best.ReadyTypes));
+            if(Better)Best=Candidate;
+        }
+        return Best;
+    }
     constexpr int BatchOutputYield(int Recipe){
         return FieldFormula(Recipe)?FieldYield(Recipe):BaitYield(Recipe)>0?BaitYield(Recipe):MealYield(Recipe)>0?MealYield(Recipe):TonicYield(Recipe);
     }
