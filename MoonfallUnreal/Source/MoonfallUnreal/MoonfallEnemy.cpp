@@ -430,7 +430,14 @@ void AMoonfallEnemy::ShowDivineFootprint()
  DivineFootprintMesh->SetVisibility(DivineFootprintMesh->GetInstanceCount()>0);
 }
 
+void AMoonfallEnemy::ClearCommittedSupportAction() {
+ bSupportCastCommitted=false;
+ bSupportWardCommitted=false;
+ LockedSupportTarget.Reset();
+}
+
 void AMoonfallEnemy::CancelDivineSignature() {
+ ClearCommittedSupportAction();
  ClearDivineFootprint();
  if (!bDivineSignatureActive) return;
  // Blueprint events are synchronous and may inspect this actor. Publish
@@ -465,6 +472,7 @@ void AMoonfallEnemy::ApplyPostureDamage(float Amount) {
  const float VulnerabilitySeconds = bBoss ? 1.5f : (bElite ? 2.f : 2.5f);
  PostureBrokenUntil = Now + VulnerabilitySeconds;
  CancelDivineSignature();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  bPostureFinisherAvailable = true;
  PostureBreakCount = FMath::Min(PostureBreakCount + 1, 100000);
  if (bBoss && FMath::IsFinite(BasePostureAtSpawn) && BasePostureAtSpawn > 0.f) {
@@ -497,6 +505,7 @@ void AMoonfallEnemy::ApplyPostureDamage(float Amount) {
  bHasCachedNavigationWaypoint = false;
  CachedWaypoint = FVector::ZeroVector;
  OnPostureChanged(Posture, MaxPosture);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f)return;
  OnPostureBroken(VulnerabilitySeconds);
 }
 
@@ -726,6 +735,10 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   // throttled AI tick. Bosses retain their normal phase/posture safeguards.
   if (!bBoss && ActualDamage > 0.f && Health > 0.f
       && FMath::IsFinite(Now) && WindupEndsAt > Now) {
+   ClearCommittedSupportAction();
+   bCompanionAttackCommitted=false;
+   LockedCompanionTarget.Reset();
+   CommittedSwordAngle=-1;
    WindupEndsAt = -1.f;
    BossWarningEndTime = -1.f;
    bComboSecondHitPending = false;
@@ -1418,6 +1431,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  if (WindupEndsAt > 0.f && Now >= WindupEndsAt) {
+  // Blueprint events and damage callbacks can kill, destroy or replace
+  // either combatant synchronously. Revalidate before further combat work.
+  const auto CanContinueAttack=[&](){
+   return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()&&HasLiveEncounterParent()
+    &&FMath::IsFinite(Health)&&Health>0.f
+    &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->IsPlayerControlled()
+    &&Hero->GetWorld()==GetWorld()&&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f
+    &&UGameplayStatics::GetPlayerPawn(this,0)==Hero;
+  };
   const int32 ResolvedSwordAngle = CommittedSwordAngle;
   CommittedSwordAngle = -1;
   WindupEndsAt = -1.f;
@@ -1593,10 +1615,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     // One actual timed dodge rewards the hero and pressures only the
     // attacking enemy. Repeated overlapping hits cannot farm posture.
     const bool bPerfectDodge = Hero->TryRewardPerfectDodge();
+    if(!CanContinueAttack())return;
     if (bPerfectDodge) {
      const float DodgePressure = FMath::IsFinite(PerfectDodgePostureDamage)
        ? FMath::Clamp(PerfectDodgePostureDamage, 0.f, 100.f) : 0.f;
      if (DodgePressure > 0.f) ApplyPostureDamage(DodgePressure);
+     if(!CanContinueAttack())return;
      // Evading a committed strike interrupts the attacker's combo, creating
      // a real opening without adding more immunity to the hero.
      const float RecoverySeconds = FMath::IsFinite(PerfectDodgeRecoverySeconds)
@@ -1609,6 +1633,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      bHasCachedNavigationWaypoint = false;
      CachedWaypoint = FVector::ZeroVector;
      OnPerfectDodged(DodgePressure);
+     if(!CanContinueAttack())return;
     }
     const bool bDodgeOnlyStrike = bBoss
       && Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
@@ -1618,6 +1643,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       : (bElite && !bBoss && !bSanctuaryPractice && MoonfallOmniattack::ValidAngle(ResolvedSwordAngle)
           ? Hero->ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle)
           : Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation()));
+    if(!CanContinueAttack()){
+     bComboSecondHitPending=false;bComboSecondHitActive=false;
+     return;
+    }
     if (!bSanctuaryPractice && (bElite || bBoss) && Health>0.f
         && (bPerfectDodge || bParried))
      LearnedDefense.Observe(bParried?1:2,Now);
@@ -1627,7 +1656,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      const float ParryStaggerSeconds = bBoss ? 0.45f : 0.75f;
      HitReactionEndsAt = FMath::Max(HitReactionEndsAt, Now + ParryStaggerSeconds);
      ApplyPostureDamage(FMath::Max(0.f, ParryPostureDamage));
+     if(!CanContinueAttack())return;
      OnPerfectParried(ParryStaggerSeconds);
+     if(!CanContinueAttack())return;
      // A parried non-boss elite can schedule one ordinary sweep, not a bonus hit.
      // The four-second memory and five-second re-arm cooldown bound the response.
      if (MoonfallEliteTactics::CanArm(bElite, bBoss, bSanctuaryPractice,
@@ -1653,6 +1684,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      OnEnemyAttack();
     }
    }
+  }
+  if(!CanContinueAttack()){
+   bComboSecondHitPending=false;bComboSecondHitActive=false;
+   return;
   }
   if (bComboSecondHitPending) {
    // The follow-up has its own tell and can be dodged or interrupted.

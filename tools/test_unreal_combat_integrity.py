@@ -144,5 +144,30 @@ class CombatIntegrityTests(unittest.TestCase):
             self.assertNotIn(menu, guard)
 
 
+    def test_enemy_support_commitments_clear_on_interrupt(self):
+        cancel = self.enemy.split("void AMoonfallEnemy::ClearCommittedSupportAction()", 1)[1].split(
+            "void AMoonfallEnemy::ApplyPostureDamage", 1)[0]
+        for token in ("bSupportCastCommitted=false;", "bSupportWardCommitted=false;",
+                      "LockedSupportTarget.Reset();", "ClearCommittedSupportAction();"):
+            self.assertIn(token, cancel)
+        flinch = self.enemy.split("// Immediate ordinary-enemy flinch:", 1)[1].split(
+            "if (Health <= 0.0f)", 1)[0]
+        for token in ("ClearCommittedSupportAction();", "LockedCompanionTarget.Reset();",
+                      "CommittedSwordAngle=-1;"):
+            self.assertIn(token, flinch)
+
+    def test_enemy_revalidates_combatants_after_callbacks(self):
+        resolution = self.enemy.split("const auto CanContinueAttack=[&]()", 1)[1].split(
+            "// Keep the enemy committed", 1)[0]
+        for token in ("HasLiveEncounterParent()", "Hero->IsPlayerControlled()",
+                      "Hero->GetWorld()==GetWorld()", "GetPlayerPawn(this,0)==Hero"):
+            self.assertIn(token, resolution)
+        for call in ("Hero->TryRewardPerfectDodge();", "OnPerfectDodged(DodgePressure);",
+                     "OnPerfectParried(ParryStaggerSeconds);"):
+            after = resolution.split(call, 1)[1]
+            self.assertTrue(after.lstrip().startswith("if(!CanContinueAttack())return;"))
+        followup = resolution.split("// The follow-up has its own tell", 1)[0]
+        self.assertIn("if(!CanContinueAttack())", followup.rsplit("OnEnemyAttack();", 1)[1])
+
 if __name__ == "__main__":
     unittest.main()
