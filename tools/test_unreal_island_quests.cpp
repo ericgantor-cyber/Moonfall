@@ -1978,6 +1978,16 @@ int main() {
     assert(!MayPatrol(true,false,true,500.f));
     assert(!MayPatrol(true,false,false,-1.f));
     assert(!MayPatrol(true,false,false,std::numeric_limits<float>::quiet_NaN()));
+    for(int Now=0;Now<=20;++Now)
+        for(int Attack=-1;Attack<=20;++Attack)
+            for(int Recovery=-1;Recovery<=20;++Recovery){
+                const bool Expected=Attack==Recovery&&Now<Recovery;
+                assert(ResolvedRecovery(Now,Attack,Recovery)==Expected);
+                assert(MayReposition(true,ResolvedRecovery(Now,Attack,Recovery),false)==Expected);
+            }
+    assert(!ResolvedRecovery(std::numeric_limits<double>::quiet_NaN(),12.0,12.0));
+    assert(!ResolvedRecovery(0.0,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::infinity()));
+    assert(!ResolvedRecovery(-1.0,12.0,12.0));
     assert(MayReposition(true,true,false));
     assert(!MayReposition(false,true,false));
     assert(!MayReposition(true,false,false));
