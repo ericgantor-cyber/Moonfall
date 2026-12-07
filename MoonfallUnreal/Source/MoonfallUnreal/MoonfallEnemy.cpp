@@ -365,31 +365,52 @@ void AMoonfallEnemy::InitializeDivineWings()
  const int32 Index=static_cast<int32>(God)-1;
  if(Index<0||Index>=4)return;
  const FString Name=Names[Index];
- const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/Ornaments/"))+Name;
- if(!FPackageName::DoesPackageExist(Package))return;
- UStaticMesh* Mesh=LoadObject<UStaticMesh>(nullptr,*(Package+TEXT(".")+Name));
- if(!IsValid(Mesh))return;
- DivineWings=NewObject<UStaticMeshComponent>(this,TEXT("DivineWingPreview"));
- if(!IsValid(DivineWings))return;
- DivineWings->SetupAttachment(Body);
- DivineWings->SetAbsolute(false,false,true);
- DivineWings->SetRelativeLocation(FVector(-35.f,0.f,55.f));
- DivineWings->SetStaticMesh(Mesh);
- DivineWings->SetCollisionEnabled(ECollisionEnabled::NoCollision);
- DivineWings->SetCollisionResponseToAllChannels(ECR_Ignore);
- DivineWings->SetGenerateOverlapEvents(false);
- DivineWings->SetCanEverAffectNavigation(false);
- DivineWings->SetCastShadow(false);
- DivineWings->SetVisibility(false);
- AddInstanceComponent(DivineWings);
- DivineWings->RegisterComponent();
+ const auto LoadWing=[](const FString& AssetName)->UStaticMesh*
+ {
+  const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/Ornaments/"))+AssetName;
+  return FPackageName::DoesPackageExist(Package)
+   ?LoadObject<UStaticMesh>(nullptr,*(Package+TEXT(".")+AssetName)):nullptr;
+ };
+ const auto Attach=[this](UStaticMesh* Mesh,FName ComponentName)->UStaticMeshComponent*
+ {
+  if(!IsValid(Mesh))return nullptr;
+  UStaticMeshComponent* Wing=NewObject<UStaticMeshComponent>(this,ComponentName);
+  if(!IsValid(Wing))return nullptr;
+  Wing->SetupAttachment(Body);
+  Wing->SetAbsolute(false,false,true);
+  Wing->SetRelativeLocation(FVector(-35.f,0.f,55.f));
+  Wing->SetStaticMesh(Mesh);
+  Wing->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Wing->SetCollisionResponseToAllChannels(ECR_Ignore);
+  Wing->SetGenerateOverlapEvents(false);
+  Wing->SetCanEverAffectNavigation(false);
+  Wing->SetCastShadow(false);
+  Wing->SetVisibility(false);
+  AddInstanceComponent(Wing);
+  Wing->RegisterComponent();
+  return Wing;
+ };
+ UStaticMesh* Left=LoadWing(Name+TEXT("_L"));
+ UStaticMesh* Right=LoadWing(Name+TEXT("_R"));
+ if(IsValid(Left)&&IsValid(Right))
+ {
+  DivineWings=Attach(Left,TEXT("DivineWingLeft"));
+  DivineRightWing=Attach(Right,TEXT("DivineWingRight"));
+  if(IsValid(DivineWings)&&IsValid(DivineRightWing))return;
+  if(IsValid(DivineWings))DivineWings->DestroyComponent();
+  if(IsValid(DivineRightWing))DivineRightWing->DestroyComponent();
+  DivineWings=nullptr;DivineRightWing=nullptr;
+ }
+ DivineWings=Attach(LoadWing(Name),TEXT("DivineWingPreview"));
 }
+
 void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds,bool bReduceMotion)
 {
  if(!IsValid(DivineWings))return;
  const bool bVisible=bEncounterActive&&bBoss&&FMath::IsFinite(Health)&&Health>0.f&&
     !IsActorBeingDestroyed()&&ActorHasTag(FName(TEXT("MoonfallDivineWingPreview")));
  if(DivineWings->IsVisible()!=bVisible)DivineWings->SetVisibility(bVisible);
+ if(IsValid(DivineRightWing)&&DivineRightWing->IsVisible()!=bVisible)DivineRightWing->SetVisibility(bVisible);
  if(!bVisible){DisplayedDivineWingPhase=0;return;}
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
  const float Size=1.f+0.12f*float(Phase-1);
@@ -401,12 +422,32 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
  // Bilateral static mesh: a span compression preview, not articulated
  // bones or physical feather movement. Never modify the root or hitbox.
  const float Span=bReduceMotion?1.f:(bTransition?0.82f:bCast?1.08f:1.f);
- const FVector Target(Size,Size*Span,Size);
+ const bool bArticulated=IsValid(DivineRightWing);
+ const FVector Target(Size,Size*(bArticulated?1.f:Span),Size);
  const float Step=FMath::IsFinite(DeltaSeconds)?FMath::Clamp(DeltaSeconds,0.f,0.1f):0.f;
  const FVector Current=DivineWings->GetRelativeScale3D();
  const FVector Desired=(bReduceMotion||DisplayedDivineWingPhase==0||Current.ContainsNaN())
     ?Target:FMath::VInterpTo(Current,Target,Step,5.f);
  if(!Current.Equals(Desired,0.001f))DivineWings->SetRelativeScale3D(Desired);
+ if(bArticulated)
+ {
+  const float Fold=bReduceMotion?0.f:(bTransition?28.f:bCast?-12.f:0.f);
+  for(int32 Side=0;Side<2;++Side)
+  {
+   UStaticMeshComponent* Wing=Side==0?DivineWings.Get():DivineRightWing.Get();
+   const FRotator Goal(0.f,Side==0?-Fold:Fold,0.f);
+   const FRotator Rotation=Wing->GetRelativeRotation();
+   const bool bSnap=bReduceMotion||DisplayedDivineWingPhase==0||Rotation.ContainsNaN();
+   const FRotator Next=bSnap?Goal:FMath::RInterpTo(Rotation,Goal,Step,5.f);
+   if(!Rotation.Equals(Next,0.01f))Wing->SetRelativeRotation(Next);
+   if(Side==1)
+   {
+    const FVector Old=Wing->GetRelativeScale3D();
+    const FVector New=(bSnap||Old.ContainsNaN())?Target:FMath::VInterpTo(Old,Target,Step,5.f);
+    if(!Old.Equals(New,0.001f))Wing->SetRelativeScale3D(New);
+   }
+  }
+ }
  DisplayedDivineWingPhase=Phase;
 }
 
