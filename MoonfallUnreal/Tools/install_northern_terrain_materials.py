@@ -1,7 +1,7 @@
 """Assign generated PBR materials to the isolated Northern Expanse greybox.
 
 Explicit editor action only. Does not save the map or change collision.
-Select a complete material tier explicitly; never mix partial palettes.
+Select a complete material tier or explicitly opt into four regional blend overrides.
 """
 MAP = "/Game/NorthernExpanse/Maps/NorthernExpansePreview"
 PACKAGE = "/Game/MoonfallProduction/MaterialPreview"
@@ -20,9 +20,12 @@ TIERS = {
 # Edit this setting before running in the editor. Flat remains the default
 # until the advanced shader variants pass native GPU and visual tests.
 QUALITY = "flat"
+BLEND_SURFACES = False
+# Explicit regional overrides; unlisted provinces retain their selected tier.
+BLENDS = {1: "SoilStone", 2: "SnowStone", 4: "SoilStone", 6: "SandstoneBasalt"}
 
 
-def main(quality=QUALITY):
+def main(quality=QUALITY, blend_surfaces=BLEND_SURFACES):
     import unreal
     world = unreal.EditorLevelLibrary.get_editor_world()
     if not world or world.get_path_name().split(".")[0] != MAP:
@@ -48,15 +51,22 @@ def main(quality=QUALITY):
     if quality not in TIERS:
         raise ValueError("Unknown material quality: " + str(quality))
     prefix = TIERS[quality]
+    # Resolve every final asset before modifying any components. The blend
+    # option deliberately replaces only selected biome surfaces; roads and
+    # landmarks retain the requested quality tier.
+    resolved = []
     materials = {}
-    for name in sorted({name for _, name in assignments}):
-        material = unreal.EditorAssetLibrary.load_asset(PACKAGE + "/" + prefix + name)
-        if not isinstance(material, unreal.MaterialInterface):
-            raise RuntimeError("Incomplete " + quality + " palette; missing " + name)
-        materials[name] = material
+    for index, (component, name) in enumerate(assignments):
+        asset = ("M_MF_BlendPreview_" + BLENDS[index]
+                 if blend_surfaces and index in BLENDS else prefix + name)
+        if asset not in materials:
+            material = unreal.EditorAssetLibrary.load_asset(PACKAGE + "/" + asset)
+            if not isinstance(material, unreal.MaterialInterface):
+                raise RuntimeError("Missing required material: " + asset)
+            materials[asset] = material
+        resolved.append((component, materials[asset], asset))
     prepared = []
-    for component, name in assignments:
-        material = materials[name]
+    for component, material, name in resolved:
         if component is None or component.get_num_materials() < 1:
             raise RuntimeError("Missing component or material slot: " + name)
         prepared.append((component, material, component.get_material(0)))
@@ -73,7 +83,7 @@ def main(quality=QUALITY):
             for component, original in reversed(applied):
                 component.set_material(0, original)
             raise
-    unreal.log("Assigned " + quality + " palette to nine biomes, roads and landmarks. Review and save manually.")
+    unreal.log("Assigned " + quality + " palette; regional blends " + str(bool(blend_surfaces)) + ". Review and save manually.")
 
 
 if __name__ == "__main__":
