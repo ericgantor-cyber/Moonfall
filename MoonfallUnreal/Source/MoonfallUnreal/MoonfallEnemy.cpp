@@ -121,7 +121,18 @@ bool AMoonfallEnemy::IsWithinAquaticWarningEnvelope(float Now,const FVector& Tar
 void AMoonfallEnemy::ApplyAquaticFrost(float Now) {
  if(!HasAuthority()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
      ||!FMath::IsFinite(Now)||Now<0.f||!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))return;
- AquaticFrostUntil=Now+2.f;
+ const float Duration=MoonfallAquatic::FrostDuration(AquaticProfileId);
+ if(Duration>0.f&&FMath::IsFinite(Now+Duration))AquaticFrostUntil=Now+Duration;
+}
+void AMoonfallEnemy::ApplyAquaticStorm(float Now){
+ if(!HasAuthority()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!FMath::IsFinite(Now)||Now<0.f
+    ||!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))||!FMath::IsFinite(AquaticStormReadyAt)||Now<AquaticStormReadyAt)return;
+ // Never cancel an announced strike or delay initial engagement. Only extend an existing recovery window.
+ if(WindupEndsAt>=0.f||!FMath::IsFinite(NextAttackAt)||NextAttackAt<=Now)return;
+ const float Bonus=MoonfallAquatic::StormRecoveryBonus(AquaticProfileId);
+ if(Bonus<=0.f||!FMath::IsFinite(NextAttackAt+Bonus)||!FMath::IsFinite(Now+MoonfallAquatic::StormCooldown))return;
+ NextAttackAt+=Bonus;
+ AquaticStormReadyAt=Now+MoonfallAquatic::StormCooldown;
 }
 int32 AMoonfallEnemy::GetAquaticPhase() const {
  return MoonfallAquatic::Phase(AquaticProfileId, MaxHealthAtSpawn > 0.f ? Health / MaxHealthAtSpawn : 1.f);
