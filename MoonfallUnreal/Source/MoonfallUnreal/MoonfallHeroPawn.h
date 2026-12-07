@@ -913,7 +913,7 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRune(int32 RuneId);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRuneBatch(int32 RuneId,int32 Count);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32 SocketIndex,int32 RuneId);
- bool bRunePanelOpen=false,bRuneForgeMode=false;
+ bool bRunePanelOpen=false,bRuneForgeMode=false,bRuneCraftableOnly=false;
  int64 RunePanelInstance=0;
  int32 RunePanelSocket=0,RunePanelChoice=0;
  int32 RuneForgeQuantity=1;
@@ -929,7 +929,8 @@ public:
  void ToggleRunePanel();
  void StepRunePanelChoice(int32 Direction);
  void StepRunePanelSocket(int32 Direction);
- void ToggleRuneForgeMode();
+ void ToggleRuneForgeMode(int32 Direction=1);
+ void SetRunePanelMode(int32 Mode);
  FString GetRunePanelActionBlocker() const;
  void ConfirmRunePanel();
  bool HandleRunePanelPointer();
