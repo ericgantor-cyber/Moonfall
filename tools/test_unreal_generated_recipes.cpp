@@ -350,6 +350,19 @@ int main(){
  assert(!MoonfallProfessionProgress::PlanRank(0,-1,0,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(0,0,-1,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(0,0,0,11).Valid);
+ // A batch forecast must only cross a mastery when training and folios both permit it.
+ for(int Track=3;Track<=5;++Track)
+  for(int Found=0;Found<=10;++Found)
+   for(int Before=0;Before<=40;++Before)
+    for(int BatchActions=0;BatchActions<=5;++BatchActions){
+     using namespace MoonfallProfessionProgress;
+     const int OldRank=Progress(Track,Before,Found).Rank;
+     const int NewRank=Progress(Track,Before+BatchActions,Found).Rank;
+     int Crossed=0;
+     for(int Milestone:{4,7,10})
+      if(OldRank<Milestone&&Found>=Milestone-1&&Before+BatchActions>=(Milestone-1)*4)++Crossed;
+     assert(MasteryGain(OldRank,NewRank)==Crossed);
+    }
  // Mastery unlocks are earned rank transitions, including banked training.
  for(int Old=1;Old<=10;++Old)for(int New=Old;New<=10;++New){
   int ExpectedGain=0;
