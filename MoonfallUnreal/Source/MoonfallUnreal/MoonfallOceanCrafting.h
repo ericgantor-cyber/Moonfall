@@ -5,6 +5,7 @@
 
 namespace MoonfallOceanCrafting
 {
+    constexpr int MaxBatchCrafts=5;
     constexpr int BaitCapacity=20;
     constexpr int BaitPerCraft=5;
     constexpr int RecipeCount=12; // authored catalog, stable IDs
@@ -143,8 +144,8 @@ namespace MoonfallOceanCrafting
     // Partition its valid ordinal prefix into at most five rectangular ranges,
     // then minimize missing ingredients, total cost and stable recipe ID.
     // No catalog scan, heap allocation or hidden treasure recipe selection.
-    constexpr int AffordableRankFormula(int Family,int Rank,const int (&Stock)[4],const int* Owned=nullptr){
-        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return -1;
+    constexpr int AffordableRankFormula(int Family,int Rank,const int (&Stock)[4],const int* Owned=nullptr,int Quantity=1){
+        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||Quantity<1||Quantity>MaxBatchCrafts)return -1;
         for(int I=0;I<4;++I)
             if(Stock[I]<0||(Owned&&(Owned[I]<0||Owned[I]>Stock[I])))return -1;
         const int Radix=LegacyRadix(Family),Mandatory=MandatoryMaterial(Family);
@@ -172,7 +173,7 @@ namespace MoonfallOceanCrafting
                 for(int I=0;I<4;++I){
                     Digits[I]=I>Pivot?MaxDigit[I]:0;
                     const int Upper=I>Pivot?MaxDigit[I]:I==Pivot?MaxDigit[I]-1:Width[I]-1;
-                    const int Available=Stock[I]-Base[I];
+                    const int Available=Stock[I]/Quantity-Base[I];
                     Cap[I]=Available<Upper?Available:Upper;
                     if(Cap[I]<Digits[I]){Fits=false;break;}
                     Minimum+=Base[I]+Digits[I];
@@ -182,11 +183,25 @@ namespace MoonfallOceanCrafting
                 if(Target>MaxCost)continue;
                 int Left=Target-Minimum;
                 if(Owned)for(int I=0;I<4;++I){
-                    const int Free=Owned[I]>Base[I]+Digits[I]?Owned[I]-Base[I]-Digits[I]:0;
+                    const int Full=Owned[I]/Quantity;
+                    const int Free=Full>Base[I]+Digits[I]?Full-Base[I]-Digits[I]:0;
                     const int Space=Cap[I]-Digits[I];
                     const int Available=Free<Space?Free:Space;
                     const int Add=Left<Available?Left:Available;
                     Digits[I]+=Add;Left-=Add;
+                }
+                // Partial owned stacks still pay for part of a batch unit.
+                // Prefer the largest remaining saving before spending entirely
+                // new ingredients; equal savings favor the lower ordinal digit.
+                if(Owned)for(int Step=0;Step<4&&Left>0;++Step){
+                    int BestDigit=-1,Saving=0;
+                    for(int I=0;I<4;++I){
+                        if(Digits[I]>=Cap[I])continue;
+                        const int Remainder=Owned[I]-Quantity*(Base[I]+Digits[I]);
+                        if(Remainder>Saving&&Remainder<Quantity){BestDigit=I;Saving=Remainder;}
+                    }
+                    if(BestDigit<0)break;
+                    ++Digits[BestDigit];--Left;
                 }
                 int Missing=0,Variant=0,Place=1;
                 for(int I=0;I<4;++I){
@@ -194,7 +209,8 @@ namespace MoonfallOceanCrafting
                     const int Add=Left<Available?Left:Available;
                     Digits[I]+=Add;Left-=Add;
                     Variant+=Digits[I]*Place;Place*=Width[I];
-                    if(Owned&&Base[I]+Digits[I]>Owned[I])Missing+=Base[I]+Digits[I]-Owned[I];
+                    const int Need=Quantity*(Base[I]+Digits[I]);
+                    if(Owned&&Need>Owned[I])Missing+=Need-Owned[I];
                 }
                 if(Left!=0)continue;
                 const int Id=FormulaId(Family,Start+Variant);
@@ -327,7 +343,6 @@ namespace MoonfallOceanCrafting
     }
     constexpr int ArmorPiece(int Recipe){return Recipe==1?0:Recipe==2?1:Recipe==5?2:-1;}
     constexpr bool HuntUnlocked(int Recipe,int Rank){return ValidRecipe(Recipe)&&(Recipe!=5||Rank>=2);}
-    constexpr int MaxBatchCrafts=5;
     // Gear upgrades remain explicit single-rarity decisions.
     constexpr bool BatchRecipe(int Recipe) { return FieldFormula(Recipe)||TonicYield(Recipe)>0||MealYield(Recipe)>0||BaitYield(Recipe)>0; }
     constexpr int FirstBatchRow(int Recipe){return MealYield(Recipe)>0?4:3;}
@@ -955,9 +970,7 @@ namespace MoonfallOceanCrafting
             if(!Training)continue;
             const int Limit=EmptyStorageBatchLimit(R);
             for(int Quantity=2;Quantity<=Limit&&Quantity<=TrainingTarget;++Quantity){
-                int PerCraft[4]{},PerOwned[4]{};
-                for(int I=0;I<4;++I){PerCraft[I]=Supply[I]/Quantity;PerOwned[I]=Owned[I]/Quantity;}
-                Consider(AffordableRankFormula(Family,Tier,PerCraft,PerOwned));
+                Consider(AffordableRankFormula(Family,Tier,Supply,Owned,Quantity));
             }
         }
         const unsigned Learned=LearnedTreasureMask(Family,Rank,Discoveries);

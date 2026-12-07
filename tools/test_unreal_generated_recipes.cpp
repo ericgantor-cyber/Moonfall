@@ -1001,18 +1001,19 @@ int main(){
  // All seven families, every rank, restricted supplies and owned-stock bias.
  {
   namespace O=MoonfallOceanCrafting;
-  const int Supplies[2][4]={{18,19,20,17},{29,29,29,29}};
+  const int Supplies[3][4]={{18,19,20,17},{29,29,29,29},{35,41,44,39}};
   const int Owned[4]={1,0,17,16};
-  for(int F=0;F<O::FamilyCount;++F)for(int Scenario=0;Scenario<2;++Scenario){
+  for(int F=0;F<O::FamilyCount;++F)for(int Scenario=0;Scenario<3;++Scenario){
    const auto& Stock=Supplies[Scenario];
-   const int* Inventory=Scenario==0?Owned:nullptr;
+   const int* Inventory=Scenario==1?nullptr:Owned;
+   const int Quantity=Scenario==2?3:1;
    int Best[11],BestCost[11],BestMissing[11];
    for(int Rank=0;Rank<=10;++Rank){Best[Rank]=-1;BestCost[Rank]=1000;BestMissing[Rank]=1000;}
    for(int V=0;V<O::FormulasPerProfession-O::TreasureSources;++V){
     const int Id=O::FormulaId(F,V);
     int Cost=0,Missing=0;bool Fits=true;
     for(int I=0;I<4;++I){
-     const int Need=O::MaterialCost(Id,I);
+     const int Need=O::MaterialCost(Id,I)*Quantity;
      if(Need>Stock[I]){Fits=false;break;}
      Cost+=Need;
      if(Inventory&&Need>Inventory[I])Missing+=Need-Inventory[I];
@@ -1025,7 +1026,7 @@ int main(){
     }
    }
    for(int Rank=1;Rank<=10;++Rank){
-    const int Actual=O::AffordableRankFormula(F,Rank,Stock,Inventory);
+    const int Actual=O::AffordableRankFormula(F,Rank,Stock,Inventory,Quantity);
     assert(Actual==Best[Rank]);
     if(Actual>=0)assert(O::TreasureSource(Actual)<0&&O::FormulaRank(Actual)==Rank);
    }
@@ -1034,6 +1035,8 @@ int main(){
   assert(O::AffordableRankFormula(0,1,Empty)==-1);
   assert(O::AffordableRankFormula(0,1,Invalid)==-1);
   assert(O::AffordableRankFormula(0,1,Empty,Owned)==-1);
+  assert(O::AffordableRankFormula(0,1,Empty,nullptr,0)==-1);
+  assert(O::AffordableRankFormula(0,1,Empty,nullptr,6)==-1);
  }
  return 0;
 }
