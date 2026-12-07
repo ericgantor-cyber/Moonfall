@@ -1881,7 +1881,10 @@ int main(){
         self.assertLess(arrival.index("SupplyEscortOwner.Reset();"),arrival.index("Hero->AwardSupplyEscortCoins(DeliveredRegion)"))
         self.assertIn("DeliveredSupplyPressure(RegionalPressure[ActiveSupplyRegion])",arrival)
         self.assertIn("ActiveSupplyRegion=INDEX_NONE",arrival)
-        self.assertIn("Now<ActiveAmbientExpiresAt",mode)
+        self.assertIn("MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)",mode)
+        escort=(SRC/"MoonfallSupplyEscortPolicy.h").read_text()
+        self.assertIn("Expiry>Now",escort)
+        self.assertIn("std::isfinite(Now)&&std::isfinite(Expiry)&&Now>=0.0",escort)
         self.assertIn("GetRegionalDanger(ActiveSupplyRegion),bTalkingToVisitor,bCombatNearby",mode)
 
     def test_regional_supply_reuses_danger_and_exact_levy_quote(self):
