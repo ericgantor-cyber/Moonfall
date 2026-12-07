@@ -606,23 +606,61 @@ namespace MoonfallOceanCrafting
         if(!Need.Valid||!std::isfinite(Now)||Now<0.0)return Route;
         for(int I=0;I<4;++I)
             if(Need.Missing[I]<0||Need.Missing[I]>MaxBatchCrafts*ExpandedRadix)return Route;
-        auto Outstanding=Need;
-        bool IncludeIsland=true;
+        int Stock[10][4]{};
+        unsigned Eligible=0;
         for(int I=0;I<4;++I){
             Route.Remaining[I]=Need.Missing[I];
             Route.MissingUnits+=Need.Missing[I];
         }
-        while(Route.Count<10&&Route.ReadyUnits<Route.MissingUnits){
-            const auto Stop=PlanRegionalSupplies(Outstanding,C,Now,Visited,Preferred,IncludeIsland);
-            if(Stop.ReadyUnits<=0)break;
-            Route.Stops[Route.Count++]=Stop;
-            Route.ReadyUnits+=Stop.ReadyUnits;
+        if(Route.MissingUnits==0)return Route;
+        // Cache each known region once. Exhaustive selection is bounded to
+        // 1023 subsets, finding the fewest stops for maximum immediate supply.
+        for(int Slot=0;Slot<10;++Slot){
+            if(Slot>0&&!(Visited&(1u<<(Slot-1))))continue;
             for(int I=0;I<4;++I){
-                Outstanding.Missing[I]-=Stop.Ready[I];
-                Route.Remaining[I]=Outstanding.Missing[I];
+                if(Need.Missing[I]==0)continue;
+                Stock[Slot][I]=C.MaterialRenewal(I,Now,Slot-1).ReadyNodes;
+                if(Stock[Slot][I]>0)Eligible|=1u<<Slot;
             }
-            if(Stop.Province<0)IncludeIsland=false;
-            else Visited&=~(1u<<Stop.Province);
+        }
+        const unsigned PreferredBit=Preferred>=-1&&Preferred<9?1u<<(Preferred+1):0u;
+        unsigned Selected=0;
+        int BestUnits=0,BestStops=11;
+        for(unsigned Mask=Eligible;Mask;Mask=(Mask-1u)&Eligible){
+            int Totals[4]{},Stops=0,Units=0;
+            for(int Slot=0;Slot<10;++Slot)if(Mask&(1u<<Slot)){
+                ++Stops;
+                for(int I=0;I<4;++I)Totals[I]+=Stock[Slot][I];
+            }
+            for(int I=0;I<4;++I)Units+=Totals[I]<Need.Missing[I]?Totals[I]:Need.Missing[I];
+            const bool Here=(Mask&PreferredBit)!=0,There=(Selected&PreferredBit)!=0;
+            if(Units>BestUnits||(Units==BestUnits&&(Stops<BestStops||
+                (Stops==BestStops&&(Here!=There?Here:Mask<Selected))))){
+                Selected=Mask;BestUnits=Units;BestStops=Stops;
+            }
+        }
+        // Order the chosen stops by actual contribution to remaining demand.
+        while(Selected&&Route.Count<10){
+            FRegionalSupplyPlan Best{};
+            for(int Slot=0;Slot<10;++Slot)if(Selected&(1u<<Slot)){
+                FRegionalSupplyPlan Candidate{};
+                Candidate.Province=Slot-1;
+                for(int I=0;I<4;++I){
+                    Candidate.MissingUnits+=Route.Remaining[I];
+                    Candidate.Ready[I]=Stock[Slot][I]<Route.Remaining[I]?Stock[Slot][I]:Route.Remaining[I];
+                    Candidate.ReadyUnits+=Candidate.Ready[I];
+                    Candidate.ReadyTypes+=int(Candidate.Ready[I]>0);
+                }
+                const bool Here=Candidate.Province==Preferred,There=Best.Province==Preferred;
+                if(Candidate.ReadyUnits>Best.ReadyUnits||
+                    (Candidate.ReadyUnits==Best.ReadyUnits&&(Here!=There?Here:Candidate.ReadyTypes>Best.ReadyTypes)))
+                    Best=Candidate;
+            }
+            if(Best.ReadyUnits<=0)break;
+            Route.Stops[Route.Count++]=Best;
+            Route.ReadyUnits+=Best.ReadyUnits;
+            for(int I=0;I<4;++I)Route.Remaining[I]-=Best.Ready[I];
+            Selected&=~(1u<<(Best.Province+1));
         }
         return Route;
     }
