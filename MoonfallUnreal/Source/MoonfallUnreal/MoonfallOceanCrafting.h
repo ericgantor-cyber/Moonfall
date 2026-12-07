@@ -138,30 +138,44 @@ namespace MoonfallOceanCrafting
     static_assert(LearnedTreasureCount(10,1023u)==70);
     static_assert(LearnedTreasureCount(1,0u)==0);
     // Five bounded candidate boxes; choose the cheapest available vector at a rank.
-    constexpr int AffordableRankFormula(int Family,int Rank,const int (&Stock)[4]){
+    constexpr int AffordableRankFormula(int Family,int Rank,const int (&Stock)[4],const int* Owned=nullptr){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return -1;
         const int Radix=LegacyRadix(Family),Mandatory=MandatoryMaterial(Family);
         const int Required=Rank==1?1:8*(Rank-1);
-        int Best=-1,BestCost=1000,Offset=0;
+        int Best=-1,BestCost=1000,BestMissing=1000,Offset=0;
         for(int Box=-1;Box<4;++Box){
             const int Minimum=1+(Box>=0?Radix:0);
             const int Target=Minimum>Required?Minimum:Required;
             const int ActualRank=Target>=72?10:1+Target/8;
             int Left=Target-Minimum,Variant=0,Place=1;
+            int Base[4]{},Cap[4]{},Digits[4]{};
             bool Fits=ActualRank==Rank;
             for(int I=0;I<4;++I){
-                const int Base=int(I==Mandatory)+(I==Box?Radix:0);
-                if(Stock[I]<Base){Fits=false;break;}
+                Base[I]=int(I==Mandatory)+(I==Box?Radix:0);
+                if(Stock[I]<Base[I]||(Owned&&(Owned[I]<0||Owned[I]>Stock[I]))){Fits=false;break;}
                 const int Width=BoxWidth(Radix,Box,I);
-                const int Cap=Stock[I]-Base<Width-1?Stock[I]-Base:Width-1;
-                const int Digit=Left<Cap?Left:Cap;
-                Variant+=Digit*Place;Place*=Width;Left-=Digit;
+                Cap[I]=Stock[I]-Base[I]<Width-1?Stock[I]-Base[I]:Width-1;
+            }
+            // Spend owned stock before adding new gathering requirements.
+            if(Fits&&Owned)for(int I=0;I<4;++I){
+                const int Free=Owned[I]>Base[I]?Owned[I]-Base[I]:0;
+                const int Available=Free<Cap[I]?Free:Cap[I];
+                Digits[I]=Left<Available?Left:Available;
+                Left-=Digits[I];
+            }
+            int Missing=0;
+            if(Fits)for(int I=0;I<4;++I){
+                const int Available=Cap[I]-Digits[I];
+                const int Extra=Left<Available?Left:Available;
+                Digits[I]+=Extra;Left-=Extra;
+                Variant+=Digits[I]*Place;Place*=BoxWidth(Radix,Box,I);
+                if(Owned&&Base[I]+Digits[I]>Owned[I])Missing+=Base[I]+Digits[I]-Owned[I];
             }
             const int Ordinal=Box<0?Variant:LegacyFamilyCount(Family)+Offset+Variant;
             const int Id=FormulaId(Family,Ordinal);
             if(Fits&&Left==0&&Id>=0&&(Box>=0||Variant<LegacyFamilyCount(Family))
-                &&(Target<BestCost||(Target==BestCost&&(Best<0||Id<Best)))){
-                Best=Id;BestCost=Target;
+                &&(Missing<BestMissing||(Missing==BestMissing&&(Target<BestCost||(Target==BestCost&&(Best<0||Id<Best)))))){
+                Best=Id;BestCost=Target;BestMissing=Missing;
             }
             if(Box>=0)Offset+=BoxSize(Radix,Box);
         }
@@ -861,7 +875,7 @@ namespace MoonfallOceanCrafting
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,
         double Now,unsigned Visited,unsigned Discoveries){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return -1;
-        int Supply[4]{};
+        int Supply[4]{},Owned[4]{};
         for(int I=0;I<4;++I){
             const int Stock=W.RemainingMaterial(I,C);
             if(Stock<0)return -1;
@@ -869,6 +883,7 @@ namespace MoonfallOceanCrafting
             for(int Province=0;Province<9;++Province)if(Visited&(1u<<Province))
                 Ready+=C.MaterialRenewal(I,Now,Province).ReadyNodes;
             const int Capacity=MoonfallOceanGathering::MaxMaterialPerType-C.Material(I);
+            Owned[I]=Stock;
             Supply[I]=Stock+(Ready<Capacity?Ready:Capacity);
         }
         int Best=-1,BestMissing=1000,BestOutput=0;
@@ -889,7 +904,7 @@ namespace MoonfallOceanCrafting
                 Best=R;BestMissing=Missing;BestOutput=Q.OutputPerCraft;
             }
         };
-        for(int Tier=1;Tier<=Rank;++Tier)Consider(AffordableRankFormula(Family,Tier,Supply));
+        for(int Tier=1;Tier<=Rank;++Tier)Consider(AffordableRankFormula(Family,Tier,Supply,Owned));
         const unsigned Learned=LearnedTreasureMask(Family,Rank,Discoveries);
         for(int Source=0;Source<TreasureSources;++Source)
             if(Learned&(1u<<Source))Consider(TreasureFormula(Family,Source));
