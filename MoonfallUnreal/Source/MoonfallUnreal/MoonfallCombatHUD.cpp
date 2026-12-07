@@ -1232,7 +1232,7 @@ void AMoonfallCombatHUD::DrawHUD()
     if(RecipePage==-3){
      Names[0]=!bFormulaLearned?TEXT("Select learned formula"):bWorkshopCombatLocked?FString(TEXT("Inspect | combat")):FormulaQuote.Ready()
        ?FString::Printf(TEXT("Inspect | x%d / +%d output"),SuggestedQuantity,SuggestedQuantity*FormulaQuote.OutputPerCraft)
-       :FString(TEXT("Inspect | not ready"));Names[1]=FString::Printf(TEXT("Recently learned (%d)"),MoonfallProfessionProgress::CountBits(IslandPreview->GetRecentLearnedTreasureMask(MoonfallOceanCrafting::FormulaFamily(Hero->OceanGeneratedRecipe))));Names[2]=TEXT("Next learned treasure recipe");
+       :FString(TEXT("Inspect | not ready"));Names[1]=FString::Printf(TEXT("Recently learned (%d)"),MoonfallProfessionProgress::CountBits(IslandPreview->GetRecentLearnedTreasureMask(MoonfallOceanCrafting::FormulaFamily(Hero->OceanGeneratedRecipe))));Names[2]=FString::Printf(TEXT("Learned treasure (%d)"),MoonfallProfessionProgress::CountBits(MoonfallOceanCrafting::LearnedTreasureMask(MoonfallOceanCrafting::FormulaFamily(Hero->OceanGeneratedRecipe),MoonfallProfessionProgress::RecipeRankLimit(IslandPreview->GetDiscoveredProfessionRecipes()),IslandPreview->GetFormulaDiscoveryMask())));
      Names[3]=TEXT("Previous same profession");Names[4]=TEXT("Next same profession");
      const int32 TrainingTarget=IslandPreview->GetOceanTrainingTarget(Hero->OceanGeneratedRecipe);
      Names[5]=TrainingTarget>0?FString::Printf(IslandPreview->IsOceanMasteryTrainingTarget(Hero->OceanGeneratedRecipe)?TEXT("Mastery training | %d left"):IslandPreview->IsOceanTrainingBankedTarget(Hero->OceanGeneratedRecipe)?TEXT("Bank training | %d left"):TEXT("Rank training | %d left"),TrainingTarget):FString(TEXT("Find best ready batch"));const int32 NextTierRecipe=MoonfallOceanCrafting::BrowseNextLearnedTier(Hero->OceanGeneratedRecipe,MoonfallProfessionProgress::RecipeRankLimit(IslandPreview->GetDiscoveredProfessionRecipes()),IslandPreview->GetFormulaDiscoveryMask());Names[6]=NextTierRecipe>=0?FString::Printf(TEXT("Jump to learned rank %d"),MoonfallOceanCrafting::FormulaRank(NextTierRecipe)):FString(TEXT("No other learned rank"));Names[7]=TEXT("Next profession");Names[8]=TEXT("Back to merchant");
@@ -1459,7 +1459,8 @@ void AMoonfallCombatHUD::DrawHUD()
      const unsigned Mask=IslandPreview->GetFormulaDiscoveryMask();
      const int Learned=LearnedFamilyCount(Family,Rank,Mask);
      const int Treasure=MoonfallProfessionProgress::CountBits(LearnedTreasureMask(Family,Rank,Mask));
-     Summary=FString::Printf(TEXT("%d learned | %d treasure"),Learned,Treasure);
+     const int Position=LearnedFormulaPosition(Hero->OceanGeneratedRecipe,Rank,Mask);
+     Summary=FString::Printf(TEXT("Recipe %d/%d | %d treasure"),Position,Learned,Treasure);
     }
     else if(bWorkshopCombatLocked)Summary=TEXT("Cannot craft in combat");
     else if(!FormulaQuote.Ready())Summary=IslandPreview->GetOceanRecipeBlocker(Hero->OceanGeneratedRecipe,FormulaQuote,Hero->HasRegionalWaypoint()?Hero->RegionalWaypoint:-2);

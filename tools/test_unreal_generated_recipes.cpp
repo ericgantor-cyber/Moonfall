@@ -1110,5 +1110,27 @@ int main(){
   assert(O::LearnedFamilyCount(-1,1,0u)==0);
   assert(O::LearnedFamilyCount(0,11,1023u)==0);
  }
+ // Stable ordinal positions among learned entries, not raw catalog IDs.
+ {
+  for(int Family=0;Family<O::FamilyCount;++Family){
+   int Hist[11]{};
+   constexpr unsigned Mask=0x155u;
+   for(int V=0;V<O::FormulasPerProfession;++V){
+    const int Id=O::FormulaId(Family,V),Tier=O::FormulaRank(Id);
+    const bool Known=O::FormulaKnown(Id,Mask);
+    if(Known)++Hist[Tier];
+    if(V%4093!=0&&V<O::FormulasPerProfession-O::TreasureSources)continue;
+    int Expected=0;
+    for(int Rank=1;Rank<=10;++Rank){
+     Expected+=Hist[Rank];
+     assert(O::LearnedFamilyPrefix(Family,Rank,Mask,V+1)==Expected);
+     assert(O::LearnedFormulaPosition(Id,Rank,Mask)==(Known&&Tier<=Rank?Expected:0));
+    }
+   }
+  }
+  assert(O::LearnedFamilyPrefix(0,1,0u,0)==0);
+  assert(O::LearnedFamilyPrefix(0,1,0u,-1)==0);
+  assert(O::LearnedFormulaPosition(-1,10,1023u)==0);
+ }
  return 0;
 }

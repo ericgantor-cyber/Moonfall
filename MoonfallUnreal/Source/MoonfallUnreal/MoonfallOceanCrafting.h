@@ -166,9 +166,12 @@ namespace MoonfallOceanCrafting
         }
         return Count+int(Budget>=0);
     }
-    constexpr int LearnedFamilyCount(int Family,int Rank,unsigned Mask){
-        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return 0;
-        int Count=0,Remaining=FormulasPerProfession-TreasureSources;
+    // Prefix length is exclusive, so the selected formula's 1-based
+    // position is its prefix count through Variant+1.
+    constexpr int LearnedFamilyPrefix(int Family,int Rank,unsigned Mask,int Length){
+        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||Length<0||Length>FormulasPerProfession)return 0;
+        const int Ordinary=FormulasPerProfession-TreasureSources;
+        int Count=0,Remaining=Length<Ordinary?Length:Ordinary;
         if(Rank==10)Count=Remaining;
         else{
             const int Radix=LegacyRadix(Family);
@@ -182,9 +185,19 @@ namespace MoonfallOceanCrafting
             }
         }
         const unsigned Learned=LearnedTreasureMask(Family,Rank,Mask);
-        for(int Source=0;Source<TreasureSources;++Source)Count+=int((Learned&(1u<<Source))!=0);
+        for(int Source=0;Source<TreasureSources&&Ordinary+Source<Length;++Source)Count+=int((Learned&(1u<<Source))!=0);
         return Count;
     }
+    constexpr int LearnedFamilyCount(int Family,int Rank,unsigned Mask){
+        return LearnedFamilyPrefix(Family,Rank,Mask,FormulasPerProfession);
+    }
+    constexpr int LearnedFormulaPosition(int Recipe,int Rank,unsigned Mask){
+        if(!Generated(Recipe)||Rank<1||Rank>10||FormulaRank(Recipe)>Rank||!FormulaKnown(Recipe,Mask))return 0;
+        return LearnedFamilyPrefix(FormulaFamily(Recipe),Rank,Mask,FormulaVariant(Recipe)+1);
+    }
+    static_assert(LearnedFormulaPosition(FormulaId(0,0),1,0u)==1);
+    static_assert(LearnedFormulaPosition(TreasureFormula(0,9),10,0u)==0);
+    static_assert(LearnedFormulaPosition(TreasureFormula(0,9),10,1023u)==FormulasPerProfession);
     static_assert(LearnedFamilyCount(0,1,0u)==210);
     static_assert(LearnedFamilyCount(6,10,0u)==FormulasPerProfession-TreasureSources);
     static_assert(LearnedFamilyCount(6,10,1023u)==FormulasPerProfession);
