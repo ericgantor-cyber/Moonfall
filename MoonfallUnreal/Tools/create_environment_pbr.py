@@ -48,7 +48,7 @@ def main():
     edit = unreal.MaterialEditingLibrary
     assets.make_directory(PACKAGE)
     for name, color, roughness, metallic in PROFILES:
-        asset_name = "M_MF_DetailPreview_" + name
+        asset_name = "M_MF_RoughnessPreview_" + name
         path = PACKAGE + "/" + asset_name
         if assets.does_asset_exist(path):
             unreal.log("Existing material preserved: " + path)
@@ -97,7 +97,27 @@ return 1.0 + pattern * fade * %s;
                     mat, unreal.MaterialExpressionScalarParameter, -450, index * 150)
                 scalar.set_editor_property("parameter_name", unreal.Name(param))
                 scalar.set_editor_property("default_value", value)
-                nodes.append((scalar, output))
+                if param == "Roughness":
+                    # Reuse the filtered tint variation rather than sampling a
+                    # second pattern. Keep the result physically bounded.
+                    variation = edit.create_material_expression(
+                        mat, unreal.MaterialExpressionCustom, 20, 20)
+                    variation.set_editor_property("description", "Correlated surface roughness")
+                    variation.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+                    variation.set_editor_property("code",
+                        "return clamp(Base + (1.0 - Detail) * 0.6, 0.04, 1.0);")
+                    inputs = []
+                    for pin in ("Base", "Detail"):
+                        entry = unreal.CustomInput()
+                        entry.set_editor_property("input_name", unreal.Name(pin))
+                        inputs.append(entry)
+                    variation.set_editor_property("inputs", inputs)
+                    for source, pin in ((scalar, "Base"), (detail, "Detail")):
+                        if not edit.connect_material_expressions(source, "", variation, pin):
+                            raise RuntimeError("Roughness connection failed: " + name)
+                    nodes.append((variation, output))
+                else:
+                    nodes.append((scalar, output))
             for node, output in nodes:
                 if not edit.connect_material_property(node, "", output):
                     raise RuntimeError("Material graph connection failed: " + name)
