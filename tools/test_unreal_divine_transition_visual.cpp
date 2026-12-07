@@ -17,6 +17,14 @@ int main(){
    assert(P.Energy>=0.f&&P.Energy<=1.f);
    assert(std::abs(P.Fold-Previous.Fold)<1.f);
    assert(std::abs(P.Energy-Previous.Energy)<0.02f);
+   const auto Body=SampleBody(God,Remaining,Duration,false);
+   assert(Body.Brace>=0.f&&Body.Brace<=1.f);
+   assert(Body.Lift>=0.f&&Body.Lift<=1.f);
+   assert(Body.Reach>=0.f&&Body.Reach<=1.f);
+   assert(Body.HeadTilt>=-1.f&&Body.HeadTilt<=1.f);
+   const auto StaticBody=SampleBody(God,Remaining,Duration,true);
+   assert(StaticBody.Brace==0.f&&StaticBody.Lift==0.f&&StaticBody.Reach==0.f&&StaticBody.HeadTilt==0.f);
+   if(I==0||I==1500)assert(Body.Brace==0.f&&Body.Lift==0.f&&Body.Reach==0.f&&Body.HeadTilt==0.f);
    Previous=P;
    const auto Static=Sample(God,Remaining,Duration,true);
    assert(Static.Fold==0.f&&Static.Span==1.f&&Static.CrownScale==1.f&&Static.Energy==0.f);
