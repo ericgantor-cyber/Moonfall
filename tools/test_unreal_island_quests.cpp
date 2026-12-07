@@ -2501,6 +2501,38 @@ int main() {
       for(int Id=0;Id<RecipeCount;++Id)
        assert(RecipeAtRow(RecipePageFor(Id),Id%RecipesPerPage)==Id);
     }
+    {
+      using namespace MoonfallOceanCrafting;
+      for(int Id=RecipeCount;Id<TotalRecipeCount;++Id){
+        const int Family=FormulaFamily(Id),Variant=FormulaVariant(Id);
+        int Key=0,Place=1;
+        for(int I=0;I<4;++I){
+          const int Cost=MaterialCost(Id,I)-int(I==(Family==2?3:0));
+          assert(Cost>=0&&Cost<=20);
+          Key+=Cost*Place;Place*=21;
+        }
+        assert(Key==Variant&&MaterialMask(Id)!=0&&FormulaRank(Id)>=1&&FormulaRank(Id)<=10);
+        assert(BrowseFormula(BrowseFormula(Id,4000),-4000)==Id);
+        assert(BrowseFamily(BrowseFamily(Id,1),-1)==Id);
+        assert(ProfessionTrack(Id)==(Family==0?3:Family==1?4:Family==2?5:0));
+      }
+      for(int Family=0;Family<4;++Family){
+        MoonfallProfessionLedger::FSnapshot GeneratedState;
+        for(int I=0;I<4;++I)GeneratedState.Gathering.Harvested[I]=30;
+        GeneratedState.Gathering.Fish[0]=10;
+        const int Id=RecipeCount+Family+4*22222;
+        const auto Q=Quote(GeneratedState.Workshop,Id,10,3,GeneratedState.Gathering,GeneratedState.Gear);
+        assert(Q.Ready());
+        const auto P=PreviewBatch(GeneratedState.Workshop,Id,1,Q,GeneratedState.Gathering,GeneratedState.Gear);
+        assert(P.Ready&&GeneratedState.Workshop.Craft(Id,GeneratedState.Gathering,GeneratedState.Gear));
+        for(int I=0;I<4;++I)assert(P.MaterialCost[I]==MaterialCost(Id,I)&&GeneratedState.Workshop.Spent[I]==P.MaterialCost[I]);
+        assert(P.ProfessionActions==(Family==3?0:1));
+        int FormulaLedger[MoonfallProfessionLedger::Count]{};
+        GeneratedState.Encode(FormulaLedger);
+        MoonfallProfessionLedger::FSnapshot FormulaRestored;
+        assert(FormulaRestored.Decode(FormulaLedger,MoonfallProfessionLedger::Count));
+      }
+    }
     assert(MoonfallProfessionUI::Rows(280)==2);
     assert(MoonfallProfessionUI::Rows(860)==29);
     assert(MoonfallProfessionUI::Rows(1000)==35);
