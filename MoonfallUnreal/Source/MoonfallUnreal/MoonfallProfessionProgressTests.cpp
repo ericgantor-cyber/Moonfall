@@ -21,6 +21,17 @@ bool FMoonfallProfessionProgressTest::RunTest(const FString& Parameters)
   }
   TestTrue(TEXT("Large lifetime action counts cap safely"),Progress(Id,std::numeric_limits<int>::max()).Maxed());
  }
+ for(int Id=0;Id<TrackCount;++Id)for(int Found=0;Found<=10;++Found)for(int Actions=0;Actions<=100;++Actions){
+  const int Step=Id==0?3:4;const int Limit=RecipeRankLimit(Found);
+  const auto P=Progress(Id,Actions,Found);
+  const int Expected=FMath::Min(Limit,FMath::Min(10,1+Actions/Step));
+  if(P.Rank!=Expected||P.RecipeRequired!=(Limit<10&&Actions>=Limit*Step)){
+   AddError(TEXT("Discovery gated rank mismatch"));return false;
+  }
+ }
+ TestEqual(TEXT("Repeated sources cannot duplicate recipes"),ExpeditionRecipes(3,3,63),10);
+ TestEqual(TEXT("Invalid discovery bits ignored"),ExpeditionRecipes(4,4,64),0);
+ TestEqual(TEXT("Banked actions advance after recipe discovery"),Progress(0,27,9).Rank,10);
  TestEqual(TEXT("Invalid track does not show earned ranks"),Progress(-1,100).Rank,1);
  TestEqual(TEXT("Fish progress resets on rank-up"),Progress(0,6).WithinRank,0);
  TestEqual(TEXT("Craft progress resets on rank-up"),Progress(3,8).WithinRank,0);
