@@ -473,8 +473,18 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
  const bool bShow=bActive&&IsValid(DivineWings)&&IsValid(DivineRightWing)&&
     DivineWings->IsVisible()&&DivineRightWing->IsVisible()&&
     ActorHasTag(FName(TEXT("MoonfallDivineFeatherPreview")));
+ const auto RestoreFullWings=[this]()
+ {
+  if(IsValid(DivineFeatherL))DivineFeatherL->SetVisibility(false);
+  if(IsValid(DivineFeatherR))DivineFeatherR->SetVisibility(false);
+  if(IsValid(DivineWings)&&IsValid(DivineFullWingL)&&DivineWings->GetStaticMesh()==DivineCoreWingL.Get())
+   DivineWings->SetStaticMesh(DivineFullWingL.Get());
+  if(IsValid(DivineRightWing)&&IsValid(DivineFullWingR)&&DivineRightWing->GetStaticMesh()==DivineCoreWingR.Get())
+   DivineRightWing->SetStaticMesh(DivineFullWingR.Get());
+ };
  if(!bShow)
  {
+  RestoreFullWings();
   if(IsValid(DivineFeatherL))DivineFeatherL->SetVisibility(false);
   if(IsValid(DivineFeatherR))DivineFeatherR->SetVisibility(false);
   DivineFeatherAngle=0.f;DivineFeatherVelocity=0.f;
@@ -482,6 +492,7 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
  }
  if(!IsValid(DivineFeatherL)||!IsValid(DivineFeatherR))
  {
+  RestoreFullWings();
   if(bDivineFeatherLoadAttempted)return;
   bDivineFeatherLoadAttempted=true;
   const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
@@ -490,13 +501,21 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
   const int32 Index=static_cast<int32>(God)-1;
   if(Index<0||Index>=4)return;
   UStaticMesh* Meshes[2]={nullptr,nullptr};
+  UStaticMesh* Cores[2]={nullptr,nullptr};
+  UStaticMesh* Full[2]={DivineWings->GetStaticMesh(),DivineRightWing->GetStaticMesh()};
+  if(!IsValid(Full[0])||!IsValid(Full[1]))return;
   for(int32 Side=0;Side<2;++Side)
   {
    const FString Name=FString(Names[Index])+(Side==0?TEXT("_FeatherL"):TEXT("_FeatherR"));
    const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/Ornaments/"))+Name;
    if(!FPackageName::DoesPackageExist(Package))return;
    Meshes[Side]=LoadObject<UStaticMesh>(nullptr,*(Package+TEXT(".")+Name));
-   if(!IsValid(Meshes[Side]))return;
+   const FString CoreName=FString(Names[Index])+(Side==0?TEXT("_CoreL"):TEXT("_CoreR"));
+   const FString CorePackage=FString(TEXT("/Game/MoonfallProduction/DivineBosses/Ornaments/"))+CoreName;
+   if(!FPackageName::DoesPackageExist(CorePackage))return;
+   Cores[Side]=LoadObject<UStaticMesh>(nullptr,*(CorePackage+TEXT(".")+CoreName));
+   if(!IsValid(Meshes[Side])||!IsValid(Cores[Side]))return;
+   if(Meshes[Side]->GetStaticMaterials().Num()!=1||Cores[Side]->GetStaticMaterials().Num()!=1||Full[Side]->GetStaticMaterials().Num()!=1)return;
   }
   for(int32 Side=0;Side<2;++Side)
   {
@@ -520,7 +539,17 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
    if(IsValid(DivineFeatherR))DivineFeatherR->DestroyComponent();
    DivineFeatherL=nullptr;DivineFeatherR=nullptr;return;
   }
+  DivineFullWingL=Full[0];DivineFullWingR=Full[1];
+  DivineCoreWingL=Cores[0];DivineCoreWingR=Cores[1];
  }
+ if(!IsValid(DivineCoreWingL)||!IsValid(DivineCoreWingR)||
+    !IsValid(DivineFeatherL->GetStaticMesh())||!IsValid(DivineFeatherR->GetStaticMesh()))
+ {RestoreFullWings();return;}
+ // Both cores and both feathers must be ready before replacing either full wing.
+ if(DivineWings->GetStaticMesh()!=DivineCoreWingL.Get())DivineWings->SetStaticMesh(DivineCoreWingL.Get());
+ if(DivineRightWing->GetStaticMesh()!=DivineCoreWingR.Get())DivineRightWing->SetStaticMesh(DivineCoreWingR.Get());
+ if(DivineWings->GetStaticMesh()!=DivineCoreWingL.Get()||DivineRightWing->GetStaticMesh()!=DivineCoreWingR.Get())
+ {RestoreFullWings();return;}
  const FVector Velocity=GetVelocity();
  const FVector LocalVelocity=Velocity.ContainsNaN()?FVector::ZeroVector:GetActorQuat().UnrotateVector(Velocity);
  const float Target=bReduceMotion||LocalVelocity.ContainsNaN()?0.f:
@@ -546,8 +575,8 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
       IsValid(Feather->GetStaticMesh())?Feather->GetStaticMesh()->GetMaterial(0):nullptr;
    if(Feather->GetMaterial(0)!=DesiredMaterial)Feather->SetMaterial(0,DesiredMaterial);
   }
-  // Overlay only; keep it hidden at rest to avoid coincident surfaces.
-  Feather->SetVisibility(!bReduceMotion&&FMath::Abs(DivineFeatherAngle)>0.8f);
+  // The core omits this vane, so keep it visible at rest and in reduced motion.
+  Feather->SetVisibility(true);
  }
 }
 
