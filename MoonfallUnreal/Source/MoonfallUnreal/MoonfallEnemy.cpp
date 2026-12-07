@@ -1550,6 +1550,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   AdaptiveSweepReadyUntil = -1.f;
   NextAdaptiveSweepAllowedAt = 0.f;
   CancelDivineSignature();
+  // Target loss/switch must not replay the previous target's interruption.
+  ClearDivineRecoveryPose();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
   WindupEndsAt = -1.f;
@@ -3218,7 +3220,8 @@ FMoonfallDivineBodyPose AMoonfallEnemy::GetDivineBodyPose(bool bReduceMotion) co
  const float Now=World->GetTimeSeconds();
  if(!IsDivinePhaseTransition(Now))return Result;
  const AMoonfallHeroPawn* Viewer=CachedHero.Get();
- if(!IsValid(Viewer)||Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
+ if(!IsValid(Viewer)||!Viewer->IsPlayerControlled()||Viewer->IsActorBeingDestroyed()||
+    Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
  const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
  const auto Pose=MoonfallDivineTransitionVisual::SampleBody(static_cast<int>(God),
    BossPhaseMessageUntil-Now,MoonfallBossPhase::TransitionSeconds,false);
@@ -3240,10 +3243,12 @@ FMoonfallDivineCombatPose AMoonfallEnemy::GetDivineCombatPose(bool bReduceMotion
  const FName MoveId=GetActiveDivineMove(Now);
  if(MoveId.IsNone()||!FMath::IsFinite(CurrentWindup)||CurrentWindup<=0.f)return Result;
  const AMoonfallHeroPawn* Viewer=CachedHero.Get();
- if(!IsValid(Viewer)||Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
+ if(!IsValid(Viewer)||!Viewer->IsPlayerControlled()||Viewer->IsActorBeingDestroyed()||
+    Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
  const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
  const auto Move=MoonfallDivineAbilities::Find(TCHAR_TO_UTF8(*MoveId.ToString()));
- if(!Move.Id||Move.Geometry!=DivineSignatureShape)return Result;
+ if(!Move.Id||Move.Geometry!=DivineSignatureShape||!MoonfallDivineCombatVisual::OwnedMove(God,Move)||
+    WindupEndsAt-Now>CurrentWindup)return Result;
  const auto Pose=MoonfallDivineCombatVisual::Sample(God,Move,WindupEndsAt-Now,CurrentWindup,false);
  Result.MoveId=MoveId;
  Result.Charge=Pose.Charge;
@@ -3266,7 +3271,8 @@ FMoonfallDivineRecoveryPose AMoonfallEnemy::GetDivineRecoveryPose(bool bReduceMo
  if(!FMath::IsFinite(Now)||IsDivinePhaseTransition(Now)||bDivineSignatureActive||
     !FMath::IsFinite(WindupEndsAt)||WindupEndsAt>Now)return Result;
  const AMoonfallHeroPawn* Viewer=CachedHero.Get();
- if(!IsValid(Viewer)||Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
+ if(!IsValid(Viewer)||!Viewer->IsPlayerControlled()||Viewer->IsActorBeingDestroyed()||
+    Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
  using O=MoonfallDivineCombatVisual::Outcome;
  O Outcome=O::None;
  switch(LastDivineVisualOutcome){
@@ -3282,6 +3288,39 @@ FMoonfallDivineRecoveryPose AMoonfallEnemy::GetDivineRecoveryPose(bool bReduceMo
  Result.MoveId=LastDivineVisualMove;
  Result.Outcome=LastDivineVisualOutcome;
  Result.Release=Pose.Release;Result.Settle=Pose.Settle;Result.Recoil=Pose.Recoil;
+ return Result;
+}
+
+FMoonfallDivinePoseSnapshot AMoonfallEnemy::GetDivinePoseSnapshot(bool bReduceMotion) const
+{
+ FMoonfallDivinePoseSnapshot Result;
+ const UWorld* World=GetWorld();
+ if(!World||!bBoss||bReduceMotion||GetNetMode()==NM_DedicatedServer||
+    IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f)return Result;
+ const AMoonfallHeroPawn* Viewer=CachedHero.Get();
+ if(!IsValid(Viewer)||!Viewer->IsPlayerControlled()||Viewer->IsActorBeingDestroyed()||
+    Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
+ const float Now=World->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.f)return Result;
+ const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ if(God==MoonfallDivineAbilities::God::None)return Result;
+ // Never fall through to a lower-priority layer during a transformation,
+ // including when its optional preview tag is absent.
+ if(IsDivinePhaseTransition(Now)){
+  if(ActorHasTag(FName(TEXT("MoonfallDivineBodyPosePreview")))&&
+     BossPhaseMessageUntil-Now<=MoonfallBossPhase::TransitionSeconds){
+   Result.Stage=EMoonfallDivinePoseStage::Transformation;
+   Result.Body=GetDivineBodyPose(false);
+  }
+  return Result;
+ }
+ Result.Combat=GetDivineCombatPose(false);
+ if(!Result.Combat.MoveId.IsNone()){
+  Result.Stage=EMoonfallDivinePoseStage::Anticipation;
+  return Result;
+ }
+ Result.Recovery=GetDivineRecoveryPose(false);
+ if(!Result.Recovery.MoveId.IsNone())Result.Stage=EMoonfallDivinePoseStage::Recovery;
  return Result;
 }
 
