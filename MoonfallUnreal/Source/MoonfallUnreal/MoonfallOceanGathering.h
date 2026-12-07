@@ -58,7 +58,16 @@ namespace MoonfallOceanGathering
             if(!IsResource(Id)||!std::isfinite(Now)||Now<0||!std::isfinite(ReadyAt[Id])||Now>=ReadyAt[Id]) return 0;
             return ReadyAt[Id]-Now;
         }
-        bool CanCatch() const { const int N=Catches(); return N>=0&&N<MaxSessionCatches; }
+        bool ValidTrophies() const {
+            if(Catches()<0||(LegendarySeen&~7u)!=0u)return false;
+            int Total=0;
+            for(int I=0;I<3;++I){
+                if(TrophySpecies[I]<0||TrophySpecies[I]>Fish[I]||(HasLegendary(I)&&TrophySpecies[I]==0))return false;
+                Total+=TrophySpecies[I];
+            }
+            return TrophyCatches==Total;
+        }
+        bool CanCatch() const { const int N=Catches(); return N>=0&&N<MaxSessionCatches&&ValidTrophies(); }
         bool Catch(int Event,int Roll,int Preferred=-1,bool Trophy=false,int Legendary=-1) {
             if(Event<0||Event>2||Roll<0||Roll>99||Preferred<-1||Preferred>2||Legendary<-1||Legendary>2||!CanCatch()) return false;
             const bool Unique=Legendary>=0&&!HasLegendary(Legendary);
