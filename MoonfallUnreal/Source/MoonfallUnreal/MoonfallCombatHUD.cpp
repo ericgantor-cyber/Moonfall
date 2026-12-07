@@ -4925,13 +4925,13 @@ void AMoonfallCombatHUD::DrawHUD()
      (MoveName == TEXT("MOON CLEAVE") || MoveName == TEXT("SPINNING SWEEP"));
    const FLinearColor CueColor = bRedDodge ? FLinearColor(1.f,0.35f,0.30f)
      : bBlueParry ? FLinearColor(0.35f,0.75f,1.f)
-     : FLinearColor(1.f,0.81f,0.35f);
+     : FLinearColor::White;
    const char* DivineCue=MoonfallDivineAbilities::Evasion(DivineProfile);
    const FString DivineAction=DivineCue?FString(UTF8_TO_TCHAR(DivineCue)):FString();
    // Use the same single/double-bar vocabulary as aquatic warnings.
    // Retain bespoke divine instructions and neutral attacks; never infer
    // dodge-only mechanics from an unclassified attack name.
-   HudRect(CueColor,X-6.f,Y+51.f,5.f,22.f);
+   if(bRedDodge || bBlueParry) HudRect(CueColor,X-6.f,Y+51.f,5.f,22.f);
    if(bRedDodge) HudRect(CueColor,X-13.f,Y+51.f,5.f,22.f);
    const FString WarningText = !DivineAction.IsEmpty()
       ? FString::Printf(TEXT("%s  |  %.1fs  |  %s"),*MoveName,Seconds,*DivineAction)
