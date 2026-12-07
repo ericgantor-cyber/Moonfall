@@ -1986,6 +1986,25 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for start in range(len(modes)):
             self.assertEqual((start + 1 + 2) % len(modes), start)
 
+    def test_desktop_tsr_configuration_and_temporal_quality(self):
+        import configparser
+        config = ROOT.parents[1] / "Config"
+        engine = configparser.ConfigParser(interpolation=None)
+        engine.read_string((config / "DefaultEngine.ini").read_text(encoding="utf-8"))
+        renderer = engine["/Script/Engine.RendererSettings"]
+        self.assertEqual(renderer.getint("r.AntiAliasingMethod"), 4)
+        self.assertEqual(renderer.getint("r.DynamicRes.OperationMode"), 0)
+        windows = engine["/Script/WindowsTargetPlatform.WindowsTargetSettings"]
+        self.assertEqual(windows["DefaultGraphicsRHI"], "DefaultGraphicsRHI_DX12")
+        self.assertEqual(windows["+D3D11TargetedShaderFormats"], "PCD3D_SM5")
+        self.assertEqual(windows["+D3D12TargetedShaderFormats"], "PCD3D_SM6")
+        quality = configparser.ConfigParser(interpolation=None)
+        quality.read_string((config / "DefaultScalability.ini").read_text(encoding="utf-8"))
+        for tier in range(4):
+            aa = quality[f"AntiAliasingQuality@{tier}"]
+            self.assertEqual(aa.getint("r.TSR.History.ScreenPercentage"), 200 if tier == 3 else 100)
+            self.assertEqual(aa.getint("r.TSR.ShadingRejection.Flickering"), int(tier >= 2))
+
     def test_rendering_presets_preserve_readability_and_placed_foliage(self):
         import configparser
         cfg = configparser.ConfigParser(interpolation=None)
