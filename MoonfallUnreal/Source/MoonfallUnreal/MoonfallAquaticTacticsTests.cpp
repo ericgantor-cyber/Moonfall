@@ -30,6 +30,13 @@ bool FMoonfallAquaticTacticsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Short special approaches within windup range"),ApproachDistance(160.f),135.f);
     TestEqual(TEXT("Long special retains longer engagement range"),ApproachDistance(295.f),270.f);
     TestEqual(TEXT("Invalid reach rejected"),ApproachDistance(float(NaN)),0.f);
+    TestTrue(TEXT("Commit at exact start distance"),MayCommitAttack(140.0*140.0,160.f,10.0,10.0));
+    TestFalse(TEXT("Cannot commit beyond start distance"),MayCommitAttack(140.01*140.01,160.f,10.0,10.0));
+    TestFalse(TEXT("Cannot commit during cooldown"),MayCommitAttack(0.0,160.f,9.99,10.0));
+    TestFalse(TEXT("Reject invalid squared distance"),MayCommitAttack(-1.0,160.f,10.0,10.0));
+    TestFalse(TEXT("Reject invalid reach even at zero distance"),MayCommitAttack(0.0,float(NaN),10.0,10.0));
+    TestEqual(TEXT("Resolved cycle wraps"),AfterResolvedAttack(5),0);
+    TestEqual(TEXT("Invalid cycle resets"),AfterResolvedAttack(-1),0);
     TestTrue(TEXT("Miss leaves a longer recovery"),AttackRecovery(2.f,1.f,false,false,false)>AttackRecovery(2.f,1.f,false,false,true));
     TestTrue(TEXT("Special has a longer recovery"),AttackRecovery(2.f,1.f,true,false,true)>AttackRecovery(2.f,1.f,false,false,true));
     TestTrue(TEXT("Radial special leaves additional recovery"),AttackRecovery(2.f,1.f,true,true,true)>AttackRecovery(2.f,1.f,true,false,true));
