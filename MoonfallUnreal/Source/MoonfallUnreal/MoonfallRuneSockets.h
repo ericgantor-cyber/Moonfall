@@ -545,6 +545,34 @@ inline ForgeMaterialPlan PlanForgeMaterials(const Inventory& Bag,Rune Output,int
  }
  return {};
 }
+// Suggest inexpensive training without consuming scarce prerequisite runes.
+// Research gates are never bypassed; this is a read-only, one-batch plan.
+struct ForgeTrainingPlan {
+ Rune Selection=Rune::Empty;
+ int Count=0,SalvageCost=0,RemainingActions=0;
+ bool Ready()const{return ValidRune(Selection)&&Count>0;}
+};
+inline ForgeTrainingPlan PlanForgeTraining(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Goal){
+ ForgeTrainingPlan Best{};
+ if(!Bag.Valid()||!P.Valid()||Salvage<0||!ValidRune(Goal))return Best;
+ const int Need=P.CraftsUntilRank(ForgeRecipe(Goal).RequiredRank);
+ if(Need<=0)return Best;
+ Best.RemainingActions=Need;
+ for(int I=1;I<=RuneFamilies;++I){
+  const auto R=static_cast<Rune>(I);
+  const auto Recipe=ForgeRecipe(R);
+  const int Available=AvailableForgeBatch(Bag,P,Salvage,R);
+  const int Count=Available<Need?Available:Need;
+  if(Count<=0||Recipe.Copies!=0)continue;
+  const int Cost=Recipe.Salvage*Count;
+  const bool Same=R==BaseRune(Goal),BestSame=Best.Selection==BaseRune(Goal);
+  if(Count>Best.Count||(Count==Best.Count&&(Cost<Best.SalvageCost||
+      (Cost==Best.SalvageCost&&Same&&!BestSame)))){
+   Best.Selection=R;Best.Count=Count;Best.SalvageCost=Cost;
+  }
+ }
+ return Best;
+}
 // Transient navigation bookmark. Returning is explicit and never crafts.
 struct ForgePrepBookmark {
  Rune Goal=Rune::Empty;
@@ -558,6 +586,12 @@ struct ForgePrepBookmark {
   Goal=Output;Quantity=Count;Selection=Plan.NextPrerequisite;
   SelectedCount=Plan.NextPrerequisiteCount>MaxForgeBatch?MaxForgeBatch:Plan.NextPrerequisiteCount;
   return true;
+ }
+ bool BeginTraining(Rune Output,int Count,const ForgeTrainingPlan& Plan,Rune& Selection,int& SelectedCount){
+  if(Active()||!ValidRune(Output)||Count<1||Count>MaxForgeBatch||!Plan.Ready()
+     ||Plan.Count>MaxForgeBatch||Plan.Count>Plan.RemainingActions||RuneQuality(Plan.Selection)!=1
+     ||Plan.Selection==Output)return false;
+  Goal=Output;Quantity=Count;Selection=Plan.Selection;SelectedCount=Plan.Count;return true;
  }
  bool Return(Rune& Selection,int& SelectedCount){
   if(!Active())return false;
@@ -602,6 +636,7 @@ struct ForgeBatchQuote {
  int IngredientOwned=0,ResultIngredients=0;
  ForgeMaterialPlan MaterialPlan{};
  ForgeChainProgress ChainProgress{};
+ ForgeTrainingPlan TrainingPlan{};
  int MissingChainSalvage=0,MissingRankRecipes=0;
  int ResultRank=0,ResultRankProgress=0,ResultSalvage=0,ResultOwned=0,NewRecipes=0;
  bool Ready()const{return Valid&&MissingRankRecipes==0&&MissingSalvage==0&&MissingIngredients==0&&MissingSpace==0&&Available>0;}
@@ -617,6 +652,7 @@ inline ForgeBatchQuote QuoteForgeBatch(const Inventory& Bag,const ForgeProgress&
  const int Space=MaxOwned-Bag.Counts[int(Output)];
  Q.MissingSpace=Count>Space?Count-Space:0;
  Q.Available=AvailableForgeBatch(Bag,P,Salvage,Output);
+ Q.TrainingPlan=PlanForgeTraining(Bag,P,Salvage,Output);
  if(Q.MissingIngredients>0){
   Q.MaterialPlan=PlanForgeMaterials(Bag,Output,Count);
   if(Q.MaterialPlan.Valid){
