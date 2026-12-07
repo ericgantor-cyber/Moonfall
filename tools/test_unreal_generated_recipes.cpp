@@ -195,6 +195,17 @@ int main(){
    MoonfallFishing::FSchoolStock SupplyBanks[10]{};
    const auto Preferred=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2,3);
    assert(Preferred.Province==3&&Preferred.Ready==32);
+   const auto Combined=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2,3,1u);
+   assert(Combined.Province==-1&&Combined.Ready==32);
+   const auto Hidden=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,0u,2,-1,1u<<4);
+   assert(Hidden.Province==-1);
+   MoonfallFishing::FSchoolStock ScarceBanks[10]{};
+   for(int I=0;I<MoonfallFishing::SchoolCount;++I){
+    ScarceBanks[0].Used[I]=MoonfallFishing::SchoolCapacity;
+    ScarceBanks[0].RecoverAt[I]=20;
+   }
+   assert(MoonfallFishing::RecommendFishingSupply(ScarceBanks,0,1u<<3,2,-1,1u).Province==3);
+
    assert(MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,0u,2,3).Province==-1);
    for(int I=0;I<MoonfallFishing::SchoolCount;++I){
     SupplyBanks[0].Used[I]=MoonfallFishing::SchoolCapacity;SupplyBanks[0].RecoverAt[I]=30;
