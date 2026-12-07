@@ -9729,9 +9729,17 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  // Teleport can synchronously cause shrine overlap callbacks; do not let
  // those callbacks save stale loot, NPC state or the previous shrine ledger.
+ TGuardValue<bool> LoadLifetimeGuard(bWorldProgressLoadInProgress,true);
  bWorldProgressLoadInProgress = true;
+ UWorld* const RestoreWorld=GetWorld();
+ const auto CanFinishRestore=[&](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()==RestoreWorld
+   &&RestoreWorld&&!GetActorLocation().ContainsNaN();
+ };
  FVector ResolvedCheckpoint = SavedCheckpoint;
- if (!TeleportTo(SavedCheckpoint, GetActorRotation(), false, false)) {
+ const bool bTeleported=TeleportTo(SavedCheckpoint, GetActorRotation(), false, false);
+ if(!CanFinishRestore())return false;
+ if (!bTeleported) {
   // Saved position may be blocked by new dungeon geometry. Recover at an
   // authored PlayerStart instead of reviving inside a wall or at death site.
   if (!RestoreSafeSpawnLocation()) {
@@ -9743,9 +9751,11 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   // The fallback teleport is collision-checked. Remember its actual location
   // instead of persisting the blocked shrine coordinates on the next autosave.
   // Retain the discovered-shrine ledger so existing progression is not lost.
+  if(!CanFinishRestore())return false;
   ResolvedCheckpoint = GetActorLocation();
   UE_LOG(LogTemp, Warning, TEXT("Moonfall checkpoint blocked; using a safe PlayerStart."));
  }
+ if(!CanFinishRestore()||ResolvedCheckpoint.ContainsNaN()||ResolvedCheckpoint.SizeSquared()>=1.0e14f)return false;
  bPersistentSaveWritesBlocked = false;
  RespawnCheckpointLocation = ResolvedCheckpoint;
  bHasRespawnCheckpointLocation = true;
@@ -10008,8 +10018,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
  bWorldProgressLoadInProgress = false;
- if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())ReconcileMasteryOrbOverlaps();
- return true;
+ if(!CanFinishRestore())return false;
+ ReconcileMasteryOrbOverlaps();
+ return CanFinishRestore();
 }
 void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
@@ -10037,6 +10048,10 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   if (!FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f || !FMath::IsFinite(MaxMana)
       || MaxMana < 0.f || !FMath::IsFinite(MaxStamina) || MaxStamina < 0.f) return;
+  // Guard the memory-only fallback just like the disk restore: overlap
+  // callbacks must not publish a partially restored checkpoint or inventory.
+  TGuardValue<bool> FallbackLoadGuard(bWorldProgressLoadInProgress,true);
+  UWorld* const FallbackWorld=GetWorld();
   // A missing, unreadable or blocked save should not erase progress. Try the
   // last known in-memory shrine (if valid) before the authored level spawn.
   // All teleports use collision checks, never a forced placement.
@@ -10044,8 +10059,10 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
       && !RespawnCheckpointLocation.ContainsNaN()
       && RespawnCheckpointLocation.SizeSquared() < 1.0e14f
       && TeleportTo(RespawnCheckpointLocation, GetActorRotation(), false, false);
+  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FallbackWorld)return;
   if (!bFoundSafeRespawn) {
    bFoundSafeRespawn = RestoreSafeSpawnLocation();
+   if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FallbackWorld)return;
    if (bFoundSafeRespawn) {
     // A memory-only checkpoint can become blocked when world geometry changes.
     // Remember the collision-checked fallback, otherwise a subsequent autosave

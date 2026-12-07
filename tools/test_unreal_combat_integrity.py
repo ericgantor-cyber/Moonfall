@@ -206,5 +206,13 @@ class CombatIntegrityTests(unittest.TestCase):
         damage = projectile.split("Hero->ApplyMoonfallDamageFrom(Damage,ImpactPoint);", 1)[1]
         self.assertLess(damage.index("IsActorBeingDestroyed()"), damage.index("if(SourceAlive())"))
 
+    def test_checkpoint_restore_guards_teleport_callbacks(self):
+        load = self.hero.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("\n}\n",1)[0]
+        self.assertLess(load.index("TGuardValue<bool> LoadLifetimeGuard"), load.index("TeleportTo(SavedCheckpoint"))
+        self.assertLess(load.index("if(!CanFinishRestore())return false;"), load.index("bPersistentSaveWritesBlocked = false;"))
+        respawn = self.hero.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1]
+        self.assertLess(respawn.index("TGuardValue<bool> FallbackLoadGuard"),respawn.index("TeleportTo(RespawnCheckpointLocation"))
+        self.assertIn("GetWorld()!=FallbackWorld",respawn)
+
 if __name__ == "__main__":
     unittest.main()
