@@ -531,6 +531,9 @@ inline constexpr int SageEntryCount=12,SagePage=10,SageRowActionBase=20;
 constexpr bool IsSageEntry(int Entry){return Entry>=6&&Entry<SageEntryCount;}
 constexpr int SageTechniqueId(int Entry){return IsSageEntry(Entry)?Entry-5:0;}
 constexpr bool LearnedSage(int Id,unsigned Mask){return Id>=1&&Id<=6&&(Mask&(1u<<(Id-1)))!=0;}
+constexpr int LearnedSageCount(unsigned Mask){
+ int N=0;for(int Id=1;Id<=6;++Id)if(LearnedSage(Id,Mask))++N;return N;
+}
 constexpr int LearnedSageAt(int Row,unsigned Mask){
  if(Row<0)return 0;
  for(int Id=1;Id<=6;++Id)if(LearnedSage(Id,Mask)&&Row--==0)return Id;

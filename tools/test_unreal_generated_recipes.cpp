@@ -270,7 +270,7 @@ int main(){
   namespace S=MoonfallSpellBook;
   for(unsigned Mask=0;Mask<64;++Mask){
    int N=0;for(int Id=1;Id<=6;++Id)if(Mask&(1u<<(Id-1)))assert(S::LearnedSageAt(N++,Mask)==Id);
-   assert(S::LearnedSageAt(N,Mask)==0);
+   assert(S::LearnedSageAt(N,Mask)==0&&S::LearnedSageCount(Mask)==N);
    for(int Entry=-1;Entry<=12;++Entry){
     const int Normal=S::NormalizeLearnedEntry(Entry,Mask);
     assert(S::IsValid(Normal)||S::LearnedSage(S::SageTechniqueId(Normal),Mask));

@@ -1205,7 +1205,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const auto FormulaName=[](int32 Id){
     const TCHAR* Family[]={TEXT("Cooking feast"),TEXT("Alchemy infusion"),TEXT("Smithing tackle"),TEXT("Fishing bait"),TEXT("Herbalist supplies"),TEXT("Mining supplies"),TEXT("Gathering supplies")};
     const int32 F=MoonfallOceanCrafting::FormulaFamily(Id);
-    return F>=0?FString::Printf(TEXT("%s %d/%d"),Family[F],MoonfallOceanCrafting::FormulaVariant(Id)+1,MoonfallOceanCrafting::FormulasPerProfession):FString(TEXT("Invalid formula"));
+    return F>=0?FString::Printf(TEXT("%s #%d"),Family[F],MoonfallOceanCrafting::FormulaVariant(Id)+1):FString(TEXT("Invalid formula"));
    };
    if(bIslandTrader){
     Names[3]=TEXT("Crafting workshop");Names[5]=TEXT("Learned workshop formulas");
@@ -2479,7 +2479,7 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    const int32 Index=Hero->GetRunePanelBagIndex();
    const auto Quote=Hero->GetRuneForgeQuote();
-   const auto Formula=Hero->bRuneFormulaMode?MoonfallGeneratedRecipes::Decode(Hero->RuneFormulaId):MoonfallGeneratedRecipes::Formula{};
+   const auto Formula=Hero->bRuneFormulaMode&&Hero->IsRuneFormulaKnown(Hero->RuneFormulaId)?MoonfallGeneratedRecipes::Decode(Hero->RuneFormulaId):MoonfallGeneratedRecipes::Formula{};
    if(!Hero->bRuneForgeMode){
     for(int I=0;I<3;++I){
      const float X=L+I*PW/3.f;
@@ -2519,11 +2519,13 @@ void AMoonfallCombatHUD::DrawHUD()
         FString::Printf(TEXT("Recipes %d/%d unlocked"),Unlocked,RuneCount-1);
     DrawText(Hero->bRuneFormulaMode?(Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+1?
       FString::Printf(TEXT("Learned treasure | %s"),*Hero->GetRuneFormulaDiscoveryLabel(Hero->RuneFormulaId)):Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount?
-      FString::Printf(TEXT("%d/%d | SMART: choose rune"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count):
-      FString::Printf(TEXT("%d/%d | %s"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count,
+      FString::Printf(TEXT("Formula #%d | SMART"),Hero->RuneFormulaId+1):
+      FString::Printf(TEXT("Formula #%d | %s"),Hero->RuneFormulaId+1,
         Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount-1?TEXT("H: find craftable"):*FString::Printf(TEXT("Jump %d"),MoonfallGeneratedRecipes::StepSize(Hero->RuneFormulaStep)))):UnlockLine,FLinearColor(0.78f,0.82f,0.94f),L+12.f,T+126.f,nullptr,Scale*0.72f);
    }
-   const Rune R=static_cast<Rune>(Hero->RunePanelChoice);
+   const Rune SelectedRune=static_cast<Rune>(Hero->RunePanelChoice);
+   const Rune R=Hero->bRuneFormulaMode?(Formula.Valid()?Formula.Output:Rune::Empty):
+     Hero->bRuneForgeMode&&ForgeRecipe(SelectedRune).RequiredRank>Hero->GetRunecraftingRecipeRankLimit()?Rune::Empty:SelectedRune;
    DrawRect(FLinearColor(0.17f,0.20f,0.30f),L,T+138.f,PW,34.f);
    DrawText(TEXT("<"),FLinearColor::White,L+12.f,T+146.f,nullptr,1.f);
    DrawText(TEXT(">"),FLinearColor::White,L+PW-25.f,T+146.f,nullptr,1.f);
@@ -2542,7 +2544,7 @@ void AMoonfallCombatHUD::DrawHUD()
      const int32 Have=Hero->GetLooseRuneCount(int(Formula.Catalyst[I])),Need=Formula.Copies[I]*N;
      DrawText(FString::Printf(TEXT("%s %d/%d"),ANSI_TO_TCHAR(Catalog[int(Formula.Catalyst[I])].Name),Have,Need),Have>=Need?FLinearColor(0.50f,0.92f,0.64f):FLinearColor(0.98f,0.73f,0.42f),L+12.f,T+186.f+I*8.f,nullptr,Scale*0.65f);
     }
-   }else if(Hero->bRuneForgeMode&&ValidRune(R)){
+   }else if(Hero->bRuneForgeMode&&!Hero->bRuneFormulaMode&&ValidRune(R)){
     const auto Recipe=ForgeRecipe(R);
     const int32 Owned=Hero->GetLooseRuneCount(int(R));
     const FString CostLine=Quote.Ready()?FString::Printf(TEXT("R%d | %d salvage | Owned %d -> %d"),Recipe.RequiredRank,Quote.SalvageCost,Owned,Quote.ResultOwned):
@@ -3566,7 +3568,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const float TX=SB::SageTabX(Book),TW=SB::SageTabWidth(Book);
     BookRect(FLinearColor(0.30f,0.23f,0.44f,0.98f),TX,Book.TabY,TW,Book.TabHeight);
     BookHover(TX,Book.TabY,TW,Book.TabHeight);
-    BookText(bSagePage?TEXT("SPELLS"):TEXT("SAGE"),FLinearColor::White,TX+8.f,Book.TabY+5.f,nullptr,0.66f);
+    BookText(bSagePage?TEXT("SPELLS"):*FString::Printf(TEXT("SAGE %d"),SB::LearnedSageCount(LearnedMask)),FLinearColor::White,TX+8.f,Book.TabY+5.f,nullptr,0.66f);
    }
    if(bSagePage){
     const int SelectedId=SB::SageTechniqueId(VisibleSelection);

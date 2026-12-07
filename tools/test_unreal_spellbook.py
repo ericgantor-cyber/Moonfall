@@ -240,7 +240,12 @@ int main() {
         self.assertIn("ActiveTechnique(PreparedTechnique,School,",hero)
         self.assertIn("ApplySageTechnique(Technique,Enemy->ElementDebuffs,Time,true)",hero)
         self.assertIn("SageRowActionBase",hero)
-        self.assertIn("bCanEquip=!bSagePage||Hero->HasSageTechnique",hud)
+        self.assertIn("bCanEquip=VisibleSelection==Hero->SpellBookSelection",hud)
+        self.assertIn("SB::LearnedSage(SB::SageTechniqueId(VisibleSelection),LearnedMask)",hud)
+        self.assertIn("SB::LearnedSageAt(RowIndex,LearnedMask)",hud)
+        self.assertIn("if(LearnedMask&&SB::SageTabWidth(Book)>=70.f)",hud)
+        self.assertIn("LearnedSageAt(Hit-MoonfallSpellBook::SageRowActionBase",hero)
+        self.assertNotIn('TEXT("[LOCKED]")',hud.split("if(bSagePage){",1)[1].split("}else{",1)[0])
 
     def test_options_and_wait_use_shared_resolution_transform(self):
         hero=HERO.read_text()
@@ -426,8 +431,8 @@ int main() {
                         left_mouse.index("HitTestInventorySortButton()"))
         self.assertLess(right_mouse.index("HandleSpellBookPointer() || bSpellBookOpen"),
                         right_mouse.index("HitTestInventorySortButton()"))
-        for direction, expected in (("Up", "SpellBookSelection - 1"),
-                                    ("Down", "SpellBookSelection + 1")):
+        for direction, expected in (("Up", "StepLearnedEntry(SpellBookSelection,-1,GetLearnedSageMask())"),
+                                    ("Down", "StepLearnedEntry(SpellBookSelection,1,GetLearnedSageMask())")):
             fn = hero.split(f"void AMoonfallHeroPawn::Options{direction}()", 1)[1].split("\n}",1)[0]
             self.assertIn("if (bSpellBookOpen)", fn)
             self.assertIn(expected, fn)
