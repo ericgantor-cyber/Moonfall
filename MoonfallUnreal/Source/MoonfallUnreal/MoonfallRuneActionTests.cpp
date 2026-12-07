@@ -38,7 +38,7 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
   for(int I=1;I<RuneCount;++I)Stock.Counts[I]=15;
   ForgeProgress Progress{};Progress.Crafts=45;int Funds=9999;
   const auto Q=Generated::Inspect(Id,1,Stock,Progress,Funds);
-  if(!Q.Ready()||!Generated::Craft(Id,1,Stock,Progress,Funds)||Stock.Counts[int(F.Output)]!=16||Funds!=9999-F.Salvage||Progress.Crafts!=46){AddError(TEXT("Generated formula transaction mismatch"));return false;}
+  if(!Q.Ready()||!Generated::Craft(Id,1,Stock,Progress,Funds)||Stock.Counts[int(F.Output)]!=16||Funds!=9999-Q.SalvageCost||Progress.Crafts!=46){AddError(TEXT("Generated formula transaction mismatch"));return false;}
   for(int I=0;I<3;++I)if(Stock.Counts[int(F.Catalyst[I])]!=15-F.Copies[I]){AddError(TEXT("Generated formula catalyst mismatch"));return false;}
   Progress.RecipeRankLimit=1;const auto Before=Stock;const int OldFunds=Funds;
   if(F.RequiredRank>1&&(Generated::Craft(Id,1,Stock,Progress,Funds)||Funds!=OldFunds)){AddError(TEXT("Generated recipe rank bypass"));return false;}

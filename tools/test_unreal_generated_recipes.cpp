@@ -22,8 +22,9 @@ int main(){
   Inventory Stock{};for(int I=1;I<RuneCount;++I)Stock.Counts[I]=15;
   ForgeProgress P{};P.Crafts=45;int Funds=9999;
   const auto F=G::Decode(Id);assert(G::Inspect(Id,1,Stock,P,Funds).Ready());
+  const int Cost=G::MasteryCost(F.Salvage,P.Rank());
   assert(G::Craft(Id,1,Stock,P,Funds));
-  assert(Stock.Counts[int(F.Output)]==16&&P.Crafts==46&&Funds==9999-F.Salvage);
+  assert(Stock.Counts[int(F.Output)]==16&&P.Crafts==46&&Funds==9999-Cost);
   for(int I=0;I<3;++I)assert(Stock.Counts[int(F.Catalyst[I])]==15-F.Copies[I]);
   const auto Before=Stock;const int OldFunds=Funds;
   assert(!G::Craft(Id,6,Stock,P,Funds));
@@ -67,8 +68,9 @@ int main(){
    int Expected=-1,Best=1000000;
    for(int Id=R-1;Id<G::Count;Id+=G::OutputCount){
     const auto F=G::Decode(Id);
-    if(F.Salvage>=Best)continue;
-    if(G::Inspect(Id,Quantity,Stock,P,500).Ready()){Expected=Id;Best=F.Salvage;}
+    const int Cost=G::MasteryCost(F.Salvage,P.Rank());
+    if(Cost>=Best)continue;
+    if(G::Inspect(Id,Quantity,Stock,P,500).Ready()){Expected=Id;Best=Cost;}
    }
    assert(Selected==Expected);
   }
@@ -117,6 +119,24 @@ int main(){
   int Count=0;
   for(int Roll=0;Roll<100;++Roll)Count+=int(PreserveBait(SmithRank,Roll));
   assert(Count==10*((SmithRank-1)/3));
+ }
+ for(int Rank=1;Rank<=10;++Rank)for(int BaseCost=1;BaseCost<=100;++BaseCost){
+  const int Cost=G::MasteryCost(BaseCost,Rank);
+  const int Discount=Rank>=10?15:Rank>=7?10:Rank>=4?5:0;
+  assert(Cost>=1&&Cost<=BaseCost&&Cost==BaseCost-BaseCost*Discount/100);
+ }
+ for(int Rank=1;Rank<=10;++Rank)for(int Quantity=1;Quantity<=MaxForgeBatch;++Quantity){
+  Inventory Stock{};for(int I=1;I<RuneCount;++I)Stock.Counts[I]=100;
+  ForgeProgress P{};P.Crafts=45;P.RecipeRankLimit=Rank;
+  const int Id=G::Recommend(Rune::Might,Quantity,Stock,P,9999);
+  assert(Id>=0);
+  const auto F=G::Decode(Id);
+  const int Cost=G::MasteryCost(F.Salvage,Rank)*Quantity;
+  int Funds=Cost-1;
+  assert(!G::Craft(Id,Quantity,Stock,P,Funds)&&Funds==Cost-1&&P.Crafts==45);
+  Funds=Cost;
+  assert(G::Inspect(Id,Quantity,Stock,P,Funds).SalvageCost==Cost);
+  assert(G::Craft(Id,Quantity,Stock,P,Funds)&&Funds==0);
  }
  return 0;
 }

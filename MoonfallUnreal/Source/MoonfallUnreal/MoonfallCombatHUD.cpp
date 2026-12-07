@@ -2528,7 +2528,9 @@ void AMoonfallCombatHUD::DrawHUD()
    if(Hero->bRuneFormulaMode&&Formula.Valid()){
     const auto Base=ForgeRecipe(Formula.Output);
     const int32 N=Hero->RuneForgeQuantity;
-    FString Costs=FString::Printf(TEXT("R%d | %d salvage"),Formula.RequiredRank,Formula.Salvage*N);
+    const int32 Mastery=MoonfallGeneratedRecipes::MasteryDiscount(Hero->GetJewelcraftingRank());
+    FString Costs=FString::Printf(TEXT("R%d | %d salvage (-%d%% mastery)"),Formula.RequiredRank,
+      MoonfallGeneratedRecipes::MasteryCost(Formula.Salvage,Hero->GetJewelcraftingRank())*N,Mastery);
     if(Base.Copies>0)Costs+=FString::Printf(TEXT(" | Base %d/%d"),Hero->GetLooseRuneCount(int(Base.Input)),Base.Copies*N);
     DrawText(Costs,FLinearColor::White,L+12.f,T+174.f,nullptr,Scale*0.82f);
     for(int I=0;I<3;++I){

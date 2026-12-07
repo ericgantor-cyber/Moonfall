@@ -56,6 +56,13 @@ namespace MoonfallGeneratedRecipes {
   F.RequiredRank=Base.RequiredRank>Rank?Base.RequiredRank:Rank;
   return F;
  }
+ // Mastery applies to generated formulas, not standard forge chains.
+ // Round the unit cost up; the whole batch uses the quoted starting rank.
+ constexpr int MasteryDiscount(int Rank){return Rank>=1&&Rank<=10?5*((Rank-1)/3):0;}
+ constexpr int MasteryCost(int BaseCost,int Rank){
+  return BaseCost>0&&BaseCost<=1000?(BaseCost*(100-MasteryDiscount(Rank))+99)/100:BaseCost;
+ }
+ static_assert(MasteryCost(20,1)==20&&MasteryCost(20,10)==17&&MasteryCost(1,10)==1);
  // A bounded quote; no preallocated recipe table or save data.
  struct Quote {
   Formula Recipe{};
@@ -66,7 +73,8 @@ namespace MoonfallGeneratedRecipes {
  inline Quote Inspect(int Id,int Quantity,const Inventory& Bag,const ForgeProgress& P,int Salvage){
   Quote Q{};const auto F=Decode(Id);
   if(!F.Valid()||!Bag.Valid()||!P.Valid()||Salvage<0||Quantity<1||Quantity>MaxForgeBatch)return Q;
-  Q.Recipe=F;Q.Requested=Quantity;Q.SalvageCost=F.Salvage*Quantity;
+  const int UnitCost=MasteryCost(F.Salvage,P.Rank());
+  Q.Recipe=F;Q.Requested=Quantity;Q.SalvageCost=UnitCost*Quantity;
   Q.MissingRankRecipes=F.RequiredRank>P.RecipeRankLimit?F.RequiredRank-P.RecipeRankLimit:0;
   const auto Base=ForgeRecipe(F.Output);
   int N=MaxForgeBatch;
@@ -77,7 +85,7 @@ namespace MoonfallGeneratedRecipes {
   const int BaseHave=Base.Copies>0?Bag.Counts[int(Base.Input)]:0;
   Q.MissingBase=BaseNeeded>BaseHave?BaseNeeded-BaseHave:0;
   if(Space<N)N=Space;
-  if(Salvage/F.Salvage<N)N=Salvage/F.Salvage;
+  if(Salvage/UnitCost<N)N=Salvage/UnitCost;
   if(Base.Copies>0&&Bag.Counts[int(Base.Input)]/Base.Copies<N)N=Bag.Counts[int(Base.Input)]/Base.Copies;
   for(int I=0;I<3;++I){
    const int Have=Bag.Counts[int(F.Catalyst[I])],Need=F.Copies[I]*Quantity;
@@ -102,10 +110,11 @@ namespace MoonfallGeneratedRecipes {
   int Best=-1,BestCost=Base.Salvage+1;
   for(int Id=int(Output)-1;Id<Count;Id+=OutputCount){
    const auto F=Decode(Id);
-   if(F.RequiredRank>Rank||F.Salvage>=BestCost||F.Salvage*Quantity>Salvage)continue;
+   const int Cost=MasteryCost(F.Salvage,Rank);
+   if(F.RequiredRank>Rank||Cost>=BestCost||Cost*Quantity>Salvage)continue;
    bool Has=true;
    for(int I=0;I<3;++I)if(Bag.Counts[int(F.Catalyst[I])]<F.Copies[I]*Quantity){Has=false;break;}
-   if(Has){Best=Id;BestCost=F.Salvage;}
+   if(Has){Best=Id;BestCost=Cost;}
   }
   return Best;
  }
