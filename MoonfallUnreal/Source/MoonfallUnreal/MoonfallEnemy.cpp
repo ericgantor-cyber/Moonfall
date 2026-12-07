@@ -88,7 +88,7 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  // footprint attacks retain their dedicated geometry presentation.
  const bool bRegionalCue=bBoss&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
      && !bDivineSignatureActive && ActiveGuardianFootprint<0;
- const bool bWindup = bEnableProceduralAttackTell && (!bBoss||bRegionalCue)
+ const bool bWindup = (!bBoss||bRegionalCue) && !IsActorBeingDestroyed()
   && FMath::IsFinite(Now) && FMath::IsFinite(Health) && Health > 0.f
   && FMath::IsFinite(WindupEndsAt) && WindupEndsAt > Now
   && FMath::IsFinite(CurrentWindup) && CurrentWindup > 0.f
@@ -113,6 +113,12 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
      bSupportCastCommitted||bCompanionAttackCommitted);
  const bool bRedDodge=Defense==MoonfallAttackTellVisual::EDefenseCue::Red;
  const bool bBlueParry=Defense==MoonfallAttackTellVisual::EDefenseCue::Blue;
+ // Special defense cues are core combat feedback, independent of the
+ // legacy procedural tell preference. Neutral attacks keep that preference.
+ if(!bRedDodge&&!bBlueParry&&!bEnableProceduralAttackTell){
+  if(AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
+  return;
+ }
  // A tall red marker and a wide blue marker remain distinguishable without color.
  const FVector Scale(Profile.Width * Growth * (bBlueParry?1.35f:1.f),
      Profile.Depth * Growth, Profile.Height * Growth * (bRedDodge?1.6f:1.f));
