@@ -285,6 +285,15 @@ namespace MoonfallOceanCrafting
     }
     static_assert(CraftRowForQuantity(4,2)==4&&CraftRowForQuantity(0,2)==3&&CraftRowForQuantity(1,2)==-1);
     constexpr int ProvisionCapacity=5;
+    enum class ProvisionReadiness { Ready, Combat, Empty, FullHealth, Invalid };
+    inline ProvisionReadiness CanEatProvision(int Stock,float Health,float MaxHealth,bool Combat){
+        if(Combat)return ProvisionReadiness::Combat;
+        if(Stock<0||Stock>ProvisionCapacity||!std::isfinite(Health)||!std::isfinite(MaxHealth)
+            ||Health<=0.f||MaxHealth<=0.f||Health>MaxHealth)return ProvisionReadiness::Invalid;
+        if(Stock==0)return ProvisionReadiness::Empty;
+        if(Health>=MaxHealth)return ProvisionReadiness::FullHealth;
+        return ProvisionReadiness::Ready;
+    }
     constexpr int MaxCraftCount=1000000;
     constexpr int ContractRegionCount=9;
     constexpr unsigned ContractMask=(1u<<ContractRegionCount)-1u;
