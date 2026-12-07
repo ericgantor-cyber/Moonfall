@@ -931,6 +931,7 @@ public:
  void StepRunePanelSocket(int32 Direction);
  void ToggleRuneForgeMode(int32 Direction=1);
  void SetRunePanelMode(int32 Mode);
+ void OpenRunePrerequisite();
  FString GetRunePanelActionBlocker() const;
  void ConfirmRunePanel();
  bool HandleRunePanelPointer();
