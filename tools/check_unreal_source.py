@@ -9063,5 +9063,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn("DivinePose = FMoonfallDivinePoseSnapshot{};", lifecycle)
 
 
+    def test_divine_wing_combat_choreography_respects_priority_and_opt_in(self):
+        wing = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineWings(", 1)[1].split(
+            "void AMoonfallEnemy::RefreshDivineTrails(", 1)[0]
+        self.assertIn('TEXT("MoonfallDivineWingPreview")', wing)
+        self.assertIn('TEXT("MoonfallDivineCombatPosePreview")', wing)
+        self.assertIn("bCombatChoreography&&!bTransition", wing)
+        self.assertIn("GetDivinePoseSnapshot(bReduceMotion)", wing)
+        self.assertIn("bTransition?Choreography.Span:", wing)
+        self.assertIn("bTransition?Choreography.Fold:", wing)
+        self.assertIn("bCombatChoreography?CombatWings.Energy:", wing)
+        self.assertIn("!bCast&&!bRecovering", wing)
+        self.assertIn("RefreshDivineFeathers(true,bReduceMotion,Step)", wing)
+        self.assertNotIn("SetActorLocation", wing)
+        self.assertNotIn("SetActorRotation", wing)
+
+
 if __name__ == "__main__":
     unittest.main()
