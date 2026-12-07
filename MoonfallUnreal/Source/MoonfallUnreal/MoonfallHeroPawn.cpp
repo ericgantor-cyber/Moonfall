@@ -1,4 +1,5 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallGeneratedRecipes.h"
 #include "MoonfallMasterMenu.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallLivingSimulation.h"
@@ -318,6 +319,27 @@ bool AMoonfallHeroPawn::CraftRuneBatch(int32 RuneId,int32 Count){
  Ledger Before=RuneLedger;const auto OldProgress=Jewelcrafting;const int32 OldSalvage=Salvage;
  auto Progress=GetRunecraftingProgress();
  if(!ForgeBatch(RuneLedger.Bag,Progress,Salvage,static_cast<Rune>(RuneId),Count))return false;
+ Jewelcrafting=Progress;
+ TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
+ if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;return false;}
+ MarkEquipmentInventoryDirty();return true;
+}
+int32 AMoonfallHeroPawn::GetGeneratedRuneFormulaCount() const{return MoonfallGeneratedRecipes::Count;}
+FString AMoonfallHeroPawn::DescribeGeneratedRuneFormula(int32 FormulaId) const{
+ using namespace MoonfallRuneSockets;
+ const auto F=MoonfallGeneratedRecipes::Decode(FormulaId);
+ if(!F.Valid())return TEXT("Invalid formula");
+ FString Result=FString::Printf(TEXT("Formula %d | %s | Rank %d | %d salvage"),F.Id+1,ANSI_TO_TCHAR(Catalog[int(F.Output)].Name),F.RequiredRank,F.Salvage);
+ const auto Base=ForgeRecipe(F.Output);
+ if(Base.Copies>0)Result+=FString::Printf(TEXT(" | %d %s"),Base.Copies,ANSI_TO_TCHAR(Catalog[int(Base.Input)].Name));
+ for(int I=0;I<3;++I)Result+=FString::Printf(TEXT(" | %d %s"),F.Copies[I],ANSI_TO_TCHAR(Catalog[int(F.Catalyst[I])].Name));
+ return Result;
+}
+bool AMoonfallHeroPawn::CraftGeneratedRuneFormula(int32 FormulaId,int32 Count){
+ if(!CanChangeRunes())return false;
+ auto Before=RuneLedger;const auto OldProgress=Jewelcrafting;const int32 OldSalvage=Salvage;
+ auto Progress=GetRunecraftingProgress();
+ if(!MoonfallGeneratedRecipes::Craft(FormulaId,Count,RuneLedger.Bag,Progress,Salvage))return false;
  Jewelcrafting=Progress;
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
  if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;return false;}
