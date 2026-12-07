@@ -145,7 +145,7 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
   if(AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
   return;
  }
- // A tall red marker and a wide blue marker remain distinguishable without color.
+ // Follow the committed move silhouette for either defense color; HUD bar count remains redundant feedback.
  const auto CueProfile=MoonfallAttackTellVisual::DefenseProfile(Profile,Defense);
  const FVector Scale(CueProfile.Width*Growth,CueProfile.Depth*Growth,CueProfile.Height*Growth);
  // Allocate only on warning startup, never on the class default object.
