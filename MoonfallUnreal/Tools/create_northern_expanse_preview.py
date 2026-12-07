@@ -153,7 +153,28 @@ def main():
         actor_subsystem, unreal.PlayerStart,
         (1100.0, -10000.0, 190.0), "North Preview Player Start"
     )
-    spawn(actor_subsystem, unreal.DirectionalLight, (0.0, 0.0, 1500.0), "North Preview Sun")
+    # Configure only the newly created preview sun, never an authored light.
+    sun = spawn(actor_subsystem, unreal.DirectionalLight,
+                (0.0, 0.0, 1500.0), "North Preview Sun")
+    sun.set_actor_rotation(unreal.Rotator(pitch=-40.0, yaw=-35.0, roll=0.0), False)
+    light = sun.get_component_by_class(unreal.DirectionalLightComponent)
+    if light is None:
+        raise RuntimeError("Preview sun has no directional light component")
+    light.set_editor_property("atmosphere_sun_light", True)
+    light.set_editor_property("atmosphere_sun_light_index", 0)
+    light.set_editor_property("intensity", 8.0)
+    light.set_editor_property("use_temperature", True)
+    light.set_editor_property("temperature", 5600.0)
+    light.set_editor_property("source_angle", 0.8)
+    # A single sky light supplies ambient fill to shaded surfaces. Captures
+    # are not continuously refreshed; the atmosphere installer is separate.
+    fill = spawn(actor_subsystem, unreal.SkyLight,
+                 (0.0, 0.0, 1000.0), "North Preview Ambient Fill")
+    sky_light = fill.get_component_by_class(unreal.SkyLightComponent)
+    if sky_light is None:
+        raise RuntimeError("Preview sky light component unavailable")
+    sky_light.set_editor_property("real_time_capture", False)
+    sky_light.set_editor_property("intensity", 0.65)
 
     if not level_subsystem.save_current_level():
         raise RuntimeError("Could not save the newly created preview map")
