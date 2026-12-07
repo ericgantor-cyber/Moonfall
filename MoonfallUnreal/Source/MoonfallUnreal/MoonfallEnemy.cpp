@@ -2089,7 +2089,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      // positions too, while preserving the outer 64-actor scan limit.
      const FVector AllyPosition=Other->GetActorLocation();
      const double AllyDistanceSquared=FVector::DistSquared2D(AllyPosition,PackOrigin);
-     if (!FMath::IsFinite(AllyDistanceSquared)
+     if (PackOrigin.ContainsNaN() || !FMath::IsFinite(AllyDistanceSquared)
          || AllyDistanceSquared >= FMath::Square(550.0)
          || AllyPosition.ContainsNaN()
          || FMath::Abs(AllyPosition.Z-PackOrigin.Z)>100.0) continue;
@@ -2151,9 +2151,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     AMoonfallEnemy* Candidate=bChooseWard?WardCandidate:SupportCandidate;
     if(!IsValid(Candidate)||Candidate->IsActorBeingDestroyed())continue;
     const FVector Aim=Candidate->GetActorLocation();
+    const FVector CastOrigin=GetActorLocation();
+    if(CastOrigin.ContainsNaN() || Aim.ContainsNaN()
+        || FVector::DistSquared2D(CastOrigin,Aim)>=FMath::Square(550.0)
+        || FMath::Abs(CastOrigin.Z-Aim.Z)>100.0)continue;
     FCollisionQueryParams SupportSight(SCENE_QUERY_STAT(MoonfallSupportSight),false,this);
     FHitResult SupportBlock;
-    if(!Aim.ContainsNaN()&&(!GetWorld()->LineTraceSingleByChannel(SupportBlock,GetActorLocation(),Aim,ECC_Visibility,SupportSight)
+    if(!Aim.ContainsNaN()&&(!GetWorld()->LineTraceSingleByChannel(SupportBlock,CastOrigin,Aim,ECC_Visibility,SupportSight)
         ||SupportBlock.GetActor()==Candidate)){
      LockedSupportTarget=Candidate;
      bSupportCastCommitted=true;
