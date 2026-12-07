@@ -41,8 +41,24 @@ bool FMoonfallProfessionProgressTest::RunTest(const FString& Parameters)
   }
  for(int Found=0;Found<=10;++Found)for(int Actions=0;Actions<=100;++Actions){
   const int R=Progress(3,Actions,Found).Rank;
-  TestEqual(TEXT("Meal mastery follows discovered rank"),ProvisionHealPercent(R),30+3*((R-1)/3));
-  TestEqual(TEXT("Tonic mastery follows discovered rank"),TonicDurationSeconds(Progress(4,Actions,Found).Rank),120+10*((R-1)/3));
+  TestEqual(TEXT("Meal mastery follows discovered rank"),ProvisionHealPercent(R),30+5*((R-1)/3));
+  TestEqual(TEXT("Tonic mastery follows discovered rank"),TonicDurationSeconds(Progress(4,Actions,Found).Rank),120+15*((R-1)/3));
+ }
+ for(int Id=0;Id<TrackCount;++Id)for(int Found=0;Found<=9;++Found){
+  const int Step=Id==0?3:4;
+  for(int Actions=0;Actions<=40;++Actions){
+   const auto P=Progress(Id,Actions,Found);
+   const auto Next=Progress(Id,Actions+1,Found);
+   TestTrue(TEXT("Training never reduces rank"),Next.Rank>=P.Rank);
+   TestTrue(TEXT("Training cannot bypass discovery"),Next.Rank<=RecipeRankLimit(Found));
+   TestEqual(TEXT("Mastery follows earned rank"),MasteryGain(P.Rank,Next.Rank),MasteryTier(Next.Rank)-MasteryTier(P.Rank));
+   if(Found<9){
+    const auto Discovered=Progress(Id,Actions,Found+1);
+    TestTrue(TEXT("One folio unlocks at most one rank"),Discovered.Rank>=P.Rank&&Discovered.Rank<=P.Rank+1);
+    TestEqual(TEXT("Discovery preserves action-based ceiling"),Discovered.Rank,FMath::Min(RecipeRankLimit(Found+1),FMath::Min(MaxRank,1+Actions/Step)));
+   }
+   if(P.RecipeRequired)TestEqual(TEXT("Banked training needs no extra actions"),NextTrainingTarget(Id,Actions,Found),0);
+  }
  }
  for(int Rank=1;Rank<=10;++Rank){
   const int Recovery=FishingSchoolRecovery(Rank);
