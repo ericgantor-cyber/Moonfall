@@ -330,7 +330,7 @@ namespace MoonfallOceanCrafting
         bool CanDeliver(int Province,const MoonfallOceanGathering::FCollection& C,
                         const MoonfallAquaticRewards::FSessionGear& Gear) const {
             const int Mineral=ContractMineral(Province);
-            return Mineral>=0 && !(DeliveredContracts&~ContractMask) && !HasDelivered(Province)
+            return Mineral>=0 && AvailableMaterials(C)>=0 && !(DeliveredContracts&~ContractMask) && !HasDelivered(Province)
                 && HasMaterial(0,C) && HasMaterial(Mineral,C) && FirstAvailableFish(C)>=0
                 && Gear.TonicCharges>=0 && Gear.TonicCharges<3;
         }
@@ -397,7 +397,7 @@ namespace MoonfallOceanCrafting
         bool Craft(int Recipe,const MoonfallOceanGathering::FCollection& C,
                    MoonfallAquaticRewards::FSessionGear& Gear) {
             const unsigned Mask=MaterialMask(Recipe);
-            if(!Mask) return false;
+            if(!Mask||AvailableMaterials(C)<0) return false;
             for(int I=0;I<4;++I) if((Mask&(1u<<I))&&(!HasMaterial(I,C)||RemainingMaterial(I,C)<MaterialCost(Recipe,I))) return false;
             int FishId=-1;
             if(NeedsFish(Recipe)) {
@@ -518,7 +518,8 @@ namespace MoonfallOceanCrafting
     inline FQuote Quote(const FWorkshop& W,int Recipe,int Rank,int HuntRank,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,unsigned Discoveries=1023u){
         FQuote Q{};const unsigned Mask=MaterialMask(Recipe);
-        if(!Mask||Rank<1||Rank>10)return Q;
+        if(!Mask||Rank<1||Rank>10||W.AvailableMaterials(C)<0
+           ||(NeedsFish(Recipe)&&W.RemainingFish(C)<0))return Q;
         Q.Valid=true;Q.Recipe=Recipe;Q.Rank=Rank;
         const int Piece=ArmorPiece(Recipe),Rarity=Piece>=0?Gear.Rarity(Piece):-1;
         Q.Required=RequiredRank(Recipe,Rarity);Q.RankLocked=Rank<Q.Required;
