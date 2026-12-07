@@ -275,6 +275,15 @@ public:
  MoonfallOceanCrafting::FBatchPreview GetOceanBatchPreview(int32 Recipe,int32 Count) const {
   return GetOceanBatchPreview(Recipe,Count,GetOceanRecipeQuote(Recipe));
  }
+ FString GetOceanTrainingFeedback(int32 Recipe,int32 Before) const {
+  const int Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
+  const auto Gain=MoonfallProfessionProgress::TrainingGain(Track,Before,GetProfessionActions(Track),GetDiscoveredProfessionRecipes());
+  if(!Gain.Valid||Gain.Actions<=0)return FString();
+  const TCHAR* Names[]={TEXT("Fishing"),TEXT("Herbalism"),TEXT("Mining"),TEXT("Cooking"),TEXT("Alchemy"),TEXT("Smithing"),TEXT("Gathering")};
+  if(Gain.RankAfter>Gain.RankBefore)return FString::Printf(TEXT(" | %s rank %d -> %d"),Names[Track],Gain.RankBefore,Gain.RankAfter);
+  if(Gain.DiscoveryRequired)return FString::Printf(TEXT(" | +%d training; find folio"),Gain.Actions);
+  return FString::Printf(TEXT(" | +%d %s training"),Gain.Actions,Names[Track]);
+ }
  int32 GetOceanProjectedRank(int32 Recipe,int32 Actions) const {
   const int32 Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
   if(Track<0||Actions<0||Actions>MoonfallOceanCrafting::MaxBatchCrafts)return 0;
