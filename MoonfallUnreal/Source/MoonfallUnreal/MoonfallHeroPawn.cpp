@@ -7735,13 +7735,14 @@ void AMoonfallHeroPawn::RefreshFishingSchools(float Now) {
       ||!MoonfallFishingCastPolicy::BankHeight(Start.Z,Bounds.Max.Z)) continue;
   const int32 Province=ResolveFishingProvince(*It);
   for(int32 Id=0;Id<MoonfallFishing::SchoolCount;++Id) {
-   if(!Preview->IsFishingSchoolAvailable(Id,Province)) continue;
+   const int32 Remaining=Preview->GetFishingSchoolRemaining(Id,Province);
+   if(Remaining<=0) continue;
    FVector Target;
    if(!DeepWaterSchoolPoint(Bounds,Id,Now,Target)
        ||!MoonfallFishingCastPolicy::SchoolCandidate(FVector::DistSquared2D(Start,Target),Reach,
            FVector::DotProduct(Forward,(Target-Start).GetSafeNormal2D()))) continue;
    FHitResult Hit;
-   if(!GetWorld()->LineTraceSingleByChannel(Hit,Start,Target,ECC_Visibility,Params)) NearbyFishingSchools.Add({Target,MoonfallFishing::SchoolSpecies(Id)});
+   if(!GetWorld()->LineTraceSingleByChannel(Hit,Start,Target,ECC_Visibility,Params)) NearbyFishingSchools.Add({Target,MoonfallFishing::SchoolSpecies(Id),Remaining});
   }
  }
 }
