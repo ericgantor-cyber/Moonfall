@@ -4815,7 +4815,8 @@ void AMoonfallCombatHUD::DrawHUD()
   HudRect(TellFoil,TellX,TellY+39.f,TellWidth,1.f);
   HudRect(TellFoil,TellX,TellY+5.f,3.f,30.f);
   HudRect(TellFoil,TellX+TellWidth-3.f,TellY+5.f,3.f,30.f);
-  HudText(FString::Printf(TEXT("%s STRIKE | GUARD"), UTF8_TO_TCHAR(MoonfallOmniattack::GuardName(NearbySwordTell))),
+  HudRect(FLinearColor(0.35f,0.75f,1.f),TellX+4.f,TellY+5.f,3.f,30.f);
+  HudText(FString::Printf(TEXT("%s STRIKE"), UTF8_TO_TCHAR(MoonfallOmniattack::GuardName(NearbySwordTell))),
      FLinearColor(0.95f,0.86f,0.68f),TellX+9.f,TellY+10.f,nullptr,0.84f);
  }
  if (Boss && BossDistanceSq < FMath::Square(3000.f)) {
