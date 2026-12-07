@@ -84,8 +84,11 @@ bool FMoonfallOceanBatchCraftTest::RunTest(const FString& Parameters)
  TestTrue(TEXT("Master angler rank seven ready"),Quote(Advanced,11,7,3,C,AdvancedGear).Ready());
  TestTrue(TEXT("Master angler crafts fifteen bait"),Advanced.Craft(11,C,AdvancedGear));
  TestEqual(TEXT("Master angler yield"),Advanced.Bait,15);
- const auto WrongQuote=Quote(FWorkshop{},0,10,3,C,Gear);
- TestFalse(TEXT("Cross-recipe quote rejected"),PreviewBatch(FWorkshop{},9,1,WrongQuote,C,Gear).Ready);
+ const MoonfallAquaticRewards::FSessionGear EmptyGear{};
+ const auto WrongQuote=Quote(FWorkshop{},0,10,3,C,EmptyGear);
+ TestTrue(TEXT("Quote is ready for its own recipe"),WrongQuote.Ready());
+ TestTrue(TEXT("Correct recipe preview accepted"),PreviewBatch(FWorkshop{},0,1,WrongQuote,C,EmptyGear).Ready);
+ TestFalse(TEXT("Cross-recipe quote rejected"),PreviewBatch(FWorkshop{},9,1,WrongQuote,C,EmptyGear).Ready);
  for(int Recipe=0;Recipe<RecipeCount;++Recipe){
   for(int Row=0;Row<9;++Row){
    const int Quantity=BatchQuantityForRow(Recipe,Row);
