@@ -30,9 +30,9 @@ namespace MoonfallOceanGathering
             return IsResource(Id) && std::isfinite(Now) && Now>=0.0 && Now>=ReadyAt[Id]
                 && Now+RespawnSeconds>Now && Harvested[MaterialType(Id)]<MaxMaterialPerType;
         }
-        bool Collect(int Id,int Event,double Now,int EffectiveHarvests=-1) {
+        bool Collect(int Id,int Event,double Now,int EffectiveHarvests=-1,bool Prepared=false) {
             if(Event<0||Event>2||!Ready(Id,Now)) return false;
-            ReadyAt[Id]=Now+RecoverySeconds(EffectiveHarvests<0?Materials():EffectiveHarvests);
+            ReadyAt[Id]=Now+RecoverySeconds(EffectiveHarvests<0?Materials():EffectiveHarvests)-(Prepared?15.f:0.f);
             ++Harvested[MaterialType(Id)];
             return true;
         }
