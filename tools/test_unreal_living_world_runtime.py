@@ -1873,7 +1873,12 @@ int main(){
         self.assertIn("!CanAdvanceCaravan(EWeather::Clear,0,true,false)",policy)
         self.assertIn("DeliveredSupplyPressure(2)==0",policy)
         self.assertIn("Trader->AdvanceFollowerToward(ActiveSupplyDestination,Now,40.f,75.f)",mode)
-        arrival=mode.split("if(bArrived){",1)[1].split("Trader->Greeting",1)[0]
+        arrival=mode.split("if(bArrived&&!AfterMove.ContainsNaN()",1)[1].split("Trader->Greeting",1)[0]
+        self.assertIn("MoonfallSupplyEscort::Arrived(FVector::Dist2D(AfterMove,ActiveSupplyDestination)",arrival)
+        self.assertIn("AfterMove.Z-ActiveSupplyDestination.Z",arrival)
+        self.assertIn("SupplyEscortOwner.Get()==Hero",arrival)
+        self.assertIn("EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)",arrival)
+        self.assertLess(arrival.index("SupplyEscortOwner.Reset();"),arrival.index("Hero->AwardSupplyEscortCoins(DeliveredRegion)"))
         self.assertIn("DeliveredSupplyPressure(RegionalPressure[ActiveSupplyRegion])",arrival)
         self.assertIn("ActiveSupplyRegion=INDEX_NONE",arrival)
         self.assertIn("Now<ActiveAmbientExpiresAt",mode)
