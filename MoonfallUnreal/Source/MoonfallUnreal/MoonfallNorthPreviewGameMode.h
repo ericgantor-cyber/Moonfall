@@ -409,9 +409,14 @@ public:
    const FString SecondName=MoonfallNorth::ValidZone(Second)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Second].Name)):FString(TEXT("Island"));
    return FString::Printf(TEXT(" | %s > %s%s | %d/%d ready"),*FirstName,*SecondName,Route.Count>2?TEXT(" + more"):TEXT(""),Route.ReadyUnits,Route.MissingUnits);
   }
-  const auto Trip=MoonfallOceanCrafting::PlanRegionalSupplies(Need,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited,Preferred);
-  if(Trip.ReadyTypes>1){
+  if(Route.Count==1){
+   const auto& Trip=Route.Stops[0];
    const FString Place=MoonfallNorth::ValidZone(Trip.Province)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Trip.Province].Name)):FString(TEXT("Island"));
+   if(Trip.ReadyTypes==1){
+    const TCHAR* Names[]={TEXT("kelp"),TEXT("pearls"),TEXT("coral"),TEXT("salt")};
+    for(int I=0;I<4;++I)if(Trip.Ready[I]>0)
+     return FString::Printf(TEXT(" | %s: %d/%d %s ready"),*Place,Trip.Ready[I],Need.Missing[I],Names[I]);
+   }
    return FString::Printf(TEXT(" | %s: %d/%d materials ready"),*Place,Trip.ReadyUnits,Trip.MissingUnits);
   }
   const auto Regional=MoonfallOceanCrafting::GatherNextRegional(Need,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited,Preferred);
