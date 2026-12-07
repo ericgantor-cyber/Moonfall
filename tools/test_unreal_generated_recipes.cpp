@@ -66,6 +66,23 @@ int main(){
   const auto MealQuote=O::Quote(W,Meal,4,10,C,Gear);
   assert(O::FormulaRank(Meal)==1&&MealQuote.BatchOutput()==5);
   assert(O::FQuote{}.BatchOutput()==0);
+  // Training priority is explicit, capped at the next rank requirement,
+  // and does not invent fishing or gathering XP.
+  for(int Family=0;Family<O::FamilyCount;++Family)
+   for(int Target=0;Target<=4;++Target)
+    for(int Available=0;Available<=5;++Available)
+     assert(O::TrainingPriority(Family,Available,Target)==(Family<=2?std::min(Available,Target):0));
+  for(int Family=0;Family<O::FamilyCount;++Family)
+   for(int Target=1;Target<=4;++Target){
+    const int Regular=O::RecommendFormula(Family,10,10,W,C,Gear);
+    const int Training=O::RecommendFormula(Family,10,10,W,C,Gear,1023u,Target);
+    assert(Regular>=0&&Training>=0);
+    if(Family>2)assert(Training==Regular);
+    else{
+     const auto A=O::Quote(W,Regular,10,10,C,Gear),B=O::Quote(W,Training,10,10,C,Gear);
+     assert(B.Ready()&&O::TrainingPriority(Family,B.Available,Target)>=O::TrainingPriority(Family,A.Available,Target));
+    }
+   }
   // Requirements remain useful when the requested batch cannot be afforded.
   for(int Family=0;Family<O::FamilyCount;++Family)
    for(int Qty=1;Qty<=O::MaxBatchCrafts;++Qty)
