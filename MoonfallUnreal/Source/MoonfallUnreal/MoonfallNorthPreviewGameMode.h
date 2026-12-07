@@ -529,6 +529,7 @@ public:
   if(Q.HuntLocked)return TEXT("Requires veteran hunt rank");
   if(Q.MissingGear)return TEXT("Recover Tidebound gear first");
   if(Q.MaxRarity)return TEXT("Maximum rarity reached");
+  if(Q.TrainingUnavailable)return TEXT("Profession counter limit or invalid stock");
   if(Q.MissingMaterials||Q.MissingFish){
    const TCHAR* Names[]={TEXT("kelp"),TEXT("pearls"),TEXT("coral"),TEXT("salt")};
    FString Need=TEXT("Need:");
@@ -544,6 +545,7 @@ public:
   using namespace MoonfallOceanCrafting;
   if(Q.Recipe!=Recipe||!Q.Valid||!BatchRecipe(Recipe)||Count<1||Count>MaxBatchCrafts)return TEXT("Invalid batch");
   if(Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked)return GetOceanRecipeBlocker(Recipe,Q);
+  if(!Workshop.CanRecordCrafts(Recipe,Count))return TEXT("Profession counter limit or invalid stock");
   const int Limit=EmptyStorageBatchLimit(Recipe);
   if(Count>Limit)return FString::Printf(TEXT("Max x%d even with empty storage"),Limit);
   const auto Need=GetOceanBatchRequirements(Recipe,Count);

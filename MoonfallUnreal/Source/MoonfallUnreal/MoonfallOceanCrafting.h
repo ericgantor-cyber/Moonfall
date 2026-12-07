@@ -177,11 +177,11 @@ namespace MoonfallOceanCrafting
             const int Radix=LegacyRadix(Family);
             for(int Box=-1;Box<4&&Remaining>0;++Box){
                 const int Size=Box<0?LegacyFamilyCount(Family):BoxSize(Radix,Box);
-                const int Length=Size<Remaining?Size:Remaining;
+                const int BoxLength=Size<Remaining?Size:Remaining;
                 int Width[4]{};
                 for(int I=0;I<4;++I)Width[I]=BoxWidth(Radix,Box,I);
-                Count+=CountDigitPrefix(Width,Length-1,Rank*8-2-(Box>=0?Radix:0));
-                Remaining-=Length;
+                Count+=CountDigitPrefix(Width,BoxLength-1,Rank*8-2-(Box>=0?Radix:0));
+                Remaining-=BoxLength;
             }
         }
         const unsigned Learned=LearnedTreasureMask(Family,Rank,Mask);
@@ -531,6 +531,15 @@ namespace MoonfallOceanCrafting
         int Bait=0;
         int CookingCrafts=0,AlchemyCrafts=0,SmithingCrafts=0;
         int Provisions=0;
+        // Use the same counter limits for real crafts and supply advice.
+        bool CanRecordCrafts(int Recipe,int Count)const{
+            if(!ValidRecipe(Recipe)||Count<1||Count>MaxBatchCrafts)return false;
+            if(TonicYield(Recipe)>0)return AlchemyCrafts>=0&&AlchemyCrafts<=MaxCraftCount-Count;
+            if(ArmorPiece(Recipe)>=0||TackleRecipe(Recipe))return SmithingCrafts>=0&&SmithingCrafts<=MaxCraftCount-Count;
+            if(MealYield(Recipe)>0)return CookingCrafts>=0&&CookingCrafts<=MaxCraftCount-Count&&
+                Provisions>=0&&Provisions<=ProvisionCapacity&&Provisions<=MaxMealYield*CookingCrafts;
+            return true;
+        }
         int FieldCharges[3]{};
         int FieldStock(int Type)const{return Type>=0&&Type<3?FieldCharges[Type]:0;}
         int AvailableFieldKit(int Material)const{
@@ -633,7 +642,7 @@ namespace MoonfallOceanCrafting
         bool Craft(int Recipe,const MoonfallOceanGathering::FCollection& C,
                    MoonfallAquaticRewards::FSessionGear& Gear) {
             const unsigned Mask=MaterialMask(Recipe);
-            if(!Mask||AvailableMaterials(C)<0) return false;
+            if(!Mask||AvailableMaterials(C)<0||!CanRecordCrafts(Recipe,1)) return false;
             for(int I=0;I<4;++I) if((Mask&(1u<<I))&&(!HasMaterial(I,C)||RemainingMaterial(I,C)<MaterialCost(Recipe,I))) return false;
             int FishId=-1;
             if(NeedsFish(Recipe)) {
@@ -676,6 +685,7 @@ namespace MoonfallOceanCrafting
     };
     struct FQuote {
         bool Valid=false,RankLocked=false,HuntLocked=false,MissingFish=false,MissingGear=false,MaxRarity=false,OutputFull=false,DiscoveryLocked=false;
+        bool TrainingUnavailable=false;
         unsigned MissingMaterials=0;
         int Recipe=-1,Rank=1,Required=1,Available=0,OutputPerCraft=0;
         bool Ready()const{return Valid&&Available>0;}
@@ -990,6 +1000,7 @@ namespace MoonfallOceanCrafting
         if(!Mask||Rank<1||Rank>10||W.AvailableMaterials(C)<0
            ||(NeedsFish(Recipe)&&W.RemainingFish(C)<0))return Q;
         Q.Valid=true;Q.Recipe=Recipe;Q.Rank=Rank;
+        Q.TrainingUnavailable=!W.CanRecordCrafts(Recipe,1);
         const int Piece=ArmorPiece(Recipe),Rarity=Piece>=0?Gear.Rarity(Piece):-1;
         Q.Required=RequiredRank(Recipe,Rarity);Q.RankLocked=Rank<Q.Required;
         Q.DiscoveryLocked=!FormulaKnown(Recipe,Discoveries);
@@ -1087,13 +1098,14 @@ namespace MoonfallOceanCrafting
         const auto Consider=[&](int R){
             if(!Generated(R)||!FormulaKnown(R,Discoveries)||FormulaRank(R)>Rank)return;
             const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
-            if(!Q.Valid||Q.Ready()||Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked||Q.OutputFull)return;
+            if(!Q.Valid||Q.Ready()||Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked||Q.OutputFull||Q.TrainingUnavailable)return;
             for(int I=0;I<SeenCount;++I)if(Seen[I]==R)return;
             if(SeenCount>=10*MaxBatchCrafts+TreasureSources)return;
             Seen[SeenCount++]=R;
             const int Limit=Training?EmptyStorageBatchLimit(R):1;
             for(int Quantity=1;Quantity<=Limit;++Quantity){
                 if(Training&&Quantity>TrainingTarget)break;
+                if(!W.CanRecordCrafts(R,Quantity))break;
                 if(BatchRecipe(R)&&MissingBatchSpace(W,R,Quantity,Gear)!=0)break;
                 const auto Need=BatchRequirements(W,R,Quantity,C);
                 if(!Need.Valid||Need.FishMissing>FishSupply)break;
