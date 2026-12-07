@@ -15,6 +15,7 @@ class UMoonfallActorRigComponent;
 class AMoonfallHeroPawn;
 class AMoonfallWorldNPC;
 class UMaterialInstanceDynamic;
+namespace MoonfallDivineCombatVisual { struct ParticlePose; }
 
 // Read-only, normalized additive weights for authored animation graphs.
 USTRUCT(BlueprintType)
@@ -368,8 +369,8 @@ private:
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineFootprintMesh;
  void InitializeDivineOrnament();
  void RefreshDivineOrnament();
- void RefreshDivineEmbers(bool bActive,bool bReduceMotion);
- void RefreshDivineTrails(bool bActive,bool bReduceMotion);
+ void RefreshDivineEmbers(bool bActive,bool bReduceMotion,const MoonfallDivineCombatVisual::ParticlePose* Choreography=nullptr);
+ void RefreshDivineTrails(bool bActive,bool bReduceMotion,const MoonfallDivineCombatVisual::ParticlePose* Choreography=nullptr);
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineTrails;
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineEmbers;
  void InitializeDivineWings();
