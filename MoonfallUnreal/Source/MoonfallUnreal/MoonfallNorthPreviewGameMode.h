@@ -320,7 +320,14 @@ public:
   const auto P=Progress(Track,Actions,Found);
   const auto Plan=PlanNextMastery(Track,Actions,Found);
   if(!Plan.Valid)return FString::Printf(TEXT("R%d | Mastered"),P.Rank);
-  return FString::Printf(TEXT("R%d | Mastery R%d: %d training / %d folios"),P.Rank,Plan.TargetRank,Plan.MissingActions,Plan.MissingFolios);
+  const int R=Plan.TargetRank;
+  const FString Reward=Track==0?FString::Printf(TEXT("+%d%% trophy"),TrophyMasteryBonus(R)):
+   Track==1||Track==2?FString::Printf(TEXT("kit -%ds"),15+int(MoonfallOceanGathering::SpecialistKitBonus((R-1)*4,true))):
+   Track==3?FString::Printf(TEXT("%d%% heal"),ProvisionHealPercent(R)):
+   Track==4?FString::Printf(TEXT("%ds tonic"),TonicDurationSeconds(R)):
+   Track==5?FString::Printf(TEXT("%d%% bait saved"),BaitPreservationPercent(R)):
+   FString::Printf(TEXT("region -%ds"),int(MoonfallOceanGathering::RegionalRenewalBonus((R-1)*4,true)));
+  return FString::Printf(TEXT("R%d: %d actions / %d folios | %s"),R,Plan.MissingActions,Plan.MissingFolios,*Reward);
  }
  int32 GetOceanTrainingTarget(int32 Recipe) const {
   using namespace MoonfallOceanCrafting;
