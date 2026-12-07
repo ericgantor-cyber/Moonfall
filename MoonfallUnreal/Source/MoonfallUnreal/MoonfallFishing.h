@@ -110,6 +110,59 @@ namespace MoonfallFishing
         }
         return Best;
     }
+    struct FFishingItinerary {
+        int Provinces[10]{},Units[10]{};
+        int Count=0,Ready=0,Missing=0,ExtraStops=0;
+    };
+    // Maximize immediate coverage, then minimize additional travel stops.
+    // Banks already on the material route have zero additional stop cost.
+    inline FFishingItinerary PlanFishingItinerary(const FSchoolStock (&Banks)[10],
+        double Now,unsigned Visited,int Missing,int Preferred=-2,unsigned RouteMask=0u){
+        FFishingItinerary P{};
+        if(Missing<=0||!std::isfinite(Now)||Now<0.0)return P;
+        P.Missing=Missing;
+        int Stock[10]{};
+        unsigned Eligible=0;
+        for(int Slot=0;Slot<10;++Slot){
+            if(Slot>0&&!(Visited&(1u<<(Slot-1))))continue;
+            Stock[Slot]=SchoolSupply(Banks[Slot],Now).Ready;
+            if(Stock[Slot]>0)Eligible|=1u<<Slot;
+        }
+        const unsigned PreferredBit=Preferred>=-1&&Preferred<9?1u<<(Preferred+1):0u;
+        unsigned Selected=0;
+        int BestUnits=0,BestExtra=11,BestStops=11;
+        for(unsigned Mask=Eligible;Mask;Mask=(Mask-1u)&Eligible){
+            int Units=0,Extra=0,Stops=0;
+            for(int Slot=0;Slot<10;++Slot)if(Mask&(1u<<Slot)){
+                Units+=Stock[Slot];++Stops;
+                if(!(RouteMask&(1u<<Slot)))++Extra;
+            }
+            if(Units>Missing)Units=Missing;
+            const bool Here=(Mask&PreferredBit)!=0,There=(Selected&PreferredBit)!=0;
+            if(Units>BestUnits||(Units==BestUnits&&(Extra<BestExtra||(Extra==BestExtra&&
+                (Stops<BestStops||(Stops==BestStops&&(Here!=There?Here:Mask<Selected))))))){
+                Selected=Mask;BestUnits=Units;BestExtra=Extra;BestStops=Stops;
+            }
+        }
+        while(Selected&&P.Ready<Missing){
+            int Best=-1,Contribution=0;
+            for(int Slot=0;Slot<10;++Slot)if(Selected&(1u<<Slot)){
+                const int Units=Stock[Slot]<Missing-P.Ready?Stock[Slot]:Missing-P.Ready;
+                const bool OnRoute=(RouteMask&(1u<<Slot))!=0;
+                const bool BestOnRoute=Best>=0&&(RouteMask&(1u<<Best))!=0;
+                if(Best<0|| (OnRoute!=BestOnRoute?OnRoute:
+                    Units>Contribution||(Units==Contribution&&Slot-1==Preferred))){
+                    Best=Slot;Contribution=Units;
+                }
+            }
+            if(Best<0||Contribution<=0)break;
+            P.Provinces[P.Count]=Best-1;P.Units[P.Count++]=Contribution;
+            P.Ready+=Contribution;
+            if(!(RouteMask&(1u<<Best)))++P.ExtraStops;
+            Selected&=~(1u<<Best);
+        }
+        return P;
+    }
     // Trophy quality is a catch record, not a separate crafting item.
     constexpr int TrophyChance(int Catches,bool School,int Event,bool Bait=false) {
         return 2+(Rank(Catches)-1)/2+(School?4:0)+(Event==1?3:0)+(Bait?5:0);
