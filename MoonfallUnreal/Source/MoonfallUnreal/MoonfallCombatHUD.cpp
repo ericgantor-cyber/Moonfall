@@ -2978,7 +2978,7 @@ void AMoonfallCombatHUD::DrawHUD()
       FString::Printf(TEXT("Gathering T%d | Herb %.0fs / Mine %.0fs"),MoonfallOceanGathering::ToolTier(Harvests),double(Preview->GetOceanHarvestRenewal(0,false)),double(Preview->GetOceanHarvestRenewal(1,false))),
       FString::Printf(TEXT("Field supplies | Herbs %d / Mine %d / All %d"),Preview->GetFieldKitStock(0),Preview->GetFieldKitStock(1),Preview->GetFieldKitStock(2)),
       FString::Printf(TEXT("Specialist H/M %.0f/%.0fs | Mastered %.0f/%.0fs"),double(Preview->GetOceanHarvestRenewal(0,true,false,true)),double(Preview->GetOceanHarvestRenewal(1,true,false,true)),double(Preview->GetOceanHarvestRenewal(0,true,true,true)),double(Preview->GetOceanHarvestRenewal(1,true,true,true))),
-      FString::Printf(TEXT("LEGENDARY COLLECTION %d/3"),Preview->GetLegendaryFishCount()),
+      FString::Printf(TEXT("LEGENDARY %d/3 | %d%% / %d%% bait"),Preview->GetLegendaryFishCount(),MoonfallFishing::LegendaryChance(Caught,false),MoonfallFishing::LegendaryChance(Caught,true)),
       FString::Printf(TEXT("Dawncrest %s | Stormcoil %s"),Preview->HasLegendaryFish(0)?TEXT("FOUND"):TEXT("--"),Preview->HasLegendaryFish(1)?TEXT("FOUND"):TEXT("--")),
       FString::Printf(TEXT("Abyssal Crown %s"),Preview->HasLegendaryFish(2)?TEXT("FOUND"):TEXT("--")),
       FString::Printf(TEXT("Bait %d/20 | Save %d%% | School %ds"),Preview->GetFishingBaitCount(),Preview->GetBaitPreservationPercent(),Preview->GetFishingSchoolRecovery()),
