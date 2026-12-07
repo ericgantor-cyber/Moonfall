@@ -1,6 +1,7 @@
 #pragma once
 #include "MoonfallOceanGathering.h"
 #include "MoonfallAquaticRewards.h"
+#include "MoonfallFishing.h"
 
 namespace MoonfallOceanCrafting
 {
@@ -873,8 +874,9 @@ namespace MoonfallOceanCrafting
     // missing materials can be gathered from currently known, ready nodes.
     inline int RecommendGatherableFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,
-        double Now,unsigned Visited,unsigned Discoveries){
+        double Now,unsigned Visited,unsigned Discoveries,const MoonfallFishing::FSchoolStock (*Banks)[10]=nullptr){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return -1;
+        const bool FishReady=!Banks||MoonfallFishing::ForecastFishingRenewal(*Banks,Now,Visited,1).Ready>0;
         int Supply[4]{},Owned[4]{};
         for(int I=0;I<4;++I){
             const int Stock=W.RemainingMaterial(I,C);
@@ -892,7 +894,7 @@ namespace MoonfallOceanCrafting
             const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
             if(!Q.Valid||Q.Ready()||Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked||Q.OutputFull)return;
             const auto Need=BatchRequirements(W,R,1,C);
-            if(!Need.Valid||(Need.FishMissing>0&&(!C.CanCatch()||Need.FishMissing>MoonfallOceanGathering::MaxSessionCatches-C.Catches())))return;
+            if(!Need.Valid||(Need.FishMissing>0&&(!FishReady||!C.CanCatch()||Need.FishMissing>MoonfallOceanGathering::MaxSessionCatches-C.Catches())))return;
             int Missing=Need.FishMissing;
             for(int I=0;I<4;++I){
                 if(Need.Required[I]>Supply[I])return;
@@ -918,9 +920,9 @@ namespace MoonfallOceanCrafting
     // ready-node choices fail. Examine existing renewal deadlines in order.
     inline FRenewingFormula RecommendRenewingFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,
-        double Now,unsigned Visited,unsigned Discoveries){
+        double Now,unsigned Visited,unsigned Discoveries,const MoonfallFishing::FSchoolStock (*Banks)[10]=nullptr){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return {};
-        double Times[MoonfallOceanGathering::NodeCount]{};
+        double Times[MoonfallOceanGathering::NodeCount+1]{};
         int Count=0;
         for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id){
             const int Province=MoonfallOceanGathering::ResourceProvince(Id);
@@ -934,8 +936,20 @@ namespace MoonfallOceanCrafting
             for(int I=Count;I>Pos;--I)Times[I]=Times[I-1];
             Times[Pos]=At;++Count;
         }
+        if(Banks&&W.RemainingFish(C)==0&&C.CanCatch()){
+            const auto Fish=MoonfallFishing::ForecastFishingRenewal(*Banks,Now,Visited,1);
+            const double At=Now+Fish.CompleteSeconds;
+            if(Fish.CompleteSeconds>0.0&&std::isfinite(At)&&At>Now){
+                int Pos=Count;
+                while(Pos>0&&Times[Pos-1]>At)--Pos;
+                if(Pos==0||Times[Pos-1]!=At){
+                    for(int I=Count;I>Pos;--I)Times[I]=Times[I-1];
+                    Times[Pos]=At;++Count;
+                }
+            }
+        }
         for(int I=0;I<Count;++I){
-            const int Recipe=RecommendGatherableFormula(Family,Rank,HuntRank,W,C,Gear,Times[I],Visited,Discoveries);
+            const int Recipe=RecommendGatherableFormula(Family,Rank,HuntRank,W,C,Gear,Times[I],Visited,Discoveries,Banks);
             if(Recipe>=0)return {Recipe,Times[I]-Now};
         }
         return {};
