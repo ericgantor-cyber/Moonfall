@@ -513,12 +513,37 @@ inline int AvailableForgeBatch(const Inventory& Bag,const ForgeProgress& P,int S
  if(R.Copies>0&&Count>Bag.Counts[int(R.Input)]/R.Copies)Count=Bag.Counts[int(R.Input)]/R.Copies;
  return Count;
 }
+// Material-only plan for making missing prerequisite runes, not a transaction
+// or a promise of rank access. Each step descends one quality tier.
+struct ForgeMaterialPlan {
+ bool Valid=false;
+ int TotalSalvage=0,PrerequisiteCrafts=0;
+};
+inline ForgeMaterialPlan PlanForgeMaterials(const Inventory& Bag,Rune Output,int Count){
+ ForgeMaterialPlan Plan{};
+ if(!Bag.Valid()||!ValidRune(Output)||Count<1||Count>MaxForgeBatch
+    ||Count>MaxOwned-Bag.Counts[int(Output)])return Plan;
+ Rune Current=Output;int Needed=Count;
+ for(int Depth=0;Depth<3;++Depth){
+  const Recipe R=ForgeRecipe(Current);
+  if(!R.Valid()||Needed<1||Needed>MaxOwned-Bag.Counts[int(Current)])return {};
+  Plan.TotalSalvage+=R.Salvage*Needed;
+  if(Depth>0)Plan.PrerequisiteCrafts+=Needed;
+  if(R.Copies==0){Plan.Valid=true;return Plan;}
+  if(!ValidRune(R.Input)||RuneQuality(R.Input)>=RuneQuality(Current))return {};
+  const int Missing=R.Copies*Needed-Bag.Counts[int(R.Input)];
+  if(Missing<=0){Plan.Valid=true;return Plan;}
+  Current=R.Input;Needed=Missing;
+ }
+ return {};
+}
 // Read-only exact batch requirements and successful-transaction preview.
 // Invalid input is rejected before catalog indexing.
 struct ForgeBatchQuote {
  bool Valid=false;
  int RequiredRank=0,SalvageCost=0,IngredientCost=0,MissingSalvage=0,MissingIngredients=0,MissingSpace=0,Available=0;
  int IngredientOwned=0,ResultIngredients=0;
+ ForgeMaterialPlan MaterialPlan{};
  int ResultRank=0,ResultRankProgress=0,ResultSalvage=0,ResultOwned=0,NewRecipes=0;
  bool Ready()const{return Valid&&MissingSalvage==0&&MissingIngredients==0&&MissingSpace==0&&Available>0;}
 };
@@ -533,6 +558,7 @@ inline ForgeBatchQuote QuoteForgeBatch(const Inventory& Bag,const ForgeProgress&
  const int Space=MaxOwned-Bag.Counts[int(Output)];
  Q.MissingSpace=Count>Space?Count-Space:0;
  Q.Available=AvailableForgeBatch(Bag,P,Salvage,Output);
+ if(Q.MissingIngredients>0)Q.MaterialPlan=PlanForgeMaterials(Bag,Output,Count);
  if(Q.Ready()){
   ForgeProgress After=P;
   const int Remaining=ForgeProgress::MaxCrafts-P.Crafts;
