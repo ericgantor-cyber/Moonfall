@@ -6906,7 +6906,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bDungeonBossAttackDodgeOnly = false;", enemy)
         self.assertIn("Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation())", enemy)
         self.assertIn("Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation())", enemy)
-        self.assertIn("const bool bRedDodge = bRegionalBoss && Boss->bDungeonBossAttackDodgeOnly;", hud)
+        self.assertIn("bRegionalBoss && Boss->bDungeonBossAttackDodgeOnly", hud)
+        self.assertGreaterEqual(hud.count("MoonfallAttackTellVisual::DefenseCue("), 2)
+        self.assertIn("MoonfallAttackTellVisual::DefenseCue(", enemy)
+        self.assertIn("const bool bRedDodge = Defense==MoonfallAttackTellVisual::EDefenseCue::Red;", hud)
         self.assertIn("const bool bBlueParry =", hud)
         for cue in ("RED - DODGE ONLY", "BLUE - PARRY / DODGE",
                     "IMPACT SOON", "IMPACT IMMINENT"):
