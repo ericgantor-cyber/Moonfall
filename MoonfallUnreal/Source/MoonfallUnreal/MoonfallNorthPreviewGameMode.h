@@ -87,10 +87,36 @@ public:
  int32 GetRegionalMilestones(int32 Id) const { return Regions.Milestones(Id); }
  unsigned GetRegionalMilestoneBits(int32 Id) const { return Regions.MilestoneBits(Id); }
  bool HasDeliveredRegionalContract(int32 Id) const { return Workshop.HasDelivered(Id); }
+ MoonfallRegionalDiscovery::FDeliveryPlan GetRegionalDeliveryPlan() const {
+  unsigned Missing[MoonfallNorth::ZoneCount]{};
+  for(int32 Id=0;Id<MoonfallNorth::ZoneCount;++Id)Missing[Id]=GetRegionalDeliveryMissing(Id);
+  if(Workshop.AvailableMaterials(Gathering)<0||Workshop.RemainingFish(Gathering)<0
+     ||GrottoGear.TonicCharges<0||GrottoGear.TonicCharges>3)return {};
+  return MoonfallRegionalDiscovery::PlanDelivery(Regions.Visited,Regions.Caught,Regions.Harvested,
+      Workshop.DeliveredContracts,Missing);
+ }
  int32 SuggestedRegionalContract() const {
-  const int32 Ready=NextRegionalContract();
-  return Ready>=0?Ready:MoonfallRegionalDiscovery::NextUnfinished(
-      Regions.Visited,Regions.Caught,Regions.Harvested,Workshop.DeliveredContracts);
+  return GetRegionalDeliveryPlan().Province;
+ }
+ FString GetRegionalDeliveryGuidance(bool Compact=false) const {
+  const auto Plan=GetRegionalDeliveryPlan();
+  if(Plan.Province<0)return Workshop.ContractCount()==MoonfallNorth::ZoneCount?
+      FString(TEXT("Regional deliveries 9/9 | complete")):FString(TEXT("Delivery unavailable"));
+  const int32 Id=Plan.Province;
+  if(Plan.Ready())return FString::Printf(TEXT("Delivery %d | Ready: +1 tonic"),Id+1);
+  FString Line=Compact?FString::Printf(TEXT("D%d |"),Id+1):
+      FString::Printf(TEXT("%s |"),UTF8_TO_TCHAR(MoonfallNorth::Zones[Id].Name));
+  if(Plan.MissingMilestones&1u)Line+=TEXT(" visit");
+  if(Plan.MissingMilestones&2u)Line+=TEXT(" fish there");
+  if(Plan.MissingMilestones&4u)Line+=TEXT(" gather there");
+  if(Plan.MissingSupplies&2u)Line+=TEXT(" fish");
+  if(Plan.MissingSupplies&4u)Line+=TEXT(" kelp");
+  if(Plan.MissingSupplies&8u){
+   const TCHAR* Mineral[]={TEXT(""),TEXT(" pearls"),TEXT(" coral"),TEXT(" salt")};
+   Line+=Mineral[MoonfallOceanCrafting::ContractMineral(Id)];
+  }
+  if(Plan.MissingSupplies&16u)Line+=TEXT(" tonic space");
+  return Line;
  }
  unsigned GetRegionalDeliveryMissing(int32 Id) const {
   if(!MoonfallNorth::ValidZone(Id)||Workshop.HasDelivered(Id)) return 0u;
@@ -230,7 +256,7 @@ public:
   return -1;
  }
  bool DeliverRegionalContract(int32 Id) {
-  const bool OK=HasAuthority()&&Regions.Complete(Id)&&Workshop.Deliver(Id,Gathering,GrottoGear);
+  const bool OK=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&Regions.Complete(Id)&&Workshop.Deliver(Id,Gathering,GrottoGear);
   bProfessionDirty|=OK; return OK;
  }
  bool ConsumeProvision() { const bool OK=HasAuthority()&&Workshop.ConsumeProvision(); bProfessionDirty|=OK; return OK; }
