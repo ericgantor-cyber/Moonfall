@@ -94,6 +94,7 @@ def main():
         actor.set_actor_scale3d(unreal.Vector(*scale))
         if yaw:
             actor.set_actor_rotation(unreal.Rotator(0, 0, yaw), False)
+        return mesh
 
     def decorate(name, index, x, y):
         ornaments, light_pos, color = grotto_art(index, x, y)
@@ -154,7 +155,12 @@ def main():
             mesh.set_static_mesh(art_meshes[shape])
             mesh.set_relative_scale3d(unreal.Vector(*scale))
         place(unreal.PlayerStart, "Deep Waters start", (-extent.x - 300, 0, 150))
-        block("Deep Waters pool floor", (0, 0, -430), (extent.x / 50, extent.y / 50, 0.4))
+        floor = block("Deep Waters pool floor", (0, 0, -430), (extent.x / 50, extent.y / 50, 0.4))
+        caustic_path = "/Game/DeepWaters/Materials/M_DeepWatersCausticFloor"
+        if unreal.EditorAssetLibrary.does_asset_exist(caustic_path):
+            caustic = unreal.EditorAssetLibrary.load_asset(caustic_path)
+            if caustic is not None:
+                floor.set_material(0, caustic)
         for index, (name, (x, y, z)) in enumerate(grotto_layout()):
             for piece, position, scale in grotto_geometry(x, y):
                 block(name + " " + piece, position, scale)
