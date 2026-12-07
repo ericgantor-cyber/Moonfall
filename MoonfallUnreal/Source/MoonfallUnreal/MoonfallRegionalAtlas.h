@@ -25,6 +25,43 @@ namespace MoonfallRegionalAtlas {
   }
   return -1;
  }
+ // Route only across visited regions with a resolved bank waypoint.
+ // This is a catalog connectivity hint, not a navmesh path or teleport.
+ constexpr MoonfallNorth::FRoute KnownRoute(int Start,int Goal,unsigned Available){
+  using namespace MoonfallNorth;
+  FRoute Out{};
+  if(!ValidZone(Start)||!ValidZone(Goal)||!(Available&(1u<<Start))||!(Available&(1u<<Goal)))return Out;
+  int Prev[ZoneCount]{},Queue[ZoneCount]{};
+  for(int I=0;I<ZoneCount;++I)Prev[I]=-1;
+  unsigned Seen=1u<<Start;
+  int Head=0,Tail=0;
+  Queue[Tail++]=Start;
+  while(Head<Tail&&!(Seen&(1u<<Goal))){
+   const int Current=Queue[Head++];
+   for(int Next=0;Next<ZoneCount;++Next){
+    const unsigned Bit=1u<<Next;
+    if((Available&Bit)&&!(Seen&Bit)&&Linked(Current,Next)){
+     Seen|=Bit;Prev[Next]=Current;Queue[Tail++]=Next;
+    }
+   }
+  }
+  if(!(Seen&(1u<<Goal)))return Out;
+  int Reverse[ZoneCount]{},Count=0;
+  for(int I=Goal;I!=-1;I=Prev[I])Reverse[Count++]=I;
+  Out.Length=Count;
+  for(int I=0;I<Count;++I)Out.Stops[I]=Reverse[Count-1-I];
+  return Out;
+ }
+ constexpr bool RouteEdge(const MoonfallNorth::FRoute& Route,int A,int B){
+  if(Route.Length<2||Route.Length>MoonfallNorth::ZoneCount)return false;
+  for(int I=1;I<Route.Length;++I)
+   if((Route.Stops[I-1]==A&&Route.Stops[I]==B)||(Route.Stops[I-1]==B&&Route.Stops[I]==A))return true;
+  return false;
+ }
+ static_assert(KnownRoute(0,8,511u).Length==MoonfallNorth::ShortestRoute(0,8).Length);
+ static_assert(KnownRoute(0,8,257u).Length==0);
+ static_assert(KnownRoute(0,0,1u).Length==1);
+ static_assert(RouteEdge(KnownRoute(0,1,3u),0,1));
  static_assert(Step(-1,1,1u)==0);
  static_assert(Step(-1,-1,1u<<(MoonfallNorth::ZoneCount-1))==MoonfallNorth::ZoneCount-1);
  static_assert(Step(0,1,0u)==-1);
