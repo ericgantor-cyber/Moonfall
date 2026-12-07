@@ -366,7 +366,10 @@ public:
  int32 RecommendOceanFormula(int32 Recipe) const {
   using namespace MoonfallOceanCrafting;
   if(!Generated(Recipe))return -1;
-  return RecommendFormula(FormulaFamily(Recipe),GetProfessionRank(ProfessionTrack(Recipe)),Guardians.Rank(),Workshop,Gathering,GrottoGear,GetFormulaDiscoveryMask(),GetOceanTrainingTarget(Recipe));
+  const int Family=FormulaFamily(Recipe),Rank=GetProfessionRank(ProfessionTrack(Recipe));
+  const int Immediate=RecommendFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,GetFormulaDiscoveryMask(),GetOceanTrainingTarget(Recipe));
+  if(Immediate>=0||!GetWorld())return Immediate;
+  return RecommendGatherableFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,GetWorld()->GetTimeSeconds(),Regions.Visited,GetFormulaDiscoveryMask());
  }
  MoonfallOceanCrafting::FQuote GetOceanRecipeQuote(int32 Recipe) const {
   const int32 Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
