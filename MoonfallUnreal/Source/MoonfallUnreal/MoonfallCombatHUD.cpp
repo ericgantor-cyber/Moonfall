@@ -1230,7 +1230,7 @@ void AMoonfallCombatHUD::DrawHUD()
        ?FString::Printf(TEXT("Inspect | %d crafts / %d output"),FormulaQuote.Available,FormulaQuote.BatchOutput())
        :FString(TEXT("Inspect | not ready"));Names[1]=FString::Printf(TEXT("Recently learned (%d)"),MoonfallProfessionProgress::CountBits(IslandPreview->GetRecentLearnedTreasureMask(MoonfallOceanCrafting::FormulaFamily(Hero->OceanGeneratedRecipe))));Names[2]=TEXT("Next learned treasure recipe");
      Names[3]=TEXT("Previous same profession");Names[4]=TEXT("Next same profession");
-     Names[5]=TEXT("Find best ready batch");Names[6]=TEXT("Same profession +4,000");Names[7]=TEXT("Next profession");Names[8]=TEXT("Back to merchant");
+     Names[5]=IslandPreview->GetOceanTrainingTarget(Hero->OceanGeneratedRecipe)>0?TEXT("Find rank training batch"):TEXT("Find best ready batch");Names[6]=TEXT("Same profession +4,000");Names[7]=TEXT("Next profession");Names[8]=TEXT("Back to merchant");
     }else if(RecipePage==-2){
      using namespace MoonfallOceanCrafting;
      for(int32 Row=0;Row<RecipesPerPage;++Row){
