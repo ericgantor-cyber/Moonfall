@@ -54,6 +54,26 @@ bool FMoonfallProfessionProgressTest::RunTest(const FString& Parameters)
   for(int Roll=0;Roll<100;++Roll)Preserved+=int(PreserveBait(Rank,Roll));
   TestEqual(TEXT("Exact bait preservation chance"),Preserved,BaitPreservationPercent(Rank));
  }
+ // Preview and actual committed counters must agree at every rank gate.
+ for(int Id=0;Id<TrackCount;++Id)for(int Found=0;Found<=10;++Found)
+  for(int Before=0;Before<=100;++Before)for(int Added=0;Added<=5;++Added){
+   const auto F=ForecastActivity(Id,Before,Added,Found);
+   const auto Old=Progress(Id,Before,Found),After=Progress(Id,Before+Added,Found);
+   const auto Committed=TrainingGain(Id,Before,Before+Added,Found);
+   if(!F.Valid||F.Actions!=Committed.Actions||F.RankBefore!=Old.Rank
+      ||F.RankAfter!=After.Rank||F.ActionsToNext!=After.Remaining
+      ||F.Masteries!=MasteryGain(Old.Rank,After.Rank)
+      ||F.NeedsFolio!=Committed.DiscoveryRequired
+      ||F.NewlyNeedsFolio!=NewlyBanked(Id,Before,Before+Added,Found)){
+    AddError(TEXT("Activity forecast disagrees with committed profession progress"));return false;
+   }
+   if(Added==0&&(F.Masteries!=0||F.RankAfter!=F.RankBefore||F.NewlyNeedsFolio)){
+    AddError(TEXT("Supply-only craft falsely grants progression"));return false;
+   }
+  }
+ TestFalse(TEXT("Overflowing projected actions rejected"),ForecastActivity(0,std::numeric_limits<int>::max(),1,9).Valid);
+ TestFalse(TEXT("Invalid activity track rejected"),ForecastActivity(-1,0,1,9).Valid);
+ TestFalse(TEXT("Negative action count rejected"),ForecastActivity(3,0,-1,9).Valid);
  TestEqual(TEXT("Repeated sources cannot duplicate recipes"),ExpeditionRecipes(3,3,63),10);
  TestEqual(TEXT("Invalid discovery bits ignored"),ExpeditionRecipes(4,4,64),0);
  TestEqual(TEXT("Banked actions advance after recipe discovery"),Progress(0,27,9).Rank,10);
