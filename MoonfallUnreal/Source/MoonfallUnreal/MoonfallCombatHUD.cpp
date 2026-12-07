@@ -4917,23 +4917,27 @@ void AMoonfallCombatHUD::DrawHUD()
      : bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
        ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
    // Phantom Blade-inspired readable parry/dodge vocabulary, paired with
-   // Wukong-style anticipation. Color is redundant with the explicit text.
+   // Wukong-style anticipation. Bar count is redundant with defense color.
    // Red is truly dodge-only in the damage path. Blue stays parryable.
    const bool bRedDodge = bRegionalBoss && Boss->bDungeonBossAttackDodgeOnly;
    const bool bBlueParry = bRegionalBoss && !bRedDodge &&
      (MoveName == TEXT("MOON CLEAVE") || MoveName == TEXT("SPINNING SWEEP"));
-   const FLinearColor CueColor = bRedDodge ? FLinearColor(1.f,0.22f,0.26f)
-     : bBlueParry ? FLinearColor(0.26f,0.72f,1.f)
+   const FLinearColor CueColor = bRedDodge ? FLinearColor(1.f,0.35f,0.30f)
+     : bBlueParry ? FLinearColor(0.35f,0.75f,1.f)
      : FLinearColor(1.f,0.81f,0.35f);
    const char* DivineCue=MoonfallDivineAbilities::Evasion(DivineProfile);
    const FString DivineAction=DivineCue?FString(UTF8_TO_TCHAR(DivineCue)):FString();
-   const TCHAR* ActionCue = !DivineAction.IsEmpty() ? *DivineAction
-     : bRedDodge ? TEXT("RED - DODGE ONLY")
-     : bBlueParry ? TEXT("BLUE - PARRY / DODGE")
-     : TEXT("GUARD / PARRY / DODGE");
+   // Use the same single/double-bar vocabulary as aquatic warnings.
+   // Retain bespoke divine instructions and neutral attacks; never infer
+   // dodge-only mechanics from an unclassified attack name.
    HudRect(CueColor,X-6.f,Y+51.f,5.f,22.f);
-   HudText(FString::Printf(TEXT("%s  |  %.1fs  |  %s"),
-      *MoveName, Seconds, ActionCue),CueColor,
+   if(bRedDodge) HudRect(CueColor,X-13.f,Y+51.f,5.f,22.f);
+   const FString WarningText = !DivineAction.IsEmpty()
+      ? FString::Printf(TEXT("%s  |  %.1fs  |  %s"),*MoveName,Seconds,*DivineAction)
+      : (bRedDodge || bBlueParry)
+        ? FString::Printf(TEXT("%s  |  %.1fs"),*MoveName,Seconds)
+        : FString::Printf(TEXT("%s  |  %.1fs  |  GUARD / PARRY / DODGE"),*MoveName,Seconds);
+   HudText(WarningText,CueColor,
       X+6.f,Y+55.f,nullptr,FMath::Min(1.35f,0.72f * AlertScale));
    // A fixed, non-flashing impact cue remains readable with Reduce Motion.
    if (Seconds <= 0.3f)
