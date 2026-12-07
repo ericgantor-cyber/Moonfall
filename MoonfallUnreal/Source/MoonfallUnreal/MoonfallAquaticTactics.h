@@ -30,6 +30,14 @@ namespace MoonfallAquaticTactics
         return std::isfinite(DistanceSq)&&DistanceSq>=0.0&&std::isfinite(Radius)
             &&Radius>=0.0&&Radius<=850.0&&DistanceSq<=Radius*Radius;
     }
+    // A spherical radius alone permits creatures displaced above or below
+    // their authored depth to attack or patrol instead of returning home.
+    inline bool WithinHome(double DistanceSq,double HeightOffset,double Tolerance=0.0) {
+        return std::isfinite(HeightOffset)&&std::isfinite(Tolerance)
+            &&Tolerance>=0.0&&Tolerance<=10.0
+            &&WithinTerritory(DistanceSq,HomeRadius+Tolerance)
+            &&std::abs(HeightOffset)<=HomeHalfDepth+Tolerance;
+    }
     inline bool CanEngage(bool NativeSwim,bool CachedSwim,bool InPocket,
                           double TargetHomeSq,double Awareness,double SelfHomeSq) {
         // An externally displaced creature must return home before attacking.
