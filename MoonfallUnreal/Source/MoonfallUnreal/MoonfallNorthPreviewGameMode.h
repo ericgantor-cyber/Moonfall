@@ -165,6 +165,8 @@ public:
   return GetProfessionProgress(Id).Rank;
  }
  int32 GetProvisions() const { return Workshop.Provisions; }
+ int32 GetProvisionHealPercent() const {return MoonfallProfessionProgress::ProvisionHealPercent(GetProfessionRank(3));}
+ int32 GetTonicDurationSeconds() const {return MoonfallProfessionProgress::TonicDurationSeconds(GetProfessionRank(4));}
  int32 GetRegionalContractCount() const { return Workshop.ContractCount(); }
  int32 NextRegionalContract() const {
   for(int32 I=0;I<MoonfallNorth::ZoneCount;++I)

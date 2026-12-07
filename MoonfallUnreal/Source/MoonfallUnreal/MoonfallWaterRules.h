@@ -10,6 +10,7 @@ namespace MoonfallWaterRules
     constexpr float SurfaceSpeedScale = 4.722222f / 7.f;
     constexpr float DrowningHealthFraction = 0.20f;
     constexpr float TonicDuration = 120.f;
+    constexpr float MaxMasteryTonicDuration = 150.f;
     constexpr float TonicThreshold = 10.f;
     // Negative means unavailable; rank valid guides by distance to breathable edge.
     inline double GuideEdgeDistance(double CenterDistance,double Radius)
@@ -57,10 +58,11 @@ namespace MoonfallWaterRules
             && Air >= 0.f && Air <= TonicThreshold
             && FMath::IsFinite(Remaining) && Remaining <= 0.f;
     }
-    inline float AdvanceTonic(float Remaining, float Seconds, bool bPaused)
+    inline float AdvanceTonic(float Remaining, float Seconds, bool bPaused, float DurationLimit=TonicDuration)
     {
         if (!FMath::IsFinite(Remaining)) return 0.f;
-        Remaining = FMath::Clamp(Remaining, 0.f, TonicDuration);
+        const float Limit=FMath::IsFinite(DurationLimit)?FMath::Clamp(DurationLimit,TonicDuration,MaxMasteryTonicDuration):TonicDuration;
+        Remaining = FMath::Clamp(Remaining, 0.f, Limit);
         return bPaused || !FMath::IsFinite(Seconds) || Seconds <= 0.f
             ? Remaining : FMath::Max(0.f, Remaining - Seconds);
     }

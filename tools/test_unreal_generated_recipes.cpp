@@ -96,5 +96,13 @@ int main(){
  assert(!MoonfallProfessionProgress::PlanRank(0,-1,0,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(0,0,-1,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(0,0,0,11).Valid);
+ for(int Found=0;Found<=10;++Found)for(int Actions=0;Actions<=100;++Actions){
+  using namespace MoonfallProfessionProgress;
+  const int R=Progress(3,Actions,Found).Rank;
+  const int Expected=R>=10?3:R>=7?2:R>=4?1:0;
+  assert(ProvisionHealPercent(R)==30+3*Expected);
+  assert(TonicDurationSeconds(Progress(4,Actions,Found).Rank)==120+10*Expected);
+ }
+ assert(ProvisionHealPercent(-1)==30&&TonicDurationSeconds(11)==120);
  return 0;
 }

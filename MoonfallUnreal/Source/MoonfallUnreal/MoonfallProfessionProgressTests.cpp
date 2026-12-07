@@ -39,6 +39,11 @@ bool FMoonfallProfessionProgressTest::RunTest(const FString& Parameters)
     AddError(TEXT("Rank plan mismatch"));return false;
    }
   }
+ for(int Found=0;Found<=10;++Found)for(int Actions=0;Actions<=100;++Actions){
+  const int R=Progress(3,Actions,Found).Rank;
+  TestEqual(TEXT("Meal mastery follows discovered rank"),ProvisionHealPercent(R),30+3*((R-1)/3));
+  TestEqual(TEXT("Tonic mastery follows discovered rank"),TonicDurationSeconds(Progress(4,Actions,Found).Rank),120+10*((R-1)/3));
+ }
  TestEqual(TEXT("Repeated sources cannot duplicate recipes"),ExpeditionRecipes(3,3,63),10);
  TestEqual(TEXT("Invalid discovery bits ignored"),ExpeditionRecipes(4,4,64),0);
  TestEqual(TEXT("Banked actions advance after recipe discovery"),Progress(0,27,9).Rank,10);

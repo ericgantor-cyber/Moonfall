@@ -2069,12 +2069,12 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if (!FMath::IsFinite(Health) || Health <= 0.f || !bPersistentSaveWritesBlocked)
   WaterTonicRemaining = 0.f;
  else
-  WaterTonicRemaining = MoonfallWaterRules::AdvanceTonic(WaterTonicRemaining,SafeTimerDelta,bWaterPaused);
+  WaterTonicRemaining = MoonfallWaterRules::AdvanceTonic(WaterTonicRemaining,SafeTimerDelta,bWaterPaused,MoonfallWaterRules::MaxMasteryTonicDuration);
  if (bPersistentSaveWritesBlocked && GetWorld() && bWaterSwimming
      && MoonfallWaterRules::ShouldUseTonic(Oxygen,WaterTonicRemaining,bNeedsBreath,bWaterPaused)) {
   auto* Preview = GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   if (IsValid(Preview) && Preview->ConsumeBreathingTonic()) {
-   WaterTonicRemaining = MoonfallWaterRules::TonicDuration;
+   WaterTonicRemaining = float(Preview->GetTonicDurationSeconds());
    Oxygen = MoonfallWaterRules::MaxAir;
    ProtectedSeconds=SafeTimerDelta;
   }
@@ -11914,7 +11914,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
     ResidentFeedbackMessage=bAte?TEXT("Provision eaten; health restored."):TEXT("Need a provision, missing health and no combat.");
     ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
     if(bAte) {
-     Health=FMath::Min(MaxHealth,Health+MaxHealth*0.30f);
+     Health=FMath::Min(MaxHealth,Health+MaxHealth*(float(Preview->GetProvisionHealPercent())/100.f));
      OnHealthChanged(Health,MaxHealth);
     }
     return bAte;

@@ -1240,7 +1240,7 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[0]=bRecipeReady?TEXT("Craft / Upgrade"):IslandPreview->GetOceanRecipeBlocker(RecipePage,DetailQuote);
      Names[1]=TEXT("Back to recipes");
      Names[2]=TEXT("Close");
-     if(MoonfallOceanCrafting::MealYield(RecipePage)>0) Names[3]=FString::Printf(TEXT("Eat provision (+30%% HP) | %d"),IslandPreview->GetProvisions());
+     if(MoonfallOceanCrafting::MealYield(RecipePage)>0) Names[3]=FString::Printf(TEXT("Eat provision (+%d%% HP) | %d"),IslandPreview->GetProvisionHealPercent(),IslandPreview->GetProvisions());
      if(MoonfallOceanCrafting::BatchRecipe(RecipePage)) {
       const auto& Quote=DetailQuote;
       for(int32 Row=MoonfallOceanCrafting::FirstBatchRow(RecipePage);Row<MoonfallOceanCrafting::DetailRowCount(RecipePage);++Row){
@@ -1370,7 +1370,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const TCHAR* Ranks[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
     const int32 Piece=MoonfallOceanCrafting::ArmorPiece(RecipePage);
     const int32 Rank=Piece>=0?IslandPreview->GetGrottoGearRarity(Piece):-1;
-    const FString Output=MoonfallOceanCrafting::FieldFormula(RecipePage)?FString::Printf(TEXT("Field supplies %d/20 | +%d | harvest cooldown -15s"),IslandPreview->GetFieldKitStock(MoonfallOceanCrafting::FieldType(RecipePage)),MoonfallOceanCrafting::FieldYield(RecipePage)):MoonfallOceanCrafting::MealYield(RecipePage)>0?FString::Printf(TEXT("Provisions %d/5 | craft +%d"),IslandPreview->GetProvisions(),MoonfallOceanCrafting::MealYield(RecipePage)):MoonfallOceanCrafting::BaitYield(RecipePage)>0?FString::Printf(TEXT("Bait %d/20 | craft +%d"),IslandPreview->GetFishingBaitCount(),MoonfallOceanCrafting::BaitYield(RecipePage)):MoonfallOceanCrafting::TonicYield(RecipePage)>0?FString::Printf(TEXT("Tonics %d/3 -> +%d"),IslandPreview->GetBreathingTonicCharges(),MoonfallOceanCrafting::TonicYield(RecipePage)):
+    const FString Output=MoonfallOceanCrafting::FieldFormula(RecipePage)?FString::Printf(TEXT("Field supplies %d/20 | +%d | harvest cooldown -15s"),IslandPreview->GetFieldKitStock(MoonfallOceanCrafting::FieldType(RecipePage)),MoonfallOceanCrafting::FieldYield(RecipePage)):MoonfallOceanCrafting::MealYield(RecipePage)>0?FString::Printf(TEXT("Provisions %d/5 | craft +%d"),IslandPreview->GetProvisions(),MoonfallOceanCrafting::MealYield(RecipePage)):MoonfallOceanCrafting::BaitYield(RecipePage)>0?FString::Printf(TEXT("Bait %d/20 | craft +%d"),IslandPreview->GetFishingBaitCount(),MoonfallOceanCrafting::BaitYield(RecipePage)):MoonfallOceanCrafting::TonicYield(RecipePage)>0?FString::Printf(TEXT("Tonics %d/3 | +%d | %ds"),IslandPreview->GetBreathingTonicCharges(),MoonfallOceanCrafting::TonicYield(RecipePage),IslandPreview->GetTonicDurationSeconds()):
       Rank<1||Rank>5?FString(TEXT("Requires Tidebound loan gear")):
       Rank==5?FString(TEXT("Maximum rarity reached")):
       FString::Printf(TEXT("%s -> %s"),Ranks[Rank],Ranks[Rank+1]);
@@ -2895,7 +2895,8 @@ void AMoonfallCombatHUD::DrawHUD()
        P.RecipeRequired?FString::Printf(TEXT("%s %d/10 | FOLIO -> R%d"),ProfessionNames[Id],P.Rank,Plan.RankAfterNextFolio):
        Plan.MissingFolios>0?FString::Printf(TEXT("%s %d/10 | %d actions + folio"),ProfessionNames[Id],P.Rank,Plan.MissingActions):
        FString::Printf(TEXT("%s %d/10 | %d/%d"),ProfessionNames[Id],P.Rank,P.WithinRank,P.Required);
-      if(Id==3) RankLines[Id]+=FString::Printf(TEXT(" | meals %d"),Preview->GetProvisions());
+      if(Id==3) RankLines[Id]+=FString::Printf(TEXT(" | +%d%% HP"),Preview->GetProvisionHealPercent());
+      if(Id==4) RankLines[Id]+=FString::Printf(TEXT(" | %ds tonic"),Preview->GetTonicDurationSeconds());
      }
      const int32 Pieces=Preview->GetGrottoSetPieces();
      const TCHAR* GearRarities[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
@@ -4559,7 +4560,7 @@ void AMoonfallCombatHUD::DrawHUD()
  if (Hero->bWaterSwimming && (Hero->bWaterSubmerged || Hero->Oxygen < 100.f || Hero->WaterTonicRemaining > 0.f) && HudViewport.Width >= 360 && HudViewport.Height >= 240) {
   const float Air = FMath::IsFinite(Hero->Oxygen) ? FMath::Clamp(Hero->Oxygen,0.f,100.f) : 0.f;
   const float Tonic=FMath::IsFinite(Hero->WaterTonicRemaining)
-      ? FMath::Clamp(Hero->WaterTonicRemaining,0.f,MoonfallWaterRules::TonicDuration):0.f;
+      ? FMath::Clamp(Hero->WaterTonicRemaining,0.f,MoonfallWaterRules::MaxMasteryTonicDuration):0.f;
   const bool bProtected=Tonic>0.f;
   const bool bRefilling=Hero->bInsideAirPocket || !Hero->bWaterSubmerged || bProtected;
   const bool bCritical=!bRefilling && Air<=20.f;
