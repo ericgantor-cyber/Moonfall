@@ -199,6 +199,15 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
    }
   }
  }
+ for(int Cap=1;Cap<=10;++Cap)for(int Id=1;Id<RuneCount;++Id){
+  const auto R=static_cast<Rune>(Id);ForgeProgress P{};P.RecipeRankLimit=Cap;
+  const auto Plan=PlanForgeMaterials(Inventory{},R,1);
+  const auto Estimate=PlanForgeProgress(Plan,P,R);
+  const int Missing=FMath::Max(0,ForgeRecipe(R).RequiredRank-Cap);
+  if(!Estimate.Valid||Estimate.MissingRankRecipes!=Missing){AddError(TEXT("Discovery-aware chain planning mismatch"));return false;}
+  const auto Q=QuoteForgeBatch(Inventory{},P,9999,R,1);
+  if(Q.MissingRankRecipes!=Missing||(Missing>0&&Q.Ready())){AddError(TEXT("Discovery gate quote mismatch"));return false;}
+ }
  ForgeProgress RankProgress{};
  int PriorUnlocked=0;
  for(int Crafts=0;Crafts<=10000;++Crafts){
