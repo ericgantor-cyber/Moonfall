@@ -110,7 +110,7 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
   const FName ColorParameter(TEXT("Color"));
   FLinearColor ExistingColor;
   const FLinearColor Cue=bRedDodge?FLinearColor(1.f,0.35f,0.30f)
-      :bBlueParry?FLinearColor(0.35f,0.75f,1.f):FLinearColor(1.f,0.81f,0.35f);
+      :bBlueParry?FLinearColor(0.35f,0.75f,1.f):FLinearColor::White;
   if(CueMaterial->GetVectorParameterValue(FMaterialParameterInfo(ColorParameter),ExistingColor)
       && !ExistingColor.Equals(Cue)) CueMaterial->SetVectorParameterValue(ColorParameter,Cue);
  }
