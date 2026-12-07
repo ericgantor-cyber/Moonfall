@@ -418,6 +418,10 @@ public:
      const FString Place=MoonfallNorth::ValidZone(Fish.Province)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Fish.Province].Name)):FString(TEXT("Island"));
      FishNote=Fish.Ready>0?FString::Printf(TEXT(" | Fish: %s (%d school stock)"),*Place,Fish.Ready):
       FString::Printf(TEXT(" | Fish: %s %.0fs"),*Place,FMath::CeilToDouble(Fish.NextSeconds));
+     if(Fish.CompleteSeconds>0.0&&Fish.CompleteSeconds>Fish.NextSeconds)
+      FishNote+=FString::Printf(TEXT(" | fish stock ready in %.0fs"),FMath::CeilToDouble(Fish.CompleteSeconds));
+     else if(Fish.Ready>0&&Fish.CompleteSeconds>0.0)
+      FishNote+=FString::Printf(TEXT(" | replenishes in %.0fs"),FMath::CeilToDouble(Fish.CompleteSeconds));
     }else FishNote=TEXT(" | Go fishing");
    }
   }
