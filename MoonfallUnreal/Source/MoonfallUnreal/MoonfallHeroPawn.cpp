@@ -417,6 +417,7 @@ void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
  using namespace MoonfallRuneSockets;
  if(bRuneFormulaMode){
   using namespace MoonfallGeneratedRecipes;
+  const int32 LearnedRankLimit=GetRunecraftingRecipeRankLimit();
   if(RuneFormulaStep==StepCount+1){
    const int32 Recovered=BrowseRecovered(RuneFormulaId,Direction,[this](int Id){return IsRuneFormulaKnown(Id);});
    if(Recovered<0){RunePanelFeedback=TEXT("No learned treasure recipes");return;}
@@ -426,12 +427,12 @@ void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
    const int32 Suggested=RecommendKnown(static_cast<Rune>(OutputIndex+1),RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage,[this](int Id){return IsRuneFormulaKnown(Id);});
    if(Suggested>=0)RuneFormulaId=Suggested;
    else {
-    const int32 Learned=NavigateLearned(RuneFormulaId,Direction,0,[this](int Id){return IsRuneFormulaKnown(Id);});
+    const int32 Learned=NavigateLearnedRank(RuneFormulaId,Direction,0,LearnedRankLimit,[this](int Id){return IsRuneFormulaKnown(Id);});
     if(Learned>=0)RuneFormulaId=Learned;
    }
    RunePanelFeedback=Suggested>=0?TEXT("Craftable formula selected"):TEXT("No craftable formula for this rune");
   }else{
-   const int32 Learned=NavigateLearned(RuneFormulaId,Direction,RuneFormulaStep,[this](int Id){return IsRuneFormulaKnown(Id);});
+   const int32 Learned=NavigateLearnedRank(RuneFormulaId,Direction,RuneFormulaStep,LearnedRankLimit,[this](int Id){return IsRuneFormulaKnown(Id);});
    if(Learned>=0)RuneFormulaId=Learned;
    RunePanelFeedback.Reset();
   }
@@ -489,7 +490,7 @@ void AMoonfallHeroPawn::SetRunePanelMode(int32 Mode){
  RuneForgeQuantity=1;
  if(bRuneFormulaMode){
   RuneFormulaStep=0;
-  if(!IsRuneFormulaKnown(RuneFormulaId))RuneFormulaId=MoonfallGeneratedRecipes::NavigateLearned(-1,1,0,[this](int Id){return IsRuneFormulaKnown(Id);});
+  if(!IsRuneFormulaKnown(RuneFormulaId))RuneFormulaId=MoonfallGeneratedRecipes::NavigateLearnedRank(-1,1,0,GetRunecraftingRecipeRankLimit(),[this](int Id){return IsRuneFormulaKnown(Id);});
  }
  RunePanelChoice=bRuneFormulaMode?int32(MoonfallGeneratedRecipes::Decode(RuneFormulaId).Output):bRuneForgeMode?1:0;
  if(bRuneCraftableOnly)

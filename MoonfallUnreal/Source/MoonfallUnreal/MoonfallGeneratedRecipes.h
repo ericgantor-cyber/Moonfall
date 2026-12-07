@@ -108,6 +108,45 @@ namespace MoonfallGeneratedRecipes {
   }
   return -1;
  }
+ // Quantity patterns repeat across each output row. Skip whole rows whose
+ // catalyst rank is unavailable; only evaluate source claims for eligible IDs.
+ constexpr int PatternRank(int Row){
+  int Pattern=((Row*19)%Variants)/TripleCount;
+  int Rank=1;for(int I=0;I<3;++I){Rank+=Pattern%3;Pattern/=3;}return Rank;
+ }
+ template<class Known> inline int NavigateLearnedRank(int Id,int Direction,int Mode,int Rank,Known IsKnown){
+  if(Rank<1||Rank>10||(Direction!=1&&Direction!=-1)||Mode<0||Mode>=StepCount)return -1;
+  if(Id<0||Id>=Count){Id=Direction>0?Count-1:0;Mode=0;}
+  int Candidate=Navigate(Id,Direction,Mode);
+  const int Output=Candidate%OutputCount;
+  const int Rows=(Count-1-Output)/OutputCount+1;
+  if(Mode!=0&&ForgeRecipe(static_cast<Rune>(Output+1)).RequiredRank>Rank)return -1;
+  int Remaining=Mode==0?Count:Rows;
+  while(Remaining>0){
+   const int Row=Candidate/OutputCount;
+   if(PatternRank(Row)>Rank){
+    const int V=(Row*19)%Variants;
+    const int Run=Direction>0?(TripleCount-1-V%TripleCount)/19+1:(V%TripleCount)/19+1;
+    int Skip;
+    if(Mode==0){
+     Skip=Direction>0?(Row+Run)*OutputCount-Candidate:Candidate-(Row-Run+1)*OutputCount+1;
+     const int Boundary=Direction>0?Count-Candidate:Candidate+1;
+     if(Skip>Boundary)Skip=Boundary;
+     if(Skip>Remaining)Skip=Remaining;
+     Candidate=(Candidate+Count+Direction*Skip)%Count;
+    }else{
+     Skip=Run;const int Boundary=Direction>0?Rows-Row:Row+1;
+     if(Skip>Boundary)Skip=Boundary;
+     if(Skip>Remaining)Skip=Remaining;
+     Candidate=Output+OutputCount*((Row+Rows+Direction*Skip)%Rows);
+    }
+    Remaining-=Skip;continue;
+   }
+   if(LearnedRank(Candidate)<=Rank&&IsKnown(Candidate))return Candidate;
+   Candidate=Navigate(Candidate,Direction,Mode==0?0:1);--Remaining;
+  }
+  return -1;
+ }
  static_assert(LearnedRank(0)==Decode(0).RequiredRank);
  // Mastery applies to generated formulas, not standard forge chains.
  // Round the unit cost up; the whole batch uses the quoted starting rank.
@@ -163,8 +202,8 @@ namespace MoonfallGeneratedRecipes {
   if(Eligible<3)return -1;
   int Best=-1,BestCost=Base.Salvage+1;
   for(int Id=int(Output)-1;Id<Count;Id+=OutputCount){
+   if(LearnedRank(Id)>Rank||(TreasureKey(Id)>=0&&!IsKnown(Id)))continue;
    const auto F=Decode(Id);
-   if(TreasureKey(Id)>=0&&!IsKnown(Id))continue;
    const int Cost=MasteryCost(F.Salvage,Rank);
    if(F.RequiredRank>Rank||Cost>=BestCost||Cost*Quantity>Salvage)continue;
    bool Has=true;

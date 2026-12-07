@@ -307,5 +307,13 @@ int main(){
   assert(O::BrowseLearnedRank(-1,1,1,0u)==-1);
   assert(O::BrowseLearnedRank(O::FormulaId(0,0),1,0,0u)==-1);
  }
+ for(int Rank=1;Rank<=10;++Rank){
+  const auto Known=[Rank](int Id){return G::LearnedRank(Id)<=Rank&&G::TreasureKey(Id)<0;};
+  for(int Id:{-1,0,53,54,12345,330000,666245,666665})
+   for(int Direction:{-1,1})for(int Mode=0;Mode<G::StepCount;++Mode){
+    assert(G::NavigateLearnedRank(Id,Direction,Mode,Rank,Known)==G::NavigateLearned(Id,Direction,Mode,Known));
+   }
+ }
+ assert(G::NavigateLearnedRank(0,1,0,0,[](int){return true;})==-1);
  return 0;
 }
