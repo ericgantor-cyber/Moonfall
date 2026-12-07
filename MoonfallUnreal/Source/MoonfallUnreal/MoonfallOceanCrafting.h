@@ -17,7 +17,7 @@ namespace MoonfallOceanCrafting
     constexpr int MaxMealYield=2;
     constexpr bool TackleRecipe(int Recipe){return Recipe==6||Recipe==7;}
     constexpr int BaitYield(int Recipe){return Recipe==11?15:Recipe==7||Recipe==10?10:Recipe==3||Recipe==6?5:0;}
-    constexpr bool NeedsFish(int Recipe){return TonicYield(Recipe)>0||MealYield(Recipe)>0;}
+    constexpr bool NeedsFish(int Recipe){return Recipe==2||TonicYield(Recipe)>0||MealYield(Recipe)>0;}
     constexpr int ProfessionTrack(int Recipe){return TonicYield(Recipe)>0?4:MealYield(Recipe)>0?3:Recipe==3||Recipe==10||Recipe==11?0:Recipe==1||Recipe==2||Recipe==5||TackleRecipe(Recipe)?5:-1;}
     constexpr int RequiredRank(int Recipe,int Rarity){
         return Recipe==11?7:Recipe==7||Recipe==8||Recipe==9||Recipe==10?4:Recipe==1||Recipe==2||Recipe==5?(Rarity>=4?7:Rarity==3?4:1):1;
