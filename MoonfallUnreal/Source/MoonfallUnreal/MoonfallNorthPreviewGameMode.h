@@ -94,7 +94,7 @@ public:
   FString Line=TEXT("Ready:");
   if(P.ReadyMaterials==0)Line+=TEXT(" none");
   else for(int I=0;I<4;++I)if(P.ReadyMaterials&(1u<<I))Line+=Names[I];
-  Line+=FString::Printf(TEXT(" | Fish stock %d"),P.SchoolStock);
+  Line+=FString::Printf(TEXT(" | School stock %d"),P.SchoolStock);
   if(P.NextMaterialSeconds>=0.0)Line+=FString::Printf(TEXT(" | Node %.0fs"),FMath::CeilToDouble(P.NextMaterialSeconds));
   if(P.NextSchoolSeconds>=0.0)Line+=FString::Printf(TEXT(" | School %.0fs"),FMath::CeilToDouble(P.NextSchoolSeconds));
   return Line;
