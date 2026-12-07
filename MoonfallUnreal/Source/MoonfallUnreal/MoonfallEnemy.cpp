@@ -867,14 +867,27 @@ bool AMoonfallEnemy::HasLiveEncounterParent() const {
 void AMoonfallEnemy::Tick(float DeltaSeconds) {
  Super::Tick(DeltaSeconds);
  if (!GetWorld()) return;
+ // The existing rig adapter suppresses unchanged values. Clear stale
+ // presentation before any early exit that skips the normal visual pass.
+ const auto ClearDivinePresentation = [this]()
+ {
+  if (!bBoss || GetNetMode()==NM_DedicatedServer || !IsValid(CharacterRig) ||
+      MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))==MoonfallDivineAbilities::God::None) return;
+  for (const FName Control : {FName(TEXT("Divine.AuraStrength")),
+       FName(TEXT("Divine.SignatureActive")), FName(TEXT("Divine.TransitionActive"))})
+   if (CharacterRig->MaterialScalars.Contains(Control))
+    CharacterRig->SetRigMaterialScalar(Control,0.f);
+ };
  RefreshDivineOrnament();
  if(!bDivineSignatureActive||!FMath::IsFinite(Health)||Health<=0.f)ClearDivineFootprint();
  if(HasAuthority()&&!HasLiveEncounterParent()){Destroy();return;}
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed()) {
+  if (!IsActorBeingDestroyed()) ClearDivinePresentation();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
   return;
  }
  if (Health <= 0.f) {
+  ClearDivinePresentation();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
   TickDefeatAnimation(DeltaSeconds);
@@ -882,7 +895,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  }
  const float Now = GetWorld()->GetTimeSeconds();
  // Finite, capped simulation time prevents a hung frame from teleporting enemies.
- if (!FMath::IsFinite(Now)) return;
+ if (!FMath::IsFinite(Now)) { ClearDivinePresentation(); return; }
  const float SafeAIDelta = FMath::IsFinite(DeltaSeconds) ? FMath::Clamp(DeltaSeconds, 0.f, 0.1f) : 0.f;
  // The hostile world stays live while any player menu is open: talents,
  // inventory, spellbook, atlas, options and NPC dialogue are NOT safe zones.
@@ -911,6 +924,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->IsActorBeingDestroyed() || bTargetChanged
      || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()) {
+  ClearDivinePresentation();
   ElementPeriodic={};
   ElementPeriodicSource.Reset();
   LearnedDefense = {};
