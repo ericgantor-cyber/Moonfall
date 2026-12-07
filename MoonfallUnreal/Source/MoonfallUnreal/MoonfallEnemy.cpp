@@ -104,11 +104,14 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  const float Growth = MoonfallAttackTellVisual::Growth(Progress);
  // Classify only actual committed damage rules, not heavy-attack animation size.
  const bool bAquatic=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
- const bool bRedDodge=(bAquatic&&MoonfallAquatic::Move(AquaticProfileId,AquaticCommittedMove).bUnblockable)
-     ||(bRegionalCue&&bDungeonBossAttackDodgeOnly);
- const bool bBlueParry=!bSupportCastCommitted&&!bCompanionAttackCommitted
-     && (bAquatic||(!bBoss&&bElite&&MoonfallOmniattack::ValidAngle(CommittedSwordAngle))
-         ||(bRegionalCue&&(BossSpecialMove==1||BossSpecialMove==4)))&&!bRedDodge;
+ const auto Defense=MoonfallAttackTellVisual::DefenseCue(
+     (bAquatic&&MoonfallAquatic::Move(AquaticProfileId,AquaticCommittedMove).bUnblockable)
+         ||(bRegionalCue&&bDungeonBossAttackDodgeOnly),
+     bAquatic||(!bBoss&&bElite&&MoonfallOmniattack::ValidAngle(CommittedSwordAngle))
+         ||(bRegionalCue&&(BossSpecialMove==1||BossSpecialMove==4)),
+     bSupportCastCommitted||bCompanionAttackCommitted);
+ const bool bRedDodge=Defense==MoonfallAttackTellVisual::EDefenseCue::Red;
+ const bool bBlueParry=Defense==MoonfallAttackTellVisual::EDefenseCue::Blue;
  // A tall red marker and a wide blue marker remain distinguishable without color.
  const FVector Scale(Profile.Width * Growth * (bBlueParry?1.35f:1.f),
      Profile.Depth * Growth, Profile.Height * Growth * (bRedDodge?1.6f:1.f));
