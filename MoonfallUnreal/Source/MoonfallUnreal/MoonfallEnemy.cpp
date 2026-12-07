@@ -738,6 +738,15 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   }
   if (Health <= 0.0f) {
+   // Clear optional divine effects before death callbacks and animation.
+   if (bBoss && GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig) &&
+       MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))!=MoonfallDivineAbilities::God::None)
+   {
+    for (const FName Control : {FName(TEXT("Divine.AuraStrength")),
+         FName(TEXT("Divine.SignatureActive")), FName(TEXT("Divine.TransitionActive"))})
+     if (CharacterRig->MaterialScalars.Contains(Control))
+      CharacterRig->SetRigMaterialScalar(Control,0.f);
+   }
    ElementPeriodic={};
    ElementPeriodicSource.Reset();
    // Defeat cancels pending divine warnings before notifying VFX and death
