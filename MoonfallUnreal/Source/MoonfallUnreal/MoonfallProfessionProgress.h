@@ -8,17 +8,18 @@ namespace MoonfallProfessionProgress
  constexpr int MaxRank=10;
  // Mastery milestones at ranks 4, 7 and 10; invalid ranks retain baseline.
  constexpr int MasteryTier(int Rank){return Rank>=1&&Rank<=MaxRank?(Rank-1)/3:0;}
- constexpr int ProvisionHealPercent(int Rank){return 30+3*MasteryTier(Rank);}
- constexpr int TonicDurationSeconds(int Rank){return 120+10*MasteryTier(Rank);}
+ constexpr int ProvisionHealPercent(int Rank){return 30+5*MasteryTier(Rank);}
+ constexpr int TonicDurationSeconds(int Rank){return 120+15*MasteryTier(Rank);}
  constexpr int FishingSchoolRecovery(int Rank){return 90-5*MasteryTier(Rank);}
- constexpr int BaitPreservationPercent(int Rank){return 10*MasteryTier(Rank);}
+ constexpr int BaitPreservationPercent(int Rank){const int Tier=MasteryTier(Rank);return Tier==3?40:Tier==2?25:Tier==1?15:0;}
+ constexpr int TrophyMasteryBonus(int Rank){return MasteryTier(Rank);}
  constexpr bool PreserveBait(int SmithRank,int Roll){
   return Roll>=0&&Roll<100&&Roll<BaitPreservationPercent(SmithRank);
  }
  static_assert(FishingSchoolRecovery(1)==90&&FishingSchoolRecovery(10)==75);
- static_assert(!PreserveBait(4,10)&&PreserveBait(4,9)&&!PreserveBait(10,-1));
- static_assert(ProvisionHealPercent(1)==30&&ProvisionHealPercent(10)==39);
- static_assert(TonicDurationSeconds(1)==120&&TonicDurationSeconds(10)==150);
+ static_assert(!PreserveBait(4,15)&&PreserveBait(4,14)&&!PreserveBait(10,-1));
+ static_assert(ProvisionHealPercent(1)==30&&ProvisionHealPercent(10)==45);
+ static_assert(TonicDurationSeconds(1)==120&&TonicDurationSeconds(10)==165);
  // Each distinct recovered research folio teaches the next rank recipe.
  constexpr int RecipeRankLimit(int Found){return Found<0?1:Found>=9?10:1+Found;}
  constexpr int CountBits(unsigned Bits){int N=0;while(Bits){N+=int(Bits&1u);Bits>>=1;}return N;}
