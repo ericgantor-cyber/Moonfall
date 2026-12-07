@@ -2,6 +2,16 @@
 // Render-only profiles for optional attack tells. Pure C++17 so source CI
 // checks the exact sizes/motion used in Unreal without needing the engine.
 namespace MoonfallAttackTellVisual {
+// Defense classification is independent of animation intensity and timing.
+enum class EDefenseCue : unsigned char { Neutral, Blue, Red };
+constexpr EDefenseCue DefenseCue(bool DodgeOnly, bool ExplicitParry, bool NonHostile=false) {
+ return NonHostile ? EDefenseCue::Neutral : DodgeOnly ? EDefenseCue::Red
+     : ExplicitParry ? EDefenseCue::Blue : EDefenseCue::Neutral;
+}
+static_assert(DefenseCue(true,true)==EDefenseCue::Red);
+static_assert(DefenseCue(false,true)==EDefenseCue::Blue);
+static_assert(DefenseCue(false,false)==EDefenseCue::Neutral);
+static_assert(DefenseCue(true,true,true)==EDefenseCue::Neutral);
 enum class EMove : unsigned char { Quick, Heavy, Sweep, Crush, CounterSweep };
 struct FProfile {
  float Width, Depth, Height;
