@@ -492,6 +492,7 @@ void AMoonfallEnemy::RefreshDivineOrnament()
       FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now;
    Aura->SetScalarParameterValue(FName(TEXT("SignatureActive")),bCast?1.f:0.f);
    Aura->SetScalarParameterValue(FName(TEXT("TransitionActive")),bTransition?1.f:0.f);
+   Aura->SetScalarParameterValue(FName(TEXT("FlameMotion")),bClock&&bMotion&&ActorHasTag(FName(TEXT("MoonfallDivineFlamePreview")))?1.f:0.f);
   }
  }
  if(DisplayedDivineOrnamentPhase==BossPhase)return;
@@ -516,8 +517,14 @@ void AMoonfallEnemy::RefreshDivineOrnament()
   if(Index>=0&&Index<UE_ARRAY_COUNT(Profiles))Profile=Profiles[Index][Phase-1];
   if(Profile)
   {
-   const FString Name=FString(TEXT("M_MF_AuraPreview_"))+Profile;
-   const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/AuraPreview/"))+Name;
+   const FString Directory=TEXT("/Game/MoonfallProduction/DivineBosses/AuraPreview/");
+   FString Name=FString(TEXT("M_MF_AuraPreview_"))+Profile;
+   if(ActorHasTag(FName(TEXT("MoonfallDivineFlamePreview"))))
+   {
+    const FString FlameName=FString(TEXT("M_MF_FlamePreview_"))+Profile;
+    if(FPackageName::DoesPackageExist(Directory+FlameName))Name=FlameName;
+   }
+   const FString Package=Directory+Name;
    if(FPackageName::DoesPackageExist(Package))
    {
     if(UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,*(Package+TEXT(".")+Name)))
