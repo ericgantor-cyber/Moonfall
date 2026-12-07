@@ -1348,6 +1348,8 @@ void AMoonfallCombatHUD::DrawHUD()
      DisplayContext=FormulaName(Hero->OceanGeneratedRecipe)+FString::Printf(TEXT(" | Rank %d"),MoonfallOceanCrafting::FormulaRank(Hero->OceanGeneratedRecipe));
      const FString Discovery=IslandPreview->GetFormulaDiscoveryLabel(Hero->OceanGeneratedRecipe);
      if(!Discovery.IsEmpty())DisplayContext+=TEXT(" | ")+Discovery;
+     const FString Advancement=IslandPreview->GetOceanAdvancementSummary(Hero->OceanGeneratedRecipe);
+     if(!Advancement.IsEmpty())DisplayContext+=TEXT(" | ")+Advancement;
     }
    }
    if(bRecipeDetail) DisplayContext=FString::Printf(TEXT("%s | %s"),MoonfallOceanCrafting::Generated(RecipePage)?*FormulaName(RecipePage):RecipeNames[RecipePage],bRecipeReady?TEXT("READY"):TEXT("UNAVAILABLE"));
