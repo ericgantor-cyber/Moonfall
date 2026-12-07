@@ -17,9 +17,9 @@ PROFILES = (
     ("SM_MF_Dom_Wings", 220, 185, 90, 7),
 )
 
-def geometry(span, rise, sweep, count):
+def geometry(span, rise, sweep, count, sides=(-1, 1)):
     vertices, faces = [], []
-    for side in (-1, 1):
+    for side in sides:
         for index in range(count):
             t = index / (count - 1)
             reach = span * (1.0 - 0.32 * t)
@@ -79,12 +79,15 @@ def main():
     tools=unreal.AssetToolsHelpers.get_asset_tools()
     assets.make_directory(PACKAGE)
     with tempfile.TemporaryDirectory(prefix="moonfall_wings_") as folder:
-        for name,span,rise,sweep,count in PROFILES:
+        variants = [(name+suffix, span, rise, sweep, count, sides)
+                    for name,span,rise,sweep,count in PROFILES
+                    for suffix,sides in (("",(-1,1)),("_L",(-1,)),("_R",(1,)))]
+        for name,span,rise,sweep,count,sides in variants:
             target=PACKAGE+"/"+name
             if assets.does_asset_exist(target):
                 unreal.log("Preserving existing wing asset: "+target)
                 continue
-            vertices,faces=geometry(span,rise,sweep,count)
+            vertices,faces=geometry(span,rise,sweep,count,sides)
             validate(vertices,faces)
             source=Path(folder)/(name+".obj")
             write_obj(source,vertices,faces)
