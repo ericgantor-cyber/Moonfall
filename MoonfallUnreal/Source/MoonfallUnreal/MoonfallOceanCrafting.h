@@ -278,6 +278,12 @@ namespace MoonfallOceanCrafting
         return BatchRecipe(Recipe)&&Row>=FirstBatchRow(Recipe)&&Row<FirstBatchRow(Recipe)+MaxBatchCrafts-1?2+Row-FirstBatchRow(Recipe):0;
     }
     constexpr int DetailRowCount(int Recipe){return BatchRecipe(Recipe)?FirstBatchRow(Recipe)+MaxBatchCrafts-1:3;}
+    // Inverse of the existing batch row mapping. Single craft remains row 0.
+    constexpr int CraftRowForQuantity(int Recipe,int Quantity){
+        return !ValidRecipe(Recipe)||Quantity<1||Quantity>MaxBatchCrafts?-1:
+            Quantity==1?0:BatchRecipe(Recipe)?FirstBatchRow(Recipe)+Quantity-2:-1;
+    }
+    static_assert(CraftRowForQuantity(4,2)==4&&CraftRowForQuantity(0,2)==3&&CraftRowForQuantity(1,2)==-1);
     constexpr int ProvisionCapacity=5;
     constexpr int MaxCraftCount=1000000;
     constexpr int ContractRegionCount=9;
