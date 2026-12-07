@@ -11993,7 +11993,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
     const int32 Count=BatchQuantity;
     const bool bCrafted=!IsRecentlyInCombatForAmbientAI()&&Preview->CraftOceanRecipeBatch(OceanRecipePage,Count);
     ResidentFeedbackMessage=bCrafted?FString::Printf(TEXT("Completed %d crafts."),Count):
-      IsRecentlyInCombatForAmbientAI()?FString(TEXT("Cannot craft in combat")):Preview->CanCraftOceanRecipe(OceanRecipePage)?FString(TEXT("Not enough materials or output space for this quantity")):Preview->GetOceanRecipeBlocker(OceanRecipePage);
+      IsRecentlyInCombatForAmbientAI()?FString(TEXT("Cannot craft in combat")):Preview->GetOceanBatchBlocker(OceanRecipePage,Count);
     ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
     return bCrafted;
    }
