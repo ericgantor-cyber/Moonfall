@@ -9079,5 +9079,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("SetActorRotation", wing)
 
 
+    def test_divine_crown_combat_choreography_is_private_and_accessible(self):
+        crown = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineOrnament()", 1)[1].split("\n}", 1)[0]
+        for guard in ("PoseViewer->IsPlayerControlled()", "PoseViewer->IsActorBeingDestroyed()",
+                      "PoseViewer->bReduceMotion", "bCombatChoreography&&!bTransition"):
+            self.assertIn(guard, crown)
+        self.assertIn("GetDivinePoseSnapshot(bStaticPose)", crown)
+        self.assertIn("bTransition?CrownPose.CrownScale:CombatCrown.Scale", crown)
+        self.assertIn("bFlameEnabled&&!bStaticPose?1.f:0.f", crown)
+        self.assertIn("DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get())ApplyCrownSignals", crown)
+        self.assertIn("ApplyCrownSignals(Aura);", crown)
+        self.assertNotIn("SetActorScale3D", crown)
+        self.assertNotIn("SetActorLocation", crown)
+
+
 if __name__ == "__main__":
     unittest.main()
