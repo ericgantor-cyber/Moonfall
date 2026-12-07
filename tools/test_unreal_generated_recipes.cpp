@@ -135,6 +135,22 @@ int main(){
      const int Fish=O::NeedsFish(R)?Qty:0;
      assert(Need.FishRequired==Fish&&Need.FishMissing==(Fish>Stock?Fish-Stock:0));
     }
+  // Balanced fish consumption is deterministic, and previews match commits.
+  {
+   MoonfallOceanGathering::FCollection FishStock{};
+   FishStock.Fish[0]=1;FishStock.Fish[1]=4;FishStock.Fish[2]=3;
+   FishStock.Harvested[0]=20;
+   O::FWorkshop FishWorkshop{};
+   MoonfallAquaticRewards::FSessionGear FishGear{};
+   assert(FishWorkshop.FirstAvailableFish(FishStock)==1);
+   const auto FishQuote=O::Quote(FishWorkshop,4,1,1,FishStock,FishGear);
+   const auto FishPreview=O::PreviewBatch(FishWorkshop,4,3,FishQuote,FishStock,FishGear);
+   assert(FishPreview.Ready&&FishPreview.FishCost[0]==0&&FishPreview.FishCost[1]==2&&FishPreview.FishCost[2]==1);
+   assert(FishWorkshop.FishSpent[1]==0);
+   assert(FishWorkshop.CraftBatch(4,3,FishStock,FishGear));
+   for(int I=0;I<3;++I)assert(FishWorkshop.FishSpent[I]==FishPreview.FishCost[I]);
+   assert(FishWorkshop.FirstAvailableFish(FishStock)==1);
+  }
   // Corrupted stock must not become extra ingredients or overflow arithmetic.
   {
    MoonfallOceanGathering::FCollection Materials{};
