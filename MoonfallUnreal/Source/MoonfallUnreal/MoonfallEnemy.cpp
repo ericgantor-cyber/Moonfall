@@ -997,6 +997,26 @@ void AMoonfallEnemy::ShowDivineFootprint()
  DivineFootprintMesh->SetVisibility(DivineFootprintMesh->GetInstanceCount()>0);
 }
 
+void AMoonfallEnemy::ClearDivineRecoveryPose()
+{
+ LastDivineVisualMove=NAME_None;
+ LastDivineVisualOutcome=EMoonfallDivineVisualOutcome::None;
+ LastDivineVisualAt=-1.f;
+}
+
+void AMoonfallEnemy::RecordDivineRecoveryPose(FName Move, EMoonfallDivineVisualOutcome Outcome)
+{
+ ClearDivineRecoveryPose();
+ if(Move.IsNone()||!GetWorld()||GetNetMode()==NM_DedicatedServer||
+    !FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed()||
+    !ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview"))))return;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.f||IsDivinePhaseTransition(Now))return;
+ LastDivineVisualMove=Move;
+ LastDivineVisualOutcome=Outcome;
+ LastDivineVisualAt=Now;
+}
+
 void AMoonfallEnemy::CancelDivineSignature() {
  ClearDivineFootprint();
  if (!bDivineSignatureActive) return;
@@ -1006,6 +1026,7 @@ void AMoonfallEnemy::CancelDivineSignature() {
  bDivineSignatureActive = false;
  CommittedDivineIndex=-1;
  ActiveDivineMoveId = NAME_None;
+ RecordDivineRecoveryPose(InterruptedMove,EMoonfallDivineVisualOutcome::Interrupted);
  OnDivineAttackInterrupted(InterruptedMove);
 }
 
@@ -1246,6 +1267,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     if(IsValid(AttackTellMarker)&&AttackTellMarker->IsVisible())AttackTellMarker->SetVisibility(false);
     // Publish the cancelled attack and recovery before any Blueprint event.
     NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil);
+    ClearDivineRecoveryPose();
     BossPhaseMessageUntil = Now + MoonfallBossPhase::TransitionSeconds;
     CancelDivineSignature();
     if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
@@ -1443,6 +1465,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // presentation before any early exit that skips the normal visual pass.
  const auto ClearDivinePresentation = [this]()
  {
+  ClearDivineRecoveryPose();
   RefreshDivineWings(false);
   RefreshDivineEmbers(false,true);
   RefreshDivineTrails(false,true);
@@ -2221,6 +2244,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    bDivineSignatureActive = false;
    ActiveDivineMoveId = NAME_None;
    ClearDivineFootprint();
+   RecordDivineRecoveryPose(ResolvedMove,bWithinDivineMarker?EMoonfallDivineVisualOutcome::ResolvedInside:EMoonfallDivineVisualOutcome::ResolvedOutside);
    OnDivineAttackResolved(ResolvedMove, ResolvedCenter, bWithinDivineMarker);
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
       ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
@@ -2994,6 +3018,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    // Each phase uses its shared, progressively tighter divine attack cycle.
    // No new actors, timers, animation allocations or pathfinding queries.
+   ClearDivineRecoveryPose();
    bDivineSignatureActive = false;
    DivineSignatureInnerRadius = 0.f;
    if(bBoss&&DivineGod!=MoonfallDivineAbilities::God::None&&AttackSequence%DivineSignatureInterval==0){
@@ -3211,6 +3236,35 @@ FMoonfallDivineCombatPose AMoonfallEnemy::GetDivineCombatPose(bool bReduceMotion
  Result.Reach=Pose.Reach;
  Result.Sweep=Pose.Sweep;
  Result.Lift=Pose.Lift;
+ return Result;
+}
+
+FMoonfallDivineRecoveryPose AMoonfallEnemy::GetDivineRecoveryPose(bool bReduceMotion) const
+{
+ FMoonfallDivineRecoveryPose Result;
+ const UWorld* World=GetWorld();
+ if(!World||!bBoss||GetNetMode()==NM_DedicatedServer||bReduceMotion||
+    !FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed()||
+    LastDivineVisualMove.IsNone()||!FMath::IsFinite(LastDivineVisualAt)||LastDivineVisualAt<0.f||
+    !ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview"))))return Result;
+ const float Now=World->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||IsDivinePhaseTransition(Now)||bDivineSignatureActive||
+    !FMath::IsFinite(WindupEndsAt)||WindupEndsAt>Now)return Result;
+ const AMoonfallHeroPawn* Viewer=CachedHero.Get();
+ if(!IsValid(Viewer)||Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
+ using O=MoonfallDivineCombatVisual::Outcome;
+ O Outcome=O::None;
+ switch(LastDivineVisualOutcome){
+  case EMoonfallDivineVisualOutcome::ResolvedInside: Outcome=O::ResolvedInside;break;
+  case EMoonfallDivineVisualOutcome::ResolvedOutside: Outcome=O::ResolvedOutside;break;
+  case EMoonfallDivineVisualOutcome::Interrupted: Outcome=O::Interrupted;break;
+  default:return Result;
+ }
+ const auto Pose=MoonfallDivineCombatVisual::SampleRecovery(Outcome,Now-LastDivineVisualAt,false);
+ if(Pose.Release<=0.f&&Pose.Settle<=0.f&&Pose.Recoil<=0.f)return Result;
+ Result.MoveId=LastDivineVisualMove;
+ Result.Outcome=LastDivineVisualOutcome;
+ Result.Release=Pose.Release;Result.Settle=Pose.Settle;Result.Recoil=Pose.Recoil;
  return Result;
 }
 
