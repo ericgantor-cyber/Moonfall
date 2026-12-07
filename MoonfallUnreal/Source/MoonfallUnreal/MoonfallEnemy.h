@@ -300,7 +300,7 @@ private:
  void InitializeDivineOrnament();
  void RefreshDivineOrnament();
  void InitializeDivineWings();
- void RefreshDivineWings(bool bEncounterActive);
+ void RefreshDivineWings(bool bEncounterActive,float DeltaSeconds=0.f,bool bReduceMotion=true);
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineWings;
  int32 DisplayedDivineWingPhase = 0;
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineOrnament;
