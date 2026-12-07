@@ -678,6 +678,47 @@ namespace MoonfallOceanCrafting
         }
         return Route;
     }
+    // One renewal per currently depleted node; no assumptions about repeated
+    // harvests, player travel, or undiscovered regions.
+    struct FSupplyRenewal {
+        double NextSeconds=-1.0,CompleteSeconds=-1.0;
+        int FutureUnits=0,MissingUnits=0;
+    };
+    inline FSupplyRenewal ForecastSupplyRenewal(const FBatchRequirements& Need,
+        const FSupplyItinerary& Route,const MoonfallOceanGathering::FCollection& C,double Now,unsigned Visited){
+        FSupplyRenewal P{};
+        if(!Need.Valid||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return P;
+        bool Complete=true;
+        double Latest=0.0;
+        for(int Type=0;Type<4;++Type){
+            const int Missing=Route.Remaining[Type];
+            if(Missing<0||Missing>Need.Missing[Type]||Missing>MaxBatchCrafts*ExpandedRadix)return {};
+            P.MissingUnits+=Missing;
+            if(Missing==0)continue;
+            double Delays[MoonfallOceanGathering::NodeCount]{};
+            int Count=0;
+            const int Capacity=MoonfallOceanGathering::MaxMaterialPerType-C.Material(Type);
+            const int Allowance=Capacity-(Need.Missing[Type]-Missing);
+            if(Allowance>0)for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id){
+                const int Province=MoonfallOceanGathering::ResourceProvince(Id);
+                if(MoonfallOceanGathering::MaterialType(Id)!=Type||(Province>=0&&!(Visited&(1u<<Province))))continue;
+                const double At=C.ReadyAt[Id];
+                if(!std::isfinite(At)||At<=Now)continue;
+                const double Delay=At-Now;
+                int Pos=Count++;
+                while(Pos>0&&Delays[Pos-1]>Delay){Delays[Pos]=Delays[Pos-1];--Pos;}
+                Delays[Pos]=Delay;
+            }
+            if(Count>Allowance)Count=Allowance>0?Allowance:0;
+            const int Units=Count<Missing?Count:Missing;
+            P.FutureUnits+=Units;
+            if(Units>0&&(P.NextSeconds<0.0||Delays[0]<P.NextSeconds))P.NextSeconds=Delays[0];
+            if(Units<Missing)Complete=false;
+            else if(Delays[Missing-1]>Latest)Latest=Delays[Missing-1];
+        }
+        if(Complete&&P.MissingUnits>0)P.CompleteSeconds=Latest;
+        return P;
+    }
     constexpr int BatchOutputYield(int Recipe){
         return FieldFormula(Recipe)?FieldYield(Recipe):BaitYield(Recipe)>0?BaitYield(Recipe):MealYield(Recipe)>0?MealYield(Recipe):TonicYield(Recipe);
     }
