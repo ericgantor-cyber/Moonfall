@@ -2483,6 +2483,24 @@ int main() {
      assert(Smith.Spent[1]==1&&Smith.Spent[2]==1&&Smith.Spent[3]==1&&Smith.SmithingCrafts==1);
      assert(!Smith.Craft(5,Minerals,Armor)&&!Smith.CraftBatch(5,2,Minerals,Armor));
     }
+    {
+      using namespace MoonfallOceanCrafting;
+      MoonfallProfessionLedger::FSnapshot S;
+      for(int I=0;I<4;++I)S.Gathering.Harvested[I]=10;
+      S.Gathering.Fish[0]=10;
+      assert(S.Workshop.Craft(8,S.Gathering,S.Gear));
+      assert(S.Workshop.CraftBatch(9,2,S.Gathering,S.Gear));
+      assert(S.Workshop.Craft(11,S.Gathering,S.Gear));
+      int Encoded[MoonfallProfessionLedger::Count]{};
+      S.Encode(Encoded);
+      MoonfallProfessionLedger::FSnapshot Restored;
+      assert(Restored.Decode(Encoded,MoonfallProfessionLedger::Count));
+      assert(Restored.Workshop.Provisions==4&&Restored.Workshop.CookingCrafts==2);
+      assert(Restored.Gear.TonicCharges==2&&Restored.Workshop.Bait==15);
+      assert(!Restored.Workshop.Craft(9,Restored.Gathering,Restored.Gear));
+      for(int Id=0;Id<RecipeCount;++Id)
+       assert(RecipeAtRow(RecipePageFor(Id),Id%RecipesPerPage)==Id);
+    }
     assert(MoonfallProfessionUI::Rows(280)==2);
     assert(MoonfallProfessionUI::Rows(860)==29);
     assert(MoonfallProfessionUI::Rows(1000)==35);
