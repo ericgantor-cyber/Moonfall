@@ -520,6 +520,7 @@ struct ForgeMaterialPlan {
  int TotalSalvage=0,PrerequisiteCrafts=0;
  Rune NextPrerequisite=Rune::Empty;
  int NextPrerequisiteCount=0;
+ int CraftsByQuality[QualityCount]{};
 };
 inline ForgeMaterialPlan PlanForgeMaterials(const Inventory& Bag,Rune Output,int Count){
  ForgeMaterialPlan Plan{};
@@ -530,6 +531,7 @@ inline ForgeMaterialPlan PlanForgeMaterials(const Inventory& Bag,Rune Output,int
   const Recipe R=ForgeRecipe(Current);
   if(!R.Valid()||Needed<1||Needed>MaxOwned-Bag.Counts[int(Current)])return {};
   Plan.TotalSalvage+=R.Salvage*Needed;
+  Plan.CraftsByQuality[RuneQuality(Current)-1]=Needed;
   if(Depth>0){
    Plan.PrerequisiteCrafts+=Needed;
    Plan.NextPrerequisite=Current;Plan.NextPrerequisiteCount=Needed;
@@ -542,6 +544,31 @@ inline ForgeMaterialPlan PlanForgeMaterials(const Inventory& Bag,Rune Output,int
  }
  return {};
 }
+// Lower-quality prerequisite crafts earn real profession progress. Estimate
+// additional training actions only when a stage is still rank-locked. This
+// does not assume which other recipes are used or their material costs.
+struct ForgeChainProgress {
+ bool Valid=false;
+ int ExtraTrainingCrafts=0,FirstBlockedRank=0,ResultRank=0;
+};
+inline ForgeChainProgress PlanForgeProgress(const ForgeMaterialPlan& Plan,const ForgeProgress& P,Rune Output){
+ ForgeChainProgress Result{};
+ if(!Plan.Valid||!P.Valid()||!ValidRune(Output))return Result;
+ ForgeProgress Progress=P;
+ for(int Q=1;Q<=RuneQuality(Output);++Q){
+  const int Count=Plan.CraftsByQuality[Q-1];
+  if(Count<0||Count>MaxForgeBatch*9)return {};
+  if(Count==0)continue;
+  const auto Recipe=ForgeRecipe(AtQuality(Output,Q));
+  const int Gap=Progress.CraftsUntilRank(Recipe.RequiredRank);
+  if(Gap<0)return {};
+  if(Gap>0&&!Result.FirstBlockedRank)Result.FirstBlockedRank=Recipe.RequiredRank;
+  Result.ExtraTrainingCrafts+=Gap;
+  const int Remaining=ForgeProgress::MaxCrafts-Progress.Crafts;
+  Progress.Crafts+=Gap+Count<Remaining?Gap+Count:Remaining;
+ }
+ Result.Valid=true;Result.ResultRank=Progress.Rank();return Result;
+}
 // Read-only exact batch requirements and successful-transaction preview.
 // Invalid input is rejected before catalog indexing.
 struct ForgeBatchQuote {
@@ -549,6 +576,8 @@ struct ForgeBatchQuote {
  int RequiredRank=0,SalvageCost=0,IngredientCost=0,MissingSalvage=0,MissingIngredients=0,MissingSpace=0,Available=0;
  int IngredientOwned=0,ResultIngredients=0;
  ForgeMaterialPlan MaterialPlan{};
+ ForgeChainProgress ChainProgress{};
+ int MissingChainSalvage=0;
  int ResultRank=0,ResultRankProgress=0,ResultSalvage=0,ResultOwned=0,NewRecipes=0;
  bool Ready()const{return Valid&&MissingSalvage==0&&MissingIngredients==0&&MissingSpace==0&&Available>0;}
 };
@@ -563,7 +592,13 @@ inline ForgeBatchQuote QuoteForgeBatch(const Inventory& Bag,const ForgeProgress&
  const int Space=MaxOwned-Bag.Counts[int(Output)];
  Q.MissingSpace=Count>Space?Count-Space:0;
  Q.Available=AvailableForgeBatch(Bag,P,Salvage,Output);
- if(Q.MissingIngredients>0)Q.MaterialPlan=PlanForgeMaterials(Bag,Output,Count);
+ if(Q.MissingIngredients>0){
+  Q.MaterialPlan=PlanForgeMaterials(Bag,Output,Count);
+  if(Q.MaterialPlan.Valid){
+   Q.ChainProgress=PlanForgeProgress(Q.MaterialPlan,P,Output);
+   Q.MissingChainSalvage=Q.MaterialPlan.TotalSalvage>Salvage?Q.MaterialPlan.TotalSalvage-Salvage:0;
+  }
+ }
  if(Q.Ready()){
   ForgeProgress After=P;
   const int Remaining=ForgeProgress::MaxCrafts-P.Crafts;
