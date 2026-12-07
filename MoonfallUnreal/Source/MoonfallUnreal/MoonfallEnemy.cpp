@@ -83,7 +83,11 @@ MoonfallSpellBook::FStatusSnapshot AMoonfallEnemy::GetElementalStatus(float Now)
 
 void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  if (!IsValid(AttackTellMarker)) return;
- const bool bWindup = bEnableProceduralAttackTell && !bBoss
+ // Regional melee bosses share the visual cue; divine and guardian
+ // footprint attacks retain their dedicated geometry presentation.
+ const bool bRegionalCue=bBoss&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
+     && !bDivineSignatureActive && ActiveGuardianFootprint<0;
+ const bool bWindup = bEnableProceduralAttackTell && (!bBoss||bRegionalCue)
   && FMath::IsFinite(Now) && FMath::IsFinite(Health) && Health > 0.f
   && FMath::IsFinite(WindupEndsAt) && WindupEndsAt > Now
   && FMath::IsFinite(CurrentWindup) && CurrentWindup > 0.f
@@ -100,9 +104,11 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  const float Growth = MoonfallAttackTellVisual::Growth(Progress);
  // Classify only actual committed damage rules, not heavy-attack animation size.
  const bool bAquatic=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
- const bool bRedDodge=bAquatic&&MoonfallAquatic::Move(AquaticProfileId,AquaticCommittedMove).bUnblockable;
+ const bool bRedDodge=(bAquatic&&MoonfallAquatic::Move(AquaticProfileId,AquaticCommittedMove).bUnblockable)
+     ||(bRegionalCue&&bDungeonBossAttackDodgeOnly);
  const bool bBlueParry=!bSupportCastCommitted&&!bCompanionAttackCommitted
-     && (bAquatic|| (bElite&&MoonfallOmniattack::ValidAngle(CommittedSwordAngle)))&&!bRedDodge;
+     && (bAquatic||(!bBoss&&bElite&&MoonfallOmniattack::ValidAngle(CommittedSwordAngle))
+         ||(bRegionalCue&&(BossSpecialMove==1||BossSpecialMove==4)))&&!bRedDodge;
  // A tall red marker and a wide blue marker remain distinguishable without color.
  const FVector Scale(Profile.Width * Growth * (bBlueParry?1.35f:1.f),
      Profile.Depth * Growth, Profile.Height * Growth * (bRedDodge?1.6f:1.f));
