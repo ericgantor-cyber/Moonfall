@@ -39,6 +39,23 @@ struct MOONFALLUNREAL_API FMoonfallDivineCombatPose
  UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Lift = 0.f;
 };
 
+UENUM(BlueprintType)
+enum class EMoonfallDivineVisualOutcome : uint8
+{
+ None, ResolvedInside, ResolvedOutside, Interrupted
+};
+
+USTRUCT(BlueprintType)
+struct MOONFALLUNREAL_API FMoonfallDivineRecoveryPose
+{
+ GENERATED_BODY()
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") FName MoveId = NAME_None;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") EMoonfallDivineVisualOutcome Outcome = EMoonfallDivineVisualOutcome::None;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Release = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Settle = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Recoil = 0.f;
+};
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallEnemy : public AActor
 {
@@ -171,6 +188,7 @@ public:
  // Sample on the game thread; blend authored additive poses only.
  UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivineBodyPose GetDivineBodyPose(bool bReduceMotion) const;
  UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivineCombatPose GetDivineCombatPose(bool bReduceMotion) const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivineRecoveryPose GetDivineRecoveryPose(bool bReduceMotion) const;
  // Optional Blueprint animation/VFX callbacks. No artwork or animation asset generated.
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackTelegraphed(FName MoveId, FVector TargetCenter, float Radius, float WarningSeconds);
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackResolved(FName MoveId, FVector TargetCenter, bool bHeroInsideMarker);
@@ -362,6 +380,11 @@ private:
  bool bDivineCastLineClear = false;
  bool bDivineSignatureActive = false;
  FName ActiveDivineMoveId = NAME_None;
+ FName LastDivineVisualMove = NAME_None;
+ EMoonfallDivineVisualOutcome LastDivineVisualOutcome = EMoonfallDivineVisualOutcome::None;
+ float LastDivineVisualAt = -1.f;
+ void ClearDivineRecoveryPose();
+ void RecordDivineRecoveryPose(FName Move, EMoonfallDivineVisualOutcome Outcome);
  int32 DivineSignatureCastCount = 0;
  MoonfallDivineAbilities::Rotation DivineRotation;
  int32 CommittedDivineIndex=-1;
