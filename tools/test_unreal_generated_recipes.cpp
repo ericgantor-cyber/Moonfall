@@ -350,6 +350,19 @@ int main(){
  assert(!MoonfallProfessionProgress::PlanRank(0,-1,0,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(0,0,-1,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(0,0,0,11).Valid);
+ for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track)
+  for(int Folios=0;Folios<=10;++Folios)
+   for(int Lifetime=0;Lifetime<=40;++Lifetime){
+    using namespace MoonfallProfessionProgress;
+    const auto Current=Progress(Track,Lifetime,Folios);
+    const auto Milestone=PlanNextMastery(Track,Lifetime,Folios);
+    if(Current.Maxed()){assert(!Milestone.Valid);continue;}
+    const int ExpectedRank=Current.Rank<4?4:Current.Rank<7?7:10;
+    assert(Milestone.Valid&&Milestone.TargetRank==ExpectedRank);
+    const int Needed=(ExpectedRank-1)*(Track==0?3:4);
+    assert(Milestone.MissingActions==std::max(0,Needed-Lifetime));
+    assert(Milestone.MissingFolios==std::max(0,ExpectedRank-RecipeRankLimit(Folios)));
+   }
  for(int Found=0;Found<=10;++Found)for(int Actions=0;Actions<=100;++Actions){
   using namespace MoonfallProfessionProgress;
   const int R=Progress(3,Actions,Found).Rank;
