@@ -400,13 +400,15 @@ public:
   if(Track<0||Actions<0||Actions>MoonfallOceanCrafting::MaxBatchCrafts)return 0;
   return MoonfallProfessionProgress::Progress(Track,GetProfessionActions(Track)+Actions,GetDiscoveredProfessionRecipes()).Rank;
  }
- FString GetOceanGatheringAdvice(const MoonfallOceanCrafting::FBatchRequirements& Need) const {
+ FString GetOceanGatheringAdvice(const MoonfallOceanCrafting::FBatchRequirements& Need,int32 Preferred=-2) const {
   if(!GetWorld())return FString();
-  const auto Advice=MoonfallOceanCrafting::GatherNext(Need,Gathering,GetWorld()->GetTimeSeconds());
+  const auto Regional=MoonfallOceanCrafting::GatherNextRegional(Need,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited,Preferred);
+  const auto& Advice=Regional.Advice;
   if(Advice.Material<0)return Need.FishMissing>0?FString(TEXT(" | Go fishing")):FString();
   const TCHAR* Names[]={TEXT("kelp"),TEXT("pearls"),TEXT("coral"),TEXT("salt")};
-  return Advice.ReadyNodes>0?FString::Printf(TEXT(" | Gather %s first"),Names[Advice.Material]):
-   FString::Printf(TEXT(" | %s renewal %.0fs"),Names[Advice.Material],Advice.NextSeconds);
+  const FString Place=MoonfallNorth::ValidZone(Regional.Province)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Regional.Province].Name)):FString(TEXT("Island"));
+  return Advice.ReadyNodes>0?FString::Printf(TEXT(" | %s: %s ready"),*Place,Names[Advice.Material]):
+   FString::Printf(TEXT(" | %s: %s %.0fs"),*Place,Names[Advice.Material],Advice.NextSeconds);
  }
  FString GetOceanRecipeBlocker(int32 Recipe,const MoonfallOceanCrafting::FQuote& Q) const {
   if(Q.Recipe!=Recipe)return TEXT("Invalid recipe");
