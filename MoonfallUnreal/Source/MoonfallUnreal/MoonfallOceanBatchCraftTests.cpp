@@ -65,6 +65,25 @@ bool FMoonfallOceanBatchCraftTest::RunTest(const FString& Parameters)
  TestEqual(TEXT("Highest upgrade rank gate"),RequiredRank(1,4),7);
  TestFalse(TEXT("Single is not a batch"),W.CraftBatch(4,1,C,Gear));
  TestFalse(TEXT("Oversized request"),W.CraftBatch(4,6,C,Gear));
+ for(int Page=0;Page<RecipePageCount;++Page)for(int Row=0;Row<RecipesPerPage;++Row){
+  const int Recipe=RecipeAtRow(Page,Row);
+  TestEqual(TEXT("Paged catalog round trip"),RecipePageFor(Recipe),Page);
+  TestEqual(TEXT("Stable catalog ID"),Recipe,Page*RecipesPerPage+Row);
+ }
+ TestEqual(TEXT("Navigation row is not a recipe"),RecipeAtRow(0,RecipesPerPage),-1);
+ FWorkshop Advanced;MoonfallAquaticRewards::FSessionGear AdvancedGear;
+ TestFalse(TEXT("Infusion requires discovered rank four"),Quote(Advanced,8,3,3,C,AdvancedGear).Ready());
+ TestTrue(TEXT("Infusion crafts two charges"),Advanced.Craft(8,C,AdvancedGear));
+ TestEqual(TEXT("Infusion yield"),AdvancedGear.TonicCharges,2);
+ TestFalse(TEXT("Infusion cannot overflow"),Advanced.Craft(8,C,AdvancedGear));
+ TestTrue(TEXT("Feast cooks two provisions"),Advanced.CraftBatch(9,2,C,AdvancedGear));
+ TestEqual(TEXT("Feast yield"),Advanced.Provisions,4);
+ TestEqual(TEXT("Feast awards two actions"),Advanced.CookingCrafts,2);
+ TestFalse(TEXT("Feast cannot overflow"),Advanced.Craft(9,C,AdvancedGear));
+ TestFalse(TEXT("Master angler rank six blocked"),Quote(Advanced,11,6,3,C,AdvancedGear).Ready());
+ TestTrue(TEXT("Master angler rank seven ready"),Quote(Advanced,11,7,3,C,AdvancedGear).Ready());
+ TestTrue(TEXT("Master angler crafts fifteen bait"),Advanced.Craft(11,C,AdvancedGear));
+ TestEqual(TEXT("Master angler yield"),Advanced.Bait,15);
  for(int Recipe=0;Recipe<RecipeCount;++Recipe){
   for(int Row=0;Row<9;++Row){
    const int Quantity=BatchQuantityForRow(Recipe,Row);
@@ -73,7 +92,7 @@ bool FMoonfallOceanBatchCraftTest::RunTest(const FString& Parameters)
   }
   TestTrue(TEXT("Details fit existing menu"),DetailRowCount(Recipe)<=9);
  }
- for(int Recipe:{0,3,4,6,7})for(int Count=1;Count<=5;++Count){
+ for(int Recipe:{0,3,4,6,7,8,9,10,11})for(int Count=1;Count<=5;++Count){
   FWorkshop Before{};MoonfallAquaticRewards::FSessionGear BeforeGear;
   const auto Q=Quote(Before,Recipe,10,3,C,BeforeGear);
   const auto P=PreviewBatch(Before,Recipe,Count,Q,C,BeforeGear);
