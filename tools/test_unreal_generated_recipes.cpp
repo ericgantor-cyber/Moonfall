@@ -1105,11 +1105,25 @@ int main(){
      for(int Source=0;Source<O::TreasureSources;++Source)
       if((Mask&(1u<<Source))&&O::FormulaRank(O::TreasureFormula(Family,Source))<=Rank)++Learned;
      assert(O::LearnedFamilyCount(Family,Rank,Mask)==Learned);
+     assert(O::LearnedFamilyCount(Family,Rank,Mask)==O::LearnedFamilyPrefix(Family,Rank,Mask,O::FormulasPerProfession));
+     int InTier=Histogram[Rank];
+     for(int Source=0;Source<O::TreasureSources;++Source)
+      if((Mask&(1u<<Source))&&O::FormulaRank(O::TreasureFormula(Family,Source))==Rank)++InTier;
+     assert(O::LearnedTierCount(Family,Rank,Mask)==InTier);
     }
    }
   }
   assert(O::LearnedFamilyCount(-1,1,0u)==0);
   assert(O::LearnedFamilyCount(0,11,1023u)==0);
+  int TotalGain=0;
+  for(int Rank=2;Rank<=10;++Rank){
+   int Expected=0;
+   for(int F=0;F<O::FamilyCount;++F)Expected+=O::LearnedTierCount(F,Rank,0u);
+   assert(O::OrdinaryCatalogGain(Rank-1,Rank)==Expected);
+   TotalGain+=Expected;
+  }
+  assert(TotalGain==O::OrdinaryCatalogGain(1,10));
+  assert(O::OrdinaryCatalogGain(10,1)==0);
  }
  // Stable ordinal positions among learned entries, not raw catalog IDs.
  {

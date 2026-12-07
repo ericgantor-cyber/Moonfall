@@ -188,9 +188,35 @@ namespace MoonfallOceanCrafting
         for(int Source=0;Source<TreasureSources&&Ordinary+Source<Length;++Source)Count+=int((Learned&(1u<<Source))!=0);
         return Count;
     }
+    // Full ordinary totals are invariant; compute them once at compile time.
+    struct FOrdinaryCatalogTotals {
+        int Counts[FamilyCount][11]{};
+        constexpr FOrdinaryCatalogTotals(){
+            for(int F=0;F<FamilyCount;++F)for(int Rank=1;Rank<=10;++Rank)
+                Counts[F][Rank]=LearnedFamilyPrefix(F,Rank,0u,FormulasPerProfession);
+        }
+    };
+    inline constexpr FOrdinaryCatalogTotals OrdinaryCatalogTotals{};
     constexpr int LearnedFamilyCount(int Family,int Rank,unsigned Mask){
-        return LearnedFamilyPrefix(Family,Rank,Mask,FormulasPerProfession);
+        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return 0;
+        int Count=OrdinaryCatalogTotals.Counts[Family][Rank];
+        const unsigned Learned=LearnedTreasureMask(Family,Rank,Mask);
+        for(int I=0;I<TreasureSources;++I)Count+=int((Learned&(1u<<I))!=0);
+        return Count;
     }
+    constexpr int LearnedTierCount(int Family,int Rank,unsigned Mask){
+        if(Rank<1||Rank>10)return 0;
+        return LearnedFamilyCount(Family,Rank,Mask)-LearnedFamilyCount(Family,Rank-1,Mask);
+    }
+    constexpr int OrdinaryCatalogGain(int BeforeRank,int AfterRank){
+        if(BeforeRank<1||AfterRank<BeforeRank||AfterRank>10)return 0;
+        int Gain=0;
+        for(int F=0;F<FamilyCount;++F)
+            Gain+=OrdinaryCatalogTotals.Counts[F][AfterRank]-OrdinaryCatalogTotals.Counts[F][BeforeRank];
+        return Gain;
+    }
+    static_assert(OrdinaryCatalogGain(1,10)==FamilyCount*(FormulasPerProfession-TreasureSources-210));
+    static_assert(OrdinaryCatalogGain(10,10)==0);
     constexpr int LearnedFormulaPosition(int Recipe,int Rank,unsigned Mask){
         if(!Generated(Recipe)||Rank<1||Rank>10||FormulaRank(Recipe)>Rank||!FormulaKnown(Recipe,Mask))return 0;
         return LearnedFamilyPrefix(FormulaFamily(Recipe),Rank,Mask,FormulaVariant(Recipe)+1);
