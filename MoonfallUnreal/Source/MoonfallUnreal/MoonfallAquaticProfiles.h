@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "MoonfallAquaticTactics.h"
 
 namespace MoonfallAquatic
 {
@@ -109,7 +110,7 @@ namespace MoonfallAquatic
         return Bonus>0.f&&FMath::IsFinite(Now)&&Now>=0.f
             &&FMath::IsFinite(AttackAt)&&FMath::IsFinite(RecoveryUntil)
             &&FMath::IsFinite(ReadyAt)&&FMath::IsFinite(WindupAt)
-            &&WindupAt<0.f&&Now>=ReadyAt&&Now<RecoveryUntil&&AttackAt==RecoveryUntil
+            &&WindupAt<0.f&&Now>=ReadyAt&&MoonfallAquaticTactics::ResolvedRecovery(Now,AttackAt,RecoveryUntil)
             &&FMath::IsFinite(AttackAt+Bonus)&&AttackAt+Bonus>AttackAt
             &&FMath::IsFinite(Now+StormCooldown)&&Now+StormCooldown>Now;
     }
