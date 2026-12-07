@@ -131,6 +131,18 @@ namespace MoonfallProfessionProgress
  static_assert(PlanRank(0,9,0,4).RankAfterNextFolio==2);
  static_assert(PlanRank(3,2,1,4).MissingActions==10);
  static_assert(PlanRank(6,36,9,10).Ready());
+ // Milestone planning is derived from the same rank and folio rules.
+ constexpr int NextMasteryRank(int Rank){
+  return Rank<1||Rank>=MaxRank?0:Rank<4?4:Rank<7?7:10;
+ }
+ constexpr FRankPlan PlanNextMastery(int Id,int Actions,int Found){
+  if(Id<0||Id>=TrackCount||Actions<0||Found<0)return {};
+  return PlanRank(Id,Actions,Found,NextMasteryRank(Progress(Id,Actions,Found).Rank));
+ }
+ static_assert(PlanNextMastery(0,0,0).TargetRank==4);
+ static_assert(PlanNextMastery(3,12,3).TargetRank==7);
+ static_assert(PlanNextMastery(3,24,6).TargetRank==10);
+ static_assert(!PlanNextMastery(3,36,9).Valid);
  static_assert(Progress(0,2).Remaining==1);
  static_assert(Progress(0,3).Rank==2);
  static_assert(Progress(6,35).Remaining==1);
