@@ -135,6 +135,22 @@ int main(){
      const int Fish=O::NeedsFish(R)?Qty:0;
      assert(Need.FishRequired==Fish&&Need.FishMissing==(Fish>Stock?Fish-Stock:0));
     }
+  // Regional advice excludes undiscovered provinces and prefers a ready selected destination.
+  {
+   MoonfallOceanGathering::FCollection RegionalStock{};
+   O::FBatchRequirements RegionalNeed{};
+   RegionalNeed.Valid=true;RegionalNeed.Missing[0]=2;
+   for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id)
+    if(MoonfallOceanGathering::MaterialType(Id)==0&&MoonfallOceanGathering::ResourceProvince(Id)==-1)RegionalStock.ReadyAt[Id]=30;
+   assert(O::GatherNextRegional(RegionalNeed,RegionalStock,0,0u).Province==-1);
+   assert(O::GatherNextRegional(RegionalNeed,RegionalStock,0,1u<<2).Province==2);
+   assert(O::GatherNextRegional(RegionalNeed,RegionalStock,0,(1u<<2)|(1u<<4),4).Province==4);
+   assert(O::GatherNextRegional(RegionalNeed,RegionalStock,0,1u<<2,4).Province==2);
+   RegionalStock.ReadyAt[MoonfallOceanGathering::RegionalNode(2,0)]=40;
+   const auto Waiting=O::GatherNextRegional(RegionalNeed,RegionalStock,0,1u<<2,2);
+   assert(Waiting.Province==-1&&Waiting.Advice.NextSeconds==30);
+   assert(RegionalStock.MaterialRenewal(0,0,9).NextSeconds<0);
+  }
   // Gathering advice prefers ready shortages and falls back to earliest renewal.
   {
    MoonfallOceanGathering::FCollection AdviceStock{};
