@@ -305,6 +305,25 @@ public:
   return Q.OutputFull?FString(TEXT("Output storage full")):FString(TEXT("Craft unavailable"));
  }
  FString GetOceanRecipeBlocker(int32 Recipe) const {return GetOceanRecipeBlocker(Recipe,GetOceanRecipeQuote(Recipe));}
+ FString GetOceanBatchBlocker(int32 Recipe,int32 Count,const MoonfallOceanCrafting::FQuote& Q) const {
+  using namespace MoonfallOceanCrafting;
+  if(Q.Recipe!=Recipe||!Q.Valid||!BatchRecipe(Recipe)||Count<1||Count>MaxBatchCrafts)return TEXT("Invalid batch");
+  if(Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked)return GetOceanRecipeBlocker(Recipe,Q);
+  const auto Need=GetOceanBatchRequirements(Recipe,Count);
+  const TCHAR* Names[]={TEXT("kelp"),TEXT("pearls"),TEXT("coral"),TEXT("salt")};
+  FString Missing;
+  for(int I=0;I<4;++I)if(Need.Missing[I]>0)Missing+=FString::Printf(TEXT(" %d %s"),Need.Missing[I],Names[I]);
+  if(Need.FishMissing>0)Missing+=FString::Printf(TEXT(" %d fish"),Need.FishMissing);
+  if(!Missing.IsEmpty())return FString(TEXT("Need:"))+Missing;
+  const int Space=MissingBatchSpace(Workshop,Recipe,Count,GrottoGear);
+  if(Space>0)return FString::Printf(TEXT("Free %d output space"),Space);
+  if(Space<0)return TEXT("Invalid output stock");
+  if(Count>Q.Available)return FString::Printf(TEXT("Requested x%d | Available x%d"),Count,Q.Available);
+  return TEXT("Craft unavailable");
+ }
+ FString GetOceanBatchBlocker(int32 Recipe,int32 Count) const {
+  return GetOceanBatchBlocker(Recipe,Count,GetOceanRecipeQuote(Recipe));
+ }
  bool CraftOceanRecipe(int32 Recipe) { const bool OK=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()
       &&GetOceanRecipeQuote(Recipe).Ready()&&Workshop.Craft(Recipe,Gathering,GrottoGear); bProfessionDirty|=OK; return OK; }
  int32 GetOceanRecipeBatchCount(int32 Recipe) const { return MoonfallOceanCrafting::BatchRecipe(Recipe)?GetOceanRecipeQuote(Recipe).Available:0; }
