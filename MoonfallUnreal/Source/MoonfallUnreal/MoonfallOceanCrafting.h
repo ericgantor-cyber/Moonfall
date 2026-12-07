@@ -459,13 +459,26 @@ namespace MoonfallOceanCrafting
         P.FishMissing=P.FishRequired>AvailableFish?P.FishRequired-AvailableFish:0;
         return P;
     }
+    constexpr int BatchOutputYield(int Recipe){
+        return FieldFormula(Recipe)?FieldYield(Recipe):BaitYield(Recipe)>0?BaitYield(Recipe):MealYield(Recipe)>0?MealYield(Recipe):TonicYield(Recipe);
+    }
+    constexpr int BatchOutputCapacity(int Recipe){
+        return !BatchRecipe(Recipe)?0:FieldFormula(Recipe)?FieldCapacity:BaitYield(Recipe)>0?BaitCapacity:MealYield(Recipe)>0?ProvisionCapacity:3;
+    }
+    constexpr int EmptyStorageBatchLimit(int Recipe){
+        const int Yield=BatchOutputYield(Recipe);
+        if(Yield<=0)return 0;
+        const int Limit=BatchOutputCapacity(Recipe)/Yield;
+        return Limit<MaxBatchCrafts?Limit:MaxBatchCrafts;
+    }
+    static_assert(EmptyStorageBatchLimit(0)==3&&EmptyStorageBatchLimit(8)==1&&EmptyStorageBatchLimit(11)==1&&EmptyStorageBatchLimit(1)==0);
     // Units of output space still needed for a requested batch.
     // Negative means the request or current stock is invalid.
     inline int MissingBatchSpace(const FWorkshop& W,int Recipe,int Count,
         const MoonfallAquaticRewards::FSessionGear& Gear){
         if(!BatchRecipe(Recipe)||Count<1||Count>MaxBatchCrafts)return -1;
-        const int Yield=FieldFormula(Recipe)?FieldYield(Recipe):BaitYield(Recipe)>0?BaitYield(Recipe):MealYield(Recipe)>0?MealYield(Recipe):TonicYield(Recipe);
-        const int Capacity=FieldFormula(Recipe)?FieldCapacity:BaitYield(Recipe)>0?BaitCapacity:MealYield(Recipe)>0?ProvisionCapacity:3;
+        const int Yield=BatchOutputYield(Recipe);
+        const int Capacity=BatchOutputCapacity(Recipe);
         const int Stock=FieldFormula(Recipe)?W.FieldStock(FieldType(Recipe)):BaitYield(Recipe)>0?W.Bait:MealYield(Recipe)>0?W.Provisions:Gear.TonicCharges;
         if(Stock<0||Stock>Capacity||Yield<=0)return -1;
         const int Missing=Count*Yield-(Capacity-Stock);
