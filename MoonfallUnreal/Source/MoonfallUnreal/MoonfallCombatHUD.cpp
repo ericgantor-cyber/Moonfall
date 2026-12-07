@@ -1198,7 +1198,8 @@ void AMoonfallCombatHUD::DrawHUD()
    const int32 RecipePage=bIslandTrader?Hero->OceanRecipePage:-1;
    const bool bRecipeDetail=MoonfallOceanCrafting::ValidRecipe(RecipePage);
    const auto DetailQuote=bRecipeDetail?IslandPreview->GetOceanRecipeQuote(RecipePage):MoonfallOceanCrafting::FQuote{};
-   const bool bRecipeReady=DetailQuote.Ready();
+   const bool bWorkshopCombatLocked=bIslandTrader&&RecipePage!=-1&&Hero->IsRecentlyInCombatForAmbientAI();
+   const bool bRecipeReady=DetailQuote.Ready()&&!bWorkshopCombatLocked;
    const bool bFormulaBrowser=RecipePage==-3;
    const bool bFormulaLearned=bFormulaBrowser&&IslandPreview->IsOceanRecipeLearned(Hero->OceanGeneratedRecipe);
    const auto FormulaQuote=bFormulaLearned?IslandPreview->GetOceanRecipeQuote(Hero->OceanGeneratedRecipe):MoonfallOceanCrafting::FQuote{};
@@ -1225,7 +1226,7 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[4]=FString::Printf(TEXT("Delivery %d | need %s"),Suggested+1,Need);
     }
     if(RecipePage==-3){
-     Names[0]=!bFormulaLearned?TEXT("Select learned formula"):FormulaQuote.Ready()
+     Names[0]=!bFormulaLearned?TEXT("Select learned formula"):bWorkshopCombatLocked?FString(TEXT("Inspect | combat")):FormulaQuote.Ready()
        ?FString::Printf(TEXT("Inspect | %d crafts / %d output"),FormulaQuote.Available,FormulaQuote.BatchOutput())
        :FString(TEXT("Inspect | not ready"));Names[1]=FString::Printf(TEXT("Recently learned (%d)"),MoonfallProfessionProgress::CountBits(IslandPreview->GetRecentLearnedTreasureMask(MoonfallOceanCrafting::FormulaFamily(Hero->OceanGeneratedRecipe))));Names[2]=TEXT("Next learned treasure recipe");
      Names[3]=TEXT("Previous same profession");Names[4]=TEXT("Next same profession");
@@ -1236,13 +1237,13 @@ void AMoonfallCombatHUD::DrawHUD()
       const int32 I=IslandPreview->LearnedOceanRecipeAt(Hero->OceanRecipeListPage*RecipesPerPage+Row);
       if(I<0){Names[Row]=TEXT("--");continue;}
       const auto RowQuote=IslandPreview->GetOceanRecipeQuote(I);
-      Names[Row]=FString::Printf(TEXT("%s | %s"),RecipeNames[I],RowQuote.Ready()?TEXT("Ready"):*IslandPreview->GetOceanRecipeBlocker(I,RowQuote));
+      Names[Row]=FString::Printf(TEXT("%s | %s"),RecipeNames[I],bWorkshopCombatLocked?TEXT("Combat"):RowQuote.Ready()?TEXT("Ready"):*IslandPreview->GetOceanRecipeBlocker(I,RowQuote));
      }
      Names[RecipesPerPage]=Hero->OceanRecipeListPage>0?TEXT("Previous recipes"):TEXT("Previous | unavailable");
      Names[RecipesPerPage+1]=Hero->OceanRecipeListPage+1<IslandPreview->LearnedOceanPageCount()?TEXT("Next recipes"):TEXT("Next | unavailable");
      Names[RecipesPerPage+2]=TEXT("Back to merchant");
     } else if(bRecipeDetail){
-     Names[0]=bRecipeReady?TEXT("Craft / Upgrade"):IslandPreview->GetOceanRecipeBlocker(RecipePage,DetailQuote);
+     Names[0]=bWorkshopCombatLocked?FString(TEXT("Cannot craft in combat")):bRecipeReady?FString(TEXT("Craft / Upgrade")):IslandPreview->GetOceanRecipeBlocker(RecipePage,DetailQuote);
      Names[1]=TEXT("Back to recipes");
      Names[2]=TEXT("Close");
      if(MoonfallOceanCrafting::MealYield(RecipePage)>0) Names[3]=FString::Printf(TEXT("Eat provision (+%d%% HP) | %d"),IslandPreview->GetProvisionHealPercent(),IslandPreview->GetProvisions());
@@ -1250,7 +1251,7 @@ void AMoonfallCombatHUD::DrawHUD()
       const auto& Quote=DetailQuote;
       for(int32 Row=MoonfallOceanCrafting::FirstBatchRow(RecipePage);Row<MoonfallOceanCrafting::DetailRowCount(RecipePage);++Row){
        const int32 Count=MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Row);
-       Names[Row]=Count<=Quote.Available?FString::Printf(TEXT("Craft x%d | +%d%s"),Count,Count*Quote.OutputPerCraft,
+       Names[Row]=bWorkshopCombatLocked?FString::Printf(TEXT("Craft x%d | combat"),Count):Count<=Quote.Available?FString::Printf(TEXT("Craft x%d | +%d%s"),Count,Count*Quote.OutputPerCraft,
            MoonfallOceanCrafting::BaitYield(RecipePage)>0?TEXT(" bait"):TEXT(" output")):
            FString::Printf(TEXT("Craft x%d | unavailable"),Count);
       }
@@ -1323,7 +1324,7 @@ void AMoonfallCombatHUD::DrawHUD()
      DrawSelectionRail(X,Y,ActionH);
     DrawHoverFrame(X,Y,ActionW,ActionH);
     const int32 BatchOption=bRecipeDetail?MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Row):0;
-    DrawText(Names[Row], (bFormulaBrowser&&Row==0&&!bFormulaLearned) || (bRecipeDetail && ((Row==0 && !bRecipeReady)||(BatchOption>0&&BatchOption>DetailQuote.Available))) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
+    DrawText(Names[Row], (bFormulaBrowser&&Row==0&&!bFormulaLearned) || (bRecipeDetail && ((Row==0 && !bRecipeReady)||(BatchOption>0&&(bWorkshopCombatLocked||BatchOption>DetailQuote.Available)))) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
         ? FLinearColor(0.64f,0.66f,0.72f) : FLinearColor::White,
         X + 11.f, Y + 4.f, nullptr, ActionW<225.f?0.62f:Pitch<40.f?0.75f:1.f);
    }
@@ -1402,9 +1403,9 @@ void AMoonfallCombatHUD::DrawHUD()
      if(Need.FishMissing>0)Shortage+=FString::Printf(TEXT(" %d fish"),Need.FishMissing);
     }
     Reagents+=FString::Printf(TEXT(" | R%d/%d"),CraftQuote.Rank,CraftQuote.Required);
-    DrawText(Reagents,(SelectedBatch>0?Batch.Ready:bRecipeReady)?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,W<440.f?0.72f:0.88f);
+    DrawText(Reagents,(!bWorkshopCombatLocked&&(SelectedBatch>0?Batch.Ready:bRecipeReady))?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,W<440.f?0.72f:0.88f);
     if (!(Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds()<Hero->ResidentFeedbackUntil))
-     DrawText(Batch.Ready&&SelectedBatch>0?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions)):SelectedBatch>0?(!Shortage.IsEmpty()?FString(TEXT("Need:"))+Shortage:FString::Printf(TEXT("Requested x%d | Available x%d"),SelectedBatch,CraftQuote.Available)):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
+     DrawText(bWorkshopCombatLocked?FString(TEXT("Cannot craft in combat")):Batch.Ready&&SelectedBatch>0?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions)):SelectedBatch>0?(!Shortage.IsEmpty()?FString(TEXT("Need:"))+Shortage:FString::Printf(TEXT("Requested x%d | Available x%d"),SelectedBatch,CraftQuote.Available)):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
    }
    if (Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds() < Hero->ResidentFeedbackUntil)
     DrawText(Hero->ResidentFeedbackMessage, FLinearColor(0.96f,0.78f,0.41f),
@@ -1420,7 +1421,8 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    else if(bFormulaBrowser&&bFormulaLearned){
     FString Summary;
-    if(!FormulaQuote.Ready())Summary=IslandPreview->GetOceanRecipeBlocker(Hero->OceanGeneratedRecipe,FormulaQuote);
+    if(bWorkshopCombatLocked)Summary=TEXT("Cannot craft in combat");
+    else if(!FormulaQuote.Ready())Summary=IslandPreview->GetOceanRecipeBlocker(Hero->OceanGeneratedRecipe,FormulaQuote);
     else{
      const auto Need=IslandPreview->GetOceanBatchRequirements(Hero->OceanGeneratedRecipe,FormulaQuote.Available);
      const TCHAR* MatNames[]={TEXT("kelp"),TEXT("pearl"),TEXT("coral"),TEXT("salt")};
@@ -1428,7 +1430,7 @@ void AMoonfallCombatHUD::DrawHUD()
      for(int I=0;I<4;++I)if(Need.Required[I]>0)Summary+=FString::Printf(TEXT(" %d %s"),Need.Required[I],MatNames[I]);
      if(Need.FishRequired>0)Summary+=FString::Printf(TEXT(" %d fish"),Need.FishRequired);
     }
-    DrawText(Summary,FormulaQuote.Ready()?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+99.f,nullptr,W<440.f?0.60f:0.72f);
+    DrawText(Summary,FormulaQuote.Ready()&&!bWorkshopCombatLocked?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+99.f,nullptr,W<440.f?0.60f:0.72f);
    }
    else if (bQuestRewardVisible&&!bRecipeDetail&&!bFormulaBrowser) {
     FString RewardLabel=FString::Printf(TEXT("%d salvage | +%d XP"),ContractCost,QuestReward.RewardXP);
