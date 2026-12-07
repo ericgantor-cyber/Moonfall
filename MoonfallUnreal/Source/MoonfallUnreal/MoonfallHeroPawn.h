@@ -915,6 +915,9 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetBagSocketRune(int32 Index,int32 SocketIndex) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRune(int32 RuneId);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRuneBatch(int32 RuneId,int32 Count);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetGeneratedRuneFormulaCount() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Runes") FString DescribeGeneratedRuneFormula(int32 FormulaId) const;
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftGeneratedRuneFormula(int32 FormulaId,int32 Count);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32 SocketIndex,int32 RuneId);
  bool bRunePanelOpen=false,bRuneForgeMode=false,bRuneCraftableOnly=false;
  int64 RunePanelInstance=0;
