@@ -77,6 +77,9 @@ namespace MoonfallProfessionLedger {
       W.SmithingCrafts<0||W.SmithingCrafts>MaxCraftCount||W.Provisions<0||W.Provisions>ProvisionCapacity||
       W.Provisions>MaxMealYield*W.CookingCrafts||(W.DeliveredContracts&~ContractMask)||
       (W.DeliveredContracts&~(S.Regions.Visited&S.Regions.Caught&S.Regions.Harvested))) return false;
+   // Each field supply craft consumes at least one specialty reagent and yields at most four charges.
+   // Validate the upper bound without reinterpreting old spending records.
+   if(W.FieldCharges[0]>4*W.Spent[0]||W.FieldCharges[1]>4*W.Spent[3]||W.FieldCharges[2]>4*W.Spent[2])return false;
    const int Delivered=W.ContractCount();
    if(W.CookingCrafts+W.AlchemyCrafts+Delivered>W.Spent[0]||
       W.CookingCrafts+W.AlchemyCrafts+Delivered>W.FishSpent[0]+W.FishSpent[1]+W.FishSpent[2]||
