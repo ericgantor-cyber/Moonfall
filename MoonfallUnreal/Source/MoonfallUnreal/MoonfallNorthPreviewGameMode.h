@@ -256,10 +256,18 @@ public:
  int32 LearnedOceanPageCount() const {
   return FMath::Max(1,(LearnedOceanRecipeCount()+MoonfallOceanCrafting::RecipesPerPage-1)/MoonfallOceanCrafting::RecipesPerPage);
  }
+ int32 GetOceanTrainingTarget(int32 Recipe) const {
+  using namespace MoonfallOceanCrafting;
+  const int Family=FormulaFamily(Recipe),Track=ProfessionTrack(Recipe);
+  if(Family<0||Family>2||Track<0)return 0;
+  const auto Current=GetProfessionProgress(Track);
+  if(Current.Maxed()||Current.RecipeRequired||Current.Rank>=MoonfallProfessionProgress::RecipeRankLimit(GetDiscoveredProfessionRecipes()))return 0;
+  return Current.Remaining;
+ }
  int32 RecommendOceanFormula(int32 Recipe) const {
   using namespace MoonfallOceanCrafting;
   if(!Generated(Recipe))return -1;
-  return RecommendFormula(FormulaFamily(Recipe),GetProfessionRank(ProfessionTrack(Recipe)),Guardians.Rank(),Workshop,Gathering,GrottoGear,GetFormulaDiscoveryMask());
+  return RecommendFormula(FormulaFamily(Recipe),GetProfessionRank(ProfessionTrack(Recipe)),Guardians.Rank(),Workshop,Gathering,GrottoGear,GetFormulaDiscoveryMask(),GetOceanTrainingTarget(Recipe));
  }
  MoonfallOceanCrafting::FQuote GetOceanRecipeQuote(int32 Recipe) const {
   const int32 Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
