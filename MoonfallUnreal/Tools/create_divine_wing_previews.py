@@ -17,10 +17,10 @@ PROFILES = (
     ("SM_MF_Dom_Wings", 220, 185, 90, 7),
 )
 
-def geometry(span, rise, sweep, count, sides=(-1, 1)):
+def geometry(span, rise, sweep, count, sides=(-1, 1), outer_only=False):
     vertices, faces = [], []
     for side in sides:
-        for index in range(count):
+        for index in (range(1) if outer_only else range(count)):
             t = index / (count - 1)
             reach = span * (1.0 - 0.32 * t)
             tip = (-sweep * (0.55 + 0.45*t), side*reach, rise*(1.0-1.5*t))
@@ -31,6 +31,8 @@ def geometry(span, rise, sweep, count, sides=(-1, 1)):
             # use UE centimeters; OBJ export converts to right-handed Y-up.
             points = [root, (mid[0],mid[1],mid[2]+width), tip,
                       (mid[0],mid[1],mid[2]-width)]
+            if outer_only:
+                points = [tuple(a-b for a,b in zip(point,root)) for point in points]
             start = len(vertices)+1
             for x,y,z in points:
                 vertices.append((x+3,y,z))
@@ -81,13 +83,14 @@ def main():
     with tempfile.TemporaryDirectory(prefix="moonfall_wings_") as folder:
         variants = [(name+suffix, span, rise, sweep, count, sides)
                     for name,span,rise,sweep,count in PROFILES
-                    for suffix,sides in (("",(-1,1)),("_L",(-1,)),("_R",(1,)))]
+                    for suffix,sides in (("",(-1,1)),("_L",(-1,)),("_R",(1,)),
+                                         ("_FeatherL",(-1,)),("_FeatherR",(1,)))]
         for name,span,rise,sweep,count,sides in variants:
             target=PACKAGE+"/"+name
             if assets.does_asset_exist(target):
                 unreal.log("Preserving existing wing asset: "+target)
                 continue
-            vertices,faces=geometry(span,rise,sweep,count,sides)
+            vertices,faces=geometry(span,rise,sweep,count,sides,outer_only="_Feather" in name)
             validate(vertices,faces)
             source=Path(folder)/(name+".obj")
             write_obj(source,vertices,faces)
