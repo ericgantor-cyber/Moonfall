@@ -319,6 +319,9 @@ inline constexpr const char* ReactionName(ReactionId Id){
 // A reaction may strengthen an existing periodic effect but never refresh
 // its tick count/deadline. Base caps still apply.
 inline bool ReinforcePeriodic(FPeriodicState& P,int School,float Damage,float Now){
+ // Invalid hits cannot strengthen a pre-existing effect through the fallback.
+ if((School!=0&&School!=1&&School!=5)||!std::isfinite(Damage)||Damage<=0.f
+    ||!std::isfinite(Now)||Now<0.f)return false;
  const bool Applied=ApplyPeriodic(P,School,Damage,Now,true);
  if(Applied)return true;
  auto& E=School==0?P.Burn:School==1?P.Frost:P.Poison;
