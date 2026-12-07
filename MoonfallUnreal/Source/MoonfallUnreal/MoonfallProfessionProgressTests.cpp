@@ -60,6 +60,14 @@ bool FMoonfallProfessionProgressTest::RunTest(const FString& Parameters)
  TestEqual(TEXT("Invalid track does not show earned ranks"),Progress(-1,100).Rank,1);
  TestEqual(TEXT("Fish progress resets on rank-up"),Progress(0,6).WithinRank,0);
  TestEqual(TEXT("Craft progress resets on rank-up"),Progress(3,8).WithinRank,0);
+ for(int General=0;General<=40;++General)for(int Specialty=0;Specialty<=40;++Specialty){
+  using namespace MoonfallOceanGathering;
+  const float Ordinary=SpecializedRecovery(General,Specialty,false,false);
+  const float Local=SpecializedRecovery(General,Specialty,false,true);
+  const float Prepared=SpecializedRecovery(General,Specialty,true,true);
+  TestTrue(TEXT("Mastered region renewal bounded"),Local<=Ordinary&&Local>=30.f&&Prepared>=30.f&&Prepared<=Local);
+  TestEqual(TEXT("Kit benefit matches actual renewal"),BenefitsFromKit(General,Specialty,true),Prepared<Local);
+ }
  return true;
 }
 #endif

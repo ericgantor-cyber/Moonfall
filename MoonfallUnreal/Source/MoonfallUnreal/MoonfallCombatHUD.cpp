@@ -1370,7 +1370,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const TCHAR* Ranks[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
     const int32 Piece=MoonfallOceanCrafting::ArmorPiece(RecipePage);
     const int32 Rank=Piece>=0?IslandPreview->GetGrottoGearRarity(Piece):-1;
-    const FString Output=MoonfallOceanCrafting::FieldFormula(RecipePage)?FString::Printf(TEXT("Field supplies %d/20 | +%d | harvest cooldown -15s"),IslandPreview->GetFieldKitStock(MoonfallOceanCrafting::FieldType(RecipePage)),MoonfallOceanCrafting::FieldYield(RecipePage)):MoonfallOceanCrafting::MealYield(RecipePage)>0?FString::Printf(TEXT("Provisions %d/5 | craft +%d"),IslandPreview->GetProvisions(),MoonfallOceanCrafting::MealYield(RecipePage)):MoonfallOceanCrafting::BaitYield(RecipePage)>0?FString::Printf(TEXT("Bait %d/20 | craft +%d"),IslandPreview->GetFishingBaitCount(),MoonfallOceanCrafting::BaitYield(RecipePage)):MoonfallOceanCrafting::TonicYield(RecipePage)>0?FString::Printf(TEXT("Tonics %d/3 | +%d | %ds"),IslandPreview->GetBreathingTonicCharges(),MoonfallOceanCrafting::TonicYield(RecipePage),IslandPreview->GetTonicDurationSeconds()):
+    const FString Output=MoonfallOceanCrafting::FieldFormula(RecipePage)?FString::Printf(TEXT("Field supplies %d/20 | +%d | renewal up to -15s"),IslandPreview->GetFieldKitStock(MoonfallOceanCrafting::FieldType(RecipePage)),MoonfallOceanCrafting::FieldYield(RecipePage)):MoonfallOceanCrafting::MealYield(RecipePage)>0?FString::Printf(TEXT("Provisions %d/5 | craft +%d"),IslandPreview->GetProvisions(),MoonfallOceanCrafting::MealYield(RecipePage)):MoonfallOceanCrafting::BaitYield(RecipePage)>0?FString::Printf(TEXT("Bait %d/20 | craft +%d"),IslandPreview->GetFishingBaitCount(),MoonfallOceanCrafting::BaitYield(RecipePage)):MoonfallOceanCrafting::TonicYield(RecipePage)>0?FString::Printf(TEXT("Tonics %d/3 | +%d | %ds"),IslandPreview->GetBreathingTonicCharges(),MoonfallOceanCrafting::TonicYield(RecipePage),IslandPreview->GetTonicDurationSeconds()):
       Rank<1||Rank>5?FString(TEXT("Requires Tidebound loan gear")):
       Rank==5?FString(TEXT("Maximum rarity reached")):
       FString::Printf(TEXT("%s -> %s"),Ranks[Rank],Ranks[Rank+1]);
@@ -2926,12 +2926,12 @@ void AMoonfallCombatHUD::DrawHUD()
       FString::Printf(TEXT("Rod T%d | reach %.1fm"),MoonfallFishing::RodTier(Caught),double(MoonfallFishing::CastReach(Caught)/100.f)),
       FString::Printf(TEXT("Gathering T%d | Herb %.0fs / Mine %.0fs"),MoonfallOceanGathering::ToolTier(Harvests),double(Preview->GetOceanHarvestRenewal(0,false)),double(Preview->GetOceanHarvestRenewal(1,false))),
       FString::Printf(TEXT("Field supplies | Herbs %d / Mine %d / All %d"),Preview->GetFieldKitStock(0),Preview->GetFieldKitStock(1),Preview->GetFieldKitStock(2)),
-      FString::Printf(TEXT("Prepared renewal | Herb %.0fs / Mine %.0fs"),double(Preview->GetOceanHarvestRenewal(0,true)),double(Preview->GetOceanHarvestRenewal(1,true))),
+      FString::Printf(TEXT("Prepared H/M %.0f/%.0fs | Mastered %.0f/%.0fs"),double(Preview->GetOceanHarvestRenewal(0,true)),double(Preview->GetOceanHarvestRenewal(1,true)),double(Preview->GetOceanHarvestRenewal(0,true,true)),double(Preview->GetOceanHarvestRenewal(1,true,true))),
       FString::Printf(TEXT("LEGENDARY COLLECTION %d/3"),Preview->GetLegendaryFishCount()),
       FString::Printf(TEXT("Dawncrest %s | Stormcoil %s"),Preview->HasLegendaryFish(0)?TEXT("FOUND"):TEXT("--"),Preview->HasLegendaryFish(1)?TEXT("FOUND"):TEXT("--")),
       FString::Printf(TEXT("Abyssal Crown %s"),Preview->HasLegendaryFish(2)?TEXT("FOUND"):TEXT("--")),
       FString::Printf(TEXT("Bait %d/20 | Save %d%% | School %ds"),Preview->GetFishingBaitCount(),Preview->GetBaitPreservationPercent(),Preview->GetFishingSchoolRecovery()),
-      FString::Printf(TEXT("Regions: visited %d/9 | mastered %d/9"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted()),
+      FString::Printf(TEXT("Regions %d/9 | Mastered %d/9 | -%ds renewal"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted(),Preview->GetRegionalHarvestBonus()),
       FString::Printf(TEXT("Fish %d/9 | Gather %d/9 | Deliver %d/9"),Preview->GetRegionalFished(),Preview->GetRegionalGathered(),Preview->GetRegionalContractCount()),
       FString::Printf(TEXT("HUNT: %s | %d/6"),HuntRanks[FMath::Clamp(Preview->GetAquaticHuntRank(),0,3)],Preview->GetGrottoGuardianCount()),
       FString::Printf(TEXT("BESTIARY %d/6 | Defeated %d/6"),Preview->GetAquaticSightingCount(),Preview->GetDefeatedAquaticSpeciesCount()),

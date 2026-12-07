@@ -138,5 +138,23 @@ int main(){
   assert(G::Inspect(Id,Quantity,Stock,P,Funds).SalvageCost==Cost);
   assert(G::Craft(Id,Quantity,Stock,P,Funds)&&Funds==0);
  }
+ for(int Id=-1;Id<=MoonfallOceanGathering::NodeCount;++Id){
+  using namespace MoonfallOceanGathering;
+  assert(ResourceProvince(Id)==(Id>=BaseNodeCount&&Id<NodeCount?(Id-BaseNodeCount)/4:-1));
+ }
+ for(int General=0;General<=40;++General)for(int Specialty=0;Specialty<=40;++Specialty)
+  for(int Mastered=0;Mastered<2;++Mastered)for(int Kit=0;Kit<2;++Kit){
+   using namespace MoonfallOceanGathering;
+   const float Expected=90.f-10.f*(ToolTier(General)-1)-5.f*(ToolTier(Specialty)-1)
+     -(Mastered?5.f*(ToolTier(General)-1):0.f)-(Kit?15.f:0.f);
+   const float Recovery=SpecializedRecovery(General,Specialty,Kit!=0,Mastered!=0);
+   assert(Recovery==(Expected<30.f?30.f:Expected));
+   FCollection Stock{};
+   assert(Stock.Collect(12,0,0.0,General,Kit!=0,Specialty,Mastered!=0));
+   assert(Stock.Material(0)==1&&!Stock.Collect(12,0,Recovery-0.01,General,Kit!=0,Specialty,Mastered!=0));
+   assert(Stock.Collect(12,0,Recovery,General,Kit!=0,Specialty,Mastered!=0)&&Stock.Material(0)==2);
+   assert(BenefitsFromKit(General,Specialty,Mastered!=0)==
+     (SpecializedRecovery(General,Specialty,true,Mastered!=0)<SpecializedRecovery(General,Specialty,false,Mastered!=0)));
+  }
  return 0;
 }
