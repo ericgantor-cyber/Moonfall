@@ -135,6 +135,21 @@ int main(){
      const int Fish=O::NeedsFish(R)?Qty:0;
      assert(Need.FishRequired==Fish&&Need.FishMissing==(Fish>Stock?Fish-Stock:0));
     }
+  // An itinerary cannot count a region twice or invent undiscovered supply.
+  {
+   MoonfallOceanGathering::FCollection RouteStock{};
+   O::FBatchRequirements RouteNeed{};
+   RouteNeed.Valid=true;RouteNeed.Missing[0]=5;RouteNeed.Missing[2]=4;
+   const auto Route=O::PlanSupplyItinerary(RouteNeed,RouteStock,0,(1u<<1)|(1u<<3),3);
+   assert(Route.Count==3&&Route.Complete()&&Route.ReadyUnits==9);
+   assert(Route.Stops[0].Province==-1&&Route.Stops[1].Province==3&&Route.Stops[2].Province==1);
+   assert(Route.Remaining[0]==0&&Route.Remaining[2]==0);
+   const auto IslandOnly=O::PlanSupplyItinerary(RouteNeed,RouteStock,0,0u,3);
+   assert(IslandOnly.Count==1&&IslandOnly.ReadyUnits==6&&!IslandOnly.Complete());
+   assert(IslandOnly.Remaining[0]==2&&IslandOnly.Remaining[2]==1);
+   RouteNeed.Missing[0]=-1;
+   assert(O::PlanSupplyItinerary(RouteNeed,RouteStock,0,511u).Count==0);
+  }
   // A supply trip covers multiple ingredient shortages without revealing new regions.
   {
    MoonfallOceanGathering::FCollection TripStock{};
