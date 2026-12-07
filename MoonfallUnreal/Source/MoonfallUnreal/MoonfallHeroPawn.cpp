@@ -4980,6 +4980,7 @@ void AMoonfallHeroPawn::ControllerRightStickPress()
  if (bOptionsOpen) { ExportBugReport(); return; }
  if (bTalentWebOpen || bOptionsOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bAtlasOpen) { ToggleAtlasChronicleFocus(); return; }
+ if(IsRunePanelOpen()&&bRuneFormulaMode){OpenRunePrerequisite();return;}
  // R3 opens the Atlas from the bag or its subpages, never from live combat.
  if (bInventoryOpen) { ToggleAtlas(); return; }
  if (bGuarding) return;
