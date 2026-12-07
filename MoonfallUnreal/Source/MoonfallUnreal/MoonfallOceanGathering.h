@@ -37,6 +37,10 @@ namespace MoonfallOceanGathering
     constexpr bool CanCollect(int Id,bool Swimming,bool /*Grounded*/,bool Manual) {
         return IsResource(Id) && Swimming && Manual;
     }
+    struct FMaterialRenewal {
+        int ReadyNodes=0;
+        double NextSeconds=-1.0;
+    };
     struct FCollection {
         double ReadyAt[NodeCount]={};
         int Harvested[4]={};
@@ -62,6 +66,22 @@ namespace MoonfallOceanGathering
         double RemainingCooldown(int Id,double Now) const {
             if(!IsResource(Id)||!std::isfinite(Now)||Now<0||!std::isfinite(ReadyAt[Id])||Now>=ReadyAt[Id]) return 0;
             return ReadyAt[Id]-Now;
+        }
+        // Global node ledger forecast; this does not imply proximity or
+        // access to a particular region.
+        FMaterialRenewal MaterialRenewal(int Type,double Now) const {
+            FMaterialRenewal P{};
+            if(Type<0||Type>=4||!std::isfinite(Now)||Now<0.0||Materials()<0
+                ||Harvested[Type]>=MaxMaterialPerType)return P;
+            for(int Id=0;Id<NodeCount;++Id){
+                if(MaterialType(Id)!=Type||!std::isfinite(ReadyAt[Id])||ReadyAt[Id]<0.0)continue;
+                if(Ready(Id,Now)){++P.ReadyNodes;P.NextSeconds=0.0;}
+                else if(ReadyAt[Id]>Now){
+                    const double Delay=ReadyAt[Id]-Now;
+                    if(P.NextSeconds<0.0||Delay<P.NextSeconds)P.NextSeconds=Delay;
+                }
+            }
+            return P;
         }
         bool ValidTrophies() const {
             if(Catches()<0||(LegendarySeen&~7u)!=0u)return false;
