@@ -320,6 +320,20 @@ int main(){
    assert(O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u,&RecipeBanks)==-1);
    const auto FishWait=O::RecommendRenewingFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u,&RecipeBanks);
    assert(FishWait.Recipe>=0&&FishWait.WaitSeconds==25);
+   // Training can choose the earliest deadline satisfying an entire batch.
+   for(int Slot=0;Slot<10;++Slot)for(int I=0;I<MoonfallFishing::SchoolCount;++I){
+    RecipeBanks[Slot].Used[I]=MoonfallFishing::SchoolCapacity;
+    RecipeBanks[Slot].RecoverAt[I]=40;
+   }
+   RecipeBanks[0].RecoverAt[0]=10;
+   RecipeBanks[4].RecoverAt[0]=20;
+   const auto FirstFish=O::RecommendRenewingFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,511u,0u,&RecipeBanks);
+   assert(FirstFish.WaitSeconds==10&&FirstFish.Quantity==1);
+   const auto TrainingBatch=O::RecommendRenewingFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,511u,0u,&RecipeBanks,5);
+   assert(TrainingBatch.WaitSeconds==20&&TrainingBatch.Quantity==5);
+   for(int Slot=1;Slot<10;++Slot)RecipeBanks[Slot]=MoonfallFishing::FSchoolStock{};
+   for(int I=0;I<MoonfallFishing::SchoolCount;++I)RecipeBanks[0].RecoverAt[I]=25;
+
    assert(O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,1u<<3,0u,&RecipeBanks)>=0);
    // A training-aware recommendation remains learned and within output capacity.
    const int Training=O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,511u,0u,&RecipeBanks,3);
