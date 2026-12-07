@@ -13,6 +13,8 @@ class UInstancedStaticMeshComponent;
 class UMoonfallActorRigComponent;
 class AMoonfallHeroPawn;
 class AMoonfallWorldNPC;
+class UMaterialInstanceDynamic;
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallEnemy : public AActor
 {
@@ -308,6 +310,8 @@ private:
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineWings;
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineRightWing;
  int32 DisplayedDivineWingPhase = 0;
+ UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DivineWingGlow;
+ int32 DivineWingGlowPhase = 0;
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineOrnament;
  int32 DisplayedDivineOrnamentPhase = 0;
  // Ranged cast sight is cached and throttled, not traced on every AI tick.
