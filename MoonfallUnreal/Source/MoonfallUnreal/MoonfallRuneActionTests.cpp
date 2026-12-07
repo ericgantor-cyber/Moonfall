@@ -106,6 +106,14 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
  TestTrue(TEXT("Full storage has no craftable recipes"),NextCraftableForgeRecipe(FilterBag,FilterProgress,999,0,1)==Rune::Empty);
  TestTrue(TEXT("Invalid direction rejected"),NextCraftableForgeRecipe(FilterBag,FilterProgress,999,0,0)==Rune::Empty);
  TestTrue(TEXT("Invalid current rejected"),NextCraftableForgeRecipe(FilterBag,FilterProgress,999,-1,1)==Rune::Empty);
+ // Filtered quantity must never exceed the affordable batch or global cap.
+ for(int Requested=-10;Requested<=15;++Requested)for(int Available=-10;Available<=15;++Available){
+  const int Expected=FMath::Clamp(Requested,1,FMath::Clamp(Available,1,MaxForgeBatch));
+  TestEqual(TEXT("Craftable quantity matches resource cap"),CraftableQuantity(Requested,Available),Expected);
+ }
+ TestEqual(TEXT("Unavailable recipe retains one but cannot craft"),CraftableQuantity(5,0),1);
+ TestEqual(TEXT("Changing recipe reduces excessive quantity"),CraftableQuantity(5,2),2);
+ TestEqual(TEXT("Affordable batch preserved"),CraftableQuantity(3,5),3);
  ForgeProgress RankProgress{};
  int PriorUnlocked=0;
  for(int Crafts=0;Crafts<=10000;++Crafts){
