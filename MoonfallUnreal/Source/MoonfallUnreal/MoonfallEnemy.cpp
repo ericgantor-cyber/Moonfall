@@ -13,6 +13,7 @@
 #include "MoonfallAquaticTactics.h"
 #include "MoonfallAquaticArt.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallAttackTellVisual.h"
 #include "MoonfallEliteTactics.h"
@@ -50,16 +51,24 @@ AMoonfallEnemy::AMoonfallEnemy() {
   AttackTellMarker->SetupAttachment(Body);
   static ConstructorHelpers::FObjectFinder<UStaticMesh> TellCube(TEXT("/Engine/BasicShapes/Cube.Cube"));
   if (TellCube.Succeeded()) AttackTellMarker->SetStaticMesh(TellCube.Object);
+  // Explicitly select a tintable engine material for the independent cue mesh.
+  // Keep the mesh default as a fallback when this asset is unavailable.
+  static ConstructorHelpers::FObjectFinder<UMaterialInterface> TellMaterial(
+      TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+  if (TellMaterial.Succeeded()) AttackTellMarker->SetMaterial(0,TellMaterial.Object);
   AttackTellMarker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   AttackTellMarker->SetCollisionResponseToAllChannels(ECR_Ignore);
   AttackTellMarker->SetGenerateOverlapEvents(false);
   AttackTellMarker->SetCastShadow(false);
+  AttackTellMarker->SetCanEverAffectNavigation(false);
+  // Allocate a separate cue material lazily, only when this enemy needs it.
   AttackTellMarker->SetVisibility(false);
   PrimaryActorTick.bCanEverTick = true;
   PrimaryActorTick.TickInterval = 0.1f;
 }
 int32 AMoonfallEnemy::GetDirectionalWindup(float Now, const FVector& HeroPosition) const {
- if (!bElite || bBoss || bCompanionAttackCommitted || IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f
+ if (GetActiveDefenseCue(Now)!=static_cast<int32>(MoonfallAttackTellVisual::EDefenseCue::Blue)
+     || !bElite || bBoss || bCompanionAttackCommitted || IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f
      || !FMath::IsFinite(Now) || !FMath::IsFinite(WindupEndsAt) || WindupEndsAt <= Now
      || !FMath::IsFinite(AttackRange) || AttackRange <= 0.f
      || !FMath::IsFinite(CurrentAttackRangeMultiplier) || CurrentAttackRangeMultiplier <= 0.f
@@ -79,13 +88,44 @@ MoonfallSpellBook::FStatusSnapshot AMoonfallEnemy::GetElementalStatus(float Now)
     MoonfallPackTactics::WardActive(Now,SupportWardUntil),SupportWardUntil);
 }
 
+int32 AMoonfallEnemy::GetActiveDefenseCue(float Now) const {
+ if(IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+     ||!FMath::IsFinite(Now)||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
+     ||!FMath::IsFinite(CurrentWindup)||CurrentWindup<=0.f
+     ||!FMath::IsFinite(CurrentAttackMultiplier)||CurrentAttackMultiplier<=0.f
+     ||!FMath::IsFinite(CurrentAttackRangeMultiplier)||CurrentAttackRangeMultiplier<=0.f)
+  return 0;
+ const bool bRegionalCue=bBoss&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
+     && !bDivineSignatureActive && ActiveGuardianFootprint<0;
+ // Classify only actual committed damage rules, not heavy-attack animation size.
+ const bool bAquatic=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+ const bool bPractice=ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
+ const bool bRanged=!bBoss&&!bPractice
+     &&(ActorHasTag(FName(TEXT("MoonfallEnemyRole_Ranged")))
+         ||ActorHasTag(FName(TEXT("MoonfallEnemyRole_Caster"))));
+ const auto Defense=MoonfallAttackTellVisual::DefenseCue(
+     (bAquatic&&MoonfallAquatic::Move(AquaticProfileId,AquaticCommittedMove).bUnblockable)
+         ||(bRegionalCue&&bDungeonBossAttackDodgeOnly),
+     bAquatic||(!bBoss&&!bPractice&&!bRanged&&bElite
+         &&MoonfallOmniattack::ValidAngle(CommittedSwordAngle))
+         ||(bRegionalCue&&!bComboSecondHitActive&&(BossSpecialMove==1||BossSpecialMove==4)),
+     bSupportCastCommitted||bCompanionAttackCommitted);
+ return static_cast<int32>(Defense);
+}
+
 void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  if (!IsValid(AttackTellMarker)) return;
- const bool bWindup = bEnableProceduralAttackTell && !bBoss
+ // Regional melee bosses share the visual cue; divine and guardian
+ // footprint attacks retain their dedicated geometry presentation.
+ const bool bRegionalCue=bBoss&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
+     && !bDivineSignatureActive && ActiveGuardianFootprint<0;
+ const bool bAquaticCue=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+ const bool bWindup = (!bBoss||bRegionalCue||bAquaticCue) && !IsActorBeingDestroyed()
   && FMath::IsFinite(Now) && FMath::IsFinite(Health) && Health > 0.f
   && FMath::IsFinite(WindupEndsAt) && WindupEndsAt > Now
   && FMath::IsFinite(CurrentWindup) && CurrentWindup > 0.f
-  && FMath::IsFinite(CurrentAttackMultiplier) && FMath::IsFinite(CurrentAttackRangeMultiplier);
+  && FMath::IsFinite(CurrentAttackMultiplier) && CurrentAttackMultiplier>0.f
+  && FMath::IsFinite(CurrentAttackRangeMultiplier) && CurrentAttackRangeMultiplier>0.f;
  if (!bWindup) {
   if (AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
   return;
@@ -96,9 +136,33 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  const float Progress = MoonfallAttackTellVisual::Progress(
   WindupEndsAt - Now, CurrentWindup, bReduceMotion);
  const float Growth = MoonfallAttackTellVisual::Growth(Progress);
- const FVector Scale(Profile.Width * Growth, Profile.Depth * Growth, Profile.Height * Growth);
+ const auto Defense=static_cast<MoonfallAttackTellVisual::EDefenseCue>(GetActiveDefenseCue(Now));
+ const bool bRedDodge=Defense==MoonfallAttackTellVisual::EDefenseCue::Red;
+ const bool bBlueParry=Defense==MoonfallAttackTellVisual::EDefenseCue::Blue;
+ // Special defense cues are core combat feedback, independent of the
+ // legacy procedural tell preference. Neutral attacks keep that preference.
+ if(!bRedDodge&&!bBlueParry&&!bEnableProceduralAttackTell){
+  if(AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
+  return;
+ }
+ // Follow the committed move silhouette for either defense color; HUD bar count remains redundant feedback.
+ const auto CueProfile=MoonfallAttackTellVisual::DefenseProfile(Profile,Defense);
+ const FVector Scale(CueProfile.Width*Growth,CueProfile.Depth*Growth,CueProfile.Height*Growth);
+ // Allocate only on warning startup, never on the class default object.
+ // Reuse this component-local material on subsequent attacks.
+ UMaterialInstanceDynamic* CueMaterial=Cast<UMaterialInstanceDynamic>(AttackTellMarker->GetMaterial(0));
+ if(!IsValid(CueMaterial)&&!AttackTellMarker->IsVisible())
+  CueMaterial=AttackTellMarker->CreateDynamicMaterialInstance(0);
+ if (IsValid(CueMaterial)) {
+  const FName ColorParameter(TEXT("Color"));
+  FLinearColor ExistingColor;
+  const FLinearColor Cue=bRedDodge?FLinearColor(1.f,0.35f,0.30f)
+      :bBlueParry?FLinearColor(0.35f,0.75f,1.f):FLinearColor::White;
+  if(CueMaterial->GetVectorParameterValue(FMaterialParameterInfo(ColorParameter),ExistingColor)
+      && !ExistingColor.Equals(Cue)) CueMaterial->SetVectorParameterValue(ColorParameter,Cue);
+ }
  const FVector Location(0.f, 0.f, 107.f + (bReduceMotion ? 0.f : 14.f * Progress));
- const FRotator Rotation(0.f, bReduceMotion ? 0.f : Profile.YawDegrees * Progress, 0.f);
+ const FRotator Rotation(0.f, bReduceMotion ? 0.f : CueProfile.YawDegrees * Progress, 0.f);
  if (!AttackTellMarker->GetRelativeScale3D().Equals(Scale, KINDA_SMALL_NUMBER))
   AttackTellMarker->SetRelativeScale3D(Scale);
  if (!AttackTellMarker->GetRelativeLocation().Equals(Location, KINDA_SMALL_NUMBER))
@@ -109,7 +173,7 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
 }
 FString AMoonfallEnemy::GetRaceName() const { return FString(MoonfallRaces::Name(RaceId)); }
 float AMoonfallEnemy::GetAquaticWarningRemaining(float Now) const {
- if (!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))) || Health <= 0.f
+ if (IsActorBeingDestroyed() || !ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))) || Health <= 0.f
      || !FMath::IsFinite(Health) || !FMath::IsFinite(Now) || !FMath::IsFinite(WindupEndsAt)) return 0.f;
  return FMath::Max(0.f, WindupEndsAt - Now);
 }
@@ -1657,6 +1721,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (!bClear) {
     WindupEndsAt = -1.f;
     LockedAttackDirection=FVector::ZeroVector;
+    RefreshAttackTellMarker(Now, Hero->bReduceMotion);
     // Losing sight cannot erase a genuine recovery or fabricate a new one.
     if(!MoonfallAquaticTactics::ResolvedRecovery(Now,NextAttackAt,AquaticResolvedRecoveryUntil)){
      AquaticResolvedRecoveryUntil=-1.f;
@@ -1951,6 +2016,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   CommittedSwordAngle = -1;
   WindupEndsAt = -1.f;
   BossWarningEndTime = -1.f;
+  // Clear the presentation before damage, projectile or support callbacks.
+  RefreshAttackTellMarker(Now, Hero->bReduceMotion);
   // Heavy elite crushes demand recovery, leaving a counterattack window.
   // Preserve longer stagger recovery and cap invalid cooldown tuning.
   const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
@@ -2199,6 +2266,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     DungeonBossAttackWarningDuration = FMath::Clamp(CurrentWindup, 0.1f, 5.f);
     bDungeonBossAttackDodgeOnly = false;
    }
+   RefreshAttackTellMarker(Now, Hero->bReduceMotion);
   } else {
    bComboSecondHitActive = false;
   }
@@ -2217,21 +2285,23 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     AddActorWorldOffset(DashVector * Step, true, &DashHit);
    }
   }
-  // Boss warnings are intentionally cheap: one short-lived debug ring per AI tick,
-  // no spawned particles, persistent actors, dynamic materials or extra tick loops.
+  // Debug geometry reuses the existing AI tick. No extra actors or tick loops.
   const AMoonfallHeroPawn* Viewer = bBoss ? Hero : nullptr;
   const float WarningScale = IsValid(Viewer) ? Viewer->BossWarningScale : 1.f;
-  const bool bBossCrush = bBoss && CurrentAttackMultiplier > 2.f;
-  const FColor TellColor = bBossCrush ? (BossPhase >= 3 ? FColor::Magenta : FColor::Purple)
-    : (CurrentAttackMultiplier > 2.f ? FColor::Purple
-    : (CurrentAttackMultiplier > 1.5f ? FColor::Orange : FColor::Red));
+  // Debug geometry must not advertise a different defense from the live cue.
+  // Damage intensity is not a dodge-only rule.
+  const auto DebugDefense=static_cast<MoonfallAttackTellVisual::EDefenseCue>(GetActiveDefenseCue(Now));
+  const FColor TellColor=DebugDefense==MoonfallAttackTellVisual::EDefenseCue::Red
+      ?FColor(255,89,77):DebugDefense==MoonfallAttackTellVisual::EDefenseCue::Blue
+      ?FColor(89,191,255):FColor::White;
   if (ActiveGuardianFootprint >= 0) {
    const auto Shape = static_cast<MoonfallGuardianFootprint::Shape>(ActiveGuardianFootprint);
    const float Reach = AttackRange * CurrentAttackRangeMultiplier;
    const FVector Origin = GuardianOrigin - FVector(0.f,0.f,55.f);
    const FVector Target = GuardianTarget - FVector(0.f,0.f,55.f);
-   const FColor ShapeColor = Shape == MoonfallGuardianFootprint::Shape::VenomPool ? FColor::Green
-     : (Shape == MoonfallGuardianFootprint::Shape::EclipseCross ? FColor::Purple : FColor::Orange);
+   // Elemental identity stays in the attack name and footprint shape;
+   // neutral guardian geometry must not imply a special defense rule.
+   const FColor ShapeColor = FColor::White;
    auto Circle = [&](const FVector& Center,float Radius) {
     DrawDebugCircle(GetWorld(), Center, Radius, 32, ShapeColor, false, 0.12f, 0, 3.f,
       FVector(1.f,0.f,0.f), FVector(0.f,1.f,0.f), false);
@@ -2258,7 +2328,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     bBoss ? 24 : 16, TellColor, false, 0.12f, 0, bBoss ? 1.f + WarningScale : 1.f);
   if(bRangedCombatRole&&!LockedRangedAimPoint.ContainsNaN()){
    const FVector Muzzle=GetActorLocation()+GetActorForwardVector()*90.f+FVector(0.f,0.f,65.f);
-   const FColor RangedColor=bCasterCombatRole?FColor::Cyan:FColor::Orange;
+   // Projectile geometry is neutral unless its damage rule declares a defense cue.
+   const FColor RangedColor=FColor::White;
    DrawDebugLine(GetWorld(),Muzzle,LockedRangedAimPoint,RangedColor,false,0.12f,0,3.f);
    DrawDebugSphere(GetWorld(),LockedRangedAimPoint,bCasterCombatRole?24.f:15.f,12,
      RangedColor,false,0.12f,0,2.f);
@@ -2270,8 +2341,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     AttackRange * CurrentAttackRangeMultiplier, 24, TellColor, false, 0.12f, 0, 3.f * WarningScale,
     FVector(1.f,0.f,0.f), FVector(0.f,1.f,0.f), false);
   if (bDivineSignatureActive) {
-   const FColor DivineColor=DivineBossId==FName(TEXT("z_void_reaper"))?FColor::Purple:
-     DivineBossId==FName(TEXT("nyra_eclipse_queen"))?FColor::Cyan:FColor::Red;
+   // Divine footprint geometry describes space, not a dodge-only rule.
+   const FColor DivineColor=FColor::White;
    const FVector Marker=DivineSignatureCenter-FVector(0.f,0.f,55.f);
    if(DivineSignatureShape==MoonfallDivineAbilities::Shape::Radial){
     DrawDebugCircle(GetWorld(),Marker,DivineSignatureRadius,48,DivineColor,
@@ -2300,7 +2371,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(Label)DrawDebugString(GetWorld(),DivineSignatureCenter+FVector(0.f,0.f,120.f),
       UTF8_TO_TCHAR(Label),nullptr,FColor::White,0.12f,false);
   }
-  DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f,0.f,160.f), BossSpecialMove == 5 ? TEXT("SKYFALL SLAM") : (BossSpecialMove == 4 ? TEXT("SPINNING SWEEP") : (BossSpecialMove == 3 ? TEXT("DASH STRIKE") : (bComboSecondHitActive ? TEXT("COMBO FOLLOW-UP") : (BossSpecialMove == 2 ? TEXT("ECLIPSE SLAM") : (BossSpecialMove == 1 ? TEXT("MOON CLEAVE") : (CurrentAttackMultiplier > 2.f ? (bBoss ? TEXT("BOSS CRUSH") : TEXT("ELITE CRUSH")) : (CurrentAttackMultiplier > 1.5f ? TEXT("HEAVY") : (CurrentAttackRangeMultiplier > 1.f ? TEXT("SWEEP") : TEXT("STRIKE"))))))))), nullptr, FColor::Red, 0.12f, false);
+  DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f,0.f,160.f), BossSpecialMove == 5 ? TEXT("SKYFALL SLAM") : (BossSpecialMove == 4 ? TEXT("SPINNING SWEEP") : (BossSpecialMove == 3 ? TEXT("DASH STRIKE") : (bComboSecondHitActive ? TEXT("COMBO FOLLOW-UP") : (BossSpecialMove == 2 ? TEXT("ECLIPSE SLAM") : (BossSpecialMove == 1 ? TEXT("MOON CLEAVE") : (CurrentAttackMultiplier > 2.f ? (bBoss ? TEXT("BOSS CRUSH") : TEXT("ELITE CRUSH")) : (CurrentAttackMultiplier > 1.5f ? TEXT("HEAVY") : (CurrentAttackRangeMultiplier > 1.f ? TEXT("SWEEP") : TEXT("STRIKE"))))))))), nullptr, TellColor, 0.12f, false);
   return;
  }
  // Ordinary enemies investigate a recently seen hero rather than tracking
@@ -2998,6 +3069,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     bDungeonBossAttackDodgeOnly = BossSpecialMove == 2
       || BossSpecialMove == 3 || BossSpecialMove == 5;
    }
+   // Publish the visual cue on the commitment tick, after defense flags
+   // are initialized and before any Blueprint callback can interrupt it.
+   RefreshAttackTellMarker(Now, Hero->bReduceMotion);
    if (ActiveGuardianFootprint >= 0) {
     OnDungeonBossAttackTelegraphed(FName(TEXT("Guardian")),
       FName(UTF8_TO_TCHAR(MoonfallGuardianFootprint::Name(
