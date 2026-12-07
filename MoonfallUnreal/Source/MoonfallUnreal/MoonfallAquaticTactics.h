@@ -53,8 +53,22 @@ namespace MoonfallAquaticTactics
     }
     // Approach range must depend on the upcoming move, not baseline reach.
     // The five-unit margin avoids settling outside a shorter attack's windup gate.
+    inline bool ValidAttackReach(float Reach) {
+        return std::isfinite(Reach)&&Reach>=50.f&&Reach<=350.f;
+    }
     inline float ApproachDistance(float Reach) {
-        return std::isfinite(Reach)&&Reach>=50.f&&Reach<=350.f?Reach-25.f:0.f;
+        return ValidAttackReach(Reach)?Reach-25.f:0.f;
+    }
+    inline bool MayCommitAttack(double DistanceSq,float Reach,double Now,double ReadyAt) {
+        if(!ValidAttackReach(Reach)||!std::isfinite(DistanceSq)||DistanceSq<0.0
+           ||!std::isfinite(Now)||Now<0.0||!std::isfinite(ReadyAt)||Now<ReadyAt)return false;
+        const double StartDistance=double(Reach)-20.0;
+        return DistanceSq<=StartDistance*StartDistance;
+    }
+    // Six steps cover the ordinary, rare and boss cycles without overflow.
+    // Cancellation leaves the sequence unchanged; a resolved miss counts.
+    constexpr int AfterResolvedAttack(int Sequence) {
+        return Sequence<0||Sequence>=6?0:(Sequence+1)%6;
     }
     // Committed heavy attacks and missed strikes leave a larger punish window.
     // Phase acceleration still applies, without eliminating the recovery floor.
