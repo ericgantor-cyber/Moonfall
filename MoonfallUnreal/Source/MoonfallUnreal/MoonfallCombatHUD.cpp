@@ -1,4 +1,5 @@
 #include "MoonfallCombatHUD.h"
+#include "MoonfallGeneratedRecipes.h"
 #include "MoonfallMasterMenu.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallCharacterPresentation.h"
@@ -2454,14 +2455,15 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(TEXT("RUNES  |  RUNECRAFTING"),FLinearColor::White,L+12.f,T+12.f,nullptr,Scale);
    DrawRect(FLinearColor(0.36f,0.16f,0.22f),L+PW-40.f,T+10.f,30.f,30.f);
    DrawText(TEXT("X"),FLinearColor::White,L+PW-30.f,T+16.f,nullptr,0.8f);
-   const int32 Mode=Hero->bRuneForgeMode?(Hero->bRuneCraftableOnly?2:1):0;
-   for(int I=0;I<3;++I){
-    const float X=L+I*PW/3.f;
-    DrawRect(Mode==I?FLinearColor(0.28f,0.23f,0.48f):FLinearColor(0.12f,0.15f,0.22f),X,T+46.f,PW/3.f-2.f,32.f);
-    DrawText(I==0?TEXT("SOCKETS"):I==1?TEXT("ALL RECIPES"):TEXT("CRAFTABLE"),FLinearColor::White,X+6.f,T+53.f,nullptr,Scale*0.9f);
+   const int32 Mode=Hero->bRuneFormulaMode?3:Hero->bRuneForgeMode?(Hero->bRuneCraftableOnly?2:1):0;
+   for(int I=0;I<4;++I){
+    const float X=L+I*PW/4.f;
+    DrawRect(Mode==I?FLinearColor(0.28f,0.23f,0.48f):FLinearColor(0.12f,0.15f,0.22f),X,T+46.f,PW/4.f-2.f,32.f);
+    DrawText(I==0?TEXT("SOCKETS"):I==1?TEXT("RECIPES"):I==2?TEXT("CRAFTABLE"):TEXT("FORMULAS"),FLinearColor::White,X+5.f,T+53.f,nullptr,Scale*0.78f);
    }
    const int32 Index=Hero->GetRunePanelBagIndex();
    const auto Quote=Hero->GetRuneForgeQuote();
+   const auto Formula=MoonfallGeneratedRecipes::Decode(Hero->RuneFormulaId);
    if(!Hero->bRuneForgeMode){
     for(int I=0;I<3;++I){
      const float X=L+I*PW/3.f;
@@ -2499,7 +2501,7 @@ void AMoonfallCombatHUD::DrawHUD()
         NextUnlock>Hero->GetRunecraftingRecipeRankLimit()?FString::Printf(TEXT("Find rank recipe | Dungeon treasure (%d/9)"),Hero->GetRunecraftingRecipeRankLimit()-1):
         FString::Printf(TEXT("Recipes %d/%d | R%d in %d crafts"),Unlocked,RuneCount-1,NextUnlock,Hero->GetCraftsUntilJewelcraftingRank(NextUnlock))):
         FString::Printf(TEXT("Recipes %d/%d unlocked"),Unlocked,RuneCount-1);
-    DrawText(UnlockLine,FLinearColor(0.78f,0.82f,0.94f),L+12.f,T+126.f,nullptr,Scale*0.65f);
+    DrawText(Hero->bRuneFormulaMode?FString::Printf(TEXT("%d/%d | H: jump %d"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count,MoonfallGeneratedRecipes::StepSize(Hero->RuneFormulaStep)):UnlockLine,FLinearColor(0.78f,0.82f,0.94f),L+12.f,T+126.f,nullptr,Scale*0.72f);
    }
    const Rune R=static_cast<Rune>(Hero->RunePanelChoice);
    DrawRect(FLinearColor(0.17f,0.20f,0.30f),L,T+138.f,PW,34.f);
@@ -2508,7 +2510,17 @@ void AMoonfallCombatHUD::DrawHUD()
    const FString Name=ValidRune(R)?FString(ANSI_TO_TCHAR(Catalog[int(R)].Name)):
        FString(Hero->bRuneForgeMode?TEXT("No craftable recipes"):TEXT("Remove rune"));
    DrawText(Name.Left(PW<400.f?24:44),ValidRune(R)?Ink(RuneColor(R)):FLinearColor::White,L+48.f,T+146.f,nullptr,Scale);
-   if(Hero->bRuneForgeMode&&ValidRune(R)){
+   if(Hero->bRuneFormulaMode&&Formula.Valid()){
+    const auto Base=ForgeRecipe(Formula.Output);
+    const int32 N=Hero->RuneForgeQuantity;
+    FString Costs=FString::Printf(TEXT("R%d | %d salvage"),Formula.RequiredRank,Formula.Salvage*N);
+    if(Base.Copies>0)Costs+=FString::Printf(TEXT(" | Base %d/%d"),Hero->GetLooseRuneCount(int(Base.Input)),Base.Copies*N);
+    DrawText(Costs,FLinearColor::White,L+12.f,T+174.f,nullptr,Scale*0.82f);
+    for(int I=0;I<3;++I){
+     const int32 Have=Hero->GetLooseRuneCount(int(Formula.Catalyst[I])),Need=Formula.Copies[I]*N;
+     DrawText(FString::Printf(TEXT("%s %d/%d"),ANSI_TO_TCHAR(Catalog[int(Formula.Catalyst[I])].Name),Have,Need),Have>=Need?FLinearColor(0.50f,0.92f,0.64f):FLinearColor(0.98f,0.73f,0.42f),L+12.f,T+186.f+I*8.f,nullptr,Scale*0.65f);
+    }
+   }else if(Hero->bRuneForgeMode&&ValidRune(R)){
     const auto Recipe=ForgeRecipe(R);
     const int32 Owned=Hero->GetLooseRuneCount(int(R));
     const FString CostLine=Quote.Ready()?FString::Printf(TEXT("R%d | %d salvage | Owned %d -> %d"),Recipe.RequiredRank,Quote.SalvageCost,Owned,Quote.ResultOwned):
@@ -2564,7 +2576,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const TCHAR* Action=Hero->bRuneForgeMode?TEXT("CRAFT"):ValidRune(R)?TEXT("SOCKET RUNE"):TEXT("REMOVE RUNE");
    const FString ActionLabel=Hero->bRuneForgeMode?FString::Printf(TEXT("CRAFT x%d"),Hero->RuneForgeQuantity):FString(Action);
    DrawText(bReady?ActionLabel:ActionLabel+TEXT(" - UNAVAILABLE"),FLinearColor::White,L+18.f,T+218.f,nullptr,Scale);
-   const FString Help=!Hero->RunePanelFeedback.IsEmpty()?Hero->RunePanelFeedback:!bReady?Blocker:(Hero->bRuneForgeMode?FString(TEXT("Left/Right: qty | Enter/A: craft")):FString(TEXT("Enter/A: confirm | Esc/B: back | LB/RB: mode")));
+   const FString Help=!Hero->RunePanelFeedback.IsEmpty()?Hero->RunePanelFeedback:!bReady?Blocker:(Hero->bRuneFormulaMode?FString(TEXT("H: jump size | Enter/A: craft")):Hero->bRuneForgeMode?FString(TEXT("Left/Right: qty | Enter/A: craft")):FString(TEXT("Enter/A: confirm | Esc/B: back | LB/RB: mode")));
    // Combat integration deliberately suppresses ambiguous duplicate codes.
    if(!Hero->bRuneForgeMode&&Hero->InventoryItemCodes.IsValidIndex(Index)){
     const int32 Code=Hero->InventoryItemCodes[Index];int Copies=0;
