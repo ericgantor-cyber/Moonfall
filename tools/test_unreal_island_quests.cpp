@@ -2735,6 +2735,21 @@ int main() {
      assert(Node.Collect(0,0,Prepared,General,true,Specialty));
      assert(Node.Material(0)==2);
     }
+    // Dedicated supplies gain a rank-seven bonus without breaking the renewal floor.
+    for(int General=0;General<=40;++General)for(int Specialty=0;Specialty<=40;++Specialty)
+     for(bool Mastered:{false,true}){
+      using namespace MoonfallOceanGathering;
+      const float Base=SpecializedRecovery(General,Specialty,false,Mastered);
+      const float Generic=SpecializedRecovery(General,Specialty,true,Mastered);
+      const float Dedicated=SpecializedRecovery(General,Specialty,true,Mastered,true);
+      const float Expected=Generic-(Specialty>=24?5.f:0.f);
+      assert(Dedicated==(Expected<30.f?30.f:Expected));
+      assert(BenefitsFromKit(General,Specialty,Mastered,true)==(Dedicated<Base));
+      assert(SpecializedRecovery(General,Specialty,false,Mastered,true)==Base);
+      FCollection SpecialistNode{};
+      assert(SpecialistNode.Collect(0,0,0,General,true,Specialty,Mastered,true));
+      assert(SpecialistNode.RemainingCooldown(0,0)==Dedicated);
+     }
     assert(MoonfallProfessionUI::Start(99,2)==40);
     assert(MoonfallProfessionUI::Step(40,2,1)==40);
     assert(MoonfallProfessionUI::Step(22,40,-1)==1);
