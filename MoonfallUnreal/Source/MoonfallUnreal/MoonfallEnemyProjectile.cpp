@@ -133,9 +133,18 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  }
  const FVector ImpactPoint=GetActorLocation();
  if(ImpactPoint.ContainsNaN()){Destroy();return;}
- if(Hero->TryRewardPerfectDodge()){
-  if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->NotifyRangedProjectileCountered(true);
-  if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
+ const auto SourceAlive=[&](){
+  return IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()&&Enemy->GetWorld()==GetWorld()
+      &&FMath::IsFinite(Enemy->Health)&&Enemy->Health>0.f&&Enemy->HasLiveEncounterParent();
+ };
+ const bool bDodged=Hero->TryRewardPerfectDodge();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+ if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!Hero->IsPlayerControlled()
+    ||Hero->GetWorld()!=GetWorld()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+    ||!SourceAlive()){Destroy();return;}
+ if(bDodged){
+  if(SourceAlive())Enemy->NotifyRangedProjectileCountered(true);
+  if(SourceAlive())
    Enemy->OnRangedProjectileResolved(false,true);
   if(!IsValid(this)||IsActorBeingDestroyed())return;
   OnProjectileImpact(ImpactPoint,false,true);
@@ -143,11 +152,12 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
   return;
  }
  const bool bParried=Hero->ApplyMoonfallDamageFrom(Damage,ImpactPoint);
- if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()){
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+ if(SourceAlive()){
   if(bParried)Enemy->NotifyRangedProjectileCountered(false);
   else Enemy->OnEnemyAttack();
  }
- if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
+ if(SourceAlive())
   Enemy->OnRangedProjectileResolved(bParried,false);
  if(!IsValid(this)||IsActorBeingDestroyed())return;
  OnProjectileImpact(ImpactPoint,bParried,false);

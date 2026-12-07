@@ -6152,11 +6152,11 @@ void AMoonfallHeroPawn::ToggleInventory() {
  if (bResidentContextOpen||FocusedResident.IsValid()) CloseResidentContext();
  if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||bResidentContextOpen||bOptionsOpen || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (!bInventoryOpen) {
-  ConsumeMovementInputVector();
   StopJumping();
   if (GetCharacterMovement()) GetCharacterMovement()->StopMovementImmediately();
   EndSprint();
   EndGuard();
+  ConsumeMovementInputVector();
   if(Fishing.Stage!=MoonfallFishing::EStage::Idle)CancelFishingWithFeedback();
   SwordBuffer.Clear(); // Clear before the inventory becomes interactive.
   DodgeBuffer.Clear();
@@ -6507,7 +6507,16 @@ void AMoonfallHeroPawn::OpenOptions() {
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (bResidentContextOpen || FocusedResident.IsValid()) { CloseResidentContext(); return; }
  // The bag is the sole exception: Esc/X closes it without opening Options.
- if (Health == 0.f && bInventoryOpen) { ToggleInventory(); return; }
+ if (Health == 0.f && bInventoryOpen) {
+  bInventoryOpen=false;bCharacterStatsOpen=false;bCharacterRacePageOpen=false;
+  bCharacterRepPageOpen=false;bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
+  bInventoryScrollbarDragging=false;bRunePanelOpen=false;bRuneSearchPress=false;
+  ClearRingNavigationFocus();ClearRingPointerDrag();ClearMasterMenuFocus();
+  CloseInventorySearch();
+  if(IsValid(this)&&!IsActorBeingDestroyed())
+   if(auto* PC=Cast<APlayerController>(Controller))PC->bShowMouseCursor=false;
+  return;
+ }
  // The defeat screen owns other input until respawn; do not reopen other gameplay menus.
  if (Health <= 0.f || !FMath::IsFinite(Health)) return;
  if (bAtlasOpen) { ToggleAtlas(); return; }
@@ -6530,6 +6539,7 @@ void AMoonfallHeroPawn::OpenOptions() {
   if (GetCharacterMovement()) GetCharacterMovement()->StopMovementImmediately();
   EndSprint();
   EndGuard();
+  ConsumeMovementInputVector();
   if(Fishing.Stage!=MoonfallFishing::EStage::Idle)CancelFishingWithFeedback();
   SwordBuffer.Clear(); // Menu entry cancels a queued attack.
   DodgeBuffer.Clear();
@@ -10011,8 +10021,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  return true;
 }
 void AMoonfallHeroPawn::RespawnAtCheckpoint() {
- if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress) return;
+ if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+     ||bWorldProgressSaveInProgress||bRespawnInProgress||!HasAuthority()) return;
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds())) return;
+ TGuardValue<bool> RespawnGuard(bRespawnInProgress,true);
  ReleaseBackpackPointer();
  DefeatElapsedSeconds = 0.f;
  // Presentation state is transient, including forced or failed respawns.
@@ -10080,6 +10092,10 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  // Recovery ends held movement/defense and fishing input, including forced
  // checkpoint travel before the ordinary defeat cleanup has run.
+ ClearMasterMenuFocus();ControllerMoralityPressedAt=-1.0;
+ bRunePanelOpen=false;bRuneSearchPress=false;RunePrepBookmark.Clear();RunePanelFeedback.Reset();
+ ResetStrongholdTravelSelection();
+ ConsumeMovementInputVector();
  StopJumping();EndSprint();EndGuard();
  CancelFishingWithFeedback();
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;

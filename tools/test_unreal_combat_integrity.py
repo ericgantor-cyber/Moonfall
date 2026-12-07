@@ -185,5 +185,23 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("bResidentContextOpen||FocusedResident.IsValid()", inventory)
         self.assertIn("ConsumeMovementInputVector();", inventory)
 
+    def test_respawn_reentry_and_modal_input_are_guarded(self):
+        respawn = self.hero.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1]
+        self.assertLess(respawn.index("bRespawnInProgress"), respawn.index("LoadWorldProgress()"))
+        self.assertLess(respawn.index("TGuardValue<bool> RespawnGuard"), respawn.index("LoadWorldProgress()"))
+        for token in ("ConsumeMovementInputVector();", "ClearMasterMenuFocus();",
+                      "ResetStrongholdTravelSelection();", "RunePrepBookmark.Clear();"):
+            self.assertIn(token, respawn)
+
+    def test_projectile_revalidates_before_damage(self):
+        projectile = (SRC / "MoonfallEnemyProjectile.cpp").read_text().split(
+            "void AMoonfallEnemyProjectile::ResolveHeroImpact", 1)[1]
+        dodged = projectile.split("const bool bDodged=Hero->TryRewardPerfectDodge();", 1)[1].split(
+            "if(bDodged)", 1)[0]
+        for token in ("IsActorBeingDestroyed()", "Hero->IsPlayerControlled()", "!SourceAlive()"):
+            self.assertIn(token, dodged)
+        damage = projectile.split("Hero->ApplyMoonfallDamageFrom(Damage,ImpactPoint);", 1)[1]
+        self.assertLess(damage.index("IsActorBeingDestroyed()"), damage.index("if(SourceAlive())"))
+
 if __name__ == "__main__":
     unittest.main()
