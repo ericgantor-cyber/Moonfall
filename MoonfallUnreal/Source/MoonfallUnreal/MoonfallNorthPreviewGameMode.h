@@ -309,6 +309,16 @@ public:
    default:return FString();
   }
  }
+ FString GetOceanMasterySummary(int32 Recipe) const {
+  using namespace MoonfallProfessionProgress;
+  const int Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
+  const int Actions=GetProfessionActions(Track),Found=GetDiscoveredProfessionRecipes();
+  if(Track<0||Actions<0)return FString();
+  const auto P=Progress(Track,Actions,Found);
+  const auto Plan=PlanNextMastery(Track,Actions,Found);
+  if(!Plan.Valid)return FString::Printf(TEXT("R%d | Mastered"),P.Rank);
+  return FString::Printf(TEXT("R%d | Mastery R%d: %d training / %d folios"),P.Rank,Plan.TargetRank,Plan.MissingActions,Plan.MissingFolios);
+ }
  int32 GetOceanTrainingTarget(int32 Recipe) const {
   using namespace MoonfallOceanCrafting;
   const int Family=FormulaFamily(Recipe),Track=ProfessionTrack(Recipe);
