@@ -11924,6 +11924,8 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   if(OceanRecipePage==-3){
    using namespace MoonfallOceanCrafting;
    const auto Learned=[Preview](int Id){return Preview->IsOceanRecipeLearned(Id);};
+   const int32 LearnedRank=MoonfallProfessionProgress::RecipeRankLimit(Preview->GetDiscoveredProfessionRecipes());
+   const unsigned DiscoveryMask=Preview->GetFormulaDiscoveryMask();
    if(Choice==0){if(!Learned(OceanGeneratedRecipe))return false;OceanRecipePage=OceanGeneratedRecipe;}
    else if(Choice==1||Choice==2){
     int32 Recovered=-1;
@@ -11940,7 +11942,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
     OceanGeneratedRecipe=Recovered;
    }
    else if(Choice==3||Choice==4){
-    const int32 Next=BrowseLearned(OceanGeneratedRecipe,Choice==3?-1:1,Learned);
+    const int32 Next=BrowseLearnedRank(OceanGeneratedRecipe,Choice==3?-1:1,LearnedRank,DiscoveryMask);
     if(Next>=0)OceanGeneratedRecipe=Next;
    }
    else if(Choice==5){
@@ -11952,7 +11954,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
     OceanGeneratedRecipe=Suggested;
    }
    else if(Choice==6){
-    const int32 Next=BrowseLearned(OceanGeneratedRecipe,4000,Learned);if(Next>=0)OceanGeneratedRecipe=Next;
+    const int32 Next=BrowseLearnedRank(OceanGeneratedRecipe,4000,LearnedRank,DiscoveryMask);if(Next>=0)OceanGeneratedRecipe=Next;
    }
    else if(Choice==7){
     const int32 Next=BrowseProfession(OceanGeneratedRecipe);

@@ -281,5 +281,18 @@ int main(){
    }
   }
  }
+ {
+  namespace O=MoonfallOceanCrafting;
+  for(int F=0;F<O::FamilyCount;++F)for(int Rank=1;Rank<=10;++Rank)
+   for(unsigned Mask:{0u,341u,1023u}){
+    const auto Known=[Rank,Mask](int Id){return O::FormulaKnown(Id,Mask)&&O::FormulaRank(Id)<=Rank;};
+    for(int V:{0,4000,166666,400000,666655,666665})for(int Delta:{-4000,-1,1,4000}){
+     const int Id=O::FormulaId(F,V);
+     assert(O::BrowseLearnedRank(Id,Delta,Rank,Mask)==O::BrowseLearned(Id,Delta,Known));
+    }
+   }
+  assert(O::BrowseLearnedRank(-1,1,1,0u)==-1);
+  assert(O::BrowseLearnedRank(O::FormulaId(0,0),1,0,0u)==-1);
+ }
  return 0;
 }

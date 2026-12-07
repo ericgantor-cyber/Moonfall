@@ -173,6 +173,63 @@ namespace MoonfallOceanCrafting
         }
         return -1;
     }
+    // Find the first/last mixed-radix digit vector in an interval whose
+    // digit sum fits the learned rank. Entire impossible prefixes are skipped.
+    constexpr int FindRankDigits(int Radix,int Box,int Digit,int Low,int High,int Budget,int Direction){
+        if(Low>High||Budget<0)return -1;
+        if(Digit<0)return 0;
+        int Place=1;for(int I=0;I<Digit;++I)Place*=BoxWidth(Radix,Box,I);
+        const int Min=Low/Place,Max=High/Place;
+        for(int D=Direction>0?Min:Max;D>=Min&&D<=Max;D+=Direction){
+            if(D>Budget)continue;
+            const int Base=D*Place;
+            const int L=Low>Base?Low-Base:0;
+            const int H=High-Base<Place-1?High-Base:Place-1;
+            const int Tail=FindRankDigits(Radix,Box,Digit-1,L,H,Budget-D,Direction);
+            if(Tail>=0)return Base+Tail;
+        }
+        return -1;
+    }
+    constexpr int FindLearnedRange(int Family,int Low,int High,int Rank,unsigned Mask,int Direction){
+        if(Low>High)return -1;
+        const int Radix=LegacyRadix(Family);
+        const int Cap=Rank==10?4*(ExpandedRadix-1)+1:Rank*8-1;
+        int Best=-1,Offset=0;
+        for(int Box=-1;Box<4;++Box){
+            const int Size=Box<0?LegacyFamilyCount(Family):BoxSize(Radix,Box);
+            const int Start=Offset,End=Start+Size-1;
+            Offset+=Size;
+            const int L=Low>Start?Low:Start;
+            int H=High<End?High:End;
+            if(H>=FormulasPerProfession-TreasureSources)H=FormulasPerProfession-TreasureSources-1;
+            if(L>H)continue;
+            const int Budget=Cap-1-(Box>=0?Radix:0);
+            const int Found=FindRankDigits(Radix,Box,3,L-Start,H-Start,Budget,Direction);
+            if(Found>=0){
+                const int Candidate=Start+Found;
+                if(Best<0||(Direction>0?Candidate<Best:Candidate>Best))Best=Candidate;
+            }
+        }
+        // Individually learned treasure recipes are a separate ten-entry tail.
+        for(int Source=0;Source<TreasureSources;++Source){
+            const int V=FormulasPerProfession-TreasureSources+Source;
+            if(V<Low||V>High||!(Mask&(1u<<Source)))continue;
+            if(FormulaRank(FormulaId(Family,V))>Rank)continue;
+            if(Best<0||(Direction>0?V<Best:V>Best))Best=V;
+        }
+        return Best;
+    }
+    constexpr int BrowseLearnedRank(int R,int Delta,int Rank,unsigned Mask){
+        if(!Generated(R)||Delta==0||Delta<-FormulasPerProfession||Delta>FormulasPerProfession||Rank<1||Rank>10)return -1;
+        const int Family=FormulaFamily(R),Direction=Delta>0?1:-1;
+        const int Start=(FormulaVariant(R)+FormulasPerProfession+Delta)%FormulasPerProfession;
+        int Found=Direction>0?FindLearnedRange(Family,Start,FormulasPerProfession-1,Rank,Mask,Direction)
+            :FindLearnedRange(Family,0,Start,Rank,Mask,Direction);
+        if(Found<0)Found=Direction>0?FindLearnedRange(Family,0,Start-1,Rank,Mask,Direction)
+            :FindLearnedRange(Family,Start+1,FormulasPerProfession-1,Rank,Mask,Direction);
+        return FormulaId(Family,Found);
+    }
+    static_assert(BrowseLearnedRank(FormulaId(0,0),1,1,0u)==FormulaId(0,1));
     constexpr int FieldYield(int R){return FieldFormula(R)?1+(FormulaRank(R)-1)/3:0;}
     constexpr int RecipesPerPage=6;
     constexpr int RecipePageCount=(RecipeCount+RecipesPerPage-1)/RecipesPerPage;
