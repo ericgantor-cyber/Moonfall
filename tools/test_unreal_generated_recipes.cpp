@@ -218,6 +218,21 @@ int main(){
    CapStock.Harvested[0]=-1;
    assert(O::PlanSupplyItinerary(CapNeed,CapStock,0,511u).Count==0);
   }
+  // Smart selection can guide gathering without exposing unknown recipes
+  // or treating a full output inventory as an ingredient shortage.
+  {
+   MoonfallOceanGathering::FCollection GatherStock{};
+   O::FWorkshop GatherWorkshop{};
+   MoonfallAquaticRewards::FSessionGear GatherGear{};
+   const int Suggested=O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u);
+   assert(Suggested>=0&&O::FormulaKnown(Suggested,0u)&&O::FormulaFamily(Suggested)==0);
+   assert(!O::Quote(GatherWorkshop,Suggested,1,1,GatherStock,GatherGear,0u).Ready());
+   for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id)GatherStock.ReadyAt[Id]=30;
+   assert(O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u)==-1);
+   GatherWorkshop.Provisions=O::ProvisionCapacity;
+   assert(O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,30,511u,0u)==-1);
+   assert(O::RecommendGatherableFormula(-1,1,1,GatherWorkshop,GatherStock,GatherGear,30,511u,0u)==-1);
+  }
   // An itinerary cannot count a region twice or invent undiscovered supply.
   {
    MoonfallOceanGathering::FCollection RouteStock{};
