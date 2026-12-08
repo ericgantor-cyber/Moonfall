@@ -17,6 +17,12 @@ inline float ResidentHour(float hour,unsigned residentHash,bool ordinaryCitizen)
  const float shifted=hour+(static_cast<int>(residentHash%9u)-4)*.125f;
  return shifted<0.f?shifted+24.f:shifted>=24.f?shifted-24.f:shifted;
 }
+// A private, authored adult hygiene routine. It never changes clothing or
+// inventory itself; the rig owns presentation and its normal restoration.
+inline bool PrivateBathWindow(float Hour,bool AuthoredAdult,bool PrivateHome,bool Safe,bool ObserverNearby){
+ return AuthoredAdult&&PrivateHome&&Safe&&!ObserverNearby&&std::isfinite(Hour)
+     &&((Hour>=6.f&&Hour<6.5f)||(Hour>=20.f&&Hour<20.5f));
+}
 // Presentation only: never close a shop or modify a service transaction.
 enum class ServiceRole { None, Merchant, Blacksmith, Innkeeper };
 constexpr const char* ServiceCue(ServiceRole role,unsigned shift,unsigned residentHash) {
