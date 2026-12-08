@@ -196,6 +196,23 @@ int main(){
     SupplyBanks[0].Used[I]=MoonfallFishing::SchoolCapacity;SupplyBanks[0].RecoverAt[I]=30;
     SupplyBanks[4].Used[I]=MoonfallFishing::SchoolCapacity;SupplyBanks[4].RecoverAt[I]=10;
    }
+   MoonfallFishing::FSchoolStock DeadlineBanks[10]{};
+   for(int I=0;I<MoonfallFishing::SchoolCount;++I){
+    DeadlineBanks[0].Used[I]=4;DeadlineBanks[0].RecoverAt[I]=40;
+    DeadlineBanks[4].Used[I]=4;DeadlineBanks[4].RecoverAt[I]=20;
+   }
+   DeadlineBanks[0].RecoverAt[0]=5;
+   assert(MoonfallFishing::SchoolSupplyDeadline(DeadlineBanks[0],0,5)==40);
+   assert(MoonfallFishing::SchoolSupplyDeadline(DeadlineBanks[4],0,5)==20);
+   assert(MoonfallFishing::SchoolSupplyDeadline(DeadlineBanks[4],0,33)<0);
+   const auto Global=MoonfallFishing::ForecastFishingRenewal(DeadlineBanks,0,1u<<3,33);
+   assert(Global.Ready==0&&Global.Future==33&&Global.NextSeconds==5&&Global.CompleteSeconds==20);
+   const auto Restricted=MoonfallFishing::ForecastFishingRenewal(DeadlineBanks,0,0u,33);
+   assert(Restricted.Future==32&&Restricted.CompleteSeconds<0);
+   const auto Ready=MoonfallFishing::ForecastFishingRenewal(SupplyBanks,30,1u<<3,40);
+   assert(Ready.Ready==40&&Ready.Future==0&&Ready.CompleteSeconds==0);
+   const auto Full=MoonfallFishing::RecommendFishingSupply(DeadlineBanks,0,1u<<3,5,-1);
+   assert(Full.Province==3&&Full.CompleteSeconds==20);
    const auto Wait=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2);
    assert(Wait.Province==3&&Wait.Ready==0&&Wait.NextSeconds==10);
    assert(MoonfallFishing::RecommendFishingSupply(SupplyBanks,10,1u<<3,2).Ready==32);
