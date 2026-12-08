@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "MoonfallArena.generated.h"
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
@@ -68,6 +69,11 @@ public:
  // heaven_hell_ascendant selects Dom's authority-only solo duel; EnemyCount<=0 disables it.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dungeon|Divine") FName FeaturedDivineBossId = NAME_None;
 private:
+ FTimerHandle DomSpawnRetryTimer;
+ int32 DomSpawnAttempts=0;
+ bool bDomSpawnCommitted=false;
+ void SpawnArenaRoster();
+ void RetryDomSpawn();
  TWeakObjectPtr<AMoonfallDivineCouncil> DivineCouncil;
  TWeakObjectPtr<UDirectionalLightComponent> CelestialDirectionalLight;
  bool bCelestialLightResolved=false;
