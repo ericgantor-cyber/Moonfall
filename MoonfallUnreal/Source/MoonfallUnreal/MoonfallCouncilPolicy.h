@@ -142,6 +142,48 @@ inline constexpr const char* CombatFamilyLine(God Speaker,CombatFamilyTone T){
  };
  return Lines[static_cast<int>(Speaker)-1][I];
 }
+// A third relative can affect a negotiation through a real, existing
+// political oath. No relationship or secret is fabricated from jealousy.
+enum class PoliticalPressure { None, Favoritism, DividedLoyalty, SharedAlliance };
+struct PoliticalContext { God Third=God::None; PoliticalPressure Pressure=PoliticalPressure::None; int Strength=0; bool Reverse=false; };
+inline constexpr PoliticalContext AssessPoliticalPressure(Pair P,God Third,int History,
+ FamilyState A,FamilyMemory AM,FamilyState B,FamilyMemory BM,Topic T,FamilyEvent E){
+ if(!Available(P,History)||!KnowsGod(P.A,Third)||!KnowsGod(P.B,Third)||HasDefeat(History,Third)
+    ||E==FamilyEvent::Grief||E==FamilyEvent::Betrayal||E==FamilyEvent::Reconciliation||T==Topic::Remembrance)return {};
+ const bool AO=AM.Oath&&AM.Grudge<20&&A.Trust>=50&&A.Standing>=15;
+ const bool BO=BM.Oath&&BM.Grudge<20&&B.Trust>=50&&B.Standing>=15;
+ if(T==Topic::Accord&&AO&&BO)return {Third,PoliticalPressure::SharedAlliance,20,false};
+ if(T!=Topic::Dispute||AO==BO)return {};
+ const int Gap=ClampFamily(A.Trust,0,100)-ClampFamily(B.Trust,0,100);
+ const int Strength=Gap<0?-Gap:Gap;
+ if(Strength<25||(AO&&Gap<0)||(BO&&Gap>0))return {};
+ const auto Weak=AO?B:A;
+ const auto WeakMemory=AO?BM:AM;
+ return {Third,Weak.Standing<0||WeakMemory.Grudge>=35?PoliticalPressure::DividedLoyalty:PoliticalPressure::Favoritism,Strength,BO};
+}
+inline constexpr PoliticalContext StrongerPressure(PoliticalContext A,PoliticalContext B){
+ if(B.Pressure==PoliticalPressure::None)return A;
+ if(A.Pressure==PoliticalPressure::None||B.Strength>A.Strength)return B;
+ return A;
+}
+inline constexpr FamilyState ApplyPoliticalPressure(FamilyState S,PoliticalPressure P){
+ const int D=P==PoliticalPressure::SharedAlliance?3:P==PoliticalPressure::DividedLoyalty?-6:P==PoliticalPressure::Favoritism?-3:0;
+ return {ClampFamily(ClampFamily(S.Standing,-100,100)+D,-100,100),
+         ClampFamily(ClampFamily(S.Trust,0,100)+D,0,100)};
+}
+inline constexpr FamilyMemory ApplyPoliticalMemory(FamilyMemory M,PoliticalPressure P){
+ const int D=P==PoliticalPressure::DividedLoyalty?8:P==PoliticalPressure::Favoritism?4:0;
+ M.Grudge=ClampFamily(ClampFamily(M.Grudge,0,100)+D,0,100);return M;
+}
+inline constexpr const char* PressureName(PoliticalPressure P){
+ return P==PoliticalPressure::Favoritism?"Resentment over favoritism":P==PoliticalPressure::DividedLoyalty?"Divided loyalties":P==PoliticalPressure::SharedAlliance?"Shared political alliance":"";
+}
+inline constexpr const char* PressureOpening(PoliticalPressure P){
+ return P==PoliticalPressure::Favoritism?"You favor their counsel over mine.":P==PoliticalPressure::DividedLoyalty?"Your allegiance to them divides this family.":P==PoliticalPressure::SharedAlliance?"We both honor our pledge to them.":"";
+}
+inline constexpr const char* PressureReply(PoliticalPressure P){
+ return P==PoliticalPressure::Favoritism?"My oath does not diminish your place.":P==PoliticalPressure::DividedLoyalty?"I will not abandon my oath.":P==PoliticalPressure::SharedAlliance?"Then let our alliance hold.":"";
+}
 inline constexpr const char* EventName(FamilyEvent E){
  return E==FamilyEvent::Rivalry?"Family rivalry":E==FamilyEvent::Betrayal?"Broken promise":
  E==FamilyEvent::Reconciliation?"Reconciliation":E==FamilyEvent::Solidarity?"Family solidarity":
