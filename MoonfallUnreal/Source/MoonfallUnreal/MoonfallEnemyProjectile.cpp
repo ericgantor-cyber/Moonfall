@@ -152,7 +152,19 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
   return IsValid(Source)&&!Source->IsActorBeingDestroyed()&&Source->GetWorld()==ImpactWorld.Get()
       &&FMath::IsFinite(Source->Health)&&Source->Health>0.f&&Source->HasLiveEncounterParent()?Source:nullptr;
  };
- if(Hero->TryRewardPerfectDodge()){
+ // A dodge reward can synchronously invoke physique presentation callbacks.
+ // Revalidate the intended hero and source before any further combat effect.
+ const auto LiveTarget=[this,&ImpactWorld,Hero](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&ImpactWorld.IsValid()
+      &&GetWorld()==ImpactWorld.Get()&&IntendedHero.Get()==Hero
+      &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()
+      &&Hero->GetWorld()==ImpactWorld.Get()&&Hero->IsPlayerControlled()
+      &&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f;
+ };
+ const bool bDodged=Hero->TryRewardPerfectDodge();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!ImpactWorld.IsValid()||GetWorld()!=ImpactWorld.Get())return;
+ if(!LiveTarget()||!LiveSource()){Destroy();return;}
+ if(bDodged){
   if(auto* Source=LiveSource())Source->NotifyRangedProjectileCountered(true);
   if(auto* Source=LiveSource())Source->OnRangedProjectileResolved(false,true);
   if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=ImpactWorld.Get())return;
