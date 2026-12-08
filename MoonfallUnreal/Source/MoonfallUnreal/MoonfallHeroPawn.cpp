@@ -7320,6 +7320,7 @@ void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pendin
  if(IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Pending.Style);
  if(!ContextLive())return;
  NativeFinisherStartedAt=GetWorld()->GetTimeSeconds();
+ ActiveExecutionVictim=Pending.Enemy;
  NativeFinisherOrigin=GetActorLocation();
  NativeFinisherTarget=Pending.Target;
  NativeFinisherForward=(NativeFinisherTarget-NativeFinisherOrigin).GetSafeNormal2D();
@@ -7414,6 +7415,9 @@ void AMoonfallHeroPawn::CancelExecutionPresentation()
  PendingFinishers.Reset();
  NativeFinisherStartedAt=-100.f;
  bExecutionImpactPlayed=true;
+ const TWeakObjectPtr<AMoonfallEnemy> Victim=ActiveExecutionVictim;
+ ActiveExecutionVictim.Reset();
+ if(auto* Enemy=Victim.Get())Enemy->ReleaseFinisherDefeat();
  for(const FPendingFinisher& Pending:Skipped)
   if(auto* WaitingEnemy=Pending.Enemy.Get())WaitingEnemy->BeginFinisherDefeat(Pending.Style);
  if(IsValid(FinisherSlashA))FinisherSlashA->SetHiddenInGame(true);
@@ -7461,6 +7465,9 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
   PendingFinishers.Reset();
   NativeFinisherStartedAt=-100.f;
  bExecutionImpactPlayed=true;
+  const TWeakObjectPtr<AMoonfallEnemy> Victim=ActiveExecutionVictim;
+  ActiveExecutionVictim.Reset();
+  if(auto* Enemy=Victim.Get())Enemy->ReleaseFinisherDefeat();
   for(const FPendingFinisher& Pending:Skipped)
    if(auto* WaitingEnemy=Pending.Enemy.Get())WaitingEnemy->BeginFinisherDefeat(Pending.Style);
   if(IsValid(FinisherSlashA))FinisherSlashA->SetHiddenInGame(true);
