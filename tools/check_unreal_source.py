@@ -3337,8 +3337,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for call in ("TryPlayAuthoredSpellImpact(", "DrawDebugSphere(", "DrawDebugLine("):
             self.assertLess(cue.index(guard), cue.index(call))
             self.assertLess(cue.index("ResolvedImpactDamage > 0.f && !bReduceMotion"), cue.index(call))
-        self.assertLess(cue.index("&& IsValid(this) && !IsActorBeingDestroyed() && GetWorld()"),
-                        cue.index("DrawDebugSphere("))
+        self.assertLess(cue.index("&& ContactFeedbackLive()"), cue.index("DrawDebugSphere("))
+        live = cast.split("const auto ContactFeedbackLive=[&](){",1)[1].split("};",1)[0]
+        for gate in ("IsValid(this)", "!IsActorBeingDestroyed()", "CastWorld.IsValid()", "GetWorld()==CastWorld.Get()", "CastFeedbackEpoch==SpellFXEpoch", "!GetWorld()->IsPaused()"):
+            self.assertIn(gate,live)
         for committed in ("Mana -= Costs[School] * Multiplier;", "LastCastTime[Hand] = Time;",
                           "if (bDualCast) LastCastTime[1] = Time;"):
             self.assertLess(cast.index(committed), cast.index("TryPlayAuthoredSpellImpact("))
@@ -3354,10 +3356,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         fx = self.hero_cpp.split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(", 1)[1].split(
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
         post_spawn = fx.split("UNiagaraComponent* FX=UNiagaraFunctionLibrary::SpawnSystemAtLocation(", 1)[1]
-        self.assertLess(post_spawn.index("if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || bReduceMotion"),
-                        post_spawn.index("ActiveSpellImpactFX.Add(Entry);"))
+        for gate in ("!IsValid(this)", "IsActorBeingDestroyed()", "GetWorld()!=SpawnWorld", "!IsValid(SpawnWorld)", "SpawnWorld->IsPaused()", "FX->GetWorld()!=SpawnWorld", "bReduceMotion", "SpawnEpoch!=SpellFXEpoch"):
+            self.assertLess(post_spawn.index(gate), post_spawn.index("ActiveSpellImpactFX.Add(Entry);"))
         self.assertLess(post_spawn.index("FX->DestroyComponent();"),
-                        post_spawn.index("GetWorld()->GetTimerManager().SetTimer("))
+                        post_spawn.index("SpawnWorld->GetTimerManager().SetTimer("))
 
     def test_ai_batch_clamps_chase_and_dash_simulation_steps(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
