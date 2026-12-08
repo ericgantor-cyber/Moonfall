@@ -393,6 +393,21 @@ class EnemyPathBudgetTests(unittest.TestCase):
         self.assertIn("Side.ContainsNaN()||Side.IsNearlyZero()", tick)
         self.assertIn("StrafeStep.ContainsNaN()", tick)
 
+    def test_pack_support_rejects_stale_world_and_owner_after_sight(self):
+        tick = self.source.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
+        scan = tick.split("// Small-pack coordination:", 1)[1]
+        self.assertLess(scan.index("PackOrigin.ContainsNaN()"), scan.index("TActorIterator<AMoonfallEnemy>"))
+        self.assertLess(scan.index("Other->GetWorld()!=GetWorld()"), scan.index("++ConsideredAllies;"))
+        self.assertIn("SupportCandidate=Other;", scan)
+        self.assertIn("WardCandidate=Other;", scan)
+        commit = scan.split("||SupportBlock.GetActor()==SupportCandidate)){", 1)[1].split("LockedSupportTarget=SupportCandidate;", 1)[0]
+        self.assertIn("!IsValid(this)", commit)
+        self.assertIn("SupportCandidate->GetWorld()!=GetWorld()", commit)
+        resolve = tick.split("||Block.GetActor()==Target){", 1)[1].split("if(bWasWard)OnSupportWardResolved", 1)[0]
+        for guard in ("Target->GetWorld()==GetWorld()", "Target->GetOwner()==GetOwner()",
+                      "Target->DungeonChamberIndex==DungeonChamberIndex", "EncounterBoss.Get()==Target->EncounterBoss.Get()"):
+            self.assertLess(resolve.index(guard), resolve.index("if(bWasWard)"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2220,7 +2220,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    float Restored=0.f;
    bool bWardApplied=false;
    if(HasAuthority()&&HasLiveEncounterParent()&&IsValid(Target)&&Target!=this
-       &&!Target->IsActorBeingDestroyed()&&Target->HasLiveEncounterParent()
+       &&!Target->IsActorBeingDestroyed()&&Target->GetWorld()==GetWorld()&&Target->HasLiveEncounterParent()
        &&!Target->bBoss&&!Target->bElite
        &&!Target->ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")))
        &&!Target->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
@@ -2235,6 +2235,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      FCollisionQueryParams Sight(SCENE_QUERY_STAT(MoonfallSupportResolve),false,this);
      FHitResult Block;
      if(!GetWorld()->LineTraceSingleByChannel(Block,From,To,ECC_Visibility,Sight)||Block.GetActor()==Target){
+      if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
+      if(IsValid(Target)&&!Target->IsActorBeingDestroyed()&&Target->GetWorld()==GetWorld()
+          &&HasLiveEncounterParent()&&Target->HasLiveEncounterParent()
+          &&IsValid(GetOwner())&&Target->GetOwner()==GetOwner()
+          &&DungeonChamberIndex>=0&&Target->DungeonChamberIndex==DungeonChamberIndex
+          &&EncounterBoss.Get()==Target->EncounterBoss.Get()){
       if(bWasWard){
        if(MoonfallPackTactics::CanSupportWard(Target->Health,Target->MaxHealthAtSpawn,
            Target->SupportWardsReceived,Now,Target->PostureBrokenUntil)){
@@ -2249,6 +2255,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        Target->Health=FMath::Min(Target->MaxHealthAtSpawn,Before+Heal);
        Restored=Target->Health-Before;
        if(Restored>0.f)++Target->SupportHealsReceived;
+      }
       }
       }
      }
@@ -2930,6 +2937,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Scan only at attack decisions, not on every AI tick;
    // cap work even in massive continuously explored regions.
    static const FName DungeonEncounterTag(TEXT("MoonfallDungeonEncounter"));
+   static const FName SupportRoleTag(TEXT("MoonfallEnemyRole_Support"));
+   static const FName AquaticRoleTag(TEXT("MoonfallAquaticPreview"));
    const bool bDungeonRole = ActorHasTag(DungeonEncounterTag);
    bSupportCastCommitted=false;
    bSupportWardCommitted=false;
@@ -2940,7 +2949,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    float LowestWardRatio=1.f;
    const bool bSupportReady=HasAuthority()&&bDungeonRole&&!bBoss&&!bElite
       &&bCasterCombatRole&&SupportAttemptsUsed<MoonfallPackTactics::SupportAttempts
-      &&ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")));
+      &&ActorHasTag(SupportRoleTag);
    if (!bBoss && !bSanctuaryPractice && (!bElite || bDungeonRole)) {
     const AMoonfallEnemy* Parent=EncounterBoss.Get();
     const bool bParentWinding=IsValid(Parent)&&HasLiveEncounterParent()&&FMath::IsFinite(Parent->WindupEndsAt)&&Parent->WindupEndsAt>Now;
@@ -2949,15 +2958,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     int32 ScannedActors = 0;
     int32 ConsideredAllies = 0;
     const FVector PackOrigin = GetActorLocation();
+    if(PackOrigin.ContainsNaN())return;
     // Cap the iterator itself, not only eligible allies. Large worlds can
     // contain many bosses, defeated actors, and inactive enemies.
     for (TActorIterator<AMoonfallEnemy> It(GetWorld());
          It && ScannedActors < 64 && ConsideredAllies < 32; ++It) {
      ++ScannedActors;
-     const AMoonfallEnemy* Other = *It;
+     AMoonfallEnemy* Other = *It;
      // Ignore teardown and invalid-health actors before consuming the limited
      // candidate budget or delaying another enemy's attack.
      if (!IsValid(Other) || Other == this || Other->IsActorBeingDestroyed()
+         || Other->GetWorld()!=GetWorld()
          || !FMath::IsFinite(Other->Health) || Other->Health <= 0.f
          || !Other->HasLiveEncounterParent()
          || Other->bBoss || (Other->bElite && !bDungeonRole)
@@ -2983,8 +2994,6 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
          || AllyPosition.ContainsNaN()
          || FMath::Abs(AllyPosition.Z-PackOrigin.Z)>100.0) continue;
      ++ConsideredAllies;
-     static const FName SupportRoleTag(TEXT("MoonfallEnemyRole_Support"));
-     static const FName AquaticRoleTag(TEXT("MoonfallAquaticPreview"));
      const bool bSupportEligible=bSupportReady&&!Other->bElite
        &&!Other->ActorHasTag(SupportRoleTag)&&!Other->ActorHasTag(AquaticRoleTag);
      if(bSupportEligible
@@ -2992,14 +3001,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       const float Ratio=Other->Health/Other->MaxHealthAtSpawn;
       if(Ratio<LowestSupportRatio){
        LowestSupportRatio=Ratio;
-       SupportCandidate=*It;
+       SupportCandidate=Other;
       }
      }
      if(bSupportEligible
          &&MoonfallPackTactics::CanSupportWard(Other->Health,Other->MaxHealthAtSpawn,
              Other->SupportWardsReceived,Now,Other->PostureBrokenUntil)){
       const float Ratio=Other->Health/Other->MaxHealthAtSpawn;
-      if(Ratio<LowestWardRatio){LowestWardRatio=Ratio;WardCandidate=*It;}
+      if(Ratio<LowestWardRatio){LowestWardRatio=Ratio;WardCandidate=Other;}
      }
      // A corrupt infinite windup must not reserve an attack slot forever.
      // Failed/NaN timers also cannot represent a real active warning.
@@ -3032,12 +3041,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Prefer healing critical allies; otherwise ward one moderately wounded ally.
    const bool bChooseWard=!IsValid(SupportCandidate)&&IsValid(WardCandidate);
    if(bChooseWard)SupportCandidate=WardCandidate;
-   if(bSupportReady&&IsValid(SupportCandidate)&&!SupportCandidate->IsActorBeingDestroyed()){
+   if(bSupportReady&&IsValid(SupportCandidate)&&!SupportCandidate->IsActorBeingDestroyed()
+       &&SupportCandidate->GetWorld()==GetWorld()){
     const FVector Aim=SupportCandidate->GetActorLocation();
     FCollisionQueryParams SupportSight(SCENE_QUERY_STAT(MoonfallSupportSight),false,this);
     FHitResult SupportBlock;
     if(!Aim.ContainsNaN()&&(!GetWorld()->LineTraceSingleByChannel(SupportBlock,GetActorLocation(),Aim,ECC_Visibility,SupportSight)
         ||SupportBlock.GetActor()==SupportCandidate)){
+     if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
+     if(!IsValid(SupportCandidate)||SupportCandidate->IsActorBeingDestroyed()||SupportCandidate->GetWorld()!=GetWorld())return;
      LockedSupportTarget=SupportCandidate;
      bSupportCastCommitted=true;
      ++SupportAttemptsUsed; // interruptions spend an attempt, preventing retry loops.
