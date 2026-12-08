@@ -10076,8 +10076,16 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  return true;
 }
 void AMoonfallHeroPawn::RespawnAtCheckpoint() {
- if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress) return;
+ if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+     || bWorldProgressSaveInProgress || bRespawnInProgress || bResolvingCombatAction
+     || bEquipmentCraftInProgress || bTalentAllocationInProgress || bEquipBestInProgress
+     || bMerchantSaleInProgress) return;
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds())) return;
+ // Keep synchronous health, UI and shrine notifications from recursively respawning.
+ TGuardValue<bool> RespawnGuard(bRespawnInProgress,true);
+ SwordBuffer.Clear();
+ DodgeBuffer.Clear();
+ BufferedDodgeDirection = FVector::ZeroVector;
  ReleaseBackpackPointer();
  DefeatElapsedSeconds = 0.f;
  // Presentation state is transient, including forced or failed respawns.
@@ -10099,6 +10107,9 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   if (!FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f || !FMath::IsFinite(MaxMana)
       || MaxMana < 0.f || !FMath::IsFinite(MaxStamina) || MaxStamina < 0.f) return;
+  // The memory-only restore must have the same write/interaction protection as
+  // disk restoration, including synchronous teleport and health callbacks.
+  TGuardValue<bool> FallbackRestoreGuard(bWorldProgressLoadInProgress,true);
   // A missing, unreadable or blocked save should not erase progress. Try the
   // last known in-memory shrine (if valid) before the authored level spawn.
   // All teleports use collision checks, never a forced placement.
