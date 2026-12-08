@@ -85,9 +85,15 @@ void AMoonfallWorldNPC::EndPlay(const EEndPlayReason::Type EndPlayReason) {
  Super::EndPlay(EndPlayReason);
 }
 bool AMoonfallWorldNPC::AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance,float MaxStep){
- if(!HasAuthority()||!GetWorld()||Goal.ContainsNaN()||GetActorLocation().ContainsNaN()
+ UWorld* World=GetWorld();
+ if(!HasAuthority()||!World||World->IsPaused()||IsActorBeingDestroyed()||Goal.ContainsNaN()||GetActorLocation().ContainsNaN()
      ||!FMath::IsFinite(Now)||Now<0.f||!FMath::IsFinite(StopDistance)||StopDistance<0.f
      ||!FMath::IsFinite(MaxStep)||MaxStep<=0.f||MaxStep>100.f)return false;
+ const TWeakObjectPtr<UWorld> MovementWorld(World);
+ const auto StillMoving=[&](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&MovementWorld.IsValid()
+      &&GetWorld()==MovementWorld.Get()&&!MovementWorld->IsPaused();
+ };
  const FVector Start=GetActorLocation();
  const double Distance=FVector::Dist2D(Start,Goal);
  const bool bSameFloor=FMath::Abs(Start.Z-Goal.Z)<=150.0;
@@ -127,7 +133,10 @@ bool AMoonfallWorldNPC::AdvanceFollowerToward(const FVector& Goal,float Now,floa
   FollowerLastStep=0.0;
  };
  const double Remaining=bSameFloor?FMath::Max(0.0,Distance-StopDistance):120.0;
- const double StepLimit=MoonfallWorldPolicy::FollowerStepBudget(Remaining,FollowerLastStep,Now-FollowerLastMoveAt,MaxStep);
+ const double StepLimit=bAmbientVisitor&&bSupplyCaravan
+     ?MoonfallWorldPolicy::RoadTravelStepBudget(Remaining,MaxStep)
+     :MoonfallWorldPolicy::FollowerStepBudget(Remaining,FollowerLastStep,Now-FollowerLastMoveAt,MaxStep);
+ if(!FMath::IsFinite(StepLimit)||StepLimit<=0.0||Step.ContainsNaN()){MarkBlocked();return false;}
  const FVector End=Start+Step.GetClampedToMaxSize2D(StepLimit);
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallFollowerMove),false,this);
  FHitResult Obstacle;
@@ -137,12 +146,18 @@ bool AMoonfallWorldNPC::AdvanceFollowerToward(const FVector& Goal,float Now,floa
  FHitResult Ground,OldGround;
  if(!GetWorld()->LineTraceSingleByChannel(Ground,End+FVector(0,0,150),End-FVector(0,0,150),ECC_Visibility,Params)
      ||!GetWorld()->LineTraceSingleByChannel(OldGround,Start+FVector(0,0,150),Start-FVector(0,0,150),ECC_Visibility,Params)
+     ||!Ground.bBlockingHit||!OldGround.bBlockingHit||Ground.ImpactPoint.ContainsNaN()
+     ||OldGround.ImpactPoint.ContainsNaN()||Ground.ImpactNormal.ContainsNaN()
      ||Ground.ImpactNormal.Z<0.65||FMath::Abs(Ground.ImpactPoint.Z-OldGround.ImpactPoint.Z)>35.0){
   MarkBlocked();return false;
  }
  FVector Move=End-Start;Move.Z=Ground.ImpactPoint.Z-OldGround.ImpactPoint.Z;
+ if(!StillMoving()||Move.ContainsNaN()||!GetActorLocation().Equals(Start,0.01))return false;
  AddActorWorldOffset(Move,true);
+ if(!StillMoving())return false;
  const FVector ActualMove=GetActorLocation()-Start;
+ if(ActualMove.ContainsNaN()||ActualMove.SizeSquared2D()>FMath::Square(StepLimit+1.0)
+     ||FMath::Abs(ActualMove.Z)>36.0){MarkBlocked();return false;}
  if(!ActualMove.ContainsNaN()&&ActualMove.SizeSquared2D()>1.0){
   FollowerBlockedSteps=0;
   FollowerLastStep=FMath::Min(static_cast<double>(MaxStep),ActualMove.Size2D());FollowerLastMoveAt=Now;
@@ -153,7 +168,9 @@ bool AMoonfallWorldNPC::AdvanceFollowerToward(const FVector& Goal,float Now,floa
   if(FMath::IsFinite(CurrentYaw)&&FMath::IsFinite(DesiredYaw))
    SetActorRotation(FRotator(0.f,FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f),0.f));
  }else MarkBlocked();
- return FVector::Dist2D(GetActorLocation(),Goal)<=StopDistance&&FMath::Abs(GetActorLocation().Z-Goal.Z)<=150.0;
+ if(!StillMoving())return false;
+ const FVector Final=GetActorLocation();
+ return !Final.ContainsNaN()&&FVector::Dist2D(Final,Goal)<=StopDistance&&FMath::Abs(Final.Z-Goal.Z)<=150.0;
 }
 bool AMoonfallWorldNPC::TrySafeFollowerCatchup(const AMoonfallHeroPawn* Hero){
  if(!HasAuthority()||!IsValid(Hero)||Hero->GetWorld()!=GetWorld()||!GetWorld()||bCompanionDowned
