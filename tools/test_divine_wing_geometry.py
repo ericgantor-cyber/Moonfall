@@ -165,5 +165,47 @@ class DivineAssetPreflightTests(unittest.TestCase):
             p.summarize_gods({"ready": paths[:-1], "missing": ["unknown"], "invalid": []})
 
 
+    def test_material_controls_are_checked_by_name_and_type(self):
+        p = self.preflight
+        aura = p.AURA + "/M_MF_AuraPreview_ZVoid"
+        flame = p.AURA + "/M_MF_FlamePreview_ZVoid"
+        common = ["aurastrength", "SignatureActive", "TransitionActive", "Roughness"]
+        self.assertEqual(p.material_contract(aura, common, ["AuraTint"]), [])
+        self.assertEqual(p.material_contract(flame, common, ["AuraTint"]), ["Missing scalar: FlameMotion"])
+        self.assertEqual(p.material_contract(flame, common + ["FlameMotion"], ["AuraTint"]), [])
+        self.assertEqual(p.material_contract(aura, common + ["AuraTint"], []), ["Missing vector: AuraTint"])
+        self.assertIn("Missing scalar: SignatureActive",
+                      p.material_contract(aura, common[:1] + common[2:], ["AuraTint", "SignatureActive"]))
+
+    def test_material_contract_failures_and_unreadable_existing_assets(self):
+        class Mesh:
+            def get_editor_property(self, name):
+                return [None]
+        class Material:
+            pass
+        p = self.preflight
+        paths = [path for path, _ in p.catalog()]
+        assets = {path: Material() if kind == "material" else Mesh() for path, kind in p.catalog()}
+        bad_material = assets[paths[28]]
+        broken_material = assets[paths[29]]
+        del assets[paths[0]]
+        del assets[paths[1]]
+        def parameters(asset):
+            if asset is broken_material:
+                raise RuntimeError("unreadable parameters")
+            return (["AuraStrength", "TransitionActive", "Roughness", "FlameMotion"]
+                    + ([] if asset is bad_material else ["SignatureActive"]), ["AuraTint"])
+        report = p.inspect_assets(assets.get, Mesh, Material, parameters,
+                                  lambda path: path in assets or path == paths[0])
+        self.assertTrue(report["material_parameters_checked"])
+        self.assertEqual(report["missing"], [paths[1]])
+        self.assertEqual(report["invalid"], [paths[0], paths[28], paths[29]])
+        self.assertEqual(report["issues"][paths[0]], ["Existing asset could not be loaded"])
+        self.assertEqual(report["issues"][paths[28]], ["Missing scalar: SignatureActive"])
+        self.assertIn("unreadable parameters", report["issues"][paths[29]][0])
+        self.assertEqual(len(report["ready"]), 60)
+        self.assertFalse(p.summarize_gods(report)["Z"]["forms"][1]["wing_glow_prerequisites"])
+
+
 if __name__ == "__main__":
     unittest.main()
