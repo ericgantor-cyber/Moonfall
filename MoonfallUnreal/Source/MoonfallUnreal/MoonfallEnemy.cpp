@@ -2979,11 +2979,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    bSupportWardCommitted=false;
    LockedSupportTarget.Reset();
    AMoonfallEnemy* SupportCandidate=nullptr;
-   float LowestSupportRatio=1.f;
+   MoonfallPackTactics::FSupportPriority HealPriority{};
    AMoonfallEnemy* WardCandidate=nullptr;
-   float LowestWardRatio=1.f;
+   MoonfallPackTactics::FSupportPriority WardPriority{};
    const bool bSupportReady=HasAuthority()&&bDungeonRole&&!bBoss&&!bElite
-      &&bCasterCombatRole&&SupportAttemptsUsed<MoonfallPackTactics::SupportAttempts
+      &&bCasterCombatRole&&SupportAttemptsUsed>=0&&SupportAttemptsUsed<MoonfallPackTactics::SupportAttempts
       &&ActorHasTag(SupportRoleTag);
    if (!bBoss && !bSanctuaryPractice && (!bElite || bDungeonRole)) {
     const AMoonfallEnemy* Parent=EncounterBoss.Get();
@@ -3031,19 +3031,27 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      ++ConsideredAllies;
      const bool bSupportEligible=bSupportReady&&!Other->bElite
        &&!Other->ActorHasTag(SupportRoleTag)&&!Other->ActorHasTag(AquaticRoleTag);
-     if(bSupportEligible
-         &&MoonfallPackTactics::SupportHeal(Other->Health,Other->MaxHealthAtSpawn,Other->SupportHealsReceived)>0.f){
-      const float Ratio=Other->Health/Other->MaxHealthAtSpawn;
-      if(Ratio<LowestSupportRatio){
-       LowestSupportRatio=Ratio;
-       SupportCandidate=Other;
+     if(bSupportEligible){
+      const bool bHeal=MoonfallPackTactics::SupportHeal(Other->Health,Other->MaxHealthAtSpawn,Other->SupportHealsReceived)>0.f;
+      const bool bWard=MoonfallPackTactics::CanSupportWard(Other->Health,Other->MaxHealthAtSpawn,
+          Other->SupportWardsReceived,Now,Other->PostureBrokenUntil);
+      if(bHeal||bWard){
+       const MoonfallPackTactics::FSupportPriority Priority{Other->Health/Other->MaxHealthAtSpawn,
+           AllyDistanceSquared,Other->GetUniqueID(),true};
+       const bool bBetterHeal=bHeal&&MoonfallPackTactics::BetterSupport(Priority,HealPriority);
+       const bool bBetterWard=bWard&&MoonfallPackTactics::BetterSupport(Priority,WardPriority);
+       // Trace only candidates that can improve the current reachable choice.
+       // The existing 32-ally budget bounds additional visibility queries.
+       if(bBetterHeal||bBetterWard){
+        FCollisionQueryParams TriageSight(SCENE_QUERY_STAT(MoonfallSupportTriage),false,this);
+        FHitResult TriageBlock;
+        if(!GetWorld()->LineTraceSingleByChannel(TriageBlock,PackOrigin,AllyPosition,ECC_Visibility,TriageSight)
+           ||TriageBlock.GetActor()==Other){
+         if(bBetterHeal){HealPriority=Priority;SupportCandidate=Other;}
+         if(bBetterWard){WardPriority=Priority;WardCandidate=Other;}
+        }
+       }
       }
-     }
-     if(bSupportEligible
-         &&MoonfallPackTactics::CanSupportWard(Other->Health,Other->MaxHealthAtSpawn,
-             Other->SupportWardsReceived,Now,Other->PostureBrokenUntil)){
-      const float Ratio=Other->Health/Other->MaxHealthAtSpawn;
-      if(Ratio<LowestWardRatio){LowestWardRatio=Ratio;WardCandidate=Other;}
      }
      // A corrupt infinite windup must not reserve an attack slot forever.
      // Failed/NaN timers also cannot represent a real active warning.
