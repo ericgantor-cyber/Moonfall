@@ -8243,11 +8243,11 @@ int32 AMoonfallHeroPawn::GetRecommendedEquipmentIndex() const
   return FullBestIndex;
  }
  const MoonfallEquipmentLayout::FLoadout EquippedCodes = ReadOwnedEquipmentLoadout(*this);
+ const MoonfallEquipmentLayout::FCandidateAdvisor Advisor(EquippedCodes,MoonfallEquipmentLayout::ActiveSlotCount);
  int32 BestIndex = INDEX_NONE;
  int32 BestImprovement = 0;
  for (int32 Index = 0; Index < InventoryItemCodes.Num(); ++Index) {
-  const int32 Improvement = MoonfallEquipmentLayout::CandidateImprovement(InventoryItemCodes[Index], EquippedCodes,
-      MoonfallEquipmentLayout::ActiveSlotCount);
+  const int32 Improvement = Advisor.Improvement(InventoryItemCodes[Index]);
   if (Improvement > BestImprovement) {
    BestImprovement = Improvement;
    BestIndex = Index;
