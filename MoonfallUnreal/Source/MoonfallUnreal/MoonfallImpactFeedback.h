@@ -64,6 +64,18 @@ inline FResult ConfirmedHit(float CurrentOffset, float LastHitAt,
    0.f, 10.f);
  return {Clamp(SafeOffset + Strength, 0.f, MaxImpulse), Now, true};
 }
+// Contact feedback adds a small floor, not a second additive hit impulse.
+// Share the offensive cooldown to avoid a rapid double kick at lethal hits.
+inline FResult ExecutionContact(float CurrentOffset,float LastHitAt,float Now,
+ float WeaponWeight,bool Boss,bool Shatter,bool Reduced,bool Blocked) {
+ const float Offset=std::isfinite(CurrentOffset)?Clamp(CurrentOffset,0.f,MaxImpulse):0.f;
+ const float Last=std::isfinite(LastHitAt)?LastHitAt:-100.f;
+ if(Reduced)return {0.f,Last,false};
+ if(Blocked||!std::isfinite(Now)||Now<0.f||!std::isfinite(WeaponWeight)||WeaponWeight<=0.f
+    ||(Now>=Last&&Now-Last<MinHitGapSeconds))return {Offset,Last,false};
+ const float Strength=Clamp(2.5f*Clamp(WeaponWeight,0.65f,1.35f)+(Boss?2.f:0.f)+(Shatter?1.f:0.f),0.f,6.5f);
+ return Strength>Offset?FResult{Strength,Now,true}:FResult{Offset,Last,false};
+}
 static_assert(MaxImpulse == 24.f, "Respect existing spring-arm clamp");
 static_assert(MinHitGapSeconds >= 0.05f, "Avoid rapid camera jitter");
 } // namespace MoonfallImpactFeedback
