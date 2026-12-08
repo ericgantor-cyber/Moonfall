@@ -392,9 +392,9 @@ int main() {
         hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
         melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
             "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
-        reset = melee.split("if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex){", 1)[1].split("}", 1)[0]
+        reset = melee.split("if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex\n     ||LastSwingWeaponInstance!=SwingWeaponInstance){", 1)[1].split("}", 1)[0]
         for token in ("MoonfallOmniattack::Reset(SwordFlow)", "ResetMeleeHitCombo()",
-                      "LastSwingWeaponCode=SwingWeaponCode", "LastSwingWeaponStyle=WeaponStyleIndex"):
+                      "LastSwingWeaponCode=SwingWeaponCode", "LastSwingWeaponStyle=WeaponStyleIndex", "LastSwingWeaponInstance=SwingWeaponInstance"):
             self.assertIn(token, reset)
         self.assertNotIn("NextMeleeAttackAt", reset)
         self.assertLess(melee.index("if (Stamina < Cost) return;"),
