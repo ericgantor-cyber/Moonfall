@@ -213,6 +213,18 @@ inline float ExecutionCollapse(float Age,float Impact,float End) noexcept {
  const float T=ExecutionClamp01((Age-Impact)/(End-Impact));
  return T*T*(3.f-2.f*T);
 }
+// Distinct victim motion profiles without moving the collision root or scaling
+// authored meshes. Bosses retain their weight through reduced pose amplitudes.
+struct FExecutionVictimStyle {float Pitch;float Roll;float Yaw;float Side;float Drop;};
+inline constexpr FExecutionVictimStyle ExecutionVictimStyle(int Style) noexcept {
+ return Style==1?FExecutionVictimStyle{0.85f,-20.f,-12.f,-12.f,20.f}:
+        Style==2?FExecutionVictimStyle{1.10f,5.f,0.f,0.f,23.f}:
+        Style==3?FExecutionVictimStyle{0.65f,24.f,16.f,12.f,18.f}:
+        Style==4?FExecutionVictimStyle{0.80f,17.f,28.f,15.f,22.f}:
+                 FExecutionVictimStyle{1.15f,0.f,0.f,0.f,30.f};
+}
+static_assert(ExecutionVictimStyle(1).Side<0.f&&ExecutionVictimStyle(3).Side>0.f);
+static_assert(ExecutionVictimStyle(5).Drop>ExecutionVictimStyle(2).Drop);
 static_assert(ExecutionImpactSeconds(2,3,false)<ExecutionImpactSeconds(2,1,false));
 static_assert(ExecutionImpactSeconds(5,0,true)>0.f);
 // Cosmetic one-shot contact: ignore late frames instead of replaying stale sound.
