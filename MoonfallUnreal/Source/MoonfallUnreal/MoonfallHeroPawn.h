@@ -40,6 +40,7 @@ class UNiagaraSystem;
 class UNiagaraComponent;
 class SWidget;
 class UGameViewportClient;
+class AMoonfallDivineCouncil;
 // Runtime-only, explicitly registered visual equipment. Never owns item stats.
 struct FMoonfallEquipmentVisualEntry
 {
