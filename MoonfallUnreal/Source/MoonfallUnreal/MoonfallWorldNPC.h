@@ -101,13 +101,16 @@ public:
  bool bSupplyCaravan=false;
  bool bCaravanRaided=false;
  float LastDangerAt = -1000.f;
- // One transient obstructed contact per resident. Never serialized.
- FName LastObstructedSocialListener=NAME_None;
- double LastObstructedSocialAt=-1.0;
+ // Four bounded transient blocked contacts per resident. Never serialized.
+ struct FObstructedContact {
+  FName Listener=NAME_None;
+  double FailedAt=-1.0;
+  FVector SpeakerPosition=FVector::ZeroVector;
+  FVector ListenerPosition=FVector::ZeroVector;
+ };
+ FObstructedContact ObstructedContacts[4]{};
  // Transient retry fairness for urgent news with no useful recipient.
  double LastUnroutableWarningAt=-1.0;
- FVector LastObstructedSocialPosition=FVector::ZeroVector;
- FVector LastObstructedListenerPosition=FVector::ZeroVector;
  FVector AuthoredHomeLocation = FVector::ZeroVector;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC") UStaticMeshComponent* Body;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC") FText DisplayName;
