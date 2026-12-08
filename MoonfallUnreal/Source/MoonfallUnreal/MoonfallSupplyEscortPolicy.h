@@ -29,6 +29,12 @@ namespace MoonfallSupplyEscort {
   return std::isfinite(Before)&&std::isfinite(After)&&Before>=0.0&&After>=0.0
       &&std::isfinite(MovedSq)&&MovedSq>1.0&&Before-After>1.0;
  }
+ // A normal road step is at most 75 horizontal units and 35 vertical.
+ // A small numerical tolerance preserves swept movement at the boundary.
+ inline bool CreditableMove(double MovedSq,double Height) {
+  return std::isfinite(MovedSq)&&MovedSq>=0.0&&MovedSq<=76.0*76.0
+      &&std::isfinite(Height)&&std::abs(Height)<=36.0;
+ }
  inline bool Arrived(double Distance,double Height) {
   return std::isfinite(Distance)&&Distance>=0.0&&Distance<=40.0
       &&std::isfinite(Height)&&std::abs(Height)<=150.0;
