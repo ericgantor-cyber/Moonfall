@@ -8100,6 +8100,9 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
      || bCharacterStatsOpen || FocusedResident.IsValid()) return;
  if (!HasAuthority() || bWorldProgressSaveInProgress || bCharacterRacePageOpen
      || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
+ // Stop before allocating candidate arrays when paused or no longer the local pawn.
+ if (GetWorld()->IsPaused() || UGameplayStatics::GetPlayerPawn(this,0)!=this
+     || (bAutoLootDispatch&&!bAutoLootEnabled)) return;
  // Only the isolated preview may collect its session-only grotto discoveries.
  if (bPersistentSaveWritesBlocked) {
   if (bSpellBookOpen || bQuestLogOpen) return;
@@ -8118,7 +8121,8 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
         ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen
         ||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
         ||bCharacterProfessionsPageOpen||bSpellBookOpen||bQuestLogOpen
-        ||(bAutoLootDispatch&&!bWaterSwimming)) break;
+        ||ClaimWorld->IsPaused()||UGameplayStatics::GetPlayerPawn(this,0)!=this
+        ||(bAutoLootDispatch&&(!bWaterSwimming||!bAutoLootEnabled))) break;
     if (auto* Chest=Candidate.Get(); IsValid(Chest)&&!Chest->IsActorBeingDestroyed())
      Chest->TryClaim(this,!bAutoLootDispatch);
    }
@@ -8150,7 +8154,7 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
   const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Candidate->GetItemCode());
   if(!MoonfallEquipmentLayout::CanOperateFull(Candidate->GetItemCode(),MoonfallEquipmentLayout::ActiveSlotCount,
        MoonfallEquipmentLayout::EInventoryOperation::Equip))continue;
-  NearbyLoot.Add(FPickupCandidate{Candidate,{DistanceSq,Candidate->GetUniqueID()},{Item.Rarity,Item.Tier}});
+  NearbyLoot.Add(FPickupCandidate{Candidate,{DistanceSq,Candidate->GetUniqueID(),Delta.Z},{Item.Rarity,Item.Tier}});
  }
  // Automatic collection protects higher rarity loot when space is scarce;
  // manual collection remains nearest first. Snapshot before sorting; callbacks cannot invalidate
@@ -8161,15 +8165,16 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
   if(bQualityPriority)return MoonfallLootPickup::QualityBefore(A.Order,A.Quality,B.Order,B.Quality);
   return MoonfallLootPickup::Before(A.Order,B.Order);
  });
- UWorld* PickupWorld=GetWorld();
+ const TWeakObjectPtr<UWorld> PickupWorld=GetWorld();
  for (const FPickupCandidate& Candidate : NearbyLoot) {
-  if (!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=PickupWorld
+  if (!IsValid(this)||IsActorBeingDestroyed()||!PickupWorld.IsValid()||GetWorld()!=PickupWorld.Get()
       ||!GetWorld()||GetWorld()->IsPaused()||!FMath::IsFinite(Health)||Health<=0.f
       ||!HasAuthority()||bPersistentSaveWritesBlocked||bWorldProgressSaveInProgress||bWorldProgressLoadInProgress
       ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()
       ||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
       ||bCharacterProfessionsPageOpen||bSpellBookOpen||bQuestLogOpen
-      ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!HasBagRoom())break;
+      ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!HasBagRoom()
+      ||(bAutoLootDispatch&&!bAutoLootEnabled))break;
   // Rejected or blocked loot stays in the world; auto-equip is never triggered.
   if (AMoonfallGroundLoot* Loot=Candidate.Loot.Get();IsValid(Loot)) Loot->TryCollect();
  }

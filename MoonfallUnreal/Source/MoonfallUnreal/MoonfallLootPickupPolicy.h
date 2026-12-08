@@ -15,9 +15,11 @@ namespace MoonfallLootPickup {
   OutDistanceSq=DistanceSq;
   return true;
  }
- struct FOrder { double DistanceSq; unsigned Identity; };
+ // Keep the cylindrical reach contract separate from physical pickup order.
+ struct FOrder { double DistanceSq; unsigned Identity; double Height=0.0; };
  inline bool Valid(const FOrder& A) {
-  return std::isfinite(A.DistanceSq)&&A.DistanceSq>=0.0&&A.DistanceSq<=ReachXY*ReachXY;
+  return std::isfinite(A.DistanceSq)&&A.DistanceSq>=0.0&&A.DistanceSq<=ReachXY*ReachXY
+      &&std::isfinite(A.Height)&&std::abs(A.Height)<=ReachZ;
  }
  // Only automatic pickup with insufficient space changes priority. Manual
  // pickup and an unconstrained bag preserve nearest-first behavior.
@@ -29,7 +31,12 @@ namespace MoonfallLootPickup {
  inline bool Before(const FOrder& A,const FOrder& B) {
   const bool AV=Valid(A),BV=Valid(B);
   if(AV!=BV)return AV;
-  if(AV&&A.DistanceSq!=B.DistanceSq)return A.DistanceSq<B.DistanceSq;
+  if(AV){
+   // Validated components are bounded; adding vertical distance cannot overflow.
+   const double ASpatial=A.DistanceSq+A.Height*A.Height;
+   const double BSpatial=B.DistanceSq+B.Height*B.Height;
+   if(ASpatial!=BSpatial)return ASpatial<BSpatial;
+  }
   return A.Identity<B.Identity;
  }
  inline bool QualityBefore(const FOrder& A,const FQuality& AQ,const FOrder& B,const FQuality& BQ){

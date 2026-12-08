@@ -14,6 +14,13 @@ bool FMoonfallLootPickupOrderTest::RunTest(const FString& Parameters)
  for(int I=0;I<6;++I)TestEqual(TEXT("Deterministic pickup order"),Drops[I].Identity,Expected[I]);
  TestFalse(TEXT("Equal candidate never precedes itself"),Before(Drops[0],Drops[0]));
  TestFalse(TEXT("Beyond reach"),Valid({62501,3}));
+ TestFalse(TEXT("Beyond vertical reach"),Valid({0,3,150.01}));
+ TestFalse(TEXT("Invalid vertical position"),Valid({0,3,std::numeric_limits<double>::quiet_NaN()}));
+ TestTrue(TEXT("Cylindrical edge stays eligible"),Valid({62500,3,-150}));
+ TestTrue(TEXT("Same floor beats closer horizontal but higher drop"),Before({2500,9,0},{100,1,100}));
+ TestTrue(TEXT("Equal physical distance uses stable identity"),Before({2500,2,0},{0,9,-50}));
+ TestTrue(TEXT("Equal quality follows physical distance"),QualityBefore({2500,9,0},{3,20},{100,1,100},{3,20}));
+ TestTrue(TEXT("Scarce bag still prioritizes rarity"),QualityBefore({100,1,100},{5,1},{2500,9,0},{3,20}));
  TestTrue(TEXT("Automatic scarce bag prioritizes quality"),PrioritizeQuality(true,1,3));
  TestFalse(TEXT("Manual pickup retains distance"),PrioritizeQuality(false,1,3));
  TestFalse(TEXT("Enough capacity retains distance"),PrioritizeQuality(true,3,3));
