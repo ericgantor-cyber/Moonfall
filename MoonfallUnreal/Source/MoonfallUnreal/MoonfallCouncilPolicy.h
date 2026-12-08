@@ -131,8 +131,9 @@ inline constexpr CombatFamilyTone CombatTone(God Speaker,God Other,int History,F
 }
 inline constexpr const char* CombatFamilyLine(God Speaker,CombatFamilyTone T){
  if(!IsKnownGod(Speaker))return "";
- const int I=static_cast<int>(T)-2;
- if(I<0||I>=6)return "";
+ const int ToneIndex=static_cast<int>(T);
+ if(ToneIndex<2||ToneIndex>7)return "";
+ const int I=ToneIndex-2;
  constexpr const char* Lines[4][6]={
   {"The void remembers the wound.","The wound is closing.","My oath stands.","The void remembers that betrayal.","My kin will not stand alone.","Our paths have divided."},
   {"The eclipse bears that scar.","Even scars can heal.","By the moon, my oath stands.","I remember the broken promise.","My kin have my light.","Our family is divided."},
