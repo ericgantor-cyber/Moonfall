@@ -2852,6 +2852,21 @@ int main(){
         self.assertNotIn("CommitResidentCombatDamage(",splash)
         self.assertLess(splash.index("&&Block.GetActor()!=Extra)continue;"),splash.index("Extra->TakeSpellDamage(Damage)"))
 
+    def test_spell_splash_revalidates_encounter_and_only_counts_valid_damage(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        cast=hero.split("bool AMoonfallHeroPawn::TryCast(",1)[1].split(
+            "bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(",1)[0]
+        self.assertIn("!HasAuthority() || !GetWorld() || GetWorld()->IsPaused()",cast)
+        self.assertIn("!Enemy->HasLiveEncounterParent()",cast)
+        self.assertIn("MoonfallSpellBook::SameSplashEncounter(",cast)
+        self.assertIn("SplashEncounterOwner=Enemy->GetOwner()",cast)
+        self.assertEqual(cast.count("!ValidSplashTarget(Extra)"),2)
+        self.assertIn("!Extra->HasLiveEncounterParent()",cast)
+        splash=cast.split("// Secondary damage is resolved only after a paid, confirmed primary hit.",1)[1]
+        self.assertNotIn("SplashScale(School,AppliedCount++)",splash)
+        self.assertLess(splash.index("if(FMath::IsFinite(Damage)&&Damage>0.f)"),splash.index("++AppliedCount"))
+        self.assertLess(splash.index("++AppliedCount"),splash.index("Extra->TakeSpellDamage(Damage)"))
+
     def test_resident_melee_uses_protection_and_commits_morality_before_death(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
