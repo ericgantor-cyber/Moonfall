@@ -613,6 +613,16 @@ static_assert(!WeatherGuardPatrol(ERole::Guard,EWeather::Clear,true));
 static_assert(!WeatherGuardPatrol(ERole::Guard,EWeather::Snow,false));
 static_assert(WeatherGuardOffset(-65.f,true)==-32.5f&&WeatherGuardOffset(45.f,false)==45.f);
 static_assert(WeatherGuardStep(32.f,true)==16.f&&WeatherGuardStep(32.f,false)==32.f);
+// Try a shallow lateral detour after a blocked direct step, alternating
+// sides with a direct retry between detours. Never add another trace.
+constexpr int RoutineRetryCount(int Count){return Count<0?1:Count>=6?1:Count+1;}
+constexpr float RoutineRetryAngle(int Count,unsigned Hash){
+ if(Count<1||Count>6||Count%2==0)return 0.f;
+ const float Angle=Count==5?65.f:40.f;
+ const bool Left=((unsigned(Count/2)+Hash%2u)%2u)==0u;
+ return Left?Angle:-Angle;
+}
+static_assert(RoutineRetryAngle(1,0)==40.f&&RoutineRetryAngle(3,0)==-40.f);
 constexpr float RegionalRoutineStepLimit(ERegionalRoutine Routine){
  return Routine==ERegionalRoutine::CautiousWork?16.f:32.f;
 }
