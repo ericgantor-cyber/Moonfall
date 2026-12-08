@@ -800,6 +800,12 @@ public:
  TMap<FName,TObjectPtr<UNiagaraSystem>> PlayerMeleeImpactEffects;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
  float PlayerMeleeImpactLifetime=.75f;
+ // Keys use School.Outcome, e.g. Flame.Reaction, Frost.Kill, Restoration.Heal.
+ // Missing variants fall back to School.Hit (hostile) and existing school VFX.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
+ TMap<FName,TObjectPtr<USoundBase>> PlayerSpellContactSounds;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX")
+ TMap<FName,TObjectPtr<UNiagaraSystem>> PlayerSpellContactEffects;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Accessibility") float CombatTextScale = 1.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Accessibility") float BossWarningScale = 1.f;
  const MoonfallPerformance::FSnapshot& GetPerformanceAudit() const { return PerformanceAudit.Snapshot; }
@@ -1594,6 +1600,8 @@ private:
  bool bPublishingEnemyContactFeedback=false;
  void TryPlayCombatImpactSound(USoundBase* Sound,const FVector& Point,bool bImportant,float Now);
  void TryPlayPlayerMeleeFeedback(int32 Angle,const FVector& Point,float Damage,bool bCritical,bool bRiposte,bool bKill,bool bSecondary);
+ bool TryPlayPlayerSpellFeedback(int32 School,const FVector& Point,float Amount,float Multiplier,
+     bool bDual,bool bCritical,bool bRiposte,bool bReaction,bool bKill);
  bool bEquipmentCraftInProgress = false;
  bool bEquipBestInProgress = false;
  bool bTalentAllocationInProgress = false;
