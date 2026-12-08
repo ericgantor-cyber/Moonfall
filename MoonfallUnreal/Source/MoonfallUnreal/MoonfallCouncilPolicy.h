@@ -210,6 +210,29 @@ inline constexpr const char* TestimonySummary(int Mask,int History){
  if((Mask|History)==15)return "All surviving accounts heard. Missing testimony leaves the identities unresolved.";
  return "The sealed chronicle: accounts disagree. Seek the other living gods.";
 }
+// A single persistent cursor advances only after a successful relationship
+// transaction. Skipping unavailable pairs never advances a round twice.
+struct CouncilCursor {int Next=0,Round=0,Acknowledged=0;};
+inline constexpr bool ValidCouncilCursor(int V){return V>=0&&V<1152;}
+inline constexpr int PackCursor(CouncilCursor C){return C.Acknowledged*72+C.Round*6+C.Next;}
+inline constexpr CouncilCursor UnpackCursor(int V){
+ return ValidCouncilCursor(V)?CouncilCursor{V%6,(V/6)%12,V/72}:CouncilCursor{};
+}
+struct CouncilTurn {int PairId=-1,Round=0;CouncilCursor Next{};};
+inline constexpr CouncilTurn SelectCouncilTurn(CouncilCursor C,int AvailableMask,int History){
+ if(C.Next<0||C.Next>=6||C.Round<0||C.Round>=12||!ValidDefeatHistory(C.Acknowledged)
+    ||!ValidDefeatHistory(History)||AvailableMask<0||AvailableMask>63)return {};
+ for(int Offset=0;Offset<6;++Offset){
+  const int Position=C.Next+Offset,Index=Position%6;
+  if(!(AvailableMask&(1<<Index))||!Available(Pairs[Index],History))continue;
+  const int Round=(C.Round+Position/6)%12;
+  return {Index,Round,{(Index+1)%6,(Round+(Index==5?1:0))%12,History}};
+ }
+ return {};
+}
+inline constexpr bool HasNewCouncilLoss(CouncilCursor C,int History){
+ return ValidDefeatHistory(History)&&ValidDefeatHistory(C.Acknowledged)&&(History&~C.Acknowledged)!=0;
+}
 inline constexpr const char* EventName(FamilyEvent E){
  return E==FamilyEvent::Rivalry?"Family rivalry":E==FamilyEvent::Betrayal?"Broken promise":
  E==FamilyEvent::Reconciliation?"Reconciliation":E==FamilyEvent::Solidarity?"Family solidarity":
