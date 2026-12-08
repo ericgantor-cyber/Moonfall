@@ -788,6 +788,10 @@ public:
  TObjectPtr<USoundConcurrency> EnemyImpactConcurrency=nullptr;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX")
  TMap<FName,TObjectPtr<UNiagaraSystem>> EnemyImpactEffects;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
+ float EnemyImpactLifetime=.9f;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
+ float EnemyAmbientImpactLifetime=.45f;
  void TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Accessibility") float CombatTextScale = 1.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Accessibility") float BossWarningScale = 1.f;
@@ -1566,7 +1570,7 @@ private:
  void RestorePendingWorldEquipmentDrops();
  bool TryCast(int32 School, int32 Hand, float Multiplier);
  bool TryPlayAuthoredSpellImpact(int32 School, const FVector& Point, float Multiplier);
- bool TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier,bool bAmbientContact=false);
+ bool TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier,bool bAmbientContact=false,float LifetimeSeconds=2.f);
  struct FActiveSpellFX {
   TWeakObjectPtr<UNiagaraComponent> Component;
   FTimerHandle Cleanup;
