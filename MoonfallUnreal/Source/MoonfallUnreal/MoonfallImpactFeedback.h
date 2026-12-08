@@ -14,6 +14,13 @@ constexpr FSpellFXProfile SpellFXProfile(int Quality){
       :Quality==2?FSpellFXProfile{4,16,0.10f,2.f}
       :FSpellFXProfile{4,20,0.10f,2.f};
 }
+// Ambient enemy contacts may occupy at most one slot and must leave
+// room for an important enemy contact or a player spell. No live effect
+// is evicted, and every source remains subject to the shared quality cap.
+constexpr bool AllowSharedImpactFX(FSpellFXProfile P,int Active,int Ambient,bool bAmbientContact){
+ if(P.MaxActive<2||P.MaxActive>4||Active<0||Ambient<0||Ambient>Active||Active>=P.MaxActive)return false;
+ return !bAmbientContact||(Ambient==0&&Active<P.MaxActive-1);
+}
 inline bool AllowFallbackFX(float Now,float LastAt,FSpellFXProfile P){
  return std::isfinite(Now)&&Now>=0.f&&(!std::isfinite(LastAt)||Now<LastAt||Now-LastAt>=P.FallbackGap);
 }
