@@ -67,6 +67,25 @@ inline RecoveryPose SampleRecovery(God G,Move M,Outcome O,float Elapsed,bool Red
  P.Recoil*=Recoil[Index]*Timing.Recoil;
  return P;
 }
+// Only the resolved/cancelled cast's captured relic state can accent its
+// existing recovery. Each active channel decays with its original envelope;
+// no new motion is introduced after expiry or under reduced motion.
+inline RecoveryPose AccentRelicRecovery(God G,RecoveryPose P,bool Active,bool ReduceMotion){
+ if(ReduceMotion||!Moves(G))return {};
+ for(float V:{P.Release,P.Settle,P.Recoil})
+  if(!std::isfinite(V)||V<0.f||V>1.f)return {};
+ if(P.Recoil>0.f&&(P.Release>0.f||P.Settle>0.f))return {};
+ if(!Active)return P;
+ constexpr float Bias[4][3]={
+  {.18f,.10f,.14f}, // Z: release
+  {.12f,.20f,.10f}, // Nyra: settle
+  {.14f,.12f,.20f}, // Morvella: recoil
+  {.22f,.16f,.18f}  // Dom: release and recoil
+ };
+ const auto& B=Bias[static_cast<int>(G)-1];
+ const auto Accent=[](float V,float Gain){return V+Gain*V*(1.f-V);};
+ return {Accent(P.Release,B[0]),Accent(P.Settle,B[1]),Accent(P.Recoil,B[2])};
+}
 // Geometry-specific anticipation sequencing uses the committed windup clock.
 // Multipliers are bounded and never increase the original silhouette budget.
 struct ShapeTiming { float Brace=1.f, Reach=1.f, Sweep=1.f, Lift=1.f; };
