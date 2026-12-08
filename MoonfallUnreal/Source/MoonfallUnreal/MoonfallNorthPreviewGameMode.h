@@ -445,17 +445,24 @@ public:
   const int Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
   return GetOceanTrainingTarget(Recipe)>0&&NextRequirement(Track,GetProfessionActions(Track),GetDiscoveredProfessionRecipes())==NextRankNeed::Both;
  }
- int32 RecommendOceanFormula(int32 Recipe) const {
+ int32 RecommendOceanFormula(int32 Recipe,int32* PlannedQuantity=nullptr) const {
+  if(PlannedQuantity)*PlannedQuantity=0;
   using namespace MoonfallOceanCrafting;
   if(!Generated(Recipe))return -1;
   const int Family=FormulaFamily(Recipe),Rank=GetProfessionRank(ProfessionTrack(Recipe));
   const int Immediate=RecommendFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,GetFormulaDiscoveryMask(),GetOceanTrainingTarget(Recipe));
-  if(Immediate>=0||!GetWorld())return Immediate;
+  if(Immediate>=0){
+   if(PlannedQuantity)*PlannedQuantity=GetOceanRecommendedQuantity(Immediate,GetOceanRecipeQuote(Immediate));
+   return Immediate;
+  }
+  if(!GetWorld())return -1;
   const double Now=GetWorld()->GetTimeSeconds();
   const unsigned Discovered=GetFormulaDiscoveryMask();
-  const int Gatherable=RecommendGatherableFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,Now,Regions.Visited,Discovered);
+  const int Gatherable=RecommendGatherableFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,Now,Regions.Visited,Discovered,&Schools,GetOceanTrainingTarget(Recipe),PlannedQuantity);
   if(Gatherable>=0)return Gatherable;
-  return RecommendRenewingFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,Now,Regions.Visited,Discovered).Recipe;
+  const auto Renewal=RecommendRenewingFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,Now,Regions.Visited,Discovered,&Schools,GetOceanTrainingTarget(Recipe));
+  if(PlannedQuantity)*PlannedQuantity=Renewal.Quantity;
+  return Renewal.Recipe;
  }
  MoonfallOceanCrafting::FQuote GetOceanRecipeQuote(int32 Recipe) const {
   const int32 Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
