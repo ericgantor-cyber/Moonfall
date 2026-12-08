@@ -163,6 +163,9 @@ class GroundLootCollectionSafety(unittest.TestCase):
         mode=(SOURCE.parent / "MoonfallNorthPreviewGameMode.h").read_text(encoding="utf-8")
         collect=mode.split("bool CollectOceanResource(",1)[1].split("int32 GetFieldKitStock(",1)[0]
         self.assertNotIn("renewal %.0fs",collect)
+        self.assertNotIn("%.0fs renewal",collect)
+        self.assertIn('TEXT("%s used")',collect)
+        self.assertIn("Workshop.PlanFieldKit(Material,General,Specialty,bMastered)",collect)
         self.assertIn("NextWorkshop.UseFieldKit(Kit)",collect)
 
 if __name__ == "__main__":
