@@ -337,6 +337,21 @@ int main(){
   assert(RememberedEvent({50,80},M,Topic::Dispute,0,0,true)==FamilyEvent::Grief);
  }
  assert(!MoonfallCouncil::ValidFamilyMemory(-1)&&!MoonfallCouncil::ValidFamilyMemory(2020000));
+ // Family memory affects boss phase lore without changing encounter damage.
+ for(int A=1;A<=4;++A)for(int B=1;B<=4;++B)if(A!=B)
+ for(int H=0;H<16;++H)for(int Grudge=0;Grudge<=100;Grudge+=5)
+ for(int Trust=0;Trust<=100;Trust+=20)for(int Score=-100;Score<=100;Score+=20)
+ for(int Oath=0;Oath<2;++Oath)for(int Betrayal=0;Betrayal<2;++Betrayal){
+  using namespace MoonfallCouncil;
+  const auto Speaker=static_cast<God>(A),Other=static_cast<God>(B);
+  const auto Tone=CombatTone(Speaker,Other,H,{Score,Trust},{Betrayal,0,Grudge,Oath!=0});
+  if(HasDefeat(H,Other))assert(Tone==CombatFamilyTone::Mourning);
+  else if(Grudge>=35)assert(Tone==CombatFamilyTone::Grudge);
+  else if(Grudge>0)assert(Tone==CombatFamilyTone::Healing);
+  const char* Line=CombatFamilyLine(Speaker,Tone);
+  if(Tone==CombatFamilyTone::Recognition||Tone==CombatFamilyTone::Mourning)assert(Line[0]=='\0');
+  else assert(Line[0]!='\0');
+ }
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
