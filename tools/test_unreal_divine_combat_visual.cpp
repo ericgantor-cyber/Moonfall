@@ -68,6 +68,14 @@ int main(){
  assert(DomTactics(4).MeleeDamage>DomTactics(1).MeleeDamage);
  assert(DomTactics(4).MinMeleeTell>DomTactics(1).MinMeleeTell);
  assert(DomTactics(4).Recovery<DomTactics(1).Recovery);
+ // Dom's preset creates exactly one authoritative opponent; other
+ // presets retain all original clamped roster counts.
+ for(int Requested=-32;Requested<=32;++Requested)for(bool Authority:{false,true}){
+  assert(ArenaRosterCount(Requested,true,Authority)==(Requested>0&&Authority?1:0));
+  assert(ArenaRosterCount(Requested,false,Authority)==(Requested<=0?0:Requested>12?12:Requested));
+ }
+ assert(ArenaRosterCount(std::numeric_limits<int>::max(),true,true)==1);
+ assert(ArenaRosterCount(std::numeric_limits<int>::min(),true,true)==0);
  int Count=0;
  for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
   for(int I=0;I<(G==God::Dom?12:8);++I){
