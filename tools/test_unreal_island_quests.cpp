@@ -379,6 +379,13 @@ static void TestSpellSplashBalance(){
     static_assert(Splash(0).Cap==1&&Splash(4).Cap==2&&Splash(3).Cap==0);
     static_assert(SplashScale(0,1)==0.f&&SplashScale(4,2)==0.f);
     static_assert(SplashScale(-1,0)==0.f&&SplashScale(4,-1)==0.f);
+    for(int Primary=-1;Primary<=14;++Primary)
+     for(int Secondary=-1;Secondary<=14;++Secondary)
+      for(int Flags=0;Flags<8;++Flags){
+       const bool PD=(Flags&1)!=0,SD=(Flags&2)!=0,Owner=(Flags&4)!=0;
+       assert(SameSplashEncounter(PD,SD,Owner,Primary,Secondary)==
+          ((!PD&&!SD)||(PD&&SD&&Owner&&Primary>=0&&Primary<14&&Primary==Secondary)));
+      }
     unsigned Cases=0;
     for(int L=1;L<=100;++L){
         const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
