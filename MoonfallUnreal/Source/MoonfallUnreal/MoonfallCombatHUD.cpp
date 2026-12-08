@@ -1054,7 +1054,7 @@ void AMoonfallCombatHUD::DrawHUD()
   }
   TalentText(PathText,FLinearColor(0.78f,0.88f,0.83f),L+20.f,T+H-91.f,nullptr,
      W<760.f?0.60f:0.76f);
-  if(W>=760.f)TalentText(TEXT("Page: row | Home/End: tier | D-pad | Wheel"),
+  if(W>=760.f)TalentText(TEXT("Page: row | Home or End: tier | D-pad | Wheel"),
      FLinearColor(0.75f,0.74f,0.84f),L+W-330.f,T+87.f,nullptr,0.58f);
   const bool Arm=Hero->bTalentRespecArmed;
   TalentText(Arm?TEXT("Reset all talents? Enter/A: confirm   LT: cancel"):TEXT("K/ESC: close   Enter/A: spend   LT: reset"),
