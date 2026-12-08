@@ -885,6 +885,8 @@ public:
   UFUNCTION(BlueprintCallable, Category="Moonfall|Finishers") int32 RegisterFinisherKill(bool bShatterKill, bool bBossKill, FVector DefeatedLocation, AMoonfallEnemy* DefeatedEnemy);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnFinisherChain(int32 ChainStep, bool bShatterKill, bool bBossKill);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnContextualExecution(int32 Style, int32 WeaponStyle, FVector TargetLocation, float PresentationSeconds);
+ // Cosmetic contact signal; reduced-motion consumers must avoid motion effects.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnExecutionContact(int32 Style,int32 WeaponStyle,FVector TargetLocation,bool bBoss,bool bShatter,bool bReducedMotion);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Progression") void AwardExperience(int32 Amount);
  // Read-only preview progression, distinct from the equipment Mastery stat.
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetSkillMasteryXP(int32 SkillIndex) const;
