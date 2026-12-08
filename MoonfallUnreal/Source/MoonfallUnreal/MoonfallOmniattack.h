@@ -158,6 +158,29 @@ static_assert(Execution(2,0,true,true,false,true,true,1,100).DamageScale==1.f);
 static_assert(Execution(2,4,true,false,false,true,true,1,100).Style==0);
 static_assert(Execution(2,0,false,false,false,true,true,1,100).Style==0);
 static_assert(Execution(2,0,true,false,false,true,true,0,100).Style==0);
+// Five choreography profiles; weapon weight changes cadence, not combat recovery.
+struct FExecutionMotion { float Duration, Reach, Width, Impact, Recoil, Fall; };
+inline constexpr FExecutionMotion ExecutionMotion(int Style,int Weapon,bool Boss,bool Reduced) noexcept {
+ const float Weight=Weapon==1?1.10f:Weapon==3?0.83f:Weapon==2?0.90f:1.f;
+ const float Reach=Weapon==1?1.22f:Weapon==3?0.68f:Weapon==2?0.88f:1.f;
+ const float Base=Style==2?0.55f:Style==3?0.72f:Style==4?0.70f:Style==5?0.76f:0.65f;
+ const float Time=Boss?0.78f:Base*Weight;
+ return {Reduced?0.22f:(Time>0.84f?0.84f:Time),Reach,
+         Weapon==1?1.18f:Weapon==3?0.72f:1.f,
+         Style==5?0.48f:Style==2?0.28f:0.38f,
+         Style==2?14.f:Style==3?22.f:Style==5?10.f:18.f,
+         Style==5?78.f:Style==2?62.f:72.f};
+}
+inline bool CanReplayExecution(float Age,double MovementSquared,double TargetDistanceSquared) noexcept {
+ return std::isfinite(Age)&&Age>=0.f&&Age<=1.55f
+     &&std::isfinite(MovementSquared)&&MovementSquared>=0.0&&MovementSquared<=32400.0
+     &&std::isfinite(TargetDistanceSquared)&&TargetDistanceSquared>=0.0&&TargetDistanceSquared<=122500.0;
+}
+static_assert(ExecutionMotion(5,1,false,false).Duration<=0.84f);
+static_assert(ExecutionMotion(2,3,false,false).Duration<ExecutionMotion(2,1,false,false).Duration);
+static_assert(ExecutionMotion(1,3,false,false).Reach<ExecutionMotion(1,1,false,false).Reach);
+static_assert(ExecutionMotion(4,1,true,true).Duration==0.22f);
+static_assert(ExecutionMotion(5,0,true,false).Duration==0.78f);
 inline constexpr float CleaveFinisherScale(bool Finisher) noexcept {
  return Finisher?1.10f:1.f;
 }
