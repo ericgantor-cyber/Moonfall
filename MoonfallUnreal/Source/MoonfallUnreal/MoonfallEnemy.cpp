@@ -1491,7 +1491,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
      return;
     }
    if (AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0))) {
-    if (!IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
+    if (!IsValid(Hero) || Hero->IsActorBeingDestroyed()) { BeginFinisherDefeat(1); return; }
     DefeatAnimationStyle = FMath::Max(1, Hero->RegisterFinisherKill(bLastHitWasShatter, bBoss, GetActorLocation(), this));
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
         || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
@@ -1507,9 +1507,18 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
      Hero->AwardEnemyCoins(SpawnBalanceLevel,bElite,bBoss);
      Hero->SpawnGroundEquipmentDrop(bElite, bBoss, GetActorLocation());
     }
-   }
+   } else BeginFinisherDefeat(1);
    // Visible until the queued finisher plays or the finite fallback expires.
   }
+}
+
+bool AMoonfallEnemy::TryClaimFinisherReward()
+{
+ // Only the authoritative defeat transaction can award one finisher per enemy.
+ if(bFinisherRewardClaimed||!bResolvingDamage||!HasAuthority()||IsActorBeingDestroyed()
+     ||!GetWorld()||!FMath::IsFinite(Health)||Health>0.f)return false;
+ bFinisherRewardClaimed=true;
+ return true;
 }
 
 void AMoonfallEnemy::BeginFinisherDefeat(int32 Style)
