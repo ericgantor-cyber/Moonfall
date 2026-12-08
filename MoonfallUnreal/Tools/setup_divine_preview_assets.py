@@ -42,7 +42,12 @@ def catalog():
 def validate_catalog(wings, aura, flame):
     if tuple(p[0] for p in wings.PROFILES) != WINGS:
         raise RuntimeError("Wing catalog differs from native paths")
-    if tuple(p[0] for p in aura.PROFILES) != FORMS or aura.PROFILES != flame.PROFILES:
+    # Generators need the same unique named assets and colors, not the
+    # native phase order. FORMS alone controls phase mapping in this report.
+    aura_profiles = dict(aura.PROFILES)
+    flame_profiles = dict(flame.PROFILES)
+    if (len(aura.PROFILES) != len(FORMS) or len(flame.PROFILES) != len(FORMS)
+            or set(aura_profiles) != set(FORMS) or aura_profiles != flame_profiles):
         raise RuntimeError("Divine material catalogs differ from native paths")
     if wings.PACKAGE != ORNAMENTS or aura.PACKAGE != AURA or flame.PACKAGE != AURA:
         raise RuntimeError("Unexpected generator package")
