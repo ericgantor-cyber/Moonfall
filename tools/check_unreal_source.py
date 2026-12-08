@@ -9287,5 +9287,26 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                 self.assertIn(reset, before)
 
 
+    def test_core_respawn_blocks_recursive_and_partial_restore_callbacks(self):
+        respawn = self.hero_cpp.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1].split("\n}", 1)[0]
+        entry = respawn.split(";", 1)[0]
+        for flag in ("bRespawnInProgress", "bWorldProgressSaveInProgress",
+                     "bWorldProgressLoadInProgress", "bResolvingCombatAction",
+                     "bEquipmentCraftInProgress", "bTalentAllocationInProgress",
+                     "bEquipBestInProgress", "bMerchantSaleInProgress"):
+            self.assertIn(flag, entry)
+        self.assertIn("bool bRespawnInProgress = false;", self.hero_h)
+        self.assertLess(respawn.index("TGuardValue<bool> RespawnGuard"),
+                        respawn.index("ReleaseBackpackPointer();"))
+        for reset in ("SwordBuffer.Clear();", "DodgeBuffer.Clear();",
+                      "BufferedDodgeDirection = FVector::ZeroVector;"):
+            self.assertLess(respawn.index(reset), respawn.index("LoadWorldProgress()"))
+        fallback = respawn.split("if (!LoadWorldProgress())", 1)[1]
+        for callback in ("TeleportTo(RespawnCheckpointLocation", "RestoreSafeSpawnLocation()",
+                         "OnHealthChanged(Health, MaxHealth);"):
+            self.assertLess(fallback.index("TGuardValue<bool> FallbackRestoreGuard"),
+                            fallback.index(callback))
+
+
 if __name__ == "__main__":
     unittest.main()
