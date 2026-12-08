@@ -78,6 +78,14 @@ int main() {
  if (!queue.Queue(16.85f,17.f)) return 48;
  if (queue.Consume(16.90f,17.05f,true) || !queue.HasPending()) return 49;
  if (!queue.Consume(17.06f,17.05f,true)) return 50; // Valid within original lifetime.
+ if (!queue.Queue(17.85f,18.f)) return 51;
+ if (!queue.RetainForRecovery(17.90f,18.f)) return 52;
+ if (queue.RetainForRecovery(17.91f,18.5f) || queue.HasPending()) return 53;
+ if (queue.RetainForRecovery(17.92f,18.f)) return 54;
+ if (!queue.Queue(18.85f,19.f)) return 55;
+ if (queue.RetainForRecovery(18.90f,nan) || queue.HasPending()) return 56;
+ if (!queue.Queue(19.85f,20.f)) return 57;
+ if (queue.RetainForRecovery(19.90f,19.8f) || queue.HasPending()) return 58;
  return 0;
 }
 """
