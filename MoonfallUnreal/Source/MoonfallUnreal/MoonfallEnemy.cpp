@@ -1430,6 +1430,11 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   }
   if (Health <= 0.0f) {
+   // Record the actual resolved defeat before optional presentation callbacks.
+   if(IsConfirmedDivineDefeat()){
+    if(auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));IsValid(Hero))
+     Hero->RecordDivineDefeat(this);
+   }
    RefreshDivineWings(false);
    RefreshDivineEmbers(false,true);
    RefreshDivineTrails(false,true);
@@ -3431,6 +3436,24 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  }
 }
 
+bool AMoonfallEnemy::IsConfirmedDivineDefeat() const
+{
+ if(!bBoss||!bResolvingDamage||!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()
+    ||!FMath::IsFinite(Health)||Health!=0.f
+    ||ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+    ||ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice"))))return false;
+ return MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),
+    ActorHasTag(FName(TEXT("MoonfallDomEncounter"))))!=MoonfallDivineAbilities::God::None;
+}
+FText AMoonfallEnemy::GetDivinePhaseLoreForHero(const AMoonfallHeroPawn* Hero) const
+{
+ if(!bBoss||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()
+    ||!FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed())return FText::GetEmpty();
+ using namespace MoonfallDivineAbilities;
+ const auto Speaker=EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),
+    ActorHasTag(FName(TEXT("MoonfallDomEncounter"))));
+ return FText::FromString(UTF8_TO_TCHAR(PhaseLore(Speaker,BossPhase,Hero->GetDivineDefeatHistory())));
+}
 bool AMoonfallEnemy::KnowsDivineGod(FName OtherGodId) const
 {
  if(!bBoss)return false;
