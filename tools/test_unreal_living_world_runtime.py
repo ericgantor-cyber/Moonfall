@@ -2085,6 +2085,12 @@ int main(){
         self.assertIn("ResolveFailedSupplyRoute();",guard)
         self.assertIn("return;",guard)
         self.assertLess(move.index("CreditableMove("),move.index("AwardSupplyEscortCoins("))
+        self.assertLess(move.index("if(World->IsPaused())return;"),move.index("CreditableMove("))
+        self.assertIn("RoadStallCount(ActiveSupplyStalls,bForward,bArrived)",move)
+        self.assertIn("RetryRoadDetour(ActiveSupplyStalls)",move)
+        self.assertIn("Trader->NextFollowerPathAt=Now+5.f;",move)
+        self.assertIn('TEXT("REROUTING")',mode)
+        self.assertEqual(move.split("if (MoonfallLivingSimulation::ShouldRetireAmbient",1)[0].count("AdvanceFollowerToward("),0)
 
     def test_moving_supply_delivery_uses_existing_ambient_slot(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
