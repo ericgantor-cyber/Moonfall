@@ -57,7 +57,13 @@ int main() {
  assert(!RecordSageDiscovery(Memory,0,0,5.f,false));
  assert(!RecordSageDiscovery(Memory,3,1,5.f,true));
  assert(!RecordSageDiscovery(Memory,-1,0,5.f,true));
- assert(!RecordSageDiscovery(Memory,0,7,5.f,true));
+ assert(!RecordSageDiscovery(Memory,0,11,5.f,true));
+ { unsigned Extra=0; for(int R=7;R<=10;++R){
+    assert(SageReactionBit(R)==0);
+    unsigned Fresh=0; assert(RecordSageDiscovery(Fresh,0,R,5.f,true));
+    assert(Fresh==SageSchoolBit(0));
+    assert(!RecordSageDiscovery(Extra,3,R,5.f,true));
+ } }
  assert(!RecordSageDiscovery(Memory,0,0,std::numeric_limits<float>::infinity(),true));
  for(int I=0;I<6;++I){
   assert(RecordSageDiscovery(Memory,I,0,1.f,true));
