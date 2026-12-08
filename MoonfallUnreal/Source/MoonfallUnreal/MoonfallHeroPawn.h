@@ -151,6 +151,16 @@ struct FMoonfallWeaponMontageSet
  TArray<TObjectPtr<UAnimMontage>> AngleMontages;
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
  TArray<TObjectPtr<UAnimMontage>> FinisherAngleMontages;
+ // Five confirmed execution slots (cross, counter, sweep, spin, overhead).
+ // Unlike angle montages, these only play after a verified defeat.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<UAnimMontage>> ExecutionMontages;
+ // Alternate five slots for a different take on each confirmed execution.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<UAnimMontage>> AlternateExecutionMontages;
+ // Optional authored contact sounds indexed by the same five execution styles.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<USoundBase>> ExecutionImpactSounds;
  // Optional: six schools each for left, right and dual casts. Null slots
  // retain the existing hero presentation and never affect combat timing.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
@@ -727,6 +737,8 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Combat") void RewardPerfectDodge();
  // Returns true only when this specific attack consumed the perfect-dodge window.
  bool TryRewardPerfectDodge();
+ // Native committed melee attackers alone can grant a target-bound execution opening.
+ void RegisterDodgeExecutionOpening(AMoonfallEnemy* Attacker);
  UFUNCTION(BlueprintPure, Category="Moonfall|Combat") float GetParryCounterRemaining() const;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Combat") bool bGuarding = false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Combat") float GuardBrokenUntil = 0.f;
@@ -813,6 +825,10 @@ public:
  void TalentPointerClick();
  // Every takedown plays native five-style choreography; authored montages layer over it.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Finishers") TArray<TObjectPtr<UAnimMontage>> FinisherMontages;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TArray<TObjectPtr<USoundBase>> FinisherImpactSounds;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TObjectPtr<USoundBase> BossFinisherImpactSound=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TObjectPtr<USoundBase> ShatterFinisherImpactSound=nullptr;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Finishers|Audio", meta=(ClampMin="0.0",ClampMax="1.0")) float FinisherImpactVolume=0.75f;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Finishers", meta=(ClampMin="0.5", ClampMax="10.0")) float FinisherChainWindowSeconds = 4.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Finishers") int32 FinisherChainCount = 0;
  // Total kills in the current uninterrupted chain, independent of the capped
@@ -868,6 +884,7 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat", meta=(ClampMin="60.0", ClampMax="350.0")) float MeleeAttackRange = 225.f;
   UFUNCTION(BlueprintCallable, Category="Moonfall|Finishers") int32 RegisterFinisherKill(bool bShatterKill, bool bBossKill, FVector DefeatedLocation, AMoonfallEnemy* DefeatedEnemy);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnFinisherChain(int32 ChainStep, bool bShatterKill, bool bBossKill);
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnContextualExecution(int32 Style, int32 WeaponStyle, FVector TargetLocation, float PresentationSeconds);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Progression") void AwardExperience(int32 Amount);
  // Read-only preview progression, distinct from the equipment Mastery stat.
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetSkillMasteryXP(int32 SkillIndex) const;
@@ -1324,6 +1341,20 @@ private:
  float RacePowerActiveUntil = 0.f;
  UPROPERTY(VisibleAnywhere) USpringArmComponent* CameraBoom;
  UPROPERTY(VisibleAnywhere) UCameraComponent* FollowCamera;
+ // Scoped primary contact only: incidental or secondary kills cannot inherit the style.
+ TWeakObjectPtr<AMoonfallEnemy> ContextualFinisherTarget;
+ int32 ContextualFinisherStyle = 0;
+ int32 ContextualFinisherWeapon = INDEX_NONE;
+ int32 NativeFinisherWeapon = INDEX_NONE;
+ float NativeFinisherDuration = 0.78f;
+ bool bExecutionImpactPlayed = true;
+ void PlayExecutionImpactCue();
+ TWeakObjectPtr<UAnimMontage> ActiveExecutionMontage;
+ uint32 ExecutionPresentationEpoch = 0;
+ bool ExecutionAlternateNext[40] = {};
+ int32 NativeFinisherWeaponCode = INDEX_NONE;
+ void CancelExecutionPresentation();
+ bool IsFinisherPresentationBlocked() const;
  float LastFinisherKillAt = -100.f;
  float NativeFinisherStartedAt = -100.f;
  FVector NativeFinisherTarget = FVector::ZeroVector;
@@ -1337,12 +1368,17 @@ private:
   FVector Target = FVector::ZeroVector;
   TWeakObjectPtr<AMoonfallEnemy> Enemy;
   int32 Style = 1;
+  int32 ChainStep = 1;
+  int32 WeaponStyle = INDEX_NONE;
+  int32 WeaponCode = INDEX_NONE;
+  float RequestedAt = -1.f;
+  FVector RequestedOrigin = FVector::ZeroVector;
   bool bShatter = false;
   bool bBoss = false;
  };
  TArray<FPendingFinisher> PendingFinishers;
  static constexpr int32 MaxPendingFinishers = 8;
- void StartFinisherPresentation(int32 ChainStep, bool bShatterKill, bool bBossKill, const FVector& DefeatedLocation, AMoonfallEnemy* DefeatedEnemy);
+ void StartFinisherPresentation(const FPendingFinisher& Pending);
  UPROPERTY(VisibleAnywhere, Category="Moonfall|Finishers") UStaticMeshComponent* FinisherSlashA = nullptr;
  UPROPERTY(VisibleAnywhere, Category="Moonfall|Finishers") UStaticMeshComponent* FinisherSlashB = nullptr;
  UPROPERTY(VisibleAnywhere, Category="Moonfall|Finishers") UPointLightComponent* FinisherFlash = nullptr;
@@ -1392,6 +1428,8 @@ private:
  float DamageImmunityUntil = 0.f;
  float PerfectDodgeWindowUntil = -1.f;
  float LastPerfectDodgeRewardAt = -100.f;
+ TWeakObjectPtr<AMoonfallEnemy> DodgeExecutionTarget;
+ float DodgeExecutionUntil = -1.f;
  float ImpactCameraOffset = 0.f;
  float LastOffensiveImpactAt = -100.f;
  // Prevent synchronous cosmetic callbacks from recursively resolving attacks.

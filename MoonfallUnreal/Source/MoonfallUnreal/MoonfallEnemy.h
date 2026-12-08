@@ -348,8 +348,12 @@ private:
  float NextPostureBreakAllowedAt = 0.f;
  float DefeatAnimationStartedAt = -100.f;
  FVector DefeatAnimationOrigin = FVector::ZeroVector;
+ FRotator DefeatBodyRotation = FRotator::ZeroRotator;
+ FVector DefeatBodyLocation = FVector::ZeroVector;
  int32 DefeatAnimationStyle = 1;
  bool bDefeatAnimationShatter = false;
+ bool bFinisherRewardClaimed = false;
+ int32 DefeatExecutionWeapon = INDEX_NONE;
  void TickDefeatAnimation(float DeltaSeconds);
  // One bounded counter-sweep opportunity after a successful elite parry.
  MoonfallEliteTactics::DefenseMemory LearnedDefense;
@@ -436,6 +440,8 @@ public:
  int32 NextDamageHistorySlot = 0;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat") float Health = 80.f;
  UFUNCTION(BlueprintCallable, Category="Combat") void BeginFinisherDefeat(int32 Style);
+ bool TryClaimFinisherReward();
+ void SetFinisherDefeatWeapon(int32 WeaponStyle);
  UFUNCTION(BlueprintCallable, Category="Combat") void TakeSpellDamage(float Amount);
  // Native arcane primary hit; legacy Blueprint and melee APIs remain unchanged.
  void TakeArcaneDispelDamage(float Amount);

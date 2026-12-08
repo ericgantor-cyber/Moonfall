@@ -35,9 +35,12 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertTrue(posture.rsplit("OnPostureChanged(Posture, MaxPosture);", 1)[1].lstrip().startswith(guard))
         defeat = self.enemy.split("void AMoonfallEnemy::TickDefeatAnimation", 1)[1].split(
             "bool AMoonfallEnemy::HasLiveEncounterParent", 1)[0]
-        self.assertLess(defeat.index("DefeatAnimationOrigin.ContainsNaN()"), defeat.index("SetActorLocation("))
-        self.assertTrue(defeat.split("SetActorLocation(DefeatAnimationOrigin + Offset, false);", 1)[1].lstrip().startswith(
+        self.assertNotIn("SetActorLocation(", defeat)
+        self.assertNotIn("SetRelativeScale3D(", defeat)
+        self.assertLess(defeat.index("(DefeatBodyLocation+Offset).ContainsNaN()"), defeat.index("Body->SetRelativeRotation(Pose);"))
+        self.assertTrue(defeat.split("Body->SetRelativeRotation(Pose);", 1)[1].lstrip().startswith(
             "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsValid(Body))return;"))
+        self.assertIn("Body->SetRelativeLocation(DefeatBodyLocation+Offset);", defeat)
 
     def test_injury_interrupts_buffer_only_for_actual_health_loss(self):
         damage = self.hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(

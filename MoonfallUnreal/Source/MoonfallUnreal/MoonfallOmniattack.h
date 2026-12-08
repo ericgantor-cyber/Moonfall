@@ -136,6 +136,109 @@ inline constexpr int CrowdPreference(const FCrowd& C) noexcept {
 inline constexpr bool ComboFinisher(int IncomingStage,bool Connected) noexcept {
  return Connected&&(IncomingStage==3||IncomingStage==7||IncomingStage==11);
 }
+// Contextual executions only affect a confirmed primary blade contact.
+struct FExecution { int Style; float DamageScale; };
+inline constexpr FExecution Execution(int Angle,int Weapon,bool Eligible,bool Boss,bool Elite,
+                                     bool Exposed,bool Counter,float Health,float Maximum) noexcept {
+ if(!Eligible||Angle<0||Angle>3||!(Weapon==0||Weapon==1||Weapon==2||Weapon==3||Weapon==6)
+    ||!(Health>0.f)||!(Maximum>0.f)||Health>Maximum
+    ||!(Health<=3.402823466e38F)||!(Maximum<=3.402823466e38F))return {0,1.f};
+ // Directional lethal hits retain their angle even without an earned opening.
+ const int Direction=Angle==0?5:Angle==1?1:Angle==2?3:4;
+ if(Boss)return {5,1.f};
+ if(Counter&&!Elite&&Health<=Maximum*0.18f)return {2,1.50f};
+ if(Exposed&&Health<=Maximum*(Elite?0.10f:0.18f))return {5,Elite?1.20f:1.35f};
+ return {Counter?2:Direction,1.f};
+}
+static_assert(Execution(0,0,true,false,false,false,false,10,100).Style==5);
+static_assert(Execution(1,0,true,false,false,false,true,18,100).DamageScale==1.50f);
+static_assert(Execution(1,0,true,false,false,false,true,19,100).DamageScale==1.f);
+static_assert(Execution(2,0,true,false,true,true,false,10,100).DamageScale==1.20f);
+static_assert(Execution(2,0,true,true,false,true,true,1,100).DamageScale==1.f);
+static_assert(Execution(2,4,true,false,false,true,true,1,100).Style==0);
+static_assert(Execution(2,0,false,false,false,true,true,1,100).Style==0);
+static_assert(Execution(2,0,true,false,false,true,true,0,100).Style==0);
+// A verified dodge is a separate, attacker-bound opening. Never stack it
+// with a parry or posture bonus, and never amplify a boss strike.
+inline constexpr FExecution DodgeExecution(FExecution Base,bool Dodge,bool Boss,bool Elite,
+                                           bool Counter,float Health,float Maximum) noexcept {
+ if(Base.Style==0||!Dodge||Boss||Counter||Base.DamageScale>1.f
+    ||!(Health>0.f)||!(Maximum>0.f)||Health>Maximum
+    ||!(Maximum<=3.402823466e38F))return Base;
+ return {4,Health<=Maximum*(Elite?0.10f:0.22f)?(Elite?1.15f:1.30f):1.f};
+}
+inline bool DodgeExecutionReady(float Now,float Until,bool SameTarget) noexcept {
+ return SameTarget&&std::isfinite(Now)&&std::isfinite(Until)&&Now>=0.f
+     &&Until>=Now&&Until-Now<=1.25f;
+}
+static_assert(DodgeExecution({1,1.f},true,false,false,false,22,100).DamageScale==1.30f);
+static_assert(DodgeExecution({1,1.f},true,false,false,false,23,100).DamageScale==1.f);
+static_assert(DodgeExecution({1,1.f},true,false,true,false,10,100).DamageScale==1.15f);
+static_assert(DodgeExecution({5,1.f},true,true,false,false,1,100).Style==5);
+static_assert(DodgeExecution({2,1.50f},true,false,false,true,1,100).DamageScale==1.50f);
+static_assert(DodgeExecution({0,1.f},true,false,false,false,1,100).Style==0);
+// Five choreography profiles; weapon weight changes cadence, not combat recovery.
+struct FExecutionMotion { float Duration, Reach, Width, Impact, Recoil, Fall; };
+inline constexpr FExecutionMotion ExecutionMotion(int Style,int Weapon,bool Boss,bool Reduced) noexcept {
+ const float Weight=Weapon==1?1.10f:Weapon==3?0.83f:Weapon==2?0.90f:1.f;
+ const float Reach=Weapon==1?1.22f:Weapon==3?0.68f:Weapon==2?0.88f:1.f;
+ const float Base=Style==2?0.55f:Style==3?0.72f:Style==4?0.70f:Style==5?0.76f:0.65f;
+ const float Time=Boss?0.78f:Base*Weight;
+ return {Reduced?0.22f:(Time>0.84f?0.84f:Time),Reach,
+         Weapon==1?1.18f:Weapon==3?0.72f:1.f,
+         Style==5?0.48f:Style==2?0.28f:0.38f,
+         Style==2?14.f:Style==3?22.f:Style==5?10.f:18.f,
+         Style==5?78.f:Style==2?62.f:72.f};
+}
+// Shared impact clock keeps the weapon flash and victim recoil on the same beat.
+inline constexpr float ExecutionClamp01(float V) noexcept {return V<0.f?0.f:V>1.f?1.f:V;}
+inline constexpr float ExecutionImpactSeconds(int Style,int Weapon,bool Boss) noexcept {
+ const auto Motion=ExecutionMotion(Style,Weapon,Boss,false);
+ return Motion.Duration*Motion.Impact;
+}
+inline float ExecutionContact(float Age,float Impact,float Width) noexcept {
+ if(!std::isfinite(Age)||!std::isfinite(Impact)||!std::isfinite(Width)||Width<=0.f||Age<0.f)return 0.f;
+ return ExecutionClamp01(1.f-std::abs(Age-Impact)/Width);
+}
+inline float ExecutionCollapse(float Age,float Impact,float End) noexcept {
+ if(!std::isfinite(Age)||!std::isfinite(Impact)||!std::isfinite(End)||End<=Impact)return 0.f;
+ const float T=ExecutionClamp01((Age-Impact)/(End-Impact));
+ return T*T*(3.f-2.f*T);
+}
+static_assert(ExecutionImpactSeconds(2,3,false)<ExecutionImpactSeconds(2,1,false));
+static_assert(ExecutionImpactSeconds(5,0,true)>0.f);
+// Cosmetic one-shot contact: ignore late frames instead of replaying stale sound.
+inline bool ExecutionCueDue(float Age,float Duration,float Impact,bool AlreadyPlayed) noexcept {
+ return !AlreadyPlayed&&std::isfinite(Age)&&std::isfinite(Duration)&&std::isfinite(Impact)
+    &&Duration>0.f&&Impact>=0.f&&Impact<=1.f&&Age>=Duration*Impact&&Age<=Duration;
+}
+inline constexpr float ExecutionSoundPitch(int Weapon,bool Boss) noexcept {
+ return Boss?0.86f:Weapon==1?0.88f:Weapon==3?1.14f:Weapon==2?1.07f:1.f;
+}
+static_assert(ExecutionSoundPitch(1,false)<ExecutionSoundPitch(3,false));
+static_assert(ExecutionSoundPitch(3,true)==0.86f);
+// Stable per-weapon/style slots allow alternating takes even between kill chains.
+inline constexpr int ExecutionVariantCount=WeaponStyleCount*5;
+inline constexpr int ExecutionVariantSlot(int Weapon,int Style) noexcept {
+ return Weapon>=0&&Weapon<WeaponStyleCount&&Style>=1&&Style<=5?Weapon*5+Style-1:-1;
+}
+inline bool ExecutionTravelSafe(double MovementSquared) noexcept {
+ return std::isfinite(MovementSquared)&&MovementSquared>=0.0&&MovementSquared<=14400.0;
+}
+static_assert(ExecutionVariantSlot(0,1)==0);
+static_assert(ExecutionVariantSlot(7,5)==ExecutionVariantCount-1);
+static_assert(ExecutionVariantSlot(-1,1)==-1);
+static_assert(ExecutionVariantSlot(0,6)==-1);
+inline bool CanReplayExecution(float Age,double MovementSquared,double TargetDistanceSquared) noexcept {
+ return std::isfinite(Age)&&Age>=0.f&&Age<=1.55f
+     &&std::isfinite(MovementSquared)&&MovementSquared>=0.0&&MovementSquared<=32400.0
+     &&std::isfinite(TargetDistanceSquared)&&TargetDistanceSquared>=0.0&&TargetDistanceSquared<=122500.0;
+}
+static_assert(ExecutionMotion(5,1,false,false).Duration<=0.84f);
+static_assert(ExecutionMotion(2,3,false,false).Duration<ExecutionMotion(2,1,false,false).Duration);
+static_assert(ExecutionMotion(1,3,false,false).Reach<ExecutionMotion(1,1,false,false).Reach);
+static_assert(ExecutionMotion(4,1,true,true).Duration==0.22f);
+static_assert(ExecutionMotion(5,0,true,false).Duration==0.78f);
 inline constexpr float CleaveFinisherScale(bool Finisher) noexcept {
  return Finisher?1.10f:1.f;
 }
