@@ -4234,11 +4234,13 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
      ||Point.ContainsNaN()||GetActorLocation().ContainsNaN()
      ||FVector::DistSquared(GetActorLocation(),Point)>FMath::Square(2200.0))return;
  if(Outcome!=FName(TEXT("Hit"))&&Outcome!=FName(TEXT("Parry"))&&Outcome!=FName(TEXT("Dodge"))
-     &&Outcome!=FName(TEXT("Cover"))&&Outcome!=FName(TEXT("Miss"))&&Outcome!=FName(TEXT("NoDamage")))return;
+     &&Outcome!=FName(TEXT("Cover"))&&Outcome!=FName(TEXT("Miss"))&&Outcome!=FName(TEXT("NoDamage"))
+     &&Outcome!=FName(TEXT("Guard"))&&Outcome!=FName(TEXT("GuardBreak")))return;
  TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
  UWorld* const FeedbackWorld=GetWorld();
  const float Now=FeedbackWorld->GetTimeSeconds();
- const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"));
+ const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"))
+     ||Outcome==FName(TEXT("Guard"))||Outcome==FName(TEXT("GuardBreak"));
  if(const auto* Sound=EnemyImpactSounds.Find(Outcome))
   TryPlayCombatImpactSound(Sound->Get(),Point,bImportant,Now);
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!IsValid(FeedbackWorld)||FeedbackWorld->IsPaused()
@@ -5979,6 +5981,11 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
    && Now < RacePowerActiveUntil;
  const float ArmoredDamage = bApplyingDrowningDamage ? Amount : Amount * (1.f - ArmorMitigation) * (bRacialWard ? 0.85f : 1.f);
  float DamageAfterGuard = ArmoredDamage;
+ const TWeakObjectPtr<UWorld> DefenseWorld=GetWorld();
+ const uint32 DefenseEpoch=SpellFXEpoch;
+ const FVector DefensePoint=GetActorLocation()+FVector::UpVector*65.f;
+ float ConfirmedBlocked=0.f;
+ bool bConfirmedGuardBreak=false;
  // Enemy attacks must come from the front 150-degree guard cone.
  // Older environment damage with no provided origin retains its guard behavior.
  // Guard follows the hero mesh/actor facing, not the orbiting camera.
@@ -6034,6 +6041,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   } else {
    DamageAfterGuard *= 0.4f;
   }
+  ConfirmedBlocked=ArmoredDamage-DamageAfterGuard;
   OnGuardImpact(ArmoredDamage - DamageAfterGuard, bPerfectParry);
   // Blueprint feedback may synchronously defeat or destroy the defending pawn.
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
@@ -6042,9 +6050,13 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
    OnDirectionalGuardImpact(GuardAngle, bPerfectParry);
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
       || !FMath::IsFinite(Health) || Health <= 0.f) return;
-  if (Stamina < GuardStaminaCost) BreakGuard();
+  if (Stamina < GuardStaminaCost && bGuarding) {
+   bConfirmedGuardBreak=true;
+   BreakGuard();
+  }
  } else if (!bIncomingDamageDodgeOnly && bGuarding && bFrontAttack) {
   // Insufficient stamina breaks guard without granting free damage reduction.
+  bConfirmedGuardBreak=true;
   BreakGuard();
  }
  // Defense callbacks may synchronously defeat or destroy the hero.
@@ -6140,6 +6152,12 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  // Impact feedback may destroy the pawn or replace it during a transition.
  if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())
   OnHealthChanged(Health, MaxHealth);
+ // Publish optional defensive contact only after the damage transaction.
+ // No damage changes, extra parry/dodge publication, or cue on respawn.
+ const auto GuardCue=MoonfallAttackOutcome::GuardCue(ConfirmedBlocked,bPerfectParry,bConfirmedGuardBreak);
+ if(GuardCue!=MoonfallAttackOutcome::EGuardCue::None&&IsValid(this)&&!IsActorBeingDestroyed()
+     &&DefenseWorld.IsValid()&&GetWorld()==DefenseWorld.Get()&&DefenseEpoch==SpellFXEpoch)
+  TryPlayEnemyContactFeedback(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::GuardCueName(GuardCue))),DefensePoint);
 }
 
 
