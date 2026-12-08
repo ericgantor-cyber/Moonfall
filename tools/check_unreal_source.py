@@ -9484,5 +9484,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("OnHealthChanged(Health, MaxHealth);\n   " + guard, tick)
 
 
+    def test_core_air_guide_reuses_scratch_and_validates_targets(self):
+        guide = self.hero_cpp.split("void AMoonfallHeroPawn::RefreshAirPocketGuide()", 1)[1].split("\n}", 1)[0]
+        query = "OverlapMultiByObjectType(AirPocketOverlapScratch"
+        self.assertLess(guide.index("AirPocketOverlapScratch.Reset();"), guide.index(query))
+        self.assertIn("AirPocketOverlapScratch.Reset();", guide.split(query, 1)[1])
+        self.assertIn("TArray<FGuideCandidate,TInlineAllocator<8>>", guide)
+        self.assertIn("TWeakObjectPtr<AMoonfallAirPocket> Pocket;", guide)
+        self.assertIn("Pocket->GetWorld()!=World", guide)
+        self.assertIn("GetPhysicsVolume()!=Volume", guide)
+        self.assertIn("MoonfallWaterRules::GuidePriority(Edge,Pocket==PreviousGuide)", guide)
+        self.assertIn("FMath::Min(Candidates.Num(),8)", guide)
+        self.assertLess(guide.index("Candidates.Sort("), guide.index("LineTraceSingleByChannel"))
+        self.assertIn("!Candidate.Pocket.IsValid()", guide)
+
+
 if __name__ == "__main__":
     unittest.main()
