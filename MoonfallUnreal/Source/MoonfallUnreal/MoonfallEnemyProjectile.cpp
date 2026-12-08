@@ -134,8 +134,11 @@ void AMoonfallEnemyProjectile::HandleComponentHit(UPrimitiveComponent* HitCompon
  bResolved=true;
  if((!OtherActor||OtherActor!=IntendedHero.Get())&&OtherActor!=SourceEnemy.Get()
      &&!Hit.ImpactPoint.ContainsNaN()&&!Hit.ImpactNormal.ContainsNaN()
-     &&!Hit.ImpactNormal.IsNearlyZero()&&CanPublishFlightFeedback())
+     &&!Hit.ImpactNormal.IsNearlyZero()&&CanPublishFlightFeedback()){
   OnProjectileBlocked(Hit.ImpactPoint,Hit.ImpactNormal);
+  if(CanPublishFlightFeedback())
+   if(auto* Viewer=IntendedHero.Get();IsValid(Viewer))Viewer->TryPlayEnemyContactFeedback(FName(TEXT("Cover")),Hit.ImpactPoint);
+ }
  if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
 }
 
@@ -222,6 +225,8 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
   if(IsValid(this)&&!IsActorBeingDestroyed()&&ImpactWorld.IsValid()&&GetWorld()==ImpactWorld.Get()
       &&GetNetMode()!=NM_DedicatedServer)
    OnProjectileContactResolved(FName(TEXT("Dodge")),0.f,ImpactPoint);
+  if(CanPublishFlightFeedback())
+   if(auto* Viewer=IntendedHero.Get();IsValid(Viewer))Viewer->TryPlayEnemyContactFeedback(FName(TEXT("Dodge")),ImpactPoint);
   if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
   return;
  }
@@ -244,6 +249,9 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
      &&GetNetMode()!=NM_DedicatedServer)
   OnProjectileContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),
       Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,ImpactPoint);
+ if(CanPublishFlightFeedback())
+  if(auto* Viewer=IntendedHero.Get();IsValid(Viewer))
+   Viewer->TryPlayEnemyContactFeedback(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),ImpactPoint);
  if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
 }
 
@@ -253,6 +261,8 @@ void AMoonfallEnemyProjectile::LifeSpanExpired()
   bResolved=true;
   const FVector EndPoint=GetActorLocation();
   if(!EndPoint.ContainsNaN()&&CanPublishFlightFeedback())OnProjectileExpired(EndPoint);
+  if(!EndPoint.ContainsNaN()&&CanPublishFlightFeedback())
+   if(auto* Viewer=IntendedHero.Get();IsValid(Viewer))Viewer->TryPlayEnemyContactFeedback(FName(TEXT("Miss")),EndPoint);
  }
  if(IsValid(this)&&!IsActorBeingDestroyed())Super::LifeSpanExpired();
 }
