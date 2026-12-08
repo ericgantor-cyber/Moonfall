@@ -5209,10 +5209,10 @@ bool AMoonfallHeroPawn::HasCustomPlayerPhysique() const {
 bool AMoonfallHeroPawn::CanTrainPlayerPhysique() const {
  return HasAuthority() && HasCustomPlayerPhysique() && GetWorld() && !GetWorld()->IsPaused()
      && !IsActorBeingDestroyed() && bWorldProgressInitialized && !bWorldProgressLoadInProgress
-     && !bPersistentSaveWritesBlocked && FMath::IsFinite(Health) && Health>0.f
+     && !bWorldProgressSaveInProgress && !bPersistentSaveWritesBlocked && FMath::IsFinite(Health) && Health>0.f
      && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen
      && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
-     && !bSpellBookOpen && !bQuestLogOpen && !bResidentContextOpen && !FocusedResident.IsValid();
+     && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen && !bResidentContextOpen && !FocusedResident.IsValid();
 }
 FString AMoonfallHeroPawn::GetPlayerPhysiqueSummary() const {
  if(!HasCustomPlayerPhysique())return FString();
@@ -5274,23 +5274,29 @@ void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component,bo
  if(!IsValid(Component))return;
  const USkeletalMesh* Asset=Component->GetSkeletalMeshAsset();
  if(!IsValid(Asset))return;
- const FName Whole(TEXT("MF_PlayerMuscle")),Upper(TEXT("MF_PlayerUpperBody")),
+ static const FName Whole(TEXT("MF_PlayerMuscle")),Upper(TEXT("MF_PlayerUpperBody")),
      Core(TEXT("MF_PlayerCore")),Legs(TEXT("MF_PlayerLegs")),
      Conditioning(TEXT("MF_PlayerConditioning"));
- const bool bRegional=Asset->FindMorphTarget(Upper)&&Asset->FindMorphTarget(Core)&&Asset->FindMorphTarget(Legs);
- const bool bUseWhole=MoonfallPhysique::UseWholeBody(bRegional,Asset->FindMorphTarget(Whole)!=nullptr);
- const auto Apply=[&](FName Name,float Weight){
-  if(Asset->FindMorphTarget(Name))Component->SetMorphTarget(Name,MoonfallPhysique::Sanitize(Weight));
+ // Resolve each morph once per application; mesh swaps still read the live asset.
+ const bool bHasWhole=Asset->FindMorphTarget(Whole)!=nullptr;
+ const bool bHasUpper=Asset->FindMorphTarget(Upper)!=nullptr;
+ const bool bHasCore=Asset->FindMorphTarget(Core)!=nullptr;
+ const bool bHasLegs=Asset->FindMorphTarget(Legs)!=nullptr;
+ const bool bHasConditioning=Asset->FindMorphTarget(Conditioning)!=nullptr;
+ const bool bRegional=bHasUpper&&bHasCore&&bHasLegs;
+ const bool bUseWhole=MoonfallPhysique::UseWholeBody(bRegional,bHasWhole);
+ const auto Apply=[&](FName Name,bool bPresent,float Weight){
+  if(bPresent)Component->SetMorphTarget(Name,MoonfallPhysique::Sanitize(Weight));
  };
  const float U=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[0]:PlayerUpperBody;
  const float C=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[1]:PlayerCore;
  const float L=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[2]:PlayerLegs;
  const float E=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[3]:PlayerConditioning;
- Apply(Whole,bUseWhole?MoonfallPhysique::WholeBody(U,C,L):0.f);
- Apply(Upper,bUseWhole?0.f:U);
- Apply(Core,bUseWhole?0.f:C);
- Apply(Legs,bUseWhole?0.f:L);
- Apply(Conditioning,E);
+ Apply(Whole,bHasWhole,bUseWhole?MoonfallPhysique::WholeBody(U,C,L):0.f);
+ Apply(Upper,bHasUpper,bUseWhole?0.f:U);
+ Apply(Core,bHasCore,bUseWhole?0.f:C);
+ Apply(Legs,bHasLegs,bUseWhole?0.f:L);
+ Apply(Conditioning,bHasConditioning,E);
 }
 bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Preview) const {
  if(!HasPlayerPhysiqueVisuals()||!IsValid(Preview)||Preview==GetMesh()
@@ -5341,7 +5347,7 @@ void AMoonfallHeroPawn::RefreshPlayerPhysique() {
   }
 }
 void AMoonfallHeroPawn::TickPhysiquePresentation(float DeltaSeconds){
- if(!bPhysiquePresentationInitialized||!IsValid(GetMesh()->GetSkeletalMeshAsset()))return;
+ if(!bPhysiquePresentationInitialized||!IsValid(GetMesh())||!IsValid(GetMesh()->GetSkeletalMeshAsset()))return;
  const float Target[]={PlayerUpperBody,PlayerCore,PlayerLegs,PlayerConditioning};
  bool bNeedsBlend=false;
  for(int32 I=0;I<4;++I)
@@ -5355,6 +5361,7 @@ void AMoonfallHeroPawn::TickPhysiquePresentation(float DeltaSeconds){
   return;
  }
  if(!FMath::IsFinite(DeltaSeconds)||DeltaSeconds<=0.f)return;
+ if(!FMath::IsFinite(PhysiqueVisualSeconds)||PhysiqueVisualSeconds<0.f)PhysiqueVisualSeconds=0.f;
  PhysiqueVisualSeconds+=FMath::Min(DeltaSeconds,0.25f);
  // At most ten presentation updates per second. No actor/component search here.
  if(PhysiqueVisualSeconds<0.1f)return;
@@ -5409,7 +5416,7 @@ void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
      ||(IsValid(GetMesh()->GetSkeletalMeshAsset())
         &&MoonfallPhysique::VisualRefreshDue(Now,NextPhysiqueArmorRefreshAt)))RefreshPlayerPhysique();
  TickPhysiquePresentation(DeltaSeconds);
- if(!CanTrainPlayerPhysique()||!GetCharacterMovement()){
+ if(!CanTrainPlayerPhysique()||!IsValid(GetCharacterMovement())){
   for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;return;
  }
  const FVector V=GetVelocity(), Input=GetLastMovementInputVector();

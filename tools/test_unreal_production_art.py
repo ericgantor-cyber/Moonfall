@@ -1810,6 +1810,15 @@ class ProductionArtTests(unittest.TestCase):
         morphs = pawn.split("void AMoonfallHeroPawn::ApplyPhysiqueMorphs(", 1)[1].split(
             "bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[0]
         self.assertEqual(morphs.count("!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique["), 4)
+        self.assertEqual(morphs.count("Asset->FindMorphTarget("), 5)
+        self.assertIn("static const FName Whole", morphs)
+        for name in ("Whole", "Upper", "Core", "Legs", "Conditioning"):
+            self.assertIn(f"Apply({name},bHas{name},", morphs)
+        self.assertIn("bHasUpper&&bHasCore&&bHasLegs", morphs)
+        self.assertIn("UseWholeBody(bRegional,bHasWhole)", morphs)
+        training = pawn.split("bool AMoonfallHeroPawn::CanTrainPlayerPhysique()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("!bWorldProgressSaveInProgress", training)
+        self.assertIn("!bCharacterProfessionsPageOpen", training)
         animation_snapshot = pawn.split("bool AMoonfallHeroPawn::GetPlayerPhysiquePresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::ApplyPhysiqueMorphs(", 1)[0]
         self.assertIn("UpperBody=Core=Legs=Conditioning=0.f;", animation_snapshot)
@@ -1890,6 +1899,9 @@ class ProductionArtTests(unittest.TestCase):
         presentation = pawn.split("void AMoonfallHeroPawn::TickPhysiquePresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[0]
         self.assertIn("PhysiqueVisualSeconds<0.1f", presentation)
+        self.assertIn("!IsValid(GetMesh())", presentation)
+        self.assertLess(presentation.index("!FMath::IsFinite(PhysiqueVisualSeconds)"), presentation.index("PhysiqueVisualSeconds+="))
+        self.assertIn("!IsValid(GetCharacterMovement())", tick)
         self.assertIn("MoonfallPhysique::BlendVisual", presentation)
         armor = pawn.split("static bool IsCompatiblePhysiqueArmor(", 1)[1].split(
             "void AMoonfallHeroPawn::RefreshPlayerPhysique()", 1)[0]
