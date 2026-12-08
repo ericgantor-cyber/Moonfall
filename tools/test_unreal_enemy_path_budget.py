@@ -415,9 +415,23 @@ class EnemyPathBudgetTests(unittest.TestCase):
         self.assertLess(scan.index("Other->GetWorld()!=GetWorld()"), scan.index("++ConsideredAllies;"))
         self.assertIn("SupportCandidate=Other;", scan)
         self.assertIn("WardCandidate=Other;", scan)
-        commit = scan.split("||SupportBlock.GetActor()==SupportCandidate)){", 1)[1].split("LockedSupportTarget=SupportCandidate;", 1)[0]
+        support = scan.split("// Prefer healing critical allies; fall back",1)[1].split(
+            "// Alternate quick strikes",1)[0]
+        self.assertIn("Choice<2", support)
+        self.assertIn("Candidate=bChooseWard?WardCandidate:SupportCandidate", support)
+        self.assertEqual(support.count("LineTraceSingleByChannel("),1)
+        trace = support.index("LineTraceSingleByChannel(")
+        for token in ("Candidate->GetWorld()==GetWorld()", "Candidate->GetOwner()==GetOwner()",
+                      "Candidate->DungeonChamberIndex==DungeonChamberIndex", "EncounterBoss.Get()==Candidate->EncounterBoss.Get()",
+                      "Aim.ContainsNaN()", "CastOrigin.ContainsNaN()", "FVector::DistSquared2D(CastOrigin,Aim)",
+                      "FMath::Abs(CastOrigin.Z-Aim.Z)>100.0"):
+            self.assertLess(support.index(token),trace)
+        commit = support.split("||SupportBlock.GetActor()==Candidate){",1)[1].split("LockedSupportTarget=Candidate;",1)[0]
         self.assertIn("!IsValid(this)", commit)
-        self.assertIn("SupportCandidate->GetWorld()!=GetWorld()", commit)
+        self.assertIn("!CanSupportCandidate()", commit)
+        self.assertIn("Candidate->GetActorLocation()!=Aim", commit)
+        self.assertIn("SupportAttemptsUsed>=MoonfallPackTactics::SupportAttempts", commit)
+        self.assertLess(trace,support.index("++SupportAttemptsUsed"))
         resolve = tick.split("||Block.GetActor()==Target){", 1)[1].split("if(bWasWard)OnSupportWardResolved", 1)[0]
         for guard in ("Target->GetWorld()==GetWorld()", "Target->GetOwner()==GetOwner()",
                       "Target->DungeonChamberIndex==DungeonChamberIndex", "EncounterBoss.Get()==Target->EncounterBoss.Get()"):
