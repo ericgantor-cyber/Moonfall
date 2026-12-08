@@ -4191,6 +4191,8 @@ bool AMoonfallHeroPawn::ReadyRightHandSpell(int32 School)
  RightSpell = School;
  SageTechniques[1]=0;
  SwordBuffer.Clear();
+ DodgeBuffer.Clear();
+ BufferedDodgeDirection = FVector::ZeroVector;
  bRightHandSpellReadied = true;
  if (GConfig) {
   GConfig->SetBool(TEXT("Moonfall.Gameplay"), TEXT("RightHandSpellReadied"), true, GGameUserSettingsIni);
@@ -4209,6 +4211,8 @@ void AMoonfallHeroPawn::ReadyRightHandWeapon()
      || bAtlasOpen || bResidentContextOpen) return;
  // Changing the equipped hand must not inherit a queued old sword swing.
  SwordBuffer.Clear();
+ DodgeBuffer.Clear();
+ BufferedDodgeDirection = FVector::ZeroVector;
  bRightHandSpellReadied = false;
  if (GConfig) {
   GConfig->SetBool(TEXT("Moonfall.Gameplay"), TEXT("RightHandSpellReadied"), false, GGameUserSettingsIni);
@@ -5099,7 +5103,9 @@ void AMoonfallHeroPawn::ControllerRightStickRelease()
 void AMoonfallHeroPawn::BeginGuard()
 {
 
- if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bResolvingCombatAction || bCharacterStatsOpen || bCharacterRacePageOpen
+     || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen
      || bEquipmentCraftInProgress || bTalentAllocationInProgress
      || bOptionsOpen || bInventoryOpen || bAtlasOpen || Health <= 0.f || !FMath::IsFinite(Health) || bResidentContextOpen || !GetWorld() || bGuarding
      // Do not stack a fresh parry window on top of dodge invulnerability.
@@ -5478,7 +5484,11 @@ void AMoonfallHeroPawn::RewardPerfectDodge() {
 
 bool AMoonfallHeroPawn::TryRewardPerfectDodge() {
  // Rewards are earned only during live gameplay, not behind paused overlays.
- if (!GetWorld() || Health <= 0.f || bOptionsOpen || bInventoryOpen
+ if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bEquipmentCraftInProgress || bTalentAllocationInProgress || bCharacterStatsOpen
+     || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen
+     || bSpellBookOpen || bQuestLogOpen
+     || Health <= 0.f || bOptionsOpen || bInventoryOpen
      || !FMath::IsFinite(Health) || bAtlasOpen || bTalentWebOpen
      || bResidentContextOpen || FocusedResident.IsValid()) return false;
  const float Now = GetWorld()->GetTimeSeconds();
