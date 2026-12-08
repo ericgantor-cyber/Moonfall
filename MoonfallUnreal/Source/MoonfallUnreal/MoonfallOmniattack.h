@@ -307,6 +307,15 @@ inline unsigned ReachMask(float Range,float Forward,float SideSquared,float Targ
  }
  return Mask;
 }
+// Keep the prior confirmed opponent's reach authoritative when available.
+// Otherwise combine advisory estimates from the already queried crowd.
+inline constexpr unsigned ContextReachMask(unsigned Prior,unsigned Crowd) noexcept {
+ const unsigned Known=Prior&15u;
+ return Known?Known:Crowd&15u;
+}
+static_assert(ContextReachMask(2u,13u)==2u);
+static_assert(ContextReachMask(0u,13u)==13u);
+static_assert(ContextReachMask(16u,32u)==0u);
 inline int Next(FFlow& Flow, unsigned Roll, int Avoid = -1, int Prefer = -1, unsigned Reachable=0) noexcept {
  // Reject impossible bit masks and step counts rather than entering a stuck bag.
  if ((Flow.Remaining & 0xf0u) != 0 || Flow.Step < 0 || Flow.Step > 4
