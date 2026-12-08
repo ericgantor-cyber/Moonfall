@@ -19,7 +19,7 @@ namespace MoonfallFishingCastPolicy
  inline bool PreferSchool(double DistanceSq,unsigned VolumeId,int School,
                           double BestDistance,unsigned BestVolumeId,int BestSchool) {
   if(!std::isfinite(DistanceSq)||DistanceSq<0.0||MoonfallFishing::SchoolSpecies(School)<0) return false;
-  if(BestSchool<0) return true;
+  if(MoonfallFishing::SchoolSpecies(BestSchool)<0||!std::isfinite(BestDistance)||BestDistance<0.0) return true;
   if(DistanceSq!=BestDistance) return DistanceSq<BestDistance;
   if(VolumeId!=BestVolumeId) return VolumeId<BestVolumeId;
   return School<BestSchool;
