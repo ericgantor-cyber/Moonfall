@@ -29,6 +29,12 @@ namespace MoonfallSupplyEscort {
   return std::isfinite(Before)&&std::isfinite(After)&&Before>=0.0&&After>=0.0
       &&std::isfinite(MovedSq)&&MovedSq>1.0&&Before-After>1.0;
  }
+ // Only the director's swept move may advance a pending delivery.
+ // Allow tiny transform noise, but not displacement between travel pulses.
+ inline bool ContinuousPosition(double DistanceSq,double Height){
+  return std::isfinite(DistanceSq)&&DistanceSq>=0.0&&DistanceSq<=1.0
+      &&std::isfinite(Height)&&std::abs(Height)<=1.0;
+ }
  // A normal road step is at most 75 horizontal units and 35 vertical.
  // A small numerical tolerance preserves swept movement at the boundary.
  inline bool CreditableMove(double MovedSq,double Height) {
