@@ -158,7 +158,46 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
   PickupDetailA->SetRelativeRotation(FRotator(0.f,0.f,45.f));
   PickupDetailB->SetRelativeLocation(FVector(0.f,0.f,46.f));
   PickupDetailB->SetRelativeScale3D(FVector(0.16f,0.10f,0.06f));
- } else if (Slot == 1 || (Slot >= 4 && Slot <= 7) || Slot == 10 || Slot == 11 || Slot == 12) {
+ } else if (Slot == 4) {
+  // Paired pauldrons with a narrow connecting yoke.
+  if (GearCube) PickupMesh->SetStaticMesh(GearCube);
+  PickupMesh->SetRelativeLocation(FVector(0.f,0.f,65.f));
+  PickupMesh->SetRelativeScale3D(FVector(0.52f,0.12f,0.09f));
+  PickupDetailA->SetRelativeLocation(FVector(-30.f,0.f,59.f));
+  PickupDetailA->SetRelativeScale3D(FVector(0.28f,0.32f,0.25f));
+  PickupDetailA->SetRelativeRotation(FRotator(0.f,0.f,-22.f));
+  PickupDetailB->SetRelativeLocation(FVector(30.f,0.f,59.f));
+  PickupDetailB->SetRelativeScale3D(FVector(0.28f,0.32f,0.25f));
+  PickupDetailB->SetRelativeRotation(FRotator(0.f,0.f,22.f));
+ } else if (Slot == 5) {
+  // A single gauntlet: palm, angled thumb and protective cuff.
+  if (GearCube) PickupMesh->SetStaticMesh(GearCube);
+  PickupMesh->SetRelativeLocation(FVector(0.f,0.f,61.f));
+  PickupMesh->SetRelativeScale3D(FVector(0.23f,0.13f,0.38f));
+  PickupDetailA->SetRelativeLocation(FVector(16.f,0.f,52.f));
+  PickupDetailA->SetRelativeScale3D(FVector(0.10f,0.12f,0.21f));
+  PickupDetailA->SetRelativeRotation(FRotator(0.f,0.f,-32.f));
+  PickupDetailB->SetRelativeLocation(FVector(0.f,0.f,38.f));
+  PickupDetailB->SetRelativeScale3D(FVector(0.30f,0.19f,0.12f));
+ } else if (Slot == 6) {
+  // Two greaves hanging from a waist plate, with a visible central gap.
+  if (GearCube) PickupMesh->SetStaticMesh(GearCube);
+  PickupMesh->SetRelativeLocation(FVector(0.f,0.f,80.f));
+  PickupMesh->SetRelativeScale3D(FVector(0.47f,0.22f,0.18f));
+  PickupDetailA->SetRelativeLocation(FVector(-15.f,0.f,47.f));
+  PickupDetailA->SetRelativeScale3D(FVector(0.19f,0.19f,0.52f));
+  PickupDetailB->SetRelativeLocation(FVector(15.f,0.f,47.f));
+  PickupDetailB->SetRelativeScale3D(FVector(0.19f,0.19f,0.52f));
+ } else if (Slot == 7) {
+  // A boot in profile: upright shaft, projecting toe and broad sole.
+  if (GearCube) PickupMesh->SetStaticMesh(GearCube);
+  PickupMesh->SetRelativeLocation(FVector(-9.f,0.f,57.f));
+  PickupMesh->SetRelativeScale3D(FVector(0.22f,0.22f,0.43f));
+  PickupDetailA->SetRelativeLocation(FVector(9.f,0.f,35.f));
+  PickupDetailA->SetRelativeScale3D(FVector(0.44f,0.24f,0.17f));
+  PickupDetailB->SetRelativeLocation(FVector(9.f,0.f,24.f));
+  PickupDetailB->SetRelativeScale3D(FVector(0.48f,0.27f,0.06f));
+ } else if (Slot == 1 || Slot == 10 || Slot == 11 || Slot == 12) {
   // Broad armor silhouette for chest and future armor pieces.
   if (GearCube) PickupMesh->SetStaticMesh(GearCube);
   PickupMesh->SetRelativeLocation(FVector(0.f,0.f,49.f));
@@ -219,8 +258,12 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
  PickupDetailB->SetHiddenInGame(bUsingProductionMesh || !IsValid(PickupDetailB->GetStaticMesh()));
  // Rarity changes beacon width/height, while text remains the accessible cue.
  const float BeaconWidth = 0.08f + 0.012f * Rarity;
- RarityBeacon->SetRelativeScale3D(FVector(BeaconWidth,BeaconWidth,
-   1.25f + 0.11f * Rarity));
+ const float BeaconHeight = 1.25f + 0.11f * Rarity;
+ RarityBeacon->SetRelativeScale3D(FVector(BeaconWidth,BeaconWidth,BeaconHeight));
+ // Keep the label above the tallest tier-scaled silhouette, and the
+ // beam above the label. BasicShapes cylinder is 100 units tall.
+ ItemLabel->SetRelativeLocation(FVector(0.f,0.f,136.f));
+ RarityBeacon->SetRelativeLocation(FVector(0.f,0.f,168.f + 50.f * BeaconHeight));
  const TCHAR* SlotNames[] = {TEXT("Weapon"), TEXT("Armor"), TEXT("Accessory"),
    TEXT("Head"), TEXT("Shoulders"), TEXT("Hands"), TEXT("Legs"), TEXT("Feet"), TEXT("Ring"),
    TEXT("Neck"), TEXT("Back"), TEXT("Wrists"), TEXT("Waist"), TEXT("Ring"), TEXT("Trinket"), TEXT("Off-hand"),
