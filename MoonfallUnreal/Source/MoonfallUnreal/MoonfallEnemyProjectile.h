@@ -9,6 +9,7 @@ class UPointLightComponent;
 class UProjectileMovementComponent;
 class AMoonfallEnemy;
 class AMoonfallHeroPawn;
+class AController;
 
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallEnemyProjectile : public AActor
@@ -31,6 +32,8 @@ private:
  UProjectileMovementComponent* ProjectileMovement = nullptr;
  TWeakObjectPtr<AMoonfallEnemy> SourceEnemy;
  TWeakObjectPtr<AMoonfallHeroPawn> IntendedHero;
+ TWeakObjectPtr<AController> IntendedController;
+ FVector FlightDirection=FVector::ZeroVector;
  float Damage = 1.f;
  bool bResolved = false;
  UFUNCTION()
