@@ -752,6 +752,8 @@ public:
  bool ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation);
  // Reports only the health mutation caused by this specific sourced hit.
  bool ApplyMoonfallDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage);
+ bool ApplyMoonfallDodgeOnlyDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage);
+ bool ApplyDirectionalSwordDamageFromMeasured(float Amount,const FVector& SourceLocation,int32 Angle,float& ActualDamage);
  bool ApplyDirectionalSwordDamageFrom(float Amount, const FVector& SourceLocation, int32 Angle);
  // Explicit dodge-only boss hit, preserving the normal attack API.
  bool ApplyMoonfallDodgeOnlyDamageFrom(float Amount, const FVector& SourceLocation);
