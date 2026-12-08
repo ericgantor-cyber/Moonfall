@@ -1,6 +1,7 @@
 // Portable C++17 tests for pure living-world RPG policy.
 // No Unreal headers, actors, save files, UI, or player state are involved.
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallLivingWorldRules.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRomancePolicy.h"
 #include <cassert>
 #include <iostream>
 
@@ -85,6 +86,27 @@ int main() {
     assert(W::ApplyCouncilDelta(99,10) == 100);
     assert(W::ApplyCouncilDelta(-99,-10) == -100);
 
+    // Every invalid/unverified story event must preserve the ledger.
+    namespace R = MoonfallRomance;
+    R::StoryCatalog catalog{};
+    catalog.Events[0]={R::StoryKind::SharedActivity,0};
+    catalog.Events[1]={R::StoryKind::Date,R::EventBit(1)};
+    R::Ledger initial{{R::Stage::None,50},0};
+    for(unsigned id=0;id<130;++id){
+        auto l=R::ApplyStory(initial,catalog,id,R::Accepted,false);
+        assert(l.Consumed==0&&l.Relationship.Attraction==50);
+    }
+    auto l=R::ApplyStory(initial,catalog,1,R::Accepted,true);
+    l=R::ApplyStory(l,catalog,2,R::Accepted,true);
+    assert(l.Relationship.Current==R::Stage::Dating&&l.Consumed==3);
+    for(unsigned id=0;id<130;++id){
+        const auto replay=R::ApplyStory(l,catalog,id,R::Accepted,true);
+        assert(replay.Consumed==3&&replay.Relationship.Attraction==65);
+    }
+    R::Ledger restored{};
+    assert(R::RestoreStory(R::Encode(l),catalog,restored));
+    assert(!R::RestoreStory({1,1,65,2},catalog,restored));
+    assert(restored.Consumed==3&&restored.Relationship.Current==R::Stage::Dating);
     std::cout << "MOONFALL PORTABLE LIVING WORLD RULES PASS" << std::endl;
     return 0;
 }
