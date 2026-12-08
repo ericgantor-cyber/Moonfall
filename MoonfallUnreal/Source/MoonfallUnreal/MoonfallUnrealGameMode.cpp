@@ -75,7 +75,7 @@ void AMoonfallUnrealGameMode::NotifySupplyCaravanHit(const AMoonfallHeroPawn* He
   RegionalPressure[ActiveSupplyRegion]=MoonfallLivingSimulation::ClampPressure(RegionalPressure[ActiveSupplyRegion]+4);
   RegionalTradeStrain[ActiveSupplyRegion]=MoonfallLivingSimulation::TradeStrainAfterRaid(RegionalTradeStrain[ActiveSupplyRegion]);
  }
- ActiveSupplyRegion=INDEX_NONE;bActiveSupplyRelief=false;ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;ActiveSupplyStalls=0;
+ ActiveSupplyRegion=INDEX_NONE;bActiveSupplyRelief=false;ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyVerifiedPosition=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;ActiveSupplyStalls=0;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;SupplyEscortLastNearbyAt=-1.f;
  Trader->LivingIntent=TEXT("Caravan attacked");
 }
@@ -88,7 +88,7 @@ void AMoonfallUnrealGameMode::ResolveFailedSupplyRoute(){
  bActiveSupplyRelief=false;
  if(FailedRegion>=0&&FailedRegion<DungeonZoneCount)
   RegionalTradeStrain[FailedRegion]=MoonfallLivingSimulation::TradeStrainAfterFailure(RegionalTradeStrain[FailedRegion],bRelief);
- ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;ActiveSupplyStalls=0;
+ ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyVerifiedPosition=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;ActiveSupplyStalls=0;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;SupplyEscortLastNearbyAt=-1.f;
 }
 bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const {
@@ -96,7 +96,9 @@ bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(const AMoonfallWorldNPC* Trad
    &&ActiveAmbientEncounter.Get()==Trader&&Trader->GetWorld()==GetWorld()
    &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&GetWorld()
    &&!SupplyEscortOwner.IsValid()&&!ActiveSupplyDestination.ContainsNaN()
-   &&!Trader->GetActorLocation().ContainsNaN()
+   &&!Trader->GetActorLocation().ContainsNaN()&&!ActiveSupplyVerifiedPosition.ContainsNaN()
+   &&MoonfallSupplyEscort::ContinuousPosition(FVector::DistSquared2D(Trader->GetActorLocation(),ActiveSupplyVerifiedPosition),
+      Trader->GetActorLocation().Z-ActiveSupplyVerifiedPosition.Z)
    &&MoonfallSupplyEscort::FeasibleOffer(GetWorld()->GetTimeSeconds(),ActiveAmbientExpiresAt,
       FVector::Dist2D(Trader->GetActorLocation(),ActiveSupplyDestination));
 }
@@ -1282,6 +1284,15 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      Trader->LivingIntent=TEXT("Caravan abandoned");
     }
    }
+   // Movement outside the director's verified step cannot earn delivery credit.
+   if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount){
+    const FVector Position=Active->GetActorLocation();
+    if(Position.ContainsNaN()||ActiveSupplyVerifiedPosition.ContainsNaN()
+       ||!MoonfallSupplyEscort::ContinuousPosition(FVector::DistSquared2D(Position,ActiveSupplyVerifiedPosition),
+          Position.Z-ActiveSupplyVerifiedPosition.Z)){
+     ResolveFailedSupplyRoute();
+    }
+   }
    if(SupplyEscortOwner.IsValid()){
     const bool bNear=bHeroReady&&SupplyEscortOwner.Get()==Hero&&!Active->GetActorLocation().ContainsNaN()
       &&MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(HeroLocation,Active->GetActorLocation()),
@@ -1337,6 +1348,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        ResolveFailedSupplyRoute();
        return;
       }
+      ActiveSupplyVerifiedPosition=AfterMove;
       // If the same nav waypoint repeatedly fails, allow a bounded lateral
       // retry on the next existing pulse. Alternate with normal navigation
       // so a real path can recover; no extra traces or extended lifetime.
@@ -1777,7 +1789,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  ActiveAmbientEncounter=Spawned;
  ActiveSupplyRegion=INDEX_NONE;
  bActiveSupplyRelief=false;
- ActiveSupplyDestination=FVector::ZeroVector;
+ ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyVerifiedPosition=FVector::ZeroVector;
  ActiveSupplyInitialDistance=0.f;ActiveSupplyStalls=0;SupplyEscortLastNearbyAt=-1.f;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
  if(MoonfallLivingSimulation::CanStartSupplyCaravan(Event,CurrentWeather,Danger,bTradePact)){
@@ -1791,6 +1803,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    ActiveSupplyRegion=Region;
    bActiveSupplyRelief=bReliefCaravan;
    ActiveSupplyDestination=FVector(DestinationX,SpawnPosition.Y,SpawnPosition.Z);
+   ActiveSupplyVerifiedPosition=Spawned->GetActorLocation();
    ActiveSupplyInitialDistance=FMath::Abs(DestinationX-SpawnPosition.X);
   }
  }
