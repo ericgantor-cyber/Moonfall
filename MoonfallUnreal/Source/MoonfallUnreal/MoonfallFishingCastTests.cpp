@@ -26,6 +26,37 @@ bool FMoonfallFishingCastTest::RunTest(const FString& Parameters)
  TestTrue(TEXT("Stable volume tie"),PreferSchool(10000,1,7,10000,2,0));
  TestTrue(TEXT("Stable school tie"),PreferSchool(10000,1,0,10000,1,7));
  TestFalse(TEXT("Invalid school rejected"),PreferSchool(10000,1,8,0,0,-1));
+ TestTrue(TEXT("Replace invalid previous distance"),PreferSchool(10000,1,0,NaN,2,1));
+ TestTrue(TEXT("Replace invalid previous school"),PreferSchool(10000,1,0,0,2,8));
+ MoonfallFishing::FSchoolStock Stock{};
+ Stock.RecoverAt[0]=-1.0;
+ TestEqual(TEXT("Invalid recovery stock not collectible"),Stock.Remaining(0,100),0);
+ TestFalse(TEXT("Invalid recovery cannot be harvested"),Stock.Take(0,100));
+ TestEqual(TEXT("Forecast excludes invalid stock"),MoonfallFishing::SchoolSupply(Stock,100).Ready,28);
+ Stock.RecoverAt[0]=0.0;
+ for(int I=0;I<MoonfallFishing::SchoolCapacity;++I)TestTrue(TEXT("Consume valid stock"),Stock.Take(0,100));
+ TestFalse(TEXT("Depleted school remains closed"),Stock.Take(0,189.99));
+ TestTrue(TEXT("School recovers exactly at deadline"),Stock.Take(0,190));
+ TestEqual(TEXT("Old recovery timer cleared"),Stock.RecoverAt[0],0.0);
+ TestEqual(TEXT("Replenished stock consumes one"),Stock.Remaining(0,190),3);
+ using MoonfallFishing::EStage;
+ MoonfallFishing::FSession Session{};
+ TestTrue(TEXT("Start valid fishing"),Session.Start(10,2));
+ TestFalse(TEXT("Early hook cannot catch"),Session.Hook(11));
+ TestTrue(TEXT("Hook on bite boundary"),Session.Hook(12));
+ TestFalse(TEXT("Reeling not yet complete"),Session.Advance(13,true));
+ TestTrue(TEXT("Valid reel completes"),Session.Advance(13.5,true));
+ TestFalse(TEXT("Completed reel never rewards twice"),Session.Advance(14,true));
+ TestTrue(TEXT("Start next fishing session"),Session.Start(20,2));
+ TestTrue(TEXT("Hook second cast"),Session.Hook(22));
+ Session.Deadline=NaN;
+ TestFalse(TEXT("Corrupt reel cannot award catch"),Session.Advance(24,true));
+ TestTrue(TEXT("Corrupt session clears"),Session.Stage==EStage::Idle);
+ TestTrue(TEXT("Start third session"),Session.Start(30,2));
+ Session.HookWindow=-1;
+ TestFalse(TEXT("Invalid bite window cannot hook"),Session.Hook(32));
+ TestFalse(TEXT("Invalid bite window cannot award catch"),Session.Advance(32,true));
+ TestTrue(TEXT("Invalid bite window clears"),Session.Stage==EStage::Idle);
  return true;
 }
 #endif
