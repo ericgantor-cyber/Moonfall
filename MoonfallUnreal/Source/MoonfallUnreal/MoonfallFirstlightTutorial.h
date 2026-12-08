@@ -57,7 +57,9 @@ constexpr unsigned SageSchoolBit(int School){return School>=0&&School<6?1u<<Scho
 constexpr unsigned SageReactionBit(int Reaction){return Reaction>=1&&Reaction<=6?1u<<(Reaction+5):0u;}
 inline bool RecordSageDiscovery(unsigned& Mask,int School,int Reaction,float ConfirmedAmount,bool Eligible){
  if(!Eligible||!SageDiscoveryValid(Mask)||!std::isfinite(ConfirmedAmount)||ConfirmedAmount<=0.f
-    ||School<0||School>=6||Reaction<0||Reaction>6||(School==3&&Reaction!=0))return false;
+    ||School<0||School>=6||Reaction<0||Reaction>10||(School==3&&Reaction!=0))return false;
+ // Reactions 7–10 count as school evidence only. Keep the six original
+ // Sage research bits and saved technique identities unchanged.
  const unsigned Next=Mask|SageSchoolBit(School)|SageReactionBit(Reaction);
  if(Next==Mask)return false;
  Mask=Next;return true;
