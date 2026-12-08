@@ -62,14 +62,16 @@ FText AMoonfallDivineCouncil::GetPersonalBond(int32 First,int32 Second) const{
  const int I=PairIndex(static_cast<God>(First),static_cast<God>(Second));
  if(I<0)return FText::GetEmpty();
  const auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
- if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld())return FText::FromString(TEXT("Family"));
+ if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()||!Hero->IsCompanionPartyRestoreReady())return FText::FromString(TEXT("Family"));
  const int History=Hero->GetDivineDefeatHistory();
+ if(!ValidDefeatHistory(History))return FText::FromString(TEXT("Family"));
  return FText::FromString(UTF8_TO_TCHAR(FamilyName(BondFor(UnpackFamily(Hero->GetDivineFamilyRecord(I)),!Available(Pairs[I],History)))));
 }
 void AMoonfallDivineCouncil::AdvanceCouncil(){
- if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||IsActorBeingDestroyed())return;
+ if(!HasAuthority()||GetNetMode()!=NM_Standalone||!GetWorld()||GetWorld()->IsPaused()||IsActorBeingDestroyed())return;
  auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
- if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()||!Hero->IsCompanionPartyRestoreReady())return;
+ if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()||!Hero->IsPlayerControlled()
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f||!Hero->IsCompanionPartyRestoreReady())return;
  const int History=Hero->GetDivineDefeatHistory();
  if(!ValidDefeatHistory(History))return;
  for(int I=0;I<Participants.Num();++I)if(auto* NPC=Participants[I].Get();IsValid(NPC)){
@@ -77,15 +79,20 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
   NPC->SetActorHiddenInGame(!bAlive);NPC->SetActorEnableCollision(bAlive);
  }
  // Kinship and trust survive death; unavailable relatives are mourned, never scheduled.
- const bool bNewLoss=History!=LastHistory;
- LastHistory=History;
- int Index=-1;
- for(int Offset=0;Offset<6;++Offset){
-  const int Candidate=(NextIndex+Offset)%6;const auto P=Pairs[Candidate];
+ const int CursorValue=Hero->GetDivineCouncilCursor();
+ if(!ValidCouncilCursor(CursorValue))return;
+ const auto Cursor=UnpackCursor(CursorValue);
+ const bool bNewLoss=HasNewCouncilLoss(Cursor,History);
+ int AvailableMask=0;
+ for(int Candidate=0;Candidate<6;++Candidate){
+  const auto P=Pairs[Candidate];
   if(Available(P,History)&&Participants.IsValidIndex(static_cast<int>(P.A)-1)&&Participants.IsValidIndex(static_cast<int>(P.B)-1)
      &&IsValid(Participants[static_cast<int>(P.A)-1].Get())&&IsValid(Participants[static_cast<int>(P.B)-1].Get())
-     &&!Participants[static_cast<int>(P.A)-1]->IsActorBeingDestroyed()&&!Participants[static_cast<int>(P.B)-1]->IsActorBeingDestroyed()){Index=Candidate;break;}
+     &&!Participants[static_cast<int>(P.A)-1]->IsActorBeingDestroyed()&&!Participants[static_cast<int>(P.B)-1]->IsActorBeingDestroyed())AvailableMask|=1<<Candidate;
  }
+ const auto Turn=SelectCouncilTurn(Cursor,AvailableMask,History);
+ const int Index=Turn.PairId;
+ const int Round=Turn.Round;
  if(Index<0){CurrentExchange=FText::FromString(History?TEXT("The family mourns in silence."):TEXT("The Council is silent."));CurrentStanding=FText::GetEmpty();}
  else{
   const Pair P=Pairs[Index];const Topic T=bNewLoss&&History?Topic::Remembrance:Agenda(Round,Index,History,Hero->GetMoralityAlignment());
@@ -104,7 +111,7 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
   }
   const auto AfterMemory=ApplyPoliticalMemory(RememberEvent(BeforeMemory,Event),Pressure.Pressure);
   const FamilyState AfterState=ApplyPoliticalPressure(ResolveFamilyEvent(BeforeState,T,Event),Pressure.Pressure);
-  if(!Hero->SetDivineFamilyRecord(this,Index,PackFamily(AfterState),PackMemory(AfterMemory)))return;
+  if(!Hero->SetDivineFamilyRecord(this,Index,PackFamily(AfterState),PackMemory(AfterMemory),CursorValue,PackCursor(Turn.Next)))return;
   const FamilyBond After=BondFor(AfterState,false);
   // The actual event must be spoken instead of being hidden by a bond change.
   const char* EventLine=Event==FamilyEvent::Grief?Opening(P.A,Topic::Remembrance):EventOpening(P.A,Event);
@@ -124,7 +131,7 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
   }
   if(EventName(Event)[0])CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+UTF8_TO_TCHAR(EventName(Event)));
   if(MemorySummary(AfterMemory)[0])CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+UTF8_TO_TCHAR(MemorySummary(AfterMemory)));
-  const bool bWrapped=Index<NextIndex||Index==5;NextIndex=(Index+1)%6;if(bWrapped)Round=(Round+1)%12;
+  // The cursor was committed atomically with this exchange.
  }
  if(IsValid(CouncilText))CouncilText->SetText(FText::FromString(FString(TEXT("DIVINE COUNCIL\n"))+CurrentExchange.ToString()+TEXT("\n")+CurrentStanding.ToString()));
 }
