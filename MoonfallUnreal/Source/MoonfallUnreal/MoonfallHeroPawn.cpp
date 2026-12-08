@@ -31,6 +31,9 @@
 #include "Animation/Skeleton.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundConcurrency.h"
+#include "MoonfallAttackOutcome.h"
 #include "Misc/DateTime.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
@@ -4184,6 +4187,30 @@ bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(int32 School, const FVector& 
      || School<0 || School>=6 || School==3 || !SpellImpactSystems.IsValidIndex(School)) return false;
  return TryPlayBoundedSpellFX(SpellImpactSystems[School].Get(),Point,Multiplier);
 }
+void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point)
+{
+ // All enemy audio and Niagara share this local viewer, never per-attacker pools.
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
+     ||GetNetMode()==NM_DedicatedServer||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
+     ||Point.ContainsNaN()||GetActorLocation().ContainsNaN()
+     ||FVector::DistSquared(GetActorLocation(),Point)>FMath::Square(2200.0))return;
+ if(Outcome!=FName(TEXT("Hit"))&&Outcome!=FName(TEXT("Parry"))&&Outcome!=FName(TEXT("Dodge"))
+     &&Outcome!=FName(TEXT("Cover"))&&Outcome!=FName(TEXT("Miss"))&&Outcome!=FName(TEXT("NoDamage")))return;
+ UWorld* const FeedbackWorld=GetWorld();
+ const float Now=FeedbackWorld->GetTimeSeconds();
+ const auto* Sound=EnemyImpactSounds.Find(Outcome);
+ if(Sound&&IsValid(Sound->Get())&&IsValid(EnemyImpactAttenuation.Get())&&IsValid(EnemyImpactConcurrency.Get())
+     &&MoonfallAttackOutcome::MayPlayImpactSound(Now,LastEnemyImpactSoundAt)){
+  LastEnemyImpactSoundAt=Now;
+  UGameplayStatics::PlaySoundAtLocation(this,Sound->Get(),Point,1.f,1.f,0.f,
+      EnemyImpactAttenuation.Get(),EnemyImpactConcurrency.Get());
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||FeedbackWorld->IsPaused()
+     ||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||bReduceMotion)return;
+ if(const auto* Effect=EnemyImpactEffects.Find(Outcome);Effect&&IsValid(Effect->Get()))
+  TryPlayBoundedSpellFX(Effect->Get(),Point,1.f);
+}
+
 bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier)
 {
  if(!IsValid(System)||!bEnableAuthoredSpellVFX||bReduceMotion||IsActorBeingDestroyed()
