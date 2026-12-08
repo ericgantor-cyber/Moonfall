@@ -3484,6 +3484,18 @@ int main(){
         self.assertLess(validate,impact.index("Hero->ApplyMoonfallDamageFrom("))
         self.assertLess(validate,impact.index("Source->NotifyRangedProjectileCountered(true)"))
 
+    def test_support_triage_selects_reachable_candidates(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        scan=enemy.split("AMoonfallEnemy* SupportCandidate=nullptr;",1)[1].split(
+            "// Prefer healing critical allies",1)[0]
+        self.assertIn("ScannedActors < 64 && ConsideredAllies < 32",scan)
+        self.assertIn("SupportAttemptsUsed>=0",scan)
+        self.assertIn("MoonfallPackTactics::BetterSupport(Priority,HealPriority)",scan)
+        self.assertIn("MoonfallPackTactics::BetterSupport(Priority,WardPriority)",scan)
+        self.assertLess(scan.index("if(bBetterHeal||bBetterWard)"),scan.index("LineTraceSingleByChannel(TriageBlock"))
+        self.assertLess(scan.index("LineTraceSingleByChannel(TriageBlock"),scan.index("SupportCandidate=Other"))
+        self.assertLess(scan.index("LineTraceSingleByChannel(TriageBlock"),scan.index("WardCandidate=Other"))
+
     def test_boss_minion_pair_is_bounded_and_parent_owned(self):
         dungeon=(SRC/"MoonfallDungeonLayout.cpp").read_text()
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
