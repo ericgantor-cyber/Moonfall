@@ -2,6 +2,7 @@
 #include <cassert>
 #include <iostream>
 #include <limits>
+#include <initializer_list>
 #include <string_view>
 using namespace MoonfallAttackOutcome;
 
@@ -32,6 +33,15 @@ static_assert(UnreachedOutcome(false,false)==EResult::Miss);
 static_assert(UnreachedOutcome(true,false)==EResult::Miss);
 
 int main(){
+ using G=EGuardCue;
+ for(float Blocked:{-1.f,0.f,1.f,100.f,std::numeric_limits<float>::infinity(),std::numeric_limits<float>::quiet_NaN()})
+  for(int Flags=0;Flags<4;++Flags){
+   const bool Perfect=Flags&1,Broke=Flags&2;
+   const auto Actual=GuardCue(Blocked,Perfect,Broke);
+   const auto Expected=Broke?G::Break:!Perfect&&std::isfinite(Blocked)&&Blocked>0.f?G::Block:G::None;
+   assert(Actual==Expected);
+   assert((GuardCueName(Actual)[0]=='\0')==(Actual==G::None));
+  }
  assert(MayPlayExecutionImpactSound(.08f,0.f));
  assert(!MayPlayExecutionImpactSound(.03f,0.f));
  assert(MayPlayExecutionImpactSound(0.f,10.f));
