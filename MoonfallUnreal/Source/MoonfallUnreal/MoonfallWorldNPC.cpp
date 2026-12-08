@@ -362,7 +362,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // Compact authored-home offsets: no teleport, path solve or NPC Tick.
  const unsigned DailyHash=GetTypeHash(ResidentId);
  const float DailyHour=MoonfallNpcPolicy::DailyHour(CelestialSeconds,Now);
- LastDailyRoutineAt=Now;
+ LastDailyRoutineAt=-1.f;
  LastDailyRoutineHour=DailyHour;
  const int Shift=MoonfallNpcPolicy::DailyShift(DailyHour,DailyHash);
  const auto Specialist=SpecialistRole(SocialRole);
@@ -529,6 +529,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   // change. Ordinary residents return home when resting or on a meal break.
   if (bMerchant || bScout || bGuard || bInConversation) bRoutineHome=false;
  }
+ LastDailyRoutineAt=Now;
  if(bHoldCompanion&&!bInConversation&&!bSheltering&&!bHoldPost
      &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal){
   LivingIntent=TEXT("Holding Position");return;
@@ -543,7 +544,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   if(!bScoutPresentation&&LivingIntent==TEXT("Resting"))RoutineCue=FName(TEXT("Routine.Sleep"));
   else if(!bScoutPresentation&&LivingIntent==TEXT("Meal Break"))RoutineCue=FName(TEXT("Routine.Eat"));
   else if(bSpecialist&&(LivingIntent==TEXT("Working")||LivingIntent==TEXT("Idle")||LivingIntent==TEXT("Socializing"))){
-   const auto Duty=MoonfallNpcPolicy::SpecialistDuty(Specialist,(unsigned(Shift)+DailyHash)%2u!=0u);
+   const auto Duty=MoonfallNpcPolicy::SpecialistDuty(Specialist,(unsigned(Shift)+DailyHash/4u)%2u!=0u);
    LivingIntent=UTF8_TO_TCHAR(Duty.Label);
    const FName Candidate(UTF8_TO_TCHAR(Duty.Cue));
    RoutineCue=FName(TEXT("Routine.Work"));
@@ -832,6 +833,10 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  if (!bAmbientVisitor && bUsePersonalityRoutines && bFreshRoutine
      && (Role==ERole::Citizen||SpecialistRole(SocialRole)!=MoonfallNpcPolicy::DutyRole::None)
      && !MoonfallLivingSimulation::Severe(Weather) && !LivingIntent.IsEmpty() && !bRegionalIntent)
+  return LivingIntent;
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&bFreshRoutine&&Role==ERole::Merchant
+     &&!MoonfallLivingSimulation::Severe(Weather)
+     &&(LivingIntent==TEXT("Resting")||LivingIntent==TEXT("Meal Break")||LivingIntent==TEXT("Conversing")))
   return LivingIntent;
  switch(MoonfallLivingSimulation::ActivityFor(Role,Shift,Weather)) {
  case MoonfallLivingSimulation::EActivity::Patrol:return TEXT("Patrolling");
