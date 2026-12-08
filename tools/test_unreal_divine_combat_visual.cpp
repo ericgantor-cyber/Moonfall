@@ -381,6 +381,16 @@ int main(){
   const auto State=ApplyPoliticalPressure({-100,0},V.Pressure);
   assert(State.Standing>=-100&&State.Trust>=0);
  }
+ // Discovery is monotonic, idempotent, and excludes defeated witnesses.
+ for(int M=-1;M<=16;++M)for(int H=-1;H<=16;++H)for(int G=0;G<=5;++G){
+  const auto Speaker=static_cast<God>(G);
+  const int Next=HearTestimony(M,Speaker,H);
+  if(!ValidTestimonyMask(M)||!ValidDefeatHistory(H)||!IsKnownGod(Speaker)||HasDefeat(H,Speaker))assert(Next==M);
+  else {assert(Next==(M|GodBit(Speaker)));assert(HearTestimony(Next,Speaker,H)==Next);}
+ }
+ static_assert(TestimonyCount(15)==4&&TestimonyCount(0)==0&&TestimonyCount(16)==0);
+ static_assert(TestimonySummary(7,8)[0]!='\0');
+ static_assert(TestimonySummary(0,15)[0]=='\0');
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
