@@ -477,6 +477,7 @@ void AMoonfallEnemy::InitializeDivineWings()
 void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float DeltaSeconds)
 {
  const bool bShow=bActive&&IsValid(DivineWings)&&IsValid(DivineRightWing)&&
+    DivineWings->IsRegistered()&&DivineRightWing->IsRegistered()&&
     DivineWings->IsVisible()&&DivineRightWing->IsVisible()&&
     ActorHasTag(FName(TEXT("MoonfallDivineFeatherPreview")));
  const auto RestoreFullWings=[this]()
@@ -537,6 +538,7 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
    Feather->SetVisibility(false);
    AddInstanceComponent(Feather);
    Feather->RegisterComponent();
+   if(!Feather->IsRegistered()){Feather->DestroyComponent();break;}
    if(Side==0)DivineFeatherL=Feather;else DivineFeatherR=Feather;
   }
   if(!IsValid(DivineFeatherL)||!IsValid(DivineFeatherR))
@@ -548,6 +550,10 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
   DivineFullWingL=Full[0];DivineFullWingR=Full[1];
   DivineCoreWingL=Cores[0];DivineCoreWingR=Cores[1];
  }
+ // Never replace an externally changed wing mesh with our preview core.
+ if((DivineWings->GetStaticMesh()!=DivineFullWingL.Get()&&DivineWings->GetStaticMesh()!=DivineCoreWingL.Get())||
+    (DivineRightWing->GetStaticMesh()!=DivineFullWingR.Get()&&DivineRightWing->GetStaticMesh()!=DivineCoreWingR.Get()))
+ {RestoreFullWings();return;}
  if(!IsValid(DivineCoreWingL)||!IsValid(DivineCoreWingR)||
     !DivineFeatherL->IsRegistered()||!DivineFeatherR->IsRegistered()||
     !IsValid(DivineFeatherL->GetStaticMesh())||!IsValid(DivineFeatherR->GetStaticMesh()))
@@ -589,7 +595,7 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
 
 void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds,bool bReduceMotion,const FMoonfallDivinePoseSnapshot* RenderSnapshot)
 {
- if(!IsValid(DivineWings))
+ if(!IsValid(DivineWings)||!DivineWings->IsRegistered())
  {
   if(IsValid(DivineRightWing))DivineRightWing->SetVisibility(false);
   RefreshDivineFeathers(false,true,0.f);
@@ -746,8 +752,8 @@ void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion,const M
 {
  const auto Motion=Choreography?*Choreography:MoonfallDivineCombatVisual::ParticlePose{};
  const bool bShow=bActive&&!bReduceMotion&&bBoss&&IsValid(DivineWings)&&
-    DivineWings->IsVisible()&&IsValid(DivineOrnament)&&
-    FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed()&&
+    DivineWings->IsRegistered()&&DivineWings->IsVisible()&&IsValid(DivineOrnament)&&
+    DivineOrnament->IsRegistered()&&DivineOrnament->IsVisible()&&FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed()&&
     GetNetMode()!=NM_DedicatedServer&&
     ActorHasTag(FName(TEXT("MoonfallDivineTrailPreview")));
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
@@ -778,6 +784,9 @@ void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion,const M
   DivineTrails->SetVisibility(false);
   AddInstanceComponent(DivineTrails);
   DivineTrails->RegisterComponent();
+  if(!DivineTrails->IsRegistered()){
+   DivineTrails->DestroyComponent();DivineTrails=nullptr;return;
+  }
  }
  if(!DivineTrails->IsRegistered()){DivineTrails->SetVisibility(false);return;}
  if(DivineTrails->GetMaterial(0)!=Material)DivineTrails->SetMaterial(0,Material);
@@ -791,8 +800,10 @@ void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion,const M
  if(Index<0||Index>=4){DivineTrails->SetVisibility(false);return;}
  if(DivineTrails->GetInstanceCount()!=Count)
  {
+  DivineTrails->SetVisibility(false);
   DivineTrails->ClearInstances();
   for(int32 I=0;I<Count;++I)DivineTrails->AddInstance(FTransform::Identity);
+  if(DivineTrails->GetInstanceCount()!=Count){DivineTrails->ClearInstances();return;}
  }
  const float Clock=FMath::Fmod(Now,20.f);
  for(int32 I=0;I<Count;++I)
@@ -818,7 +829,7 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion,const M
 {
  const auto Motion=Choreography?*Choreography:MoonfallDivineCombatVisual::ParticlePose{};
  const bool bShow=bActive&&!bReduceMotion&&bBoss&&IsValid(DivineOrnament)&&
-    DivineOrnament->IsVisible()&&FMath::IsFinite(Health)&&Health>0.f&&
+    DivineOrnament->IsRegistered()&&DivineOrnament->IsVisible()&&FMath::IsFinite(Health)&&Health>0.f&&
     !IsActorBeingDestroyed()&&GetNetMode()!=NM_DedicatedServer&&
     ActorHasTag(FName(TEXT("MoonfallDivineEmberPreview")));
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
@@ -849,6 +860,9 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion,const M
   DivineEmbers->SetVisibility(false);
   AddInstanceComponent(DivineEmbers);
   DivineEmbers->RegisterComponent();
+  if(!DivineEmbers->IsRegistered()){
+   DivineEmbers->DestroyComponent();DivineEmbers=nullptr;return;
+  }
  }
  if(!DivineEmbers->IsRegistered()){DivineEmbers->SetVisibility(false);return;}
  if(DivineEmbers->GetMaterial(0)!=Material)DivineEmbers->SetMaterial(0,Material);
@@ -856,8 +870,10 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion,const M
  const int32 Count=4+2*Phase;
  if(DivineEmbers->GetInstanceCount()!=Count)
  {
+  DivineEmbers->SetVisibility(false);
   DivineEmbers->ClearInstances();
   for(int32 I=0;I<Count;++I)DivineEmbers->AddInstance(FTransform::Identity);
+  if(DivineEmbers->GetInstanceCount()!=Count){DivineEmbers->ClearInstances();return;}
  }
  const float Clock=FMath::Fmod(Now,120.f);
  for(int32 I=0;I<Count;++I)
