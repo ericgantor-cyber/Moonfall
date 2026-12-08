@@ -56,13 +56,13 @@ void AMoonfallDivineCouncil::EndPlay(const EEndPlayReason::Type Reason){
 int32 AMoonfallDivineCouncil::GetRelationship(int32 First,int32 Second) const{
  const int I=PairIndex(static_cast<God>(First),static_cast<God>(Second));
  const auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
- return I<0||!IsValid(Hero)?0:UnpackFamily(Hero->GetDivineFamilyRecord(I)).Standing;
+ return I<0||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()?0:UnpackFamily(Hero->GetDivineFamilyRecord(I)).Standing;
 }
 FText AMoonfallDivineCouncil::GetPersonalBond(int32 First,int32 Second) const{
  const int I=PairIndex(static_cast<God>(First),static_cast<God>(Second));
  if(I<0)return FText::GetEmpty();
  const auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
- if(!IsValid(Hero)||Hero->GetWorld()!=GetWorld())return FText::FromString(TEXT("Family"));
+ if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld())return FText::FromString(TEXT("Family"));
  const int History=Hero->GetDivineDefeatHistory();
  return FText::FromString(UTF8_TO_TCHAR(FamilyName(BondFor(UnpackFamily(Hero->GetDivineFamilyRecord(I)),!Available(Pairs[I],History)))));
 }
@@ -108,7 +108,7 @@ FText AMoonfallDivineCouncil::TalkToGod(const AMoonfallWorldNPC* Participant,con
  int I=-1;for(int J=0;J<Participants.Num();++J)if(Participants[J].Get()==Participant){I=J;break;}
  if(I<0||I>=4)return FText::GetEmpty();
  const God Speaker=static_cast<God>(I+1);const int History=Hero->GetDivineDefeatHistory();
- if(!ValidDefeatHistory(History)||HasDefeat(History,Speaker))return FText::GetEmpty();
+ if(!Hero->IsCompanionPartyRestoreReady()||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!ValidDefeatHistory(History)||HasDefeat(History,Speaker))return FText::GetEmpty();
  FString Line;
  for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom}){
   const char* Reaction=DefeatReaction(Speaker,Other,History);
