@@ -348,6 +348,8 @@ private:
  float NextPostureBreakAllowedAt = 0.f;
  float DefeatAnimationStartedAt = -100.f;
  FVector DefeatAnimationOrigin = FVector::ZeroVector;
+ FRotator DefeatBodyRotation = FRotator::ZeroRotator;
+ FVector DefeatBodyLocation = FVector::ZeroVector;
  int32 DefeatAnimationStyle = 1;
  bool bDefeatAnimationShatter = false;
  void TickDefeatAnimation(float DeltaSeconds);
