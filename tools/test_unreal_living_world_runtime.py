@@ -3484,6 +3484,22 @@ int main(){
         self.assertLess(validate,impact.index("Hero->ApplyMoonfallDamageFrom("))
         self.assertLess(validate,impact.index("Source->NotifyRangedProjectileCountered(true)"))
 
+    def test_projectile_direction_and_target_ownership(self):
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        init=projectile.split("void AMoonfallEnemyProjectile::Initialize(",1)[1].split(
+            "void AMoonfallEnemyProjectile::HandleBeginOverlap(",1)[0]
+        impact=projectile.split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[1]
+        self.assertIn("IntendedController=TargetHero->GetController()",init)
+        self.assertIn("FlightDirection=SafeDirection",init)
+        self.assertEqual(projectile.count("OtherComponent==Hero->GetCapsuleComponent()"),2)
+        self.assertIn("Hero->GetController()!=IntendedController.Get()",impact)
+        self.assertIn("Hero->GetController()==IntendedController.Get()",impact)
+        self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)==Hero",impact)
+        self.assertIn("!ImpactWorld->IsPaused()",impact)
+        self.assertIn("Hero->GetActorLocation()-FlightDirection*100.f",impact)
+        self.assertIn("Hero->ApplyMoonfallDamageFrom(Damage,DamageSource)",impact)
+        self.assertIn("OnProjectileImpact(ImpactPoint,bParried,false)",impact)
+
     def test_boss_minion_pair_is_bounded_and_parent_owned(self):
         dungeon=(SRC/"MoonfallDungeonLayout.cpp").read_text()
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
