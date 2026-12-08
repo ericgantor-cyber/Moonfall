@@ -71,6 +71,28 @@ bool FMoonfallQuestSaveContractTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("100 active contracts blocks acceptance"),J::CanAccept(100));
  TestEqual(TEXT("Final partial page remains reachable"),J::SelectPage(98,3,100,1),99);
  TestEqual(TEXT("Next on final page retains selection"),J::SelectPage(99,3,100,1),99);
+ // Sparse and dense masks cover the word boundaries used by saved quest IDs.
+ J::FMask Sparse{};
+ const int IDs[]={0,31,63,64,65,127,128,191,192,255,256,319};
+ for(int Id:IDs)Sparse.Add(Id);
+ for(int Row=0;Row<UE_ARRAY_COUNT(IDs);++Row){
+  TestEqual(TEXT("Sparse row selects stable ID"),J::EntryAt(Sparse,Row),IDs[Row]);
+  TestEqual(TEXT("Sparse ID restores row"),J::RowForEntry(Sparse,IDs[Row]),Row);
+ }
+ TestEqual(TEXT("Negative row rejected"),J::EntryAt(Sparse,-1),-1);
+ TestEqual(TEXT("Missing row rejected"),J::EntryAt(Sparse,UE_ARRAY_COUNT(IDs)),-1);
+ TestEqual(TEXT("Missing ID rejected"),J::RowForEntry(Sparse,62),-1);
+ TestEqual(TEXT("Out-of-range ID rejected"),J::RowForEntry(Sparse,J::MaskCapacity),-1);
+ J::FMask Dense{};
+ for(int Id=0;Id<J::MaskCapacity;++Id)Dense.Add(Id);
+ for(int Id=0;Id<J::MaskCapacity;++Id){
+  TestEqual(TEXT("Dense row selects ID"),J::EntryAt(Dense,Id),Id);
+  TestEqual(TEXT("Dense ID restores row"),J::RowForEntry(Dense,Id),Id);
+ }
+ TestEqual(TEXT("Empty mask has no row"),J::EntryAt(J::FMask{},0),-1);
+ TestEqual(TEXT("Quest row gap is not clickable"),J::HitRow(28.f,3),-1);
+ TestEqual(TEXT("Next row remains clickable"),J::HitRow(30.f,3),1);
+ TestEqual(TEXT("Invalid huge row count rejected"),J::HitRow(1.f,J::MaskCapacity+1),-1);
  return !HasAnyErrors();
 }
 #endif
