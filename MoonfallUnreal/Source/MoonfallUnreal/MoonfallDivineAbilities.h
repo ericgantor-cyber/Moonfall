@@ -20,6 +20,29 @@ inline constexpr God CatalogIdentity(std::string_view Id){
 inline constexpr God EncounterIdentity(std::string_view Id,bool DomEnabled){
  return DomEnabled&&Id=="heaven_hell_ascendant"?God::Dom:Identity(Id);
 }
+// The whole registered pantheon recognizes one another independently of
+// live encounter eligibility. Knowledge never implies allegiance or hostility.
+inline constexpr bool IsKnownGod(God G){return G==God::Z||G==God::Nyra||G==God::Morvella||G==God::Dom;}
+inline constexpr bool KnowsGod(God Speaker,God Other){
+ return IsKnownGod(Speaker)&&IsKnownGod(Other)&&Speaker!=Other;
+}
+inline constexpr God RecalledGod(God Speaker,int Phase){
+ if(!IsKnownGod(Speaker)||Phase<2||Phase>4)return God::None;
+ int Index=Phase-2;
+ for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom})
+  if(KnowsGod(Speaker,Other)&&Index--==0)return Other;
+ return God::None;
+}
+inline constexpr const char* RecognitionLine(God Speaker,God Other){
+ if(!KnowsGod(Speaker,Other))return "";
+ constexpr const char* Lines[4][4]={
+  {"","Nyra knows the void.","Morvella knows its silence.","Dom knows my name."},
+  {"Z knows the eclipse.","","Morvella knows the moon.","Dom knows its shadow."},
+  {"Z knows my presence.","Nyra knows my name.","","Dom knows death's name."},
+  {"Z knows my power.","Nyra knows my face.","Morvella knows my name.",""}
+ };
+ return Lines[static_cast<int>(Speaker)-1][static_cast<int>(Other)-1];
+}
 // Four forms only for recognized divine bosses; generic bosses keep their
 // separate three-phase policy. Invalid or lethal hits never trigger a form.
 inline constexpr int FormCount(God G){return G==God::None?3:4;}
