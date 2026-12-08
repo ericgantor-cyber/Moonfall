@@ -1000,8 +1000,8 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if (!World || World->IsPaused() || Candidates.Num()<2) return;
  const double ContactNow=World->GetTimeSeconds();
  if(!FMath::IsFinite(ContactNow)||ContactNow<0.0)return;
- const auto Eligible=[](const AMoonfallWorldNPC* Resident){
-  return IsValid(Resident)&&!Resident->IsActorBeingDestroyed()&&!Resident->bAmbientVisitor
+ const auto Eligible=[World](const AMoonfallWorldNPC* Resident){
+  return IsValid(Resident)&&!Resident->IsActorBeingDestroyed()&&Resident->GetWorld()==World&&!World->IsPaused()&&!Resident->bAmbientVisitor
       &&!Resident->bCompanionDowned&&Resident->bUsePersonalityRoutines
       &&FMath::IsFinite(Resident->GetResidentCombatHealth())&&Resident->GetResidentCombatHealth()>0.f
       &&!Resident->ResidentId.IsNone()&&!Resident->SettlementId.IsNone();
@@ -1042,15 +1042,19 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  for (int32 I=0; I<Candidates.Num(); ++I) {
   auto* Other=Candidates[I].Get();
   if (!Eligible(Other) || Other==Speaker || Other->ResidentId==Speaker->ResidentId) continue;
-  if(MoonfallSocialContact::BlockedRecently(
-      Speaker->LastObstructedSocialListener==Other->ResidentId,
-      ContactNow,Speaker->LastObstructedSocialAt,
-      Speaker->LastObstructedSocialPosition.Equals(SpeakerLocation,50.0),
-      Speaker->LastObstructedListenerPosition.Equals(Other->GetActorLocation(),50.0)))continue;
+  const FVector OtherLocation=Other->GetActorLocation();
+  if(OtherLocation.ContainsNaN())continue;
+  bool bRecentlyBlocked=false;
+  for(const auto& Entry:Speaker->ObstructedContacts){
+   if(MoonfallSocialContact::BlockedRecently(Entry.Listener==Other->ResidentId,
+      ContactNow,Entry.FailedAt,Entry.SpeakerPosition.Equals(SpeakerLocation,50.0),
+      Entry.ListenerPosition.Equals(OtherLocation,50.0))){bRecentlyBlocked=true;break;}
+  }
+  if(bRecentlyBlocked)continue;
   const bool bSameSettlement=Other->SettlementId==Speaker->SettlementId;
   const bool bSameFaction=!Speaker->FactionId.IsNone()&&Other->FactionId==Speaker->FactionId;
   if(!bSameSettlement&&!bSameFaction)continue;
-  const double Distance=FVector::DistSquared(SpeakerLocation,Other->GetActorLocation());
+  const double Distance=FVector::DistSquared(SpeakerLocation,OtherLocation);
   if (!FMath::IsFinite(Distance) || Distance>=FMath::Square(300.0)) continue;
   // Reject hostile listeners before nearest-neighbor selection. Otherwise
   // the same hostile neighbor can permanently block all friendly exchanges.
@@ -1095,16 +1099,23 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if (World->LineTraceSingleByChannel(Hit,SpeakerLocation+EyeOffset,
       ListenerLocation+EyeOffset,ECC_Visibility,Params)) {
   // A blocked nearest neighbor must not starve every other useful exchange.
-  // Retain one transient pair per speaker; moving either resident permits retry.
+  // Keep several blocked neighbors so alternating walls cannot monopolize
+  // every pulse. Still perform only one visibility trace per pulse.
   if(Eligible(Speaker)&&Eligible(Listener)){
-   Speaker->LastObstructedSocialListener=Listener->ResidentId;
-   Speaker->LastObstructedSocialAt=ContactNow;
-   Speaker->LastObstructedSocialPosition=SpeakerLocation;
-   Speaker->LastObstructedListenerPosition=ListenerLocation;
+   constexpr int Slots=MoonfallSocialContact::ObstructionSlots;
+   static_assert(UE_ARRAY_COUNT(Speaker->ObstructedContacts)==Slots,"Contact cache size");
+   double Times[Slots]{};bool Same[Slots]{};
+   for(int I=0;I<Slots;++I){
+    Times[I]=Speaker->ObstructedContacts[I].FailedAt;
+    Same[I]=Speaker->ObstructedContacts[I].Listener==Listener->ResidentId;
+   }
+   const int Slot=MoonfallSocialContact::ObstructionSlot(Times,Same,ContactNow);
+   if(Slot>=0)Speaker->ObstructedContacts[Slot]={Listener->ResidentId,ContactNow,SpeakerLocation,ListenerLocation};
   }
   return;
  }
  if(!Eligible(Speaker)||!Eligible(Listener))return;
+ for(auto& Entry:Speaker->ObstructedContacts)if(Entry.Listener==Listener->ResidentId)Entry={};
  if(BestTier==0){
   if(!IsValid(Speaker)||Speaker->IsActorBeingDestroyed()||!IsValid(Listener)||Listener->IsActorBeingDestroyed())return;
   const auto Tone=MoonfallWorldPolicy::AmbientNewsTone(BestSpeakerTrust,BestListenerTrust,0);
