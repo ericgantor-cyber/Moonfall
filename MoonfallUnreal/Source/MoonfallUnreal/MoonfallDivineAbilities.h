@@ -11,10 +11,14 @@ inline constexpr God Identity(std::string_view Id) {
  return Id=="z_void_reaper"?God::Z:Id=="nyra_eclipse_queen"?God::Nyra:
   Id=="death_goddess_crimson_reaper"?God::Morvella:God::None;
 }
-// Catalog recognition is additive; live encounter eligibility stays unchanged
-// until Dom's actual four-form scheduler and realm are integrated.
+// Catalog recognition remains separate from explicitly enabled encounters.
 inline constexpr God CatalogIdentity(std::string_view Id){
  return Id=="heaven_hell_ascendant"?God::Dom:Identity(Id);
+}
+// Dom must be explicitly enabled by an authored encounter; the catalog
+// alone never creates a live boss.
+inline constexpr God EncounterIdentity(std::string_view Id,bool DomEnabled){
+ return DomEnabled&&Id=="heaven_hell_ascendant"?God::Dom:Identity(Id);
 }
 // Four forms only for recognized divine bosses; generic bosses keep their
 // separate three-phase policy. Invalid or lethal hits never trigger a form.
@@ -139,6 +143,21 @@ inline constexpr bool Commit(Rotation& R,int Phase,int Index) {
  R.Phase=Phase;
  R.Remaining&=~(1u<<Index);
  R.Last=Index;
+ return true;
+}
+// Dom owns three distinct moves per form, not a cumulative eight-move bag.
+// Only resolved casts advance his authored rotation. Other gods retain
+// the shared shuffle bag and newly unlocked form openers.
+inline constexpr int PlanForGod(God G,const Rotation& R,int Phase,std::uint32_t Seed,int Resolved){
+ if(!PoolCount(G,Phase)||Resolved<0)return -1;
+ if(G!=God::Dom)return Plan(R,Phase,Seed,Resolved);
+ return R.Phase==Phase&&R.Last>=0&&R.Last<3?(R.Last+1)%3:0;
+}
+inline constexpr bool CommitForGod(God G,Rotation& R,int Phase,int Index){
+ if(!PoolCount(G,Phase))return false;
+ if(G!=God::Dom)return Commit(R,Phase,Index);
+ if(Index!=PlanForGod(G,R,Phase,0,0))return false;
+ R={Phase,0u,Index};
  return true;
 }
 inline constexpr float CastRange(Move M) {
