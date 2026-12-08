@@ -3384,13 +3384,28 @@ int main(){
         impact=projectile.split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[1]
         self.assertLess(impact.index("if(Hero!=IntendedHero.Get())return;"),impact.index("Destroy();"))
         self.assertLess(impact.index("!FMath::IsFinite(Damage)"),impact.index("Hero->ApplyMoonfallDamageFrom("))
-        live=impact.split("const auto LiveSource=",1)[1].split("if(Hero->TryRewardPerfectDodge())",1)[0]
+        live=impact.split("const auto LiveSource=",1)[1].split("const auto LiveTarget=",1)[0]
         for guard in ("!IsValid(this)","!ImpactWorld.IsValid()","GetWorld()!=ImpactWorld.Get()",
                       "SourceEnemy.Get()","Source->GetWorld()==ImpactWorld.Get()",
                       "Source->Health>0.f","Source->HasLiveEncounterParent()"):
             self.assertIn(guard,live)
         self.assertEqual(impact.count("if(auto* Source=LiveSource())"),4)
         self.assertIn("if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=ImpactWorld.Get())return;",impact)
+
+    def test_projectile_rechecks_both_combatants_after_dodge_reward(self):
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        impact=projectile.split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[1]
+        target=impact.split("const auto LiveTarget=",1)[1].split("const bool bDodged=",1)[0]
+        for guard in ("ImpactWorld.IsValid()", "IntendedHero.Get()==Hero", "IsValid(Hero)",
+                      "!Hero->IsActorBeingDestroyed()", "Hero->GetWorld()==ImpactWorld.Get()",
+                      "Hero->IsPlayerControlled()", "FMath::IsFinite(Hero->Health)", "Hero->Health>0.f"):
+            self.assertIn(guard,target)
+        reward=impact.index("const bool bDodged=Hero->TryRewardPerfectDodge();")
+        validate=impact.index("if(!LiveTarget()||!LiveSource()){Destroy();return;}")
+        self.assertLess(reward,validate)
+        self.assertLess(validate,impact.index("if(bDodged)"))
+        self.assertLess(validate,impact.index("Hero->ApplyMoonfallDamageFrom("))
+        self.assertLess(validate,impact.index("Source->NotifyRangedProjectileCountered(true)"))
 
     def test_boss_minion_pair_is_bounded_and_parent_owned(self):
         dungeon=(SRC/"MoonfallDungeonLayout.cpp").read_text()
