@@ -930,5 +930,111 @@ int main(){
   assert(O::AffordableRankFormula(0,1,Invalid)==-1);
   assert(O::AffordableRankFormula(0,1,Empty,Owned)==-1);
  }
+ // Count every ordinary formula independently and check all learned ranks.
+ {
+  namespace O=MoonfallOceanCrafting;
+  for(int Family=0;Family<O::FamilyCount;++Family){
+   int Histogram[11]{};
+   for(int Variant=0;Variant<O::FormulasPerProfession-O::TreasureSources;++Variant)
+    ++Histogram[O::FormulaRank(O::FormulaId(Family,Variant))];
+   int Count=0;
+   for(int Rank=1;Rank<=10;++Rank){
+    Count+=Histogram[Rank];
+    assert(O::LearnedFamilyCount(Family,Rank,0u)==Count);
+    for(unsigned Mask=0;Mask<1024;++Mask){
+     int Learned=Count;
+     for(int Source=0;Source<O::TreasureSources;++Source)
+      if((Mask&(1u<<Source))&&O::FormulaRank(O::TreasureFormula(Family,Source))<=Rank)++Learned;
+     assert(O::LearnedFamilyCount(Family,Rank,Mask)==Learned);
+     assert(O::LearnedFamilyCount(Family,Rank,Mask)==O::LearnedFamilyPrefix(Family,Rank,Mask,O::FormulasPerProfession));
+     int InTier=Histogram[Rank];
+     for(int Source=0;Source<O::TreasureSources;++Source)
+      if((Mask&(1u<<Source))&&O::FormulaRank(O::TreasureFormula(Family,Source))==Rank)++InTier;
+     assert(O::LearnedTierCount(Family,Rank,Mask)==InTier);
+    }
+   }
+  }
+  assert(O::LearnedFamilyCount(-1,1,0u)==0);
+  assert(O::LearnedFamilyCount(0,11,1023u)==0);
+  int TotalGain=0;
+  for(int Rank=2;Rank<=10;++Rank){
+   int Expected=0;
+   for(int F=0;F<O::FamilyCount;++F)Expected+=O::LearnedTierCount(F,Rank,0u);
+   assert(O::OrdinaryCatalogGain(Rank-1,Rank)==Expected);
+   TotalGain+=Expected;
+  }
+  assert(TotalGain==O::OrdinaryCatalogGain(1,10));
+  assert(O::OrdinaryCatalogGain(10,1)==0);
+ }
+ // Stable ordinal positions among learned entries, not raw catalog IDs.
+ {
+  namespace O=MoonfallOceanCrafting;
+  for(int Family=0;Family<O::FamilyCount;++Family){
+   int Hist[11]{};
+   constexpr unsigned Mask=0x155u;
+   for(int V=0;V<O::FormulasPerProfession;++V){
+    const int Id=O::FormulaId(Family,V),Tier=O::FormulaRank(Id);
+    const bool Known=O::FormulaKnown(Id,Mask);
+    if(Known)++Hist[Tier];
+    if(V%4093!=0&&V<O::FormulasPerProfession-O::TreasureSources)continue;
+    int Expected=0;
+    for(int Rank=1;Rank<=10;++Rank){
+     Expected+=Hist[Rank];
+     assert(O::LearnedFamilyPrefix(Family,Rank,Mask,V+1)==Expected);
+     assert(O::LearnedFormulaPosition(Id,Rank,Mask)==(Known&&Tier<=Rank?Expected:0));
+     if(Known&&Tier<=Rank){
+      assert(O::LearnedFormulaAt(Family,Rank,Mask,Expected)==Id);
+      if(Tier==Rank){
+       const int TierPosition=Hist[Tier];
+       assert(O::LearnedTierPosition(Id,Tier,Mask)==TierPosition);
+       assert(O::LearnedTierAt(Family,Tier,Mask,TierPosition)==Id);
+      }
+      if(Rank>=2){
+       const int NextTier=Tier%Rank+1;
+       const int Jump=O::BrowseTierPosition(Id,Rank,Mask);
+       assert(O::FormulaFamily(Jump)==Family&&O::FormulaRank(Jump)==NextTier&&O::FormulaKnown(Jump,Mask));
+       assert(O::LearnedTierPosition(Jump,NextTier,Mask)==std::min(Hist[Tier],O::LearnedTierCount(Family,NextTier,Mask)));
+      }
+      const int Next=O::BrowseLearnedProfession(Id,Rank,Mask);
+      assert(O::FormulaFamily(Next)==(Family+1)%O::FamilyCount);
+      assert(O::LearnedFormulaPosition(Next,Rank,Mask)>0);
+      const int Same=O::FormulaId((Family+1)%O::FamilyCount,V);
+      if(O::LearnedFormulaPosition(Same,Rank,Mask)>0)assert(Next==Same);
+      else assert(O::LearnedFormulaPosition(Next,Rank,Mask)==std::min(Expected,O::LearnedFamilyCount((Family+1)%O::FamilyCount,Rank,Mask)));
+     }
+    }
+   }
+  }
+  assert(O::LearnedFamilyPrefix(0,1,0u,0)==0);
+  assert(O::LearnedFamilyPrefix(0,1,0u,-1)==0);
+  assert(O::LearnedFormulaPosition(-1,10,1023u)==0);
+  assert(O::LearnedFormulaAt(0,1,0u,0)==-1);
+  assert(O::LearnedFormulaAt(0,1,0u,211)==-1);
+  assert(O::BrowseLearnedProfession(-1,1,0u)==-1);
+  assert(O::BrowseTierPosition(-1,10,1023u)==-1);
+  assert(O::BrowseTierPosition(O::TreasureFormula(0,0),10,0u)==-1);
+ }
+ // A supply forecast must not recommend an unrecordable craft.
+ {
+  namespace O=MoonfallOceanCrafting;
+  MoonfallOceanGathering::FCollection Stock{};
+  MoonfallAquaticRewards::FSessionGear Gear{};
+  O::FWorkshop W{};
+  const int Cook=O::FormulaId(0,0),Alchemy=O::FormulaId(1,0),Smith=O::FormulaId(2,0);
+  assert(W.CanRecordCrafts(Cook,5)&&W.CanRecordCrafts(Alchemy,5)&&W.CanRecordCrafts(Smith,4));
+  W.CookingCrafts=O::MaxCraftCount;
+  W.AlchemyCrafts=-1;
+  W.SmithingCrafts=O::MaxCraftCount-1;
+  assert(!W.CanRecordCrafts(Cook,1)&&!W.CanRecordCrafts(Alchemy,1));
+  assert(W.CanRecordCrafts(Smith,1)&&!W.CanRecordCrafts(Smith,2));
+  assert(O::Quote(W,Cook,1,1,Stock,Gear).TrainingUnavailable);
+  assert(O::RecommendGatherableFormula(0,1,1,W,Stock,Gear,0,511u,0u)==-1);
+  assert(O::RecommendRenewingFormula(0,1,1,W,Stock,Gear,0,511u,0u).Recipe==-1);
+  W.CookingCrafts=0;W.Provisions=1;
+  assert(!W.CanRecordCrafts(Cook,1));
+  W.Provisions=0;
+  assert(W.CanRecordCrafts(Cook,1));
+  assert(!W.CanRecordCrafts(Cook,0)&&!W.CanRecordCrafts(-1,1));
+ }
  return 0;
 }
