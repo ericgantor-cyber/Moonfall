@@ -38,7 +38,10 @@ public:
  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  // One world-level timer (not per-NPC Tick) drives small local routines.
  void AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
-                          bool bInConversation=false, int32 HeroBond=0, bool bAllowLocalGuide=false, bool bHoldCompanion=false);
+                          bool bInConversation=false, int32 HeroBond=0, bool bAllowLocalGuide=false, bool bHoldCompanion=false,
+                          double CelestialSeconds=-1.0);
+ // Revalidated at social selection and after callbacks.
+ bool AllowsAmbientRoutineContact() const;
  // Updated only by the bounded world pulse; an intent is not an animation or combat command.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  FString LivingIntent;
@@ -65,6 +68,8 @@ public:
  void WitnessNearbyDanger(float Now);
 private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
+ float LastDailyRoutineAt=-1.f;
+ float LastDailyRoutineHour=12.f;
  FName LastEnvironmentPresentationCue = NAME_None;
  FName LastRoutinePresentationCue = NAME_None;
  FName RequestedRoutinePresentationCue = NAME_None;
