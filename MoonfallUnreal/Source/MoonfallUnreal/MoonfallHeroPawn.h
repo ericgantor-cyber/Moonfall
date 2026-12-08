@@ -17,6 +17,7 @@
 #include "MoonfallSkillMastery.h"
 #include "MoonfallRuneSockets.h"
 #include "TimerManager.h"
+#include "Engine/OverlapResult.h"
 #include "MoonfallHeroPawn.generated.h"
 class USpringArmComponent;
 class UCameraComponent;
@@ -400,6 +401,9 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
  bool bInsideAirPocket = false;
  TArray<TWeakObjectPtr<class AMoonfallAirPocket>> NearbyAirPocketCandidates;
+ // Scratch arrays retain capacity but never retain live query entries between frames.
+ TArray<AActor*> AirPocketActorScratch;
+ TArray<FOverlapResult> AirPocketOverlapScratch;
  FVector LastAirPocketQueryEye=FVector::ZeroVector;
  double LastAirPocketQueryTime=-1.0;
  // Advisory only; never grants breathing or moves the hero.
