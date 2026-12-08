@@ -1943,6 +1943,12 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  WaterCurrentStrength = 0.f;
  bWaterSwimming = FMath::IsFinite(Health) && Health > 0.f && GetCharacterMovement()
      && GetCharacterMovement()->IsSwimming();
+ // An input queued in one movement mode must not execute in the other.
+ if(bWasSwimming!=bWaterSwimming){
+  SwordBuffer.Clear();
+  DodgeBuffer.Clear();
+  BufferedDodgeDirection = FVector::ZeroVector;
+ }
  bWaterSubmerged = false;
  float WaterEyeDepth = 0.f;
  bool bValidWaterSurface = false;
@@ -8348,6 +8354,7 @@ bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(int32 InventoryIndex,
      : (SlotIndex == 1 ? &EquippedArmorCode : &EquippedAccessoryCode);
  if (*EquippedCode == Code && *EquippedTier == Tier && *EquippedAffix == Affix) {
   if(Health<=0.f||GetBagItemInstanceId(InventoryIndex)<=0||WornRuneInstanceIds[SlotIndex]==GetBagItemInstanceId(InventoryIndex))return false;
+  if(SlotIndex==0)SwordBuffer.Clear(); // Identical item code can identify a different physical weapon.
   BindWornRuneInstance(SlotIndex,InventoryIndex);
   return WornRuneInstanceIds[SlotIndex]>0;
  }
@@ -8360,6 +8367,7 @@ bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(int32 InventoryIndex,
  *EquippedTier = Tier;
  *EquippedAffix = Affix;
  *EquippedCode = Code;
+ if(SlotIndex==0)SwordBuffer.Clear(); // Includes crafted weapon replacement.
  BindWornRuneInstance(SlotIndex,InventoryIndex);
  // An explicitly equipped weapon becomes the active right-hand action,
  // just as explicitly equipping a spell readies the spell.
