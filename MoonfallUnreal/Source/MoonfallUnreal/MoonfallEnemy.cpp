@@ -1573,10 +1573,11 @@ void AMoonfallEnemy::TickDefeatAnimation(float DeltaSeconds)
  const float Fall=Motion.Fall*Ease*(bBoss?0.45f:1.f);
  const FRotator Pose=DefeatBodyRotation+FRotator(-Recoil-Fall,0.f,Sign*12.f*Ease);
  const FVector Offset(-8.f*Flinch,Sign*6.f*Flinch,-(bBoss?10.f:24.f)*Ease);
- if(!Pose.ContainsNaN()&&!Offset.ContainsNaN()&&!DefeatBodyLocation.ContainsNaN()){
-  Body->SetRelativeRotation(Pose);
-  Body->SetRelativeLocation(DefeatBodyLocation+Offset);
- }
+ if(Pose.ContainsNaN()||Offset.ContainsNaN()||DefeatBodyLocation.ContainsNaN()
+     ||(DefeatBodyLocation+Offset).ContainsNaN()||!IsValid(Body))return;
+ Body->SetRelativeRotation(Pose);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsValid(Body))return;
+ Body->SetRelativeLocation(DefeatBodyLocation+Offset);
  // Actor is removed by the 1.25-second lifespan, with collisions already off.
 }
 
