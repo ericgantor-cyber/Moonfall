@@ -3337,8 +3337,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for call in ("TryPlayAuthoredSpellImpact(", "DrawDebugSphere(", "DrawDebugLine("):
             self.assertLess(cue.index(guard), cue.index(call))
             self.assertLess(cue.index("ResolvedImpactDamage > 0.f && !bReduceMotion"), cue.index(call))
-        self.assertLess(cue.index("&& IsValid(this) && !IsActorBeingDestroyed() && GetWorld()"),
-                        cue.index("DrawDebugSphere("))
+        self.assertLess(cue.index("&& ContactFeedbackLive()"), cue.index("DrawDebugSphere("))
+        live = cast.split("const auto ContactFeedbackLive=[&](){",1)[1].split("};",1)[0]
+        for gate in ("IsValid(this)", "!IsActorBeingDestroyed()", "CastWorld.IsValid()", "GetWorld()==CastWorld.Get()", "CastFeedbackEpoch==SpellFXEpoch", "!GetWorld()->IsPaused()"):
+            self.assertIn(gate,live)
         for committed in ("Mana -= Costs[School] * Multiplier;", "LastCastTime[Hand] = Time;",
                           "if (bDualCast) LastCastTime[1] = Time;"):
             self.assertLess(cast.index(committed), cast.index("TryPlayAuthoredSpellImpact("))
@@ -3354,10 +3356,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         fx = self.hero_cpp.split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(", 1)[1].split(
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
         post_spawn = fx.split("UNiagaraComponent* FX=UNiagaraFunctionLibrary::SpawnSystemAtLocation(", 1)[1]
-        self.assertLess(post_spawn.index("if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || bReduceMotion"),
-                        post_spawn.index("ActiveSpellImpactFX.Add(Entry);"))
+        for gate in ("!IsValid(this)", "IsActorBeingDestroyed()", "GetWorld()!=SpawnWorld", "!IsValid(SpawnWorld)", "SpawnWorld->IsPaused()", "FX->GetWorld()!=SpawnWorld", "bReduceMotion", "SpawnEpoch!=SpellFXEpoch"):
+            self.assertLess(post_spawn.index(gate), post_spawn.index("ActiveSpellImpactFX.Add(Entry);"))
         self.assertLess(post_spawn.index("FX->DestroyComponent();"),
-                        post_spawn.index("GetWorld()->GetTimerManager().SetTimer("))
+                        post_spawn.index("SpawnWorld->GetTimerManager().SetTimer("))
 
     def test_ai_batch_clamps_chase_and_dash_simulation_steps(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
@@ -4374,10 +4376,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
         update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split(
             "AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner", 1)[0]
-        self.assertLess(cue.index("bExecutionImpactPlayed=true;"), cue.index("UGameplayStatics::PlaySoundAtLocation"))
+        self.assertLess(cue.index("bExecutionImpactPlayed=true;"), cue.index("TryPlayCombatImpactSound("))
         self.assertIn("if(bExecutionImpactPlayed)return;", cue)
         self.assertIn("GetNetMode()==NM_DedicatedServer", cue)
-        self.assertIn("FinisherImpactVolume<=0.f", cue)
+        self.assertIn("FinisherImpactVolume,", cue)
+        shared = self.hero_cpp.split("void AMoonfallHeroPawn::TryPlayCombatImpactSound(",1)[1].split("void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(",1)[0]
+        self.assertLess(shared.index("ValidImpactAudio(Volume,Pitch)"),shared.index("UGameplayStatics::PlaySoundAtLocation"))
+        self.assertIn("MayPlayExecutionImpactSound(Now,LastEnemyImpactSoundAt)",shared)
         self.assertIn("BossFinisherImpactSound.Get()", cue)
         self.assertIn("ShatterFinisherImpactSound.Get()", cue)
         self.assertIn("Set->ExecutionImpactSounds.IsValidIndex(Slot)", cue)
@@ -4533,8 +4538,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         cue = self.hero_cpp.split("void AMoonfallHeroPawn::PlayExecutionImpactCue()",1)[1].split("void AMoonfallHeroPawn::CancelExecutionPresentation()",1)[0]
         self.assertLess(cue.index("bExecutionImpactPlayed=true;"),cue.index("MoonfallImpactFeedback::ExecutionContact("))
         self.assertIn("!IsLocallyControlled()",cue)
-        self.assertLess(cue.index("OnExecutionContact("),cue.index("FinisherImpactVolume<=0.f"))
-        self.assertLess(cue.index("ContactEpoch!=ExecutionPresentationEpoch"),cue.index("UGameplayStatics::PlaySoundAtLocation"))
+        self.assertLess(cue.index("OnExecutionContact("),cue.index("TryPlayCombatImpactSound("))
+        self.assertLess(cue.index("ContactEpoch!=ExecutionPresentationEpoch"),cue.index("TryPlayCombatImpactSound("))
+        self.assertLess(cue.index("ContactFXEpoch!=SpellFXEpoch"),cue.index("TryPlayBoundedSpellFX("))
+        self.assertNotIn("UGameplayStatics::PlaySoundAtLocation",cue)
         self.assertIn("bNativeFinisherShatter,bReduceMotion,false",cue)
         self.assertIn("void OnExecutionContact(",self.hero_h)
         update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(",1)[1].split("AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner",1)[0]
@@ -4900,7 +4907,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("StaminaRegenStartsAt = FMath::Max(FMath::IsFinite(StaminaRegenStartsAt) ? StaminaRegenStartsAt : Now, Now + 0.8f);", damage)
         self.assertIn("FMath::IsFinite(PerfectParryStaminaReward)", damage)
         self.assertIn("Stamina + PerfectParryStaminaReward", damage)
-        self.assertIn("if (Stamina < GuardStaminaCost) BreakGuard();", damage)
+        self.assertIn("if (Stamina < GuardStaminaCost && bGuarding)", damage)
         self.assertIn("Insufficient stamina breaks guard", damage)
         self.assertNotIn("Mana -=", damage)
         self.assertNotIn("Mana = FMath::Min", damage)
@@ -4936,7 +4943,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("if (bPerfectParry) {", damage)
         self.assertIn("Stamina + PerfectParryStaminaReward", damage)
         self.assertIn("const float HitGuardCost =", damage)
-        self.assertIn("if (Stamina < GuardStaminaCost) BreakGuard();", damage)
+        self.assertIn("if (Stamina < GuardStaminaCost && bGuarding)", damage)
         tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split(
             "void AMoonfallHeroPawn::SetupPlayerInputComponent", 1)[0]
         self.assertIn("Stamina - GuardDrain * StaminaDelta", tick)
@@ -5352,7 +5359,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertEqual(tick.count("const int32 DivineSignatureInterval"), 1)
         policy = (ROOT / "MoonfallBossPhasePolicy.h").read_text(encoding="utf-8")
         self.assertIn("return Phase>=3?2:Phase==2?3:4;", policy)
-        self.assertIn("CurrentWindup=Move.Windup;", tick)
+        self.assertIn("CurrentWindup=bCommittedRelicSurge?Surge.Warning:Move.Windup;", tick)
         self.assertIn("MoonfallDivineAbilities::Select(DivineGod,BossPhase,PlannedDivineIndex)", tick)
         profiles = (ROOT / "MoonfallDivineAbilities.h").read_text(encoding="utf-8")
         self.assertIn("Resolved%PoolCount(Phase)", profiles)
@@ -5416,7 +5423,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("AttackSequence%DivineSignatureInterval==0", enemy)
         self.assertIn("DivineSignatureCenter=Move.CasterCentered?GetActorLocation():HeroPosition;", enemy)
         self.assertIn("DivineSignatureRadius=Move.Outer;", enemy)
-        self.assertIn("CurrentWindup=Move.Windup;", enemy)
+        self.assertIn("CurrentWindup=bCommittedRelicSurge?Surge.Warning:Move.Windup;", enemy)
         self.assertIn("MoonfallDivineAbilities::HitLocal(DivineSignatureShape,", enemy)
         self.assertIn("const bool bWithinBasicAttack = !bDivineSignatureActive", enemy)
         self.assertIn("if (bWithinDivineMarker || bWithinBasicAttack)", enemy)
@@ -5822,8 +5829,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("GetWorld()->GetTimeSeconds() < GuardBrokenUntil", guard_start)
         damage = self.hero_cpp.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
             "void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[0]
-        self.assertIn("if (Stamina < GuardStaminaCost) BreakGuard();", damage)
+        self.assertIn("if (Stamina < GuardStaminaCost && bGuarding)", damage)
         self.assertIn("Insufficient stamina breaks guard without granting free damage reduction.", damage)
+        self.assertIn("bConfirmedGuardBreak=true;\n   BreakGuard();",damage)
         self.assertIn("BreakGuard();", damage)
         self.assertNotIn('TEXT("GUARD BROKEN")', self.hud)
         self.assertNotIn("Hero->GuardBrokenUntil", self.hud)
@@ -5843,7 +5851,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("DamageAfterGuard *= 0.4f", self.hero_cpp)
         self.assertIn("Stamina = FMath::Clamp(Stamina - RequiredGuardCost, 0.f, MaxStamina)", self.hero_cpp)
         self.assertNotIn("Mana -= 4.f", self.hero_cpp)
-        self.assertIn("if (Stamina < GuardStaminaCost) BreakGuard();", self.hero_cpp)
+        self.assertIn("if (Stamina < GuardStaminaCost && bGuarding)", self.hero_cpp)
         self.assertIn("OnGuardImpact(ArmoredDamage - DamageAfterGuard, bPerfectParry)", self.hero_cpp)
         self.assertIn('void AMoonfallHeroPawn::OpenOptions() {', self.hero_cpp)
 
