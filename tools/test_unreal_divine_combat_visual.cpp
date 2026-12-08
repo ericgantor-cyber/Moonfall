@@ -266,6 +266,22 @@ int main(){
  }
  assert(RecalledGod(God::None,2)==God::None);
  assert(RecognitionLine(static_cast<God>(99),God::Z)[0]=='\0');
+ for(int Mask=-1;Mask<=16;++Mask){
+  assert(ValidDefeatHistory(Mask)==(Mask>=0&&Mask<=15));
+  for(God Speaker:{God::None,God::Z,God::Nyra,God::Morvella,God::Dom,static_cast<God>(99)}){
+   const int Bit=GodBit(Speaker);
+   assert(RecordDefeat(RecordDefeat(Mask,Speaker),Speaker)==RecordDefeat(Mask,Speaker));
+   if(ValidDefeatHistory(Mask))assert(RecordDefeat(Mask,Speaker)==(Mask|Bit));
+   else assert(RecordDefeat(Mask,Speaker)==Mask);
+   for(int Phase=0;Phase<=5;++Phase){
+    const auto Other=RecalledGod(Speaker,Phase);
+    const char* Line=PhaseLore(Speaker,Phase,Mask);
+    if(!ValidDefeatHistory(Mask)||!KnowsGod(Speaker,Other))assert(Line[0]=='\0');
+    else if(HasDefeat(Mask,Other))assert(std::string_view(Line)==DefeatReaction(Speaker,Other,Mask));
+    else assert(std::string_view(Line)==RecognitionLine(Speaker,Other));
+   }
+  }
+ }
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
