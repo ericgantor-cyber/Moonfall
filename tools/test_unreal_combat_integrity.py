@@ -98,7 +98,8 @@ class CombatIntegrityTests(unittest.TestCase):
             self.assertIn(token,shared)
         self.assertLess(shared.index("LastEnemyImpactSoundAt=Now;"),shared.index("PlaySoundAtLocation("))
         self.assertLess(shared.index("if(bImportant)LastImportantEnemyImpactSoundAt=Now;"),shared.index("PlaySoundAtLocation("))
-        self.assertIn('const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"));',feedback)
+        self.assertIn('const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"))',feedback)
+        self.assertIn('||Outcome==FName(TEXT("Guard"))||Outcome==FName(TEXT("GuardBreak"));',feedback)
         self.assertIn("TryPlayBoundedSpellFX(Effect->Get(),Point,1.f,!bImportant,",feedback)
         self.assertIn("bImportant?EnemyImpactLifetime:EnemyAmbientImpactLifetime",feedback)
         self.assertNotIn("SpawnSystemAtLocation(",feedback)
@@ -178,6 +179,18 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertLess(execution.index("OnExecutionContact("),execution.index("TryPlayCombatImpactSound("))
         self.assertNotIn("PlaySoundAtLocation(",execution)
         self.assertNotIn("SpawnSystemAtLocation(",execution)
+
+    def test_guard_feedback_is_confirmed_and_post_transaction(self):
+        damage=self.hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)",1)[1].split(
+            "void AMoonfallHeroPawn::CycleGraphicsQuality()",1)[0]
+        self.assertIn("ConfirmedBlocked=ArmoredDamage-DamageAfterGuard;",damage)
+        self.assertEqual(damage.count("bConfirmedGuardBreak=true;"),2)
+        self.assertIn("GuardCue(ConfirmedBlocked,bPerfectParry,bConfirmedGuardBreak)",damage)
+        self.assertIn("DefenseEpoch==SpellFXEpoch",damage)
+        self.assertLess(damage.index("Health = FMath::Max(0.f, Health - DamageAfterGuard);"),
+                        damage.index("TryPlayEnemyContactFeedback("))
+        self.assertLess(damage.index("OnHealthChanged(Health, MaxHealth);"),
+                        damage.index("TryPlayEnemyContactFeedback("))
 
     def test_injury_interrupts_buffer_only_for_actual_health_loss(self):
         damage = self.hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
