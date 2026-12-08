@@ -63,6 +63,7 @@ public:
  UPROPERTY(EditAnywhere, Category="Dungeon") int32 EnemyCount = 5;
  // NAME_None keeps the previous combined showcase. Select one god per arena
  // by setting this to z_void_reaper or nyra_eclipse_queen in the editor.
+ // heaven_hell_ascendant selects Dom's authority-only solo duel; EnemyCount<=0 disables it.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dungeon|Divine") FName FeaturedDivineBossId = NAME_None;
 private:
  TWeakObjectPtr<UDirectionalLightComponent> CelestialDirectionalLight;
