@@ -202,7 +202,7 @@ public:
    if(CandidateKit>=0){
     if(!Notice.IsEmpty())Notice+=TEXT(" | ");
     const TCHAR* KitNames[]={TEXT("Herbalist kit"),TEXT("Mining kit"),TEXT("Universal kit")};
-    Notice+=Kit>=0?FString::Printf(TEXT("%s used | %.0fs renewal"),KitNames[Kit],double(Plan.Seconds)):FString(TEXT("Kit saved"));
+    Notice+=Kit>=0?FString::Printf(TEXT("%s used"),KitNames[Kit]):FString(TEXT("Kit saved"));
    }
    if(!Notice.IsEmpty()){LastGatheringAdvancement=Notice;LastGatheringAdvancementAt=GetWorld()->GetTimeSeconds();}
   }
