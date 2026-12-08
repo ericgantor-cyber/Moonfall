@@ -2292,7 +2292,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
   const float RoleRecovery = bRangedCombatRole && !bSupportCastCommitted && !bCompanionAttackCommitted && !bBoss && !bElite
     ? MoonfallPackTactics::RangedRecovery(RecoveryCooldown,bCasterCombatRole) : RecoveryCooldown;
-  const float AttackRecoveryAt = Now + RoleRecovery + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
+  const bool bDomRecovery=bBoss&&DivineBossId==FName(TEXT("heaven_hell_ascendant"))
+      &&ActorHasTag(FName(TEXT("MoonfallDomEncounter")))&&!bSanctuaryPractice;
+  const float FormRecovery=bDomRecovery
+      ?MoonfallDivineAbilities::DomRecovery(BossPhase,RoleRecovery,bDivineSignatureActive):RoleRecovery;
+  const float AttackRecoveryAt = Now + FormRecovery + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
   // Resolve the committed support action instead of firing a projectile.
   if(bSupportCastCommitted){
@@ -3353,6 +3357,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     MoonfallBossPhase::CommitBasic(BossBasicBag,Pattern);
     LastBossAttackPattern=Pattern;
     if(bBossLearnedPattern)LearnedDefense.Consume(Now);
+   }
+   // Dom's basic melee gets progressively stronger, but its minimum
+   // warning grows too. Keep all twelve authored signatures unchanged.
+   if(DivineGod==MoonfallDivineAbilities::God::Dom&&!bDivineSignatureActive
+       &&!bRangedCombatRole&&!bSanctuaryPractice&&!bCompanionAttackCommitted){
+    CurrentWindup=MoonfallDivineAbilities::DomMeleeWarning(BossPhase,CurrentWindup);
+    CurrentAttackMultiplier=MoonfallDivineAbilities::DomMeleeDamage(BossPhase,CurrentAttackMultiplier);
    }
    // Snapshot weakness at commitment; do not change a published attack tell.
    CurrentAttackMultiplier*=MoonfallSpellBook::WeakenScale(ElementDebuffs,Now,bDebuffEligible);
