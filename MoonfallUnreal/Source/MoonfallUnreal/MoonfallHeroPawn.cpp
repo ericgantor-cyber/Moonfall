@@ -3576,13 +3576,14 @@ void AMoonfallHeroPawn::TryJump()
   return;
  }
  // A genuine jump supersedes execution visuals; a rejected jump does not.
- if(CanJump()&&!bResolvingCombatAction){
+ if(bResolvingCombatAction||GetWorld()->IsPaused())return;
+ if(CanJump()){
   TGuardValue<bool> JumpAction(bResolvingCombatAction,true);
   const TWeakObjectPtr<UWorld> JumpWorld=GetWorld();
-  const TWeakObjectPtr<AController> JumpController=Controller;
+  const TWeakObjectPtr<AController> JumpController=GetController();
   CancelExecutionPresentation();
   if(!IsValid(this)||IsActorBeingDestroyed()||!JumpWorld.IsValid()||GetWorld()!=JumpWorld.Get()
-      ||Controller!=JumpController.Get()||GetWorld()->IsPaused()||IsFinisherPresentationBlocked()
+      ||GetController()!=JumpController.Get()||GetWorld()->IsPaused()||IsFinisherPresentationBlocked()
       ||bRespawnInProgress||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||!CanJump())return;
  }
  Jump();
@@ -5280,10 +5281,10 @@ void AMoonfallHeroPawn::BeginGuard()
  // Only an accepted guard can interrupt execution presentation.
  TGuardValue<bool> GuardAction(bResolvingCombatAction,true);
  const TWeakObjectPtr<UWorld> GuardWorld=GetWorld();
- const TWeakObjectPtr<AController> GuardController=Controller;
+ const TWeakObjectPtr<AController> GuardController=GetController();
  CancelExecutionPresentation();
  if(!IsValid(this)||IsActorBeingDestroyed()||!GuardWorld.IsValid()||GetWorld()!=GuardWorld.Get()
-    ||Controller!=GuardController.Get()||GetWorld()->IsPaused()||IsFinisherPresentationBlocked()
+    ||GetController()!=GuardController.Get()||GetWorld()->IsPaused()||IsFinisherPresentationBlocked()
     ||bRespawnInProgress||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
     ||bEquipmentCraftInProgress||bTalentAllocationInProgress||bGuarding
     ||!FMath::IsFinite(Stamina)||Stamina<GuardStaminaCost)return;
