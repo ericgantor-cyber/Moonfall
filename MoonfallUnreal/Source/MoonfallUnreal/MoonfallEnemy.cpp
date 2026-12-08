@@ -2837,6 +2837,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const FVector ChaseDirection = Direction.GetSafeNormal();
   if (ChaseDirection.ContainsNaN() || ChaseDirection.IsZero()) return;
   AddActorWorldOffset(ChaseDirection * ChaseStep, true, &Hit);
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
+      ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()
+      ||!Hero->IsPlayerControlled()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
   // Track whether this tick's optional swept escape made it past the wall.
   // A successful escape can keep its cached NavMesh route until the next
   // normal refresh instead of forcing a new synchronous solve.
@@ -2845,6 +2848,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // sideways swept step, alternating sides on successive collisions.
   // Rate-limit attempts so wall contact never triggers an extra movement
   // sweep or synchronous path query every AI tick.
+  if(!FMath::IsFinite(NextObstacleSidestepAt))NextObstacleSidestepAt=Now;
   if (Hit.bBlockingHit && Now >= NextObstacleSidestepAt
       && SafeAIDelta > 0.f && !Direction.IsNearlyZero()) {
    NextObstacleSidestepAt = Now + 0.6f;
@@ -2865,7 +2869,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      FMath::Max(SafeChaseSpeed * SafeAIDelta, SafeChaseSpeed * 0.2f));
    const FVector EscapeStart = GetActorLocation();
    FHitResult EscapeHit;
+   if(Side.ContainsNaN()||Side.IsNearlyZero()||!FMath::IsFinite(EscapeDistance)||EscapeDistance<=0.f)return;
    AddActorWorldOffset(Side * EscapeDistance, true, &EscapeHit);
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
+       ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()
+       ||!Hero->IsPlayerControlled()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
    // A non-blocking sweep is not proof that the actor moved. If world
    // movement was suppressed, keep the cached route eligible for recovery.
    // Ignore sub-centimeter displacement that cannot clear a doorway.
@@ -2880,6 +2888,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // A blocked movement only invalidates the route when the swept escape
   // did not clear the obstacle. Keep the original 0.5-second cooldown even
   // after a successful slide so dense packs do not spam synchronous solves.
+  if(!FMath::IsFinite(NextBlockedRepathAt))NextBlockedRepathAt=Now;
   if (Hit.bBlockingHit && Now >= NextBlockedRepathAt) {
    NextBlockedRepathAt = Now + 0.5f;
    if (!bSidestepClearedObstacle) {
@@ -2909,7 +2918,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      * StrafeSpeed * Personality.Strafe * SafeAIDelta * Chill;
    if (!bSanctuaryPractice && !StrafeStep.IsNearlyZero()) {
     FHitResult StrafeHit;
+    if(StrafeStep.ContainsNaN())return;
     AddActorWorldOffset(StrafeStep, true, &StrafeHit);
+    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
+        ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()
+        ||!Hero->IsPlayerControlled()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
    }
   }
   if ((bBoss || bCanSeeHero) && WindupEndsAt < 0.f && Now >= NextAttackAt) {
