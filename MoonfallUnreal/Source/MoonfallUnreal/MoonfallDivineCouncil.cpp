@@ -33,7 +33,7 @@ void AMoonfallDivineCouncil::BeginPlay(){
   const FTransform T(GetActorRotation(),Pos);
   auto* NPC=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),T,this,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
   if(!IsValid(NPC))continue;
-  NPC->DisplayName=FText::FromString(FString::Printf(TEXT("%s | Divine Manifestation"),UTF8_TO_TCHAR(Name(static_cast<God>(I+1)))));
+  NPC->DisplayName=FText::FromString(FString::Printf(TEXT("%s | Divine Family"),UTF8_TO_TCHAR(Name(static_cast<God>(I+1)))));
   NPC->Greeting=FText::FromString(TEXT("The Council is listening."));
   NPC->SocialRole=FName(TEXT("DivineCouncil"));
   NPC->bEssentialQuestGiver=true;
@@ -54,29 +54,31 @@ void AMoonfallDivineCouncil::EndPlay(const EEndPlayReason::Type Reason){
  Super::EndPlay(Reason);
 }
 int32 AMoonfallDivineCouncil::GetRelationship(int32 First,int32 Second) const{
- const int I=PairIndex(static_cast<God>(First),static_cast<God>(Second));return I<0?0:Scores[I];
+ const int I=PairIndex(static_cast<God>(First),static_cast<God>(Second));
+ const auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ return I<0||!IsValid(Hero)?0:UnpackFamily(Hero->GetDivineFamilyRecord(I)).Standing;
 }
 FText AMoonfallDivineCouncil::GetPersonalBond(int32 First,int32 Second) const{
  const int I=PairIndex(static_cast<God>(First),static_cast<God>(Second));
  if(I<0)return FText::GetEmpty();
- const auto B=Bonds[I].Stage;
- // A withdrawn interest cannot be reported as romance while waiting for the next pulse.
- if(IsRomantic(B)&&(!PairFlag(AdultUnrelatedPairMask,I)||!PairFlag(FirstInterestMask,I)||!PairFlag(SecondInterestMask,I)))
-  return FText::FromString(TEXT("No active courtship"));
- return FText::FromString(UTF8_TO_TCHAR(BondName(B)));
+ const auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(!IsValid(Hero)||Hero->GetWorld()!=GetWorld())return FText::FromString(TEXT("Family"));
+ const int History=Hero->GetDivineDefeatHistory();
+ return FText::FromString(UTF8_TO_TCHAR(FamilyName(BondFor(UnpackFamily(Hero->GetDivineFamilyRecord(I)),!Available(Pairs[I],History)))));
 }
 void AMoonfallDivineCouncil::AdvanceCouncil(){
  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||IsActorBeingDestroyed())return;
  auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
- if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld())return;
+ if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()||!Hero->IsCompanionPartyRestoreReady())return;
  const int History=Hero->GetDivineDefeatHistory();
  if(!ValidDefeatHistory(History))return;
  for(int I=0;I<Participants.Num();++I)if(auto* NPC=Participants[I].Get();IsValid(NPC)){
   const bool bAlive=!HasDefeat(History,static_cast<God>(I+1));
   NPC->SetActorHiddenInGame(!bAlive);NPC->SetActorEnableCollision(bAlive);
  }
- // Absent gods cannot retain a live personal relationship.
- for(int I=0;I<6;++I)if(!Available(Pairs[I],History))Bonds[I]={};
+ // Kinship and trust survive death; unavailable relatives are mourned, never scheduled.
+ const bool bNewLoss=History!=LastHistory;
+ LastHistory=History;
  int Index=-1;
  for(int Offset=0;Offset<6;++Offset){
   const int Candidate=(NextIndex+Offset)%6;const auto P=Pairs[Candidate];
@@ -84,15 +86,17 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
      &&IsValid(Participants[static_cast<int>(P.A)-1].Get())&&IsValid(Participants[static_cast<int>(P.B)-1].Get())
      &&!Participants[static_cast<int>(P.A)-1]->IsActorBeingDestroyed()&&!Participants[static_cast<int>(P.B)-1]->IsActorBeingDestroyed()){Index=Candidate;break;}
  }
- if(Index<0){CurrentExchange=FText::FromString(TEXT("The Council is silent."));CurrentStanding=FText::GetEmpty();}
+ if(Index<0){CurrentExchange=FText::FromString(History?TEXT("The family mourns in silence."):TEXT("The Council is silent."));CurrentStanding=FText::GetEmpty();}
  else{
-  const Pair P=Pairs[Index];const Topic T=Agenda(Round,Index,History,Hero->GetMoralityAlignment());
-  Scores[Index]=UpdateStanding(Scores[Index],T);
-  const Bond Before=Bonds[Index].Stage;
-  Bonds[Index]=AdvanceAffection(Bonds[Index],Scores[Index],T,true,PairFlag(AdultUnrelatedPairMask,Index),PairFlag(FirstInterestMask,Index),PairFlag(SecondInterestMask,Index));
-  const char* PersonalOpening=AffectionOpening(Before,Bonds[Index].Stage);
-  const char* PersonalReply=AffectionReply(Before,Bonds[Index].Stage);
-  CurrentStanding=FText::FromString(FString::Printf(TEXT("%s / %s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(Standing(Scores[Index]))));
+  const Pair P=Pairs[Index];const Topic T=bNewLoss&&History?Topic::Remembrance:Agenda(Round,Index,History,Hero->GetMoralityAlignment());
+  const FamilyState BeforeState=UnpackFamily(Hero->GetDivineFamilyRecord(Index));
+  const FamilyBond Before=BondFor(BeforeState,false);
+  const FamilyState AfterState=AdvanceFamily(BeforeState,T);
+  if(!Hero->SetDivineFamilyRecord(this,Index,PackFamily(AfterState)))return;
+  const FamilyBond After=BondFor(AfterState,false);
+  const char* PersonalOpening=FamilyOpening(Before,After);
+  const char* PersonalReply=FamilyReply(Before,After);
+  CurrentStanding=FText::FromString(FString::Printf(TEXT("%s / %s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(Standing(AfterState.Standing))));
   CurrentExchange=FText::FromString(FString::Printf(TEXT("%s: %s\n%s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(PersonalOpening[0]?PersonalOpening:Opening(P.A,T)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(PersonalReply[0]?PersonalReply:Reply(P.B,T))));
   CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+GetPersonalBond(static_cast<int>(P.A),static_cast<int>(P.B)).ToString());
   const bool bWrapped=Index<NextIndex||Index==5;NextIndex=(Index+1)%6;if(bWrapped)Round=(Round+1)%12;
@@ -110,8 +114,8 @@ FText AMoonfallDivineCouncil::TalkToGod(const AMoonfallWorldNPC* Participant,con
   const char* Reaction=DefeatReaction(Speaker,Other,History);
   if(Reaction[0]){Line=UTF8_TO_TCHAR(Reaction);break;}
  }
- if(Line.IsEmpty())Line=UTF8_TO_TCHAR(Opening(Speaker,Topic::MortalWorld));
- for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom})if(Other!=Speaker&&!HasDefeat(History,Other))
+ if(Line.IsEmpty())Line=TEXT("We are a family, even when we disagree.");
+ for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom})if(Other!=Speaker)
   Line+=FString::Printf(TEXT("\n%s: %s | %s"),UTF8_TO_TCHAR(Name(Other)),UTF8_TO_TCHAR(Standing(GetRelationship(I+1,static_cast<int>(Other)))),*GetPersonalBond(I+1,static_cast<int>(Other)).ToString());
  return FText::FromString(Line);
 }
