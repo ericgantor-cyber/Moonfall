@@ -5,6 +5,8 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/GuardValue.h"
 #include "TimerManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/StaticMesh.h"
@@ -34,17 +36,19 @@ AMoonfallGrottoTreasure::AMoonfallGrottoTreasure()
 
 bool AMoonfallGrottoTreasure::TryClaim(AMoonfallHeroPawn* Hero, bool bManual)
 {
-    if (bResourceDepleted || !HasAuthority() || IsActorBeingDestroyed() || !GetWorld()
+    if (bResolvingClaim || bResourceDepleted || !HasAuthority() || IsActorBeingDestroyed() || !GetWorld()
         || GetWorld()->IsPaused() || !GetActorEnableCollision() || !IsValid(PickupZone)
         || !PickupZone->IsQueryCollisionEnabled() || !IsValid(Hero)
         || Hero->IsActorBeingDestroyed() || !Hero->HasAuthority()
-        || Hero->GetWorld() != GetWorld() || !FMath::IsFinite(GetWorld()->GetTimeSeconds())
+        || Hero->GetWorld() != GetWorld() || UGameplayStatics::GetPlayerPawn(this,0)!=Hero
+        || !Hero->IsPlayerControlled() || !FMath::IsFinite(GetWorld()->GetTimeSeconds())
         || !FMath::IsFinite(Hero->Health)
         || Hero->Health <= 0.f
         || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
         || Hero->bCharacterStatsOpen || Hero->bSpellBookOpen || Hero->bQuestLogOpen
         || Hero->bResidentContextOpen || Hero->bTalentWebOpen || Hero->FocusedResident.IsValid())
         return false;
+    TGuardValue<bool> ClaimGuard(bResolvingClaim,true);
     auto* Mode = GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
     if (!IsValid(Mode)) return false;
     const auto* Movement=Hero->GetCharacterMovement();
@@ -64,15 +68,22 @@ bool AMoonfallGrottoTreasure::TryClaim(AMoonfallHeroPawn* Hero, bool bManual)
     if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)) return false;
     if (ResourceIndex == -1) {
         if (!Mode->ClaimGrotto(GrottoIndex)) return false;
-        Destroy();
+        if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
         return true;
     }
-    if (!Mode->CollectOceanResource(ResourceIndex)) return false;
+    const int32 ClaimedResource=ResourceIndex;
+    if (!Mode->CollectOceanResource(ClaimedResource)) return false;
+    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
+    // Publish the depleted identity before disabling collision, which can
+    // synchronously dispatch overlap callbacks.
     bResourceDepleted=true;
+    DepletedResourceIndex=ClaimedResource;
     SetActorEnableCollision(false);
+    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
     SetActorHiddenInGame(true);
-    DepletedResourceIndex=ResourceIndex;
-    ScheduleResourceRestore(Mode->GetOceanResourceCooldown(DepletedResourceIndex));
+    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
+    if(IsValid(Mode)&&!Mode->IsActorBeingDestroyed()&&Mode->GetWorld()==GetWorld())
+        ScheduleResourceRestore(Mode->GetOceanResourceCooldown(DepletedResourceIndex));
     return true;
 }
 
@@ -87,6 +98,7 @@ void AMoonfallGrottoTreasure::ScheduleResourceRestore(float Remaining)
 void AMoonfallGrottoTreasure::RestoreResource()
 {
     if (!HasAuthority() || IsActorBeingDestroyed() || !bResourceDepleted || !GetWorld()) return;
+    TGuardValue<bool> RestoreGuard(bResolvingClaim,true);
     auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
     if (!IsValid(Mode) || !MoonfallOceanGathering::IsResource(DepletedResourceIndex)
         || DepletedResourceIndex!=ResourceIndex) return;
@@ -99,6 +111,7 @@ void AMoonfallGrottoTreasure::RestoreResource()
     bResourceDepleted=false;
     DepletedResourceIndex=INDEX_NONE;
     SetActorHiddenInGame(false);
+    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
     SetActorEnableCollision(true);
 }
 
