@@ -3347,6 +3347,26 @@ int main(){
         self.assertIn("return;",guard)
         self.assertLess(block.index("!HasLiveEncounterParent()"),block.index("OnRangedProjectileFired("))
 
+    def test_projectile_launch_snapshots_aim_and_revalidates_before_finish(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        block=enemy.split("AMoonfallEnemyProjectile* SpawnedProjectile=nullptr;",1)[1].split("if (bBoss) DrawDebugSphere",1)[0]
+        self.assertLess(block.index("const FVector CommittedAim=LockedRangedAimPoint;"),block.index("SpawnActorDeferred"))
+        self.assertIn("Direction=(CommittedAim-ProjectileMuzzle).GetSafeNormal()",block)
+        self.assertIn("OnRangedProjectileFired(ProjectileMuzzle,CommittedAim,bCommittedCaster)",block)
+        guard=block.split("const auto CanFinishLaunch=",1)[1].split("// The bolt travels",1)[0]
+        for token in ("LaunchWorld.IsValid()","Hero->GetWorld()==LaunchWorld.Get()","Hero->IsPlayerControlled()",
+                      "HasLiveEncounterParent()","Hero->Health>0.f"):
+            self.assertIn(token,guard)
+        self.assertGreaterEqual(block.count("CanFinishLaunch()"),3)
+        self.assertIn("else SpawnedProjectile->Destroy();",block)
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        init=projectile.split("void AMoonfallEnemyProjectile::Initialize(",1)[1].split("void AMoonfallEnemyProjectile::HandleBeginOverlap",1)[0]
+        for event,mutation in (("SetOwner(InSourceEnemy);","Collision->IgnoreActorWhenMoving"),
+                               ("SetActorRotation(SafeDirection.Rotation());","ProjectileMovement->InitialSpeed")):
+            after=init.split(event,1)[1].split(mutation,1)[0]
+            self.assertIn("!IsValid(this)||IsActorBeingDestroyed()||bResolved",after)
+            self.assertIn("!SourceEnemy.IsValid()||!IntendedHero.IsValid()",after)
+
     def test_projectile_callbacks_validate_collision_and_retire_blocked_shots(self):
         projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
         overlap=projectile.split("void AMoonfallEnemyProjectile::HandleBeginOverlap(",1)[1].split("void AMoonfallEnemyProjectile::HandleComponentHit(",1)[0]
