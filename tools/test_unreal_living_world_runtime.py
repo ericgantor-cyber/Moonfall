@@ -2076,6 +2076,16 @@ int main(){
         self.assertIn("bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief,&bDeedCommitted)",mode)
         self.assertIn("Escort supply trader",hud)
 
+    def test_supply_escort_rejects_relocated_caravan_before_credit(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertIn("if (!World || World->IsPaused()) return;",pulse)
+        move=pulse.split("const bool bArrived=Trader->AdvanceFollowerToward",1)[1]
+        guard=move.split("!MoonfallSupplyEscort::CreditableMove(",1)[1].split("++SupplyEscortTotalSteps",1)[0]
+        self.assertIn("ResolveFailedSupplyRoute();",guard)
+        self.assertIn("return;",guard)
+        self.assertLess(move.index("CreditableMove("),move.index("AwardSupplyEscortCoins("))
+
     def test_moving_supply_delivery_uses_existing_ambient_slot(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
