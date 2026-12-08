@@ -129,7 +129,22 @@ constexpr bool SupportSlot(int Member,int GroupSize,bool Elite){
 }
 constexpr unsigned int ApproachLaneIndex(unsigned int ActorId){return ActorId%8u;}
 constexpr float ApproachLaneSign(unsigned int ActorId){return ApproachLaneIndex(ActorId)%2u==0u?-1.f:1.f;}
-constexpr float ApproachLaneDistance(unsigned int ActorId){return 70.f+25.f*static_cast<float>(ApproachLaneIndex(ActorId)/2u);}
+// Spread ordinary ranged enemies over opposite lateral lanes during recovery.
+ // Archers seek firing lanes; casters stay closer to their allies.
+ constexpr float RangedStrafeSign(unsigned ActorId,int AttackSequence){
+  return ApproachLaneSign(ActorId)*(AttackSequence%2==0?1.f:-1.f);
+ }
+ inline float RangedStrafeSpeed(bool Caster,double Distance){
+  if(!std::isfinite(Distance)||Distance<=0.0)return 0.f;
+  const auto S=RangedSpacing(Caster);
+  if(Distance<S.Retreat||Distance>S.Attack)return 0.f;
+  // Reduce sideways pressure close to either range boundary.
+  const double Edge=std::fmin(Distance-S.Retreat,S.Attack-Distance);
+  return (Caster?32.f:60.f)*static_cast<float>(std::fmin(1.0,Edge/45.0));
+ }
+ static_assert(RangedStrafeSign(0,0)==-RangedStrafeSign(1,0));
+ static_assert(RangedStrafeSign(0,0)==-RangedStrafeSign(0,1));
+ constexpr float ApproachLaneDistance(unsigned int ActorId){return 70.f+25.f*static_cast<float>(ApproachLaneIndex(ActorId)/2u);}
 constexpr bool ShouldYieldAttackSlot(int WindingAllies){return WindingAllies>0;}
 constexpr float AttackSlotDelay(int WindingAllies,unsigned int ActorId){
  if(WindingAllies<=0)return 0.f;
