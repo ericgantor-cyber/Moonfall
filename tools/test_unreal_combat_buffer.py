@@ -86,6 +86,20 @@ int main() {
  if (queue.RetainForRecovery(18.90f,nan) || queue.HasPending()) return 56;
  if (!queue.Queue(19.85f,20.f)) return 57;
  if (queue.RetainForRecovery(19.90f,19.8f) || queue.HasPending()) return 58;
+ using MoonfallCombatInputBuffer::PerfectDodgeRewardEligible;
+ const float start=20.f, end=start+0.14f, immunity=start+0.24f;
+ if (!PerfectDodgeRewardEligible(start,start,end,immunity,19.f)) return 59;
+ if (!PerfectDodgeRewardEligible(end,start,end,immunity,19.f)) return 60;
+ if (PerfectDodgeRewardEligible(19.99f,start,end,immunity,18.f)) return 61;
+ if (PerfectDodgeRewardEligible(end+0.001f,start,end,immunity,19.f)) return 62;
+ if (PerfectDodgeRewardEligible(start,start,21.f,22.f,19.f)) return 63;
+ if (PerfectDodgeRewardEligible(start,start,end,start,19.f)) return 64;
+ if (PerfectDodgeRewardEligible(start,start,end,immunity,19.01f)) return 65;
+ if (PerfectDodgeRewardEligible(start,-1.f,-1.f,immunity,19.f)) return 66;
+ if (PerfectDodgeRewardEligible(nan,start,end,immunity,19.f)) return 67;
+ if (PerfectDodgeRewardEligible(start,start,end,inf,19.f)) return 68;
+ if (PerfectDodgeRewardEligible(start,start,end,immunity,nan)) return 69;
+ if (PerfectDodgeRewardEligible(start,start,start,immunity,19.f)) return 70;
  return 0;
 }
 """
