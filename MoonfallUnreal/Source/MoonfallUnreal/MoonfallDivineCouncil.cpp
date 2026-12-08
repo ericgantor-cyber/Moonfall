@@ -128,10 +128,10 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
  }
  if(IsValid(CouncilText))CouncilText->SetText(FText::FromString(FString(TEXT("DIVINE COUNCIL\n"))+CurrentExchange.ToString()+TEXT("\n")+CurrentStanding.ToString()));
 }
-FText AMoonfallDivineCouncil::TalkToGod(const AMoonfallWorldNPC* Participant,const AMoonfallHeroPawn* Hero) const{
+FText AMoonfallDivineCouncil::TalkToGod(const AMoonfallWorldNPC* Participant,AMoonfallHeroPawn* Hero) const{
  if(!IsValid(Participant)||Participant->IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Participant->GetOwner()!=this||Hero->GetWorld()!=GetWorld()||IsActorBeingDestroyed())return FText::GetEmpty();
  int I=-1;for(int J=0;J<Participants.Num();++J)if(Participants[J].Get()==Participant){I=J;break;}
- if(I<0||I>=4)return FText::GetEmpty();
+ if(I<0||I>=4||!GetWorld()||!HasAuthority()||!Participant->CanHeroInteract(Hero))return FText::GetEmpty();
  const God Speaker=static_cast<God>(I+1);const int History=Hero->GetDivineDefeatHistory();
  if(!Hero->IsCompanionPartyRestoreReady()||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!ValidDefeatHistory(History)||HasDefeat(History,Speaker))return FText::GetEmpty();
  FString Line;
@@ -140,6 +140,16 @@ FText AMoonfallDivineCouncil::TalkToGod(const AMoonfallWorldNPC* Participant,con
   if(Reaction[0]){Line=UTF8_TO_TCHAR(Reaction);break;}
  }
  if(Line.IsEmpty())Line=TEXT("We are a family, even when we disagree.");
+ const int BeforeTestimony=Hero->GetDivineTestimonyMask();
+ if(ValidTestimonyMask(BeforeTestimony)){
+  const int NextTestimony=HearTestimony(BeforeTestimony,Speaker,History);
+  if(NextTestimony!=BeforeTestimony&&Hero->RecordDivineTestimony(this,static_cast<int32>(Speaker))){
+   Line+=FString(TEXT("\nTHE SEALED CHRONICLE\n"))+UTF8_TO_TCHAR(SealedTestimony(Speaker));
+  }
+  const int Heard=Hero->GetDivineTestimonyMask();
+  if(TestimonySummary(Heard,History)[0])
+   Line+=FString::Printf(TEXT("\nAccounts heard: %d / 4. %s"),TestimonyCount(Heard),UTF8_TO_TCHAR(TestimonySummary(Heard,History)));
+ }
  for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom})if(Other!=Speaker){
   Line+=FString::Printf(TEXT("\n%s: %s | %s"),UTF8_TO_TCHAR(Name(Other)),UTF8_TO_TCHAR(Standing(GetRelationship(I+1,static_cast<int>(Other)))),*GetPersonalBond(I+1,static_cast<int>(Other)).ToString());
   const auto Memory=UnpackMemory(Hero->GetDivineFamilyMemory(PairIndex(Speaker,Other)));
