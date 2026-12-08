@@ -5265,9 +5265,14 @@ void AMoonfallCombatHUD::DrawHUD()
    const int Path=J::PathForAlignment(Hero->GetMoralityAlignment());
    const int PathProgress=Hero->GetMoralityPathQuestProgress(Path);
    const bool bPathActive=J::PathActive(Path,Hero->GetMoralityAlignment(),PathProgress);
-   bool bTrackPath=bPathActive&&Contracts.TrackedCount<J::MaxTracked;
+   const FVector QuestLocation=Hero->GetActorLocation();
+   const int QuestRegion=QuestLocation.ContainsNaN()?-1:MoonfallLivingSimulation::RegionFromWorldX(QuestLocation.X);
+   const bool bLocalGoal=J::HasLocalGoal(Seen,Defeated,QuestRegion);
+   Contracts.TrackedCount=J::ResidentTrackingSlots(Contracts,bLocalGoal);
+   const int LocalReserve=bLocalGoal&&Contracts.TrackedCount<J::MaxTracked?1:0;
+   bool bTrackPath=bPathActive&&Contracts.TrackedCount+LocalReserve<J::MaxTracked;
    auto Goals=MoonfallWorldQuest::Select(Seen,Defeated,
-      MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0),ClimateRegion);
+      MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0),QuestRegion);
    const int Diplomatic=Hero->GetActiveDiplomaticQuest();
    bool bTrackDiplomatic=false;
    if(Hero->bManualQuestTracking||Diplomatic>=0) {
