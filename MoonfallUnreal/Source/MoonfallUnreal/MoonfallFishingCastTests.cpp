@@ -57,6 +57,19 @@ bool FMoonfallFishingCastTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("Invalid bite window cannot hook"),Session.Hook(32));
  TestFalse(TEXT("Invalid bite window cannot award catch"),Session.Advance(32,true));
  TestTrue(TEXT("Invalid bite window clears"),Session.Stage==EStage::Idle);
+ TestTrue(TEXT("Start delayed cast"),Session.Start(100,2));
+ TestFalse(TEXT("Stale cast cannot hook"),Session.Hook(112));
+ TestTrue(TEXT("Stale cast clears"),Session.Stage==EStage::Idle);
+ TestTrue(TEXT("Start accessible delayed announcement"),Session.Start(120,2));
+ TestFalse(TEXT("Ordinary hitch announces bite"),Session.Advance(123,true));
+ TestEqual(TEXT("Full hook window retained"),Session.Deadline,133.0);
+ TestFalse(TEXT("Expired input cancels immediately"),Session.Hook(133));
+ TestTrue(TEXT("Expired bite clears"),Session.Stage==EStage::Idle);
+ TestTrue(TEXT("Start forged reel fixture"),Session.Start(140,2));
+ TestTrue(TEXT("Hook forged reel fixture"),Session.Hook(142));
+ Session.Deadline=142.1;
+ TestFalse(TEXT("Shortened reel cannot reward"),Session.Advance(143,true));
+ TestTrue(TEXT("Malformed reel clears"),Session.Stage==EStage::Idle);
  return true;
 }
 #endif
