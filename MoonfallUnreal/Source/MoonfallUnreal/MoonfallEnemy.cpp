@@ -1544,7 +1544,7 @@ bool AMoonfallEnemy::HasLiveEncounterParent() const {
 }
 void AMoonfallEnemy::Tick(float DeltaSeconds) {
  Super::Tick(DeltaSeconds);
- if (!GetWorld()) return;
+ if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;
  // The existing rig adapter suppresses unchanged values. Clear stale
  // presentation before any early exit that skips the normal visual pass.
  const auto ClearDivinePresentation = [this]()
@@ -1593,7 +1593,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const TWeakObjectPtr<AMoonfallHeroPawn> PreviousHero = CachedHero;
  // An unpossessed old pawn may remain valid after respawn or hero switching.
  // Never allow it to receive another cached-target attack.
- if (!IsValid(Hero) || !Hero->IsPlayerControlled()) {
+ if (!IsValid(Hero) || !Hero->IsPlayerControlled() || Hero->IsActorBeingDestroyed() || Hero->GetWorld()!=GetWorld()) {
   // Reacquire immediately when the previous hero is destroyed or unpossessed.
   Hero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
   CachedHero = Hero;
@@ -1610,7 +1610,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const bool bTargetChanged = PreviousHero.Get() != Hero || PreviousHero.IsStale();
  if (!IsValid(Hero) || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
-     || Hero->IsActorBeingDestroyed() || bTargetChanged
+     || Hero->IsActorBeingDestroyed() || bTargetChanged || Hero->GetWorld()!=GetWorld()
      || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()) {
   ClearDivinePresentation();
   ElementPeriodic={};
@@ -1701,12 +1701,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal && !CharacterRig->MaterialScalars.IsEmpty();
   const double VisualNow=bVisualEligible?FPlatformTime::Seconds():0.0;
   const bool bRefreshResources=bVisualEligible && FMath::IsFinite(VisualNow) &&
-      (VisualNow>=NextResourceVisualRefreshAt || PreviousVisualTier!=CharacterRig->VisualTier);
+      (!FMath::IsFinite(NextResourceVisualRefreshAt) || VisualNow>=NextResourceVisualRefreshAt || PreviousVisualTier!=CharacterRig->VisualTier);
   if (bRefreshResources) NextResourceVisualRefreshAt=VisualNow+0.25;
   // Optional authored boss material communicates the current phase without
   // playing a montage, changing attack timing, or replacing any base art.
   // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
-  const auto VisualGod=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+  const auto VisualGod=bBoss&&bVisualEligible&&!DivineBossId.IsNone()
+      ?MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))
+      :MoonfallDivineAbilities::God::None;
   const int32 VisualPhaseCount=MoonfallDivineAbilities::FormCount(VisualGod);
   if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=VisualPhaseCount)
   {
