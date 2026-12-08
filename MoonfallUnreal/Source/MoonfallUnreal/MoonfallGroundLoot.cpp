@@ -1,6 +1,7 @@
 #include "MoonfallGroundLoot.h"
 #include "Misc/GuardValue.h"
 #include "MoonfallGearAdvisorPolicy.h"
+#include "MoonfallLootPickupPolicy.h"
 #include "MoonfallHeroPawn.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -259,11 +260,9 @@ bool AMoonfallGroundLoot::TryCollect()
  // Extreme finite positions can still overflow the squared-distance result.
  // Never allow a nonfinite distance to bypass the pickup boundary.
  if (HeroPosition.ContainsNaN() || LootPosition.ContainsNaN()) return false;
- const double DistanceSq = FVector::DistSquared2D(HeroPosition, LootPosition);
- if (!FMath::IsFinite(DistanceSq) ||
-     FMath::Abs(LootPosition.Z - HeroPosition.Z) > 150.f ||
-     DistanceSq > FMath::Square(250.f))
-  return false;
+ const FVector Delta=LootPosition-HeroPosition;
+ double DistanceSq=0.0;
+ if(!MoonfallLootPickup::TryReachDistance(Delta.X,Delta.Y,Delta.Z,DistanceSq))return false;
  FCollisionQueryParams SightParams(SCENE_QUERY_STAT(MoonfallGroundLootCollectSight), false);
  SightParams.AddIgnoredActor(Hero);
  SightParams.AddIgnoredActor(this);

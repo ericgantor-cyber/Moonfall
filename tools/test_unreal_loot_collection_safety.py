@@ -83,7 +83,7 @@ class GroundLootCollectionSafety(unittest.TestCase):
     def test_pickup_proximity_visibility_and_persistent_saves(self):
         body = self.source.split("bool AMoonfallGroundLoot::TryCollect()", 1)[1]
         for token in ("HeroPosition.ContainsNaN()", "LootPosition.ContainsNaN()",
-                      "!FMath::IsFinite(DistanceSq)", "DistanceSq > FMath::Square(250.f)",
+                      "if(!MoonfallLootPickup::TryReachDistance(Delta.X,Delta.Y,Delta.Z,DistanceSq))return false;",
                       "LineTraceSingleByChannel", "ECC_Visibility",
                       "CollectPersistedGroundEquipmentCode", "CollectDungeonTreasureCode",
                       "if (!bSaved) return false;", "bCollected = true",

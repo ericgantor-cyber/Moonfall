@@ -2,9 +2,22 @@
 #include <cmath>
 
 namespace MoonfallLootPickup {
+ constexpr double ReachXY=250.0;
+ constexpr double ReachZ=150.0;
+ // Bound each axis before squaring: even finite coordinates can overflow
+ // during subtraction or distance calculation. Keep the output unchanged
+ // for rejected positions so callers cannot accidentally sort a bad drop.
+ inline bool TryReachDistance(double DX,double DY,double DZ,double& OutDistanceSq){
+  if(!std::isfinite(DX)||!std::isfinite(DY)||!std::isfinite(DZ)
+     ||std::abs(DX)>ReachXY||std::abs(DY)>ReachXY||std::abs(DZ)>ReachZ)return false;
+  const double DistanceSq=DX*DX+DY*DY;
+  if(DistanceSq>ReachXY*ReachXY)return false;
+  OutDistanceSq=DistanceSq;
+  return true;
+ }
  struct FOrder { double DistanceSq; unsigned Identity; };
  inline bool Valid(const FOrder& A) {
-  return std::isfinite(A.DistanceSq)&&A.DistanceSq>=0.0&&A.DistanceSq<=62500.0;
+  return std::isfinite(A.DistanceSq)&&A.DistanceSq>=0.0&&A.DistanceSq<=ReachXY*ReachXY;
  }
  // Only automatic pickup with insufficient space changes priority. Manual
  // pickup and an unconstrained bag preserve nearest-first behavior.

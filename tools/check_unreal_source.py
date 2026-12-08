@@ -1005,7 +1005,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         pickup = self.hero_cpp.split("void AMoonfallHeroPawn::PickupNearestGroundLoot()", 1)[1].split(
             "void AMoonfallHeroPawn::EquipBestInventoryAction()", 1)[0]
         self.assertIn("bOptionsOpen || bInventoryOpen", pickup)
-        self.assertIn("FMath::Square(250.f)", pickup)
+        self.assertIn("if(!MoonfallLootPickup::TryReachDistance(Delta.X,Delta.Y,Delta.Z,DistanceSq))continue;", pickup)
         self.assertIn("TActorIterator<AMoonfallGroundLoot>", pickup)
         self.assertIn("Loot->TryCollect()", pickup)
         collect = self.hero_cpp.split("bool AMoonfallHeroPawn::CollectGroundEquipmentCode(", 1)[1].split(
@@ -2139,8 +2139,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split(
             "void AMoonfallHeroPawn::", 1)[0]
         self.assertIn("TActorIterator<AMoonfallGroundLoot> It(GetWorld()); It; ++It", pickup)
-        self.assertIn("FMath::Square(250.f)", pickup)
-        self.assertIn("FMath::Abs(LootPosition.Z - HeroPosition.Z) > 150.f", pickup)
+        self.assertIn("if(!MoonfallLootPickup::TryReachDistance(Delta.X,Delta.Y,Delta.Z,DistanceSq))continue;", pickup)
+        self.assertLess(pickup.index("TryReachDistance("), pickup.index("NearbyLoot.Add("))
         self.assertIn("TWeakObjectPtr<AMoonfallGroundLoot> Loot;", pickup)
         self.assertIn("NearbyLoot.Sort(", pickup)
         self.assertIn("MoonfallLootPickup::Before(A.Order,B.Order)", pickup)
@@ -2221,15 +2221,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(method.index("if (!bSaved) return false;"), method.index("Destroy();"))
         self.assertIn("HeroPosition.ContainsNaN()", method)
         self.assertIn("LootPosition.ContainsNaN()", method)
-        self.assertIn("FMath::IsFinite(DistanceSq)", method)
-        self.assertIn("DistanceSq > FMath::Square(250.f)", method)
-        self.assertIn("FMath::Abs(LootPosition.Z - HeroPosition.Z) > 150.f", method)
+        self.assertIn("if(!MoonfallLootPickup::TryReachDistance(Delta.X,Delta.Y,Delta.Z,DistanceSq))return false;", method)
+        policy = (ROOT / "MoonfallLootPickupPolicy.h").read_text(encoding="utf-8")
+        for guard in ("ReachXY=250.0", "ReachZ=150.0", "!std::isfinite(DX)", "!std::isfinite(DY)", "!std::isfinite(DZ)", "std::abs(DZ)>ReachZ", "DistanceSq>ReachXY*ReachXY"):
+            self.assertIn(guard, policy)
         self.assertIn("SightParams.AddIgnoredActor(Hero);", method)
         self.assertIn("SightParams.AddIgnoredActor(this);", method)
         self.assertIn("GetWorld()->LineTraceSingleByChannel(SightHit,", method)
         self.assertIn("ECC_Visibility, SightParams)) return false;", method)
         self.assertIn("if (!bSaved) return false;", method)
-        self.assertLess(method.index("DistanceSq > FMath::Square(250.f)"),
+        self.assertLess(method.index("TryReachDistance("),
                         method.index("Hero->CollectGroundEquipmentCode(ItemCode)"))
         self.assertLess(method.index("GetWorld()->LineTraceSingleByChannel(SightHit,"),
                         method.index("Hero->CollectGroundEquipmentCode(ItemCode)"))
