@@ -66,4 +66,5 @@ private:
  TWeakObjectPtr<AMoonfallHeroPawn> PendingDiscoveryHero;
  FTimerHandle DiscoveryRetryTimer;
  int32 DiscoveryRetryAttempts = 0;
+ bool bResolvingDiscovery=false;
 };
