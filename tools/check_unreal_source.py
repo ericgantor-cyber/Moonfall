@@ -9177,5 +9177,25 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("DivineFullWingR=Full[1]", feather)
 
 
+    def test_aaa_buffered_combat_intent_keeps_loadout_and_modal_ownership(self):
+        queue = self.hero_cpp.split("void AMoonfallHeroPawn::RightHandAction()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(queue.index("SwordBuffer.Queue("), queue.index("BufferedSwordWeaponCode=GetEquipmentSlotCode(0)"))
+        self.assertIn("BufferedSwordWeaponStyle=static_cast<int32>(GetEquippedWeaponMoveset())", queue)
+        pending = self.hero_cpp.split("const bool bCanDispatchBufferedMelee", 1)[1].split("SwordBuffer.Consume(", 1)[0]
+        self.assertIn("BufferedSwordWeaponCode==GetEquipmentSlotCode(0)", pending)
+        self.assertIn("BufferedSwordWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset())", pending)
+        self.assertIn("!bResolvingCombatAction", pending)
+        dodge = self.hero_cpp.split("void AMoonfallHeroPawn::Dodge()", 1)[1].split("\n}", 1)[0]
+        replay = self.hero_cpp.split("const bool bCanDodge = GetWorld()", 1)[1].split("DodgeBuffer.Consume(", 1)[0]
+        for flag in ("bWorldProgressSaveInProgress", "bWorldProgressLoadInProgress", "bEquipmentCraftInProgress",
+                     "bTalentAllocationInProgress", "bCharacterStatsOpen", "bCharacterRacePageOpen",
+                     "bCharacterRepPageOpen", "bCharacterProfessionsPageOpen", "bSpellBookOpen", "bQuestLogOpen"):
+            self.assertLess(dodge.index(flag), dodge.index("DodgeBuffer.Queue("))
+            self.assertIn("!" + flag, replay)
+        self.assertIn("!GetCharacterMovement()->IsSwimming()", replay)
+        self.assertIn("!bResolvingCombatAction", replay)
+        self.assertIn("!IsActorBeingDestroyed()", replay)
+
+
 if __name__ == "__main__":
     unittest.main()
