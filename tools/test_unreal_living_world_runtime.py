@@ -2063,7 +2063,9 @@ int main(){
         self.assertIn("SupplyEscortLastNearbyAt=-1.f",failure)
         self.assertIn("bActiveSupplyRelief=bReliefCaravan;",mode)
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady(",1)[0]
-        self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),4)
+        self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),5)
+        discontinuity=pulse.split("!MoonfallSupplyEscort::ContinuousPosition(",1)[1].split("if(SupplyEscortOwner.IsValid())",1)[0]
+        self.assertIn("ResolveFailedSupplyRoute();",discontinuity)
         invalid_move=pulse.split("!MoonfallSupplyEscort::CreditableMove(",1)[1].split("const bool bForward=",1)[0]
         self.assertIn("ResolveFailedSupplyRoute();",invalid_move)
         self.assertIn("return;",invalid_move)
@@ -2137,6 +2139,18 @@ int main(){
         self.assertNotIn('TEXT("REROUTING")',mode)
         self.assertIn('Trader->LivingIntent=TEXT("Rerouting caravan")',mode)
         self.assertEqual(move.split("if (MoonfallLivingSimulation::ShouldRetireAmbient",1)[0].count("AdvanceFollowerToward("),0)
+
+    def test_supply_route_continuity_between_pulses(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertIn("ActiveSupplyVerifiedPosition=Spawned->GetActorLocation()",pulse)
+        self.assertLess(pulse.index("ContinuousPosition("),pulse.index("const bool bArrived=Trader->AdvanceFollowerToward"))
+        move=pulse.split("const bool bArrived=Trader->AdvanceFollowerToward",1)[1]
+        self.assertLess(move.index("CreditableMove("),move.index("ActiveSupplyVerifiedPosition=AfterMove"))
+        self.assertLess(move.index("ActiveSupplyVerifiedPosition=AfterMove"),move.index("++SupplyEscortTotalSteps"))
+        offer=mode.split("bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(",1)[1].split(
+            "bool AMoonfallUnrealGameMode::IsSupplyEscortActive",1)[0]
+        self.assertIn("ContinuousPosition(",offer)
 
     def test_moving_supply_delivery_uses_existing_ambient_slot(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
@@ -2320,7 +2334,9 @@ int main(){
         self.assertIn("NextDiplomaticQuest(1023)==-1",journal)
         self.assertIn("NextDiplomaticQuest(RegionalTreatyMask)",hero)
         self.assertIn("Mask.Add(J::DiplomacyStart+Diplomatic)",hero)
-        self.assertIn("C.TrackedCount+(bTrackPath?1:0)<J::MaxTracked",hero)
+        self.assertIn("ResidentSlots+LocalReserve+(bTrackPath?1:0)<J::MaxTracked",hero)
+        self.assertIn("J::HasLocalGoal(Seen,Won,LocalRegion)",hero)
+        self.assertIn("J::ResidentTrackingSlots(C,bLocalGoal)",hero)
         self.assertIn("J::DiplomacyProgress(Hero->RegionalTreatyMask",hud)
         self.assertIn("Obtain both delegate signatures",hud)
 
@@ -2548,7 +2564,11 @@ int main(){
             self.assertIn(token,progress)
         for forbidden in ("SaveWorldProgress","ResolvedMoralityChoices.Add","TActorIterator","MoralityAlignment="):
             self.assertNotIn(forbidden,progress)
-        self.assertIn("W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)",hero)
+        self.assertIn("W::MaxVisible-ResidentSlots-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)",hero)
+        self.assertIn("J::ResidentTrackingSlots(C,bLocalGoal)",hero)
+        self.assertIn("ResidentSlots+LocalReserve<J::MaxTracked",hero)
+        self.assertIn("J::ResidentTrackingSlots(Contracts,bLocalGoal)",hud)
+        self.assertIn("Contracts.TrackedCount+LocalReserve<J::MaxTracked",hud)
         self.assertIn("ManualQuestMask&GetActiveQuestMask()",hero)
         self.assertIn("for(int Id=0;Id<J::PathStart;++Id)",hud)
         self.assertIn("else if(Id>=J::PathStart&&Id<J::DiplomacyStart)",hud)
@@ -2860,6 +2880,21 @@ int main(){
         self.assertIn("if(ConfirmedLeechDamage>0.f&&FMath::IsFinite(SplashBase)&&SplashBase>0.f)",splash)
         self.assertNotIn("CommitResidentCombatDamage(",splash)
         self.assertLess(splash.index("&&Block.GetActor()!=Extra)continue;"),splash.index("Extra->TakeSpellDamage(Damage)"))
+
+    def test_spell_splash_revalidates_encounter_and_only_counts_valid_damage(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        cast=hero.split("bool AMoonfallHeroPawn::TryCast(",1)[1].split(
+            "bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(",1)[0]
+        self.assertIn("!HasAuthority() || !GetWorld() || GetWorld()->IsPaused()",cast)
+        self.assertIn("!Enemy->HasLiveEncounterParent()",cast)
+        self.assertIn("MoonfallSpellBook::SameSplashEncounter(",cast)
+        self.assertIn("SplashEncounterOwner=Enemy->GetOwner()",cast)
+        self.assertEqual(cast.count("!ValidSplashTarget(Extra)"),2)
+        self.assertIn("!Extra->HasLiveEncounterParent()",cast)
+        splash=cast.split("// Secondary damage is resolved only after a paid, confirmed primary hit.",1)[1]
+        self.assertNotIn("SplashScale(School,AppliedCount++)",splash)
+        self.assertLess(splash.index("if(FMath::IsFinite(Damage)&&Damage>0.f)"),splash.index("++AppliedCount"))
+        self.assertLess(splash.index("++AppliedCount"),splash.index("Extra->TakeSpellDamage(Damage)"))
 
     def test_resident_melee_uses_protection_and_commits_morality_before_death(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -3508,6 +3543,18 @@ int main(){
         self.assertIn("Hero->GetActorLocation()-FlightDirection*100.f",impact)
         self.assertIn("Hero->ApplyMoonfallDamageFrom(Damage,DamageSource)",impact)
         self.assertIn("OnProjectileImpact(ImpactPoint,bParried,false)",impact)
+
+    def test_support_triage_selects_reachable_candidates(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        scan=enemy.split("AMoonfallEnemy* SupportCandidate=nullptr;",1)[1].split(
+            "// Prefer healing critical allies",1)[0]
+        self.assertIn("ScannedActors < 64 && ConsideredAllies < 32",scan)
+        self.assertIn("SupportAttemptsUsed>=0",scan)
+        self.assertIn("MoonfallPackTactics::BetterSupport(Priority,HealPriority)",scan)
+        self.assertIn("MoonfallPackTactics::BetterSupport(Priority,WardPriority)",scan)
+        self.assertLess(scan.index("if(bBetterHeal||bBetterWard)"),scan.index("LineTraceSingleByChannel(TriageBlock"))
+        self.assertLess(scan.index("LineTraceSingleByChannel(TriageBlock"),scan.index("SupportCandidate=Other"))
+        self.assertLess(scan.index("LineTraceSingleByChannel(TriageBlock"),scan.index("WardCandidate=Other"))
 
     def test_boss_minion_pair_is_bounded_and_parent_owned(self):
         dungeon=(SRC/"MoonfallDungeonLayout.cpp").read_text()

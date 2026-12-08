@@ -84,6 +84,16 @@ constexpr FSummary Summarize(const int* States, int StateCount, int Salvage) {
  if (Result.TrackedCount > 0) Result.TrackedIndex = Result.TrackedIndices[0];
  return Result;
 }
+// Reserve a nearby unfinished objective when possible without displacing
+// any ready-to-turn-in contract. Manual tracking never uses this policy.
+constexpr bool HasLocalGoal(const int* Seen,const int* Won,int Region){
+ const auto Local=MoonfallWorldQuest::Select(Seen,Won,1,Region);
+ return Region>=0&&Region<MoonfallWorldQuest::ZoneCount&&Local.Valid&&Local.Count==1
+     &&Local.Indices[0]/2==Region;
+}
+constexpr int ResidentTrackingSlots(const FSummary& C,bool Local){
+ return Local&&C.Ready<MaxTracked&&C.TrackedCount==MaxTracked?MaxTracked-1:C.TrackedCount;
+}
 // 100 accepted contracts, plus automatic regional goals. Completed contracts
 // remain stored separately from the active limit. Keep capacity independent of content.
 inline constexpr int MaxActive=100;

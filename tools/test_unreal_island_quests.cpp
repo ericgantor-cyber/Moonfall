@@ -379,6 +379,13 @@ static void TestSpellSplashBalance(){
     static_assert(Splash(0).Cap==1&&Splash(4).Cap==2&&Splash(3).Cap==0);
     static_assert(SplashScale(0,1)==0.f&&SplashScale(4,2)==0.f);
     static_assert(SplashScale(-1,0)==0.f&&SplashScale(4,-1)==0.f);
+    for(int Primary=-1;Primary<=14;++Primary)
+     for(int Secondary=-1;Secondary<=14;++Secondary)
+      for(int Flags=0;Flags<8;++Flags){
+       const bool PD=(Flags&1)!=0,SD=(Flags&2)!=0,Owner=(Flags&4)!=0;
+       assert(SameSplashEncounter(PD,SD,Owner,Primary,Secondary)==
+          ((!PD&&!SD)||(PD&&SD&&Owner&&Primary>=0&&Primary<14&&Primary==Secondary)));
+      }
     unsigned Cases=0;
     for(int L=1;L<=100;++L){
         const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
@@ -710,6 +717,16 @@ static void TestEnemySupportHealing(){
     assert(SupportHeal(std::numeric_limits<float>::quiet_NaN(),100.f,0)==0.f);
     assert(SupportHeal(20.f,std::numeric_limits<float>::infinity(),0)==0.f);
     assert(SupportHeal(10.f,100.f,1)==0.f);
+    const FSupportPriority Critical{0.2f,10000.0,5u,true},Near{0.2f,5000.0,9u,true};
+    assert(BetterSupport(Critical,{}));
+    assert(BetterSupport(Near,Critical)&&!BetterSupport(Critical,Near));
+    assert(BetterSupport({0.2f,5000.0,1u,true},Near));
+    assert(!BetterSupport(Near,Near));
+    assert(BetterSupport({0.1f,100000.0,99u,true},Near));
+    assert(!BetterSupport({0.3f,0.0,0u,true},Near));
+    assert(!BetterSupport({0.1f,302500.0,1u,true},{}));
+    assert(!BetterSupport({std::numeric_limits<float>::quiet_NaN(),1.0,1u,true},{}));
+    assert(!BetterSupport({0.1f,-1.0,1u,true},{}));
     std::printf("Enemy support healing policy: %u scenario checks passed (not native gameplay).\n",Cases);
 }
 // Ward policy: one reception, four seconds, bounded damage absorption.

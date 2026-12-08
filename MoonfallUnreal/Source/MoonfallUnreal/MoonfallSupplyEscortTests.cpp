@@ -20,6 +20,11 @@ bool FMoonfallSupplyEscortTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("Vertical teleport cannot earn credit"),CreditableMove(25,37));
  TestFalse(TEXT("Invalid movement cannot earn credit"),CreditableMove(std::numeric_limits<double>::quiet_NaN(),0));
  TestTrue(TEXT("Stationary arrival check is valid"),CreditableMove(0,0));
+ TestTrue(TEXT("Verified position tolerance"),ContinuousPosition(1.0,-1.0));
+ TestFalse(TEXT("Between-pulse lateral relocation"),ContinuousPosition(1.01,0));
+ TestFalse(TEXT("Between-pulse vertical relocation"),ContinuousPosition(0,1.01));
+ TestFalse(TEXT("Corrupt position"),ContinuousPosition(-1,0));
+ TestFalse(TEXT("Nonfinite position"),ContinuousPosition(std::numeric_limits<double>::infinity(),0));
  TestEqual(TEXT("First stall"),RoadStallCount(0,false,false),1);
  TestTrue(TEXT("Second stall retries detour"),RetryRoadDetour(RoadStallCount(1,false,false)));
  TestFalse(TEXT("Third stall retries normal nav"),RetryRoadDetour(3));

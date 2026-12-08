@@ -405,6 +405,11 @@ inline constexpr float ResistanceMultiplier(int School,int Rating) {
 
 // Only Flame and Storm splash. Keep mana, cooldown and primary hit unchanged.
 // The cap counts secondary enemies, not the directly targeted enemy.
+// Area effects cannot jump between independently owned dungeon chambers.
+constexpr bool SameSplashEncounter(bool PrimaryDungeon,bool ExtraDungeon,bool SameOwner,int PrimaryChamber,int ExtraChamber){
+ return (!PrimaryDungeon&&!ExtraDungeon)||(PrimaryDungeon&&ExtraDungeon&&SameOwner
+     &&PrimaryChamber>=0&&PrimaryChamber<14&&PrimaryChamber==ExtraChamber);
+}
 struct FSplash {int Cap;float Radius;float First;float Second;};
 inline constexpr FSplash Splash(int School) {
  return School==0?FSplash{1,180.f,0.30f,0.f}:

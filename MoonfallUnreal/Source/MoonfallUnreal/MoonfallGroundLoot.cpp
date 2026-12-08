@@ -317,21 +317,10 @@ void AMoonfallGroundLoot::InitializeDungeonReward(int32 Zone, int32 Dungeon, int
  RewardChamber = Chamber;
 }
 
-bool AMoonfallGroundLoot::TryCollect()
+bool AMoonfallGroundLoot::IsReachableFrom(const AMoonfallHeroPawn* Hero) const
 {
- if (bCollected || ItemCode <= 0 || IsActorBeingDestroyed()) return false;
- if (bCollectionInProgress || !HasAuthority() || !GetWorld() || GetWorld()->IsPaused()) return false;
- TGuardValue<bool> CollectionGuard(bCollectionInProgress,true);
- AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
- // Direct Blueprint/actor calls must respect the same modal and defeat
- // restrictions as the manual/automatic pickup search.
- if (!IsValid(Hero) || !GetWorld() || Hero->GetWorld()!=GetWorld()
-     || !Hero->HasAuthority() || Hero->IsActorBeingDestroyed() || !Hero->IsPlayerControlled()
-     || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
-     || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
-     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen
-     || Hero->bCharacterRacePageOpen || Hero->bCharacterRepPageOpen
-     || Hero->bCharacterProfessionsPageOpen || Hero->bQuestLogOpen || Hero->bSpellBookOpen) return false;
+ if(!IsValid(Hero)||!GetWorld()||Hero->GetWorld()!=GetWorld()||Hero->IsActorBeingDestroyed()
+    ||bCollected||IsActorBeingDestroyed()||ItemCode<=0)return false;
  // Enforce pickup reachability at the item boundary as well as in the hero's
  // candidate search. Blueprint or future callers must not collect distant loot.
  const FVector HeroPosition = Hero->GetActorLocation();
@@ -350,6 +339,25 @@ bool AMoonfallGroundLoot::TryCollect()
      HeroPosition + FVector(0.f, 0.f, 40.f),
      LootPosition + FVector(0.f, 0.f, 40.f),
      ECC_Visibility, SightParams)) return false;
+ return true;
+}
+
+bool AMoonfallGroundLoot::TryCollect()
+{
+ if (bCollected || ItemCode <= 0 || IsActorBeingDestroyed()) return false;
+ if (bCollectionInProgress || !HasAuthority() || !GetWorld() || GetWorld()->IsPaused()) return false;
+ TGuardValue<bool> CollectionGuard(bCollectionInProgress,true);
+ AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
+ // Direct Blueprint/actor calls must respect the same modal and defeat
+ // restrictions as the manual/automatic pickup search.
+ if (!IsValid(Hero) || !GetWorld() || Hero->GetWorld()!=GetWorld()
+     || !Hero->HasAuthority() || Hero->IsActorBeingDestroyed() || !Hero->IsPlayerControlled()
+     || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
+     || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
+     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen
+     || Hero->bCharacterRacePageOpen || Hero->bCharacterRepPageOpen
+     || Hero->bCharacterProfessionsPageOpen || Hero->bQuestLogOpen || Hero->bSpellBookOpen) return false;
+ if(!IsReachableFrom(Hero))return false;
  const bool bDungeonTreasure = RewardZone != INDEX_NONE;
  const bool bSaved = bDungeonTreasure
    ? Hero->CollectDungeonTreasureCode(ItemCode, RewardZone, RewardDungeon, RewardChamber)
@@ -357,6 +365,7 @@ bool AMoonfallGroundLoot::TryCollect()
       ? Hero->CollectPersistedGroundEquipmentCode(ItemCode, PersistentDropId)
       : Hero->CollectGroundEquipmentCode(ItemCode));
  if (!bSaved) return false;
+ if(!IsValid(this)||IsActorBeingDestroyed())return true;
  bCollected = true;
  Destroy();
  return true;

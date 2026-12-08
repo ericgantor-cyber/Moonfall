@@ -67,6 +67,16 @@ inline float SupportHeal(float Health,float MaxHealth,int Received){
     ||Health<=0.f||MaxHealth<=0.f||Health>=MaxHealth||Health/MaxHealth>0.55f)return 0.f;
  return std::fmin(80.f,std::fmin(MaxHealth*0.12f,MaxHealth-Health));
 }
+// Prefer the most wounded reachable ally, then the closer ally and stable ID.
+struct FSupportPriority {float Ratio=1.f;double DistanceSq=0.0;unsigned Id=0u;bool Valid=false;};
+inline bool BetterSupport(const FSupportPriority& A,const FSupportPriority& B){
+ if(!A.Valid||!std::isfinite(A.Ratio)||A.Ratio<=0.f||A.Ratio>1.f
+    ||!std::isfinite(A.DistanceSq)||A.DistanceSq<0.0||A.DistanceSq>=550.0*550.0)return false;
+ if(!B.Valid)return true;
+ if(A.Ratio!=B.Ratio)return A.Ratio<B.Ratio;
+ if(A.DistanceSq!=B.DistanceSq)return A.DistanceSq<B.DistanceSq;
+ return A.Id<B.Id;
+}
 // Wards compete with heals for the same finite support cast budget.
 inline constexpr float WardDuration=4.f, WardWindup=1.2f;
 inline bool CanSupportWard(float Health,float MaxHealth,int Received,float Now,float PostureUntil){

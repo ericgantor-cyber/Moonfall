@@ -5,6 +5,7 @@
 
 class AMoonfallHeroPawn;
 class AMoonfallGroundLoot;
+class AMoonfallEnemy;
 class UBoxComponent;
 class UInstancedStaticMeshComponent;
 class UPrimitiveComponent;
@@ -162,6 +163,8 @@ private:
  bool StartCombatChamber(AMoonfallHeroPawn* Hero, int32 ChamberIndex);
  bool StartFinalBossChamber(AMoonfallHeroPawn* Hero);
  bool bFinalChamberNotified = false;
+ bool bResolvingFinalChamber = false;
+ TWeakObjectPtr<AMoonfallEnemy> ActiveFinalBoss;
  void BuildHazardChambers(int32 OutChambers[3]) const;
  UFUNCTION()
  void HandleChamberOverlap(UPrimitiveComponent* Overlapped, AActor* OtherActor,

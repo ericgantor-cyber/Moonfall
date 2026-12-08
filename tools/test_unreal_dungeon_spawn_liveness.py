@@ -61,6 +61,21 @@ class DungeonSpawnLiveness(unittest.TestCase):
                         len(identity))
         self.assertIn("return false;", callback)
 
+    def test_final_room_reentry_recovers_missing_boss_without_duplicate_notifications(self):
+        room=SOURCE.split("void AMoonfallDungeonLayout::HandleFinalChamber(",1)[1].split(
+            "bool AMoonfallDungeonLayout::RestoreChamberVitals(",1)[0]
+        self.assertIn("TGuardValue<bool> FinalGuard",room)
+        self.assertIn("!ActiveFinalBoss.IsValid() && !StartFinalBossChamber(Hero)",room)
+        self.assertIn("!Hero->HasDefeatedDungeonBoss(ZoneIndex, DungeonIndex)",room)
+        self.assertIn("OtherComp!=Hero->GetCapsuleComponent()",room)
+        self.assertNotIn("SetGenerateOverlapEvents(false)",room)
+        self.assertLess(room.index("if(bFinalChamberNotified)return;"),room.index("OnFinalChamberEntered(Hero)"))
+        boss=SOURCE.split("bool AMoonfallDungeonLayout::StartFinalBossChamber(",1)[1]
+        self.assertIn("ActiveFinalBoss.IsValid()",boss)
+        self.assertGreaterEqual(boss.count("!LiveContext()"),5)
+        self.assertLess(boss.index("BossMinions.Num()!=2"),boss.index("ActiveFinalBoss=Boss"))
+        self.assertIn("Boss->GetOwner()!=this",boss)
+
     def test_entire_regular_group_is_revalidated_before_commit(self):
         code = SOURCE.split("bool AMoonfallDungeonLayout::StartCombatChamber(", 1)[1].split(
             "bool AMoonfallDungeonLayout::SpawnTreasureChamber(", 1)[0]
