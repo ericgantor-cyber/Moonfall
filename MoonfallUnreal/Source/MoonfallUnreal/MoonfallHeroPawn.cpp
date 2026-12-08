@@ -9283,18 +9283,23 @@ int32 AMoonfallHeroPawn::GetDivineFamilyRecord(int32 Index) const
  if(Index<0||Index>=6||!DivineFamilyRecords.IsValidIndex(Index))return MoonfallCouncil::DefaultFamilyRecord;
  return DivineFamilyRecords[Index];
 }
-bool AMoonfallHeroPawn::SetDivineFamilyRecord(const AMoonfallDivineCouncil* Council,int32 Index,int32 Record)
+int32 AMoonfallHeroPawn::GetDivineFamilyMemory(int32 Index) const
+{
+ return Index>=0&&Index<6&&DivineFamilyMemories.IsValidIndex(Index)?DivineFamilyMemories[Index]:0;
+}
+bool AMoonfallHeroPawn::SetDivineFamilyRecord(const AMoonfallDivineCouncil* Council,int32 Index,int32 Record,int32 Memory)
 {
  if(!HasAuthority()||GetNetMode()!=NM_Standalone||!GetWorld()||IsActorBeingDestroyed()
     ||!IsCompanionPartyRestoreReady()||IsMasteryCheckpointPreview()||bWorldProgressSaveInProgress
     ||UGameplayStatics::GetPlayerPawn(this,0)!=this||GetWorld()->IsPaused()
     ||GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
     ||!IsValid(Council)||Council->IsActorBeingDestroyed()||Council->GetWorld()!=GetWorld()||!Council->HasAuthority()
-    ||Index<0||Index>=6||!MoonfallCouncil::ValidFamilyRecord(Record)
+    ||Index<0||Index>=6||!MoonfallCouncil::ValidFamilyRecord(Record)||!MoonfallCouncil::ValidFamilyMemory(Memory)
     ||!MoonfallCouncil::Available(MoonfallCouncil::Pairs[Index],DivineDefeatHistory))return false;
+ if((!DivineFamilyRecords.IsEmpty()&&DivineFamilyRecords.Num()!=6)||(!DivineFamilyMemories.IsEmpty()&&DivineFamilyMemories.Num()!=6))return false;
  if(DivineFamilyRecords.IsEmpty())DivineFamilyRecords.Init(MoonfallCouncil::DefaultFamilyRecord,6);
- if(DivineFamilyRecords.Num()!=6)return false;
- DivineFamilyRecords[Index]=Record;return true;
+ if(DivineFamilyMemories.IsEmpty())DivineFamilyMemories.Init(0,6);
+ DivineFamilyRecords[Index]=Record;DivineFamilyMemories[Index]=Memory;return true;
 }
 void AMoonfallHeroPawn::RecordDivineDefeat(const AMoonfallEnemy* DefeatedBoss)
 {
@@ -10048,6 +10053,9 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   if(!DivineFamilyRecords.IsEmpty()&&DivineFamilyRecords.Num()!=6)return false;
   for(int32 Record:DivineFamilyRecords)if(!MoonfallCouncil::ValidFamilyRecord(Record))return false;
   Save->DivineFamilyRecords=DivineFamilyRecords;
+  if(!DivineFamilyMemories.IsEmpty()&&(DivineFamilyMemories.Num()!=6||DivineFamilyRecords.Num()!=6))return false;
+  for(int32 Memory:DivineFamilyMemories)if(!MoonfallCouncil::ValidFamilyMemory(Memory))return false;
+  Save->DivineFamilyMemories=DivineFamilyMemories;
   const auto SavedTechnique=[this](int Id,int School){
    return MoonfallSpellBook::TechniqueSchool(Id)==School&&HasSageTechnique(Id)?Id:0;
   };
@@ -10090,6 +10098,12 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked=true;return false;
  }
  for(int32 Record:Save->DivineFamilyRecords)if(!MoonfallCouncil::ValidFamilyRecord(Record)){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ if(!Save->DivineFamilyMemories.IsEmpty()&&(Save->DivineFamilyMemories.Num()!=6||Save->DivineFamilyRecords.Num()!=6||IsMasteryCheckpointPreview())){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ for(int32 Memory:Save->DivineFamilyMemories)if(!MoonfallCouncil::ValidFamilyMemory(Memory)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->ResolvedMoralityChoices.Num()>1024){bPersistentSaveWritesBlocked=true;return false;}
@@ -10730,7 +10744,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   if(!bWorldProgressInitialized)DivineDefeatHistory=Save->DivineDefeatHistory;
   else DivineDefeatHistory|=Save->DivineDefeatHistory;
   // Keep the newest in-memory family state on respawn, not a stale autosave.
-  if(!bWorldProgressInitialized)DivineFamilyRecords=Save->DivineFamilyRecords;
+  if(!bWorldProgressInitialized){DivineFamilyRecords=Save->DivineFamilyRecords;DivineFamilyMemories=Save->DivineFamilyMemories;}
   if(!bWorldProgressInitialized)CampaignElementMastery=LoadedCampaignMastery;
   else for(int I=0;I<6;++I)
    CampaignElementMastery.ElementXP[I]=FMath::Max(CampaignElementMastery.ElementXP[I],LoadedCampaignMastery.ElementXP[I]);
