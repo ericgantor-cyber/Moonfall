@@ -123,7 +123,12 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  AMoonfallHeroPawn* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
  if(Hero!=IntendedHero.Get())return;
  if(!IsValid(Hero)||Hero->GetWorld()!=GetWorld()||!Hero->IsPlayerControlled()||Hero->IsActorBeingDestroyed()
-    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f){
+  // Only retire a shot on its intended target, never on unrelated pawns.
+  bResolved=true;
+  Destroy();
+  return;
+ }
  bResolved=true;
  AMoonfallEnemy* Enemy=SourceEnemy.Get();
  if(!IsValid(Enemy)||Enemy->GetWorld()!=GetWorld()||Enemy->IsActorBeingDestroyed()
@@ -132,24 +137,31 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
   return;
  }
  const FVector ImpactPoint=GetActorLocation();
- if(ImpactPoint.ContainsNaN()){Destroy();return;}
+ if(ImpactPoint.ContainsNaN()||!FMath::IsFinite(Damage)||Damage<=0.f){Destroy();return;}
+ // Damage and presentation events may synchronously destroy or detach actors.
+ // Reacquire the weak source before each notification, not just once per hit.
+ const TWeakObjectPtr<UWorld> ImpactWorld=GetWorld();
+ const auto LiveSource=[this,&ImpactWorld]() -> AMoonfallEnemy* {
+  if(!IsValid(this)||IsActorBeingDestroyed()||!ImpactWorld.IsValid()||GetWorld()!=ImpactWorld.Get())return nullptr;
+  auto* Source=SourceEnemy.Get();
+  return IsValid(Source)&&!Source->IsActorBeingDestroyed()&&Source->GetWorld()==ImpactWorld.Get()
+      &&FMath::IsFinite(Source->Health)&&Source->Health>0.f&&Source->HasLiveEncounterParent()?Source:nullptr;
+ };
  if(Hero->TryRewardPerfectDodge()){
-  if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->NotifyRangedProjectileCountered(true);
-  if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
-   Enemy->OnRangedProjectileResolved(false,true);
-  if(!IsValid(this)||IsActorBeingDestroyed())return;
+  if(auto* Source=LiveSource())Source->NotifyRangedProjectileCountered(true);
+  if(auto* Source=LiveSource())Source->OnRangedProjectileResolved(false,true);
+  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=ImpactWorld.Get())return;
   OnProjectileImpact(ImpactPoint,false,true);
   if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
   return;
  }
  const bool bParried=Hero->ApplyMoonfallDamageFrom(Damage,ImpactPoint);
- if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()){
-  if(bParried)Enemy->NotifyRangedProjectileCountered(false);
-  else Enemy->OnEnemyAttack();
+ if(auto* Source=LiveSource()){
+  if(bParried)Source->NotifyRangedProjectileCountered(false);
+  else Source->OnEnemyAttack();
  }
- if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
-  Enemy->OnRangedProjectileResolved(bParried,false);
- if(!IsValid(this)||IsActorBeingDestroyed())return;
+ if(auto* Source=LiveSource())Source->OnRangedProjectileResolved(bParried,false);
+ if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=ImpactWorld.Get())return;
  OnProjectileImpact(ImpactPoint,bParried,false);
  if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
 }
