@@ -755,12 +755,12 @@ void AMoonfallHeroPawn::RefreshValidatedEquipmentSnapshot() const
   CachedValidatedBagCount=InventoryItemCodes.Num();
   return;
  }
- // Count the bag once, then validate all 24 raw references and duplicate
+ // Count the bag once, then validate all active raw references and duplicate
  // multiplicities without rescanning the inventory for every finger.
  TMap<int32,int32> OwnedCounts,RequiredCounts;
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
   const int32 Code=GetRawEquipmentSlotCode(Slot);
-  if(Code&&MoonfallEquipmentLayout::CanWearFullItem(Code,Slot,MoonfallEquipmentLayout::ActiveSlotCount))
+  if(Code&&ValidEquippedTier(Code,Slot)>0)
    ++RequiredCounts.FindOrAdd(Code);
  }
  // Only worn codes need ownership counts. Keep scratch storage bounded by
@@ -773,7 +773,7 @@ void AMoonfallHeroPawn::RefreshValidatedEquipmentSnapshot() const
  }
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
   const int32 Code=GetRawEquipmentSlotCode(Slot);
-  if(!Code||!MoonfallEquipmentLayout::CanWearFullItem(Code,Slot,MoonfallEquipmentLayout::ActiveSlotCount))continue;
+  if(!Code||ValidEquippedTier(Code,Slot)<=0)continue;
   const int32* Required=RequiredCounts.Find(Code);
   const int32* Owned=OwnedCounts.Find(Code);
   if(Required&&Owned&&*Owned>=*Required)CachedValidatedEquipmentCodes[Slot]=Code;
@@ -803,13 +803,10 @@ int32 AMoonfallHeroPawn::GetEquipmentSlotCode(int32 Slot) const
 int32 AMoonfallHeroPawn::GetValidatedEquippedTier(int32 Slot) const
 {
  if (Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount) return 0;
- const int32 Code = GetRawEquipmentSlotCode(Slot);
- if (MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount) {
-  // Reuse the copy-aware snapshot rather than scanning the bag per stat.
-  RefreshValidatedEquipmentSnapshot();
-  return CachedValidatedEquipmentCodes.IsValidIndex(Slot)?ValidEquippedTier(CachedValidatedEquipmentCodes[Slot],Slot):0;
- }
- return InventoryItemCodes.Contains(Code) ? ValidEquippedTier(Code, Slot) : 0;
+ // All layouts share the same ownership snapshot. The legacy decoder
+ // still enforces canonical slot codes; expanded layouts count duplicates.
+ RefreshValidatedEquipmentSnapshot();
+ return CachedValidatedEquipmentCodes.IsValidIndex(Slot)?ValidEquippedTier(CachedValidatedEquipmentCodes[Slot],Slot):0;
 }
 
 int32 AMoonfallHeroPawn::GetCraftEquipmentSlot(int32 Code) const
