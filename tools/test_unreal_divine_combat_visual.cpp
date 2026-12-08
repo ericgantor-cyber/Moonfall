@@ -5,6 +5,27 @@
 int main(){
  using namespace MoonfallDivineAbilities;
  using MoonfallDivineCombatVisual::Sample;
+ namespace V=MoonfallDivineCombatVisual;
+ for(int G=1;G<=4;++G)for(int I=0;I<=1000;++I){
+  const auto GodId=static_cast<God>(G);
+  const float T=I/1000.f;
+  const V::Pose Base{T,T*.6f,T*.7f,T*.5f,T*.8f};
+  const auto P=V::AccentRelicPose(GodId,Base,true,false);
+  assert(P.Charge==Base.Charge);
+  assert(P.Brace>=Base.Brace&&P.Brace<=1.f);
+  assert(P.Reach>=Base.Reach&&P.Reach<=1.f);
+  assert(P.Sweep>=Base.Sweep&&P.Sweep<=1.f);
+  assert(P.Lift>=Base.Lift&&P.Lift<=1.f);
+  assert(V::AccentRelicPose(GodId,Base,false,false).Lift==Base.Lift);
+  assert(V::AccentRelicPose(GodId,Base,true,true).Charge==0.f);
+  const auto Part=V::AccentRelicParticles(GodId,{},T,true,false);
+  assert(Part.TrailLength>=1.f&&Part.TrailLength<=1.8f);
+  assert(Part.EmberRise>=1.f&&Part.EmberRise<=1.8f);
+  assert(V::AccentRelicParticles(GodId,{},T,true,true).TrailLength==1.f);
+  if(I==0)assert(P.Brace==0.f&&P.Lift==0.f&&Part.TrailLength==1.f);
+ }
+ assert(V::AccentRelicPose(God::None,{},true,false).Charge==0.f);
+ assert(V::AccentRelicParticles(God::Dom,{},std::numeric_limits<float>::quiet_NaN(),true,false).TrailLength==1.f);
  // Transformation openings must demonstrate a newly unlocked signature.
  // A canceled cast does not mutate the bag or consume its opener.
  for(unsigned Seed=0;Seed<128;++Seed)for(int Previous=0;Previous<4;++Previous)
