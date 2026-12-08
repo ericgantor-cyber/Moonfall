@@ -3547,7 +3547,7 @@ int main(){
         projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
         impact=projectile.split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[1]
         self.assertLess(impact.index("if(Hero!=IntendedHero.Get())return;"),impact.index("Destroy();"))
-        self.assertLess(impact.index("!FMath::IsFinite(Damage)"),impact.index("Hero->ApplyMoonfallDamageFrom("))
+        self.assertLess(impact.index("!FMath::IsFinite(Damage)"),impact.index("Hero->ApplyMoonfallDamageFromMeasured("))
         live=impact.split("const auto LiveSource=",1)[1].split("const auto LiveTarget=",1)[0]
         for guard in ("!IsValid(this)","!ImpactWorld.IsValid()","GetWorld()!=ImpactWorld.Get()",
                       "SourceEnemy.Get()","Source->GetWorld()==ImpactWorld.Get()",
@@ -3568,8 +3568,32 @@ int main(){
         validate=impact.index("if(!LiveTarget()||!LiveSource()){Destroy();return;}")
         self.assertLess(reward,validate)
         self.assertLess(validate,impact.index("if(bDodged)"))
-        self.assertLess(validate,impact.index("Hero->ApplyMoonfallDamageFrom("))
+        self.assertLess(validate,impact.index("Hero->ApplyMoonfallDamageFromMeasured("))
         self.assertLess(validate,impact.index("Source->NotifyRangedProjectileCountered(true)"))
+
+    def test_measured_projectile_damage_reports_only_the_current_hit(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        wrapper=hero.split("bool AMoonfallHeroPawn::ApplyMoonfallDamageFromMeasured(",1)[1].split(
+            "float AMoonfallHeroPawn::GetEquipmentArmorMitigation",1)[0]
+        self.assertLess(wrapper.index("ActualDamage=0.f;"),wrapper.index("ResultGuard(PendingIncomingDamageResult,&ActualDamage)"))
+        self.assertIn("return ApplyMoonfallDamageFrom(Amount, SourceLocation);",wrapper)
+        damage=hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)",1)[1].split(
+            "void AMoonfallHeroPawn::CycleGraphicsQuality",1)[0]
+        self.assertLess(damage.index("PendingIncomingDamageResult=nullptr;"),damage.index("OnGuardImpact("))
+        self.assertLess(damage.index("const float DamageTaken = PreviousHealth - Health;"),
+                        damage.index("if(ActualDamageResult)*ActualDamageResult=FMath::IsFinite(DamageTaken)"))
+        self.assertLess(damage.index("if(ActualDamageResult)*ActualDamageResult=FMath::IsFinite(DamageTaken)"),
+                        damage.index("CancelExecutionPresentation();"))
+        impact=projectile.split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[1].split(
+            "void AMoonfallEnemyProjectile::LifeSpanExpired",1)[0]
+        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(Damage,DamageSource,ActualDamage)",impact)
+        self.assertIn("MoonfallAttackOutcome::FiniteHealthLoss(ActualDamage)",impact)
+        self.assertIn("else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))Source->OnEnemyAttack();",impact)
+        self.assertIn("OnProjectileContactResolved(FName(TEXT(\"Dodge\")),0.f,ImpactPoint)",impact)
+        self.assertIn("Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f",impact)
+        self.assertEqual(impact.count("OnProjectileContactResolved("),2)
+        self.assertLess(impact.index("bResolved=true;"),impact.index("OnProjectileContactResolved("))
 
     def test_projectile_direction_and_target_ownership(self):
         projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
@@ -3584,7 +3608,7 @@ int main(){
         self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)==Hero",impact)
         self.assertIn("!ImpactWorld->IsPaused()",impact)
         self.assertIn("Hero->GetActorLocation()-FlightDirection*100.f",impact)
-        self.assertIn("Hero->ApplyMoonfallDamageFrom(Damage,DamageSource)",impact)
+        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(Damage,DamageSource,ActualDamage)",impact)
         self.assertIn("OnProjectileImpact(ImpactPoint,bParried,false)",impact)
 
     def test_support_triage_selects_reachable_candidates(self):
