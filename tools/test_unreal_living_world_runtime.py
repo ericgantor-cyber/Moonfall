@@ -2541,7 +2541,7 @@ int main(){
             self.assertIn(token,progress)
         for forbidden in ("SaveWorldProgress","ResolvedMoralityChoices.Add","TActorIterator","MoralityAlignment="):
             self.assertNotIn(forbidden,progress)
-        self.assertIn("W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)",hero)
+        self.assertIn("W::MaxVisible-ResidentSlots-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)",hero)
         self.assertIn("ManualQuestMask&GetActiveQuestMask()",hero)
         self.assertIn("for(int Id=0;Id<J::PathStart;++Id)",hud)
         self.assertIn("else if(Id>=J::PathStart&&Id<J::DiplomacyStart)",hud)
