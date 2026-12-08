@@ -1,3 +1,4 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallCouncilPolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineCombatVisual.h"
 #include <cassert>
 #include <limits>
@@ -281,6 +282,16 @@ int main(){
     else assert(std::string_view(Line)==RecognitionLine(Speaker,Other));
    }
   }
+ }
+ for(int H=0;H<16;++H)for(int I=0;I<6;++I){
+  const auto P=MoonfallCouncil::Pairs[I];
+  assert(MoonfallCouncil::PairIndex(P.A,P.B)==I&&MoonfallCouncil::PairIndex(P.B,P.A)==I);
+  assert(MoonfallCouncil::Available(P,H)==(!HasDefeat(H,P.A)&&!HasDefeat(H,P.B)));
+ }
+ for(int Score=-120;Score<=120;++Score)for(int T=0;T<4;++T){
+  const auto Topic=static_cast<MoonfallCouncil::Topic>(T);const auto V=MoonfallCouncil::UpdateStanding(Score,Topic);
+  assert(V>=-100&&V<=100);
+  for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom})assert(MoonfallCouncil::Opening(G,Topic)[0]&&MoonfallCouncil::Reply(G,Topic)[0]);
  }
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
