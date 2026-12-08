@@ -8782,7 +8782,8 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
  const bool bPreviewOnlyShrine = bPersistentSaveWritesBlocked && GetWorld()
      && IsValid(GetWorld()->GetAuthGameMode())
      && GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass());
- if (!GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)) return false;
+ if (!GetWorld() || GetWorld()->IsPaused() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
+     || UGameplayStatics::GetPlayerPawn(this,0)!=this) return false;
  if (!IsValid(Shrine) || Shrine->GetWorld() != GetWorld()
      || Shrine->ShrineId.IsNone() || Health <= 0.f || Shrine->IsActorBeingDestroyed()
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress
@@ -8818,6 +8819,8 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
  SpawnClearance.AddIgnoredActor(Shrine);
  if (GetWorld()->OverlapBlockingTestByChannel(NewRespawn, GetActorQuat(),
      ECC_Pawn, FCollisionShape::MakeCapsule(CapsuleRadius, CapsuleHalfHeight),
+     SpawnClearance) || GetWorld()->OverlapBlockingTestByProfile(NewRespawn, GetActorQuat(),
+     Capsule->GetCollisionProfileName(), FCollisionShape::MakeCapsule(CapsuleRadius, CapsuleHalfHeight),
      SpawnClearance)) return false;
  const FName PreviousShrineId = ActiveShrineId;
  const FVector PreviousCheckpoint = RespawnCheckpointLocation;
@@ -8849,7 +8852,9 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
 }
 void AMoonfallHeroPawn::RestAtDiscoveredPreviewShrine(AMoonfallCheckpointShrine* Shrine) {
  // The campaign never receives free shrine heals or preview-only save state.
- if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !IsValid(Shrine)
+ if (!HasAuthority() || !GetWorld() || GetWorld()->IsPaused() || IsActorBeingDestroyed() || !IsValid(Shrine)
+     || UGameplayStatics::GetPlayerPawn(this,0)!=this || bRespawnInProgress
+     || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || Shrine->IsActorBeingDestroyed() || Shrine->GetWorld() != GetWorld()
      || !IsValid(GetWorld()->GetAuthGameMode())
      || !GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass())
