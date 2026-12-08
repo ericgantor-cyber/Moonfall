@@ -60,9 +60,27 @@ namespace MoonfallFishing
         }
         return P;
     }
+    // Forecast one replenishment per depleted school, without assuming
+    // successful catches or repeated harvests of the same school.
+    inline double SchoolSupplyDeadline(const FSchoolStock& S,double Now,int Missing){
+        if(Missing<=0||!std::isfinite(Now)||Now<0.0)return -1.0;
+        const auto P=SchoolSupply(S,Now);
+        if(P.Ready>=Missing)return 0.0;
+        double Delays[SchoolCount]{};
+        int Count=0;
+        for(int I=0;I<SchoolCount;++I){
+            if(S.Used[I]!=SchoolCapacity||!std::isfinite(S.RecoverAt[I])||S.RecoverAt[I]<=Now)continue;
+            const double Delay=S.RecoverAt[I]-Now;
+            int Pos=Count++;
+            while(Pos>0&&Delays[Pos-1]>Delay){Delays[Pos]=Delays[Pos-1];--Pos;}
+            Delays[Pos]=Delay;
+        }
+        const int Needed=(Missing-P.Ready-1)/SchoolCapacity+1;
+        return Needed<=Count?Delays[Needed-1]:-1.0;
+    }
     struct FFishingSupplyAdvice {
         int Province=-2,Ready=0;
-        double NextSeconds=-1.0;
+        double NextSeconds=-1.0,CompleteSeconds=-1.0;
     };
     // Each bank describes school stock, not guaranteed landed fish.
     inline FFishingSupplyAdvice RecommendFishingSupply(const FSchoolStock (&Banks)[10],
@@ -81,9 +99,48 @@ namespace MoonfallFishing
                 (Coverage==BestCoverage&&(Coverage>0?
                     (Here!=There?Here:P.Ready>Best.Ready):
                     (P.NextSeconds<Best.NextSeconds||(P.NextSeconds==Best.NextSeconds&&Here&&!There))));
-            if(Better)Best={Province,P.Ready,P.NextSeconds};
+            const double Deadline=SchoolSupplyDeadline(Banks[Slot],Now,Missing);
+            const bool SameCoverage=Best.Province!=-2&&Coverage==BestCoverage&&Coverage<Missing;
+            const bool EarlierComplete=Deadline>=0.0&&(Best.CompleteSeconds<0.0||Deadline<Best.CompleteSeconds);
+            const bool LaterComplete=Best.CompleteSeconds>=0.0&&(Deadline<0.0||Deadline>Best.CompleteSeconds);
+            if(SameCoverage?(EarlierComplete||(!LaterComplete&&Better)):Better)
+                Best={Province,P.Ready,P.NextSeconds,Deadline};
         }
         return Best;
+    }
+    struct FFishingRenewal {
+        int Ready=0,Future=0,Missing=0;
+        double NextSeconds=-1.0,CompleteSeconds=-1.0;
+    };
+    // Aggregate each known school's current stock and its next existing
+    // recovery only. No assumed repeat harvests or guaranteed catches.
+    inline FFishingRenewal ForecastFishingRenewal(const FSchoolStock (&Banks)[10],
+        double Now,unsigned Visited,int Missing){
+        FFishingRenewal P{};
+        if(Missing<=0||!std::isfinite(Now)||Now<0.0)return P;
+        P.Missing=Missing;
+        double Delays[10*SchoolCount]{};
+        int Count=0;
+        for(int Slot=0;Slot<10;++Slot){
+            if(Slot>0&&!(Visited&(1u<<(Slot-1))))continue;
+            const auto& S=Banks[Slot];
+            P.Ready+=SchoolSupply(S,Now).Ready;
+            for(int I=0;I<SchoolCount;++I){
+                if(S.Used[I]!=SchoolCapacity||!std::isfinite(S.RecoverAt[I])||S.RecoverAt[I]<=Now)continue;
+                const double Delay=S.RecoverAt[I]-Now;
+                int Pos=Count++;
+                while(Pos>0&&Delays[Pos-1]>Delay){Delays[Pos]=Delays[Pos-1];--Pos;}
+                Delays[Pos]=Delay;
+            }
+        }
+        if(P.Ready>=Missing){P.Ready=Missing;P.CompleteSeconds=0.0;return P;}
+        const int Left=Missing-P.Ready;
+        const int Total=Count*SchoolCapacity;
+        P.Future=Total<Left?Total:Left;
+        if(Count>0)P.NextSeconds=Delays[0];
+        const int Needed=(Left-1)/SchoolCapacity+1;
+        if(Needed<=Count)P.CompleteSeconds=Delays[Needed-1];
+        return P;
     }
     // Trophy quality is a catch record, not a separate crafting item.
     constexpr int TrophyChance(int Catches,bool School,int Event,bool Bait=false) {
