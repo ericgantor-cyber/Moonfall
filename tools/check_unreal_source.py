@@ -4351,6 +4351,23 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("AlternateExecutionMontages.IsValidIndex(Slot)", self.hero_cpp)
         self.assertIn("TArray<TObjectPtr<UAnimMontage>> AlternateExecutionMontages;", self.hero_h)
 
+    def test_finisher_rewards_and_callbacks_fail_closed(self):
+        claim = self.enemy_cpp.split("bool AMoonfallEnemy::TryClaimFinisherReward()", 1)[1].split(
+            "void AMoonfallEnemy::BeginFinisherDefeat", 1)[0]
+        register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split(
+            "void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[0]
+        start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
+            "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
+        for gate in ("bFinisherRewardClaimed", "!bResolvingDamage", "!HasAuthority()", "Health>0.f"):
+            self.assertIn(gate, claim)
+        self.assertIn("bFinisherRewardClaimed=true;", claim)
+        self.assertLess(register.index("TryClaimFinisherReward()"), register.index("FinisherSequenceCount ="))
+        self.assertIn("DefeatedEnemy->GetWorld()!=GetWorld()", register)
+        self.assertIn("!FMath::IsFinite(Now)||Now<0.f", register)
+        self.assertLess(start.index("ActiveExecutionMontage=Montage;"), start.index("Anim->Montage_Play(Montage,1.f)"))
+        self.assertIn("Epoch!=ExecutionPresentationEpoch", start)
+        self.assertIn("Epoch==ExecutionPresentationEpoch", start)
+
     def test_execution_variants_and_live_action_priority(self):
         start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
