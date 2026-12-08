@@ -634,13 +634,18 @@ class TestRacialPersistence(unittest.TestCase):
         fallback = respawn.split("bFoundSafeRespawn = RestoreSafeSpawnLocation();", 1)[1].split(
             "if (!bFoundSafeRespawn) {", 1)[0]
         self.assertIn("if (bFoundSafeRespawn) {", fallback)
-        self.assertIn("RespawnCheckpointLocation = GetActorLocation();", fallback)
+        self.assertIn("const FVector FallbackLocation=GetActorLocation();", fallback)
+        validation = "if(FallbackLocation.ContainsNaN()||FallbackLocation.SizeSquared()>=1.0e14f)return;"
+        self.assertIn(validation, fallback)
+        self.assertLess(fallback.index("const FVector FallbackLocation=GetActorLocation();"), fallback.index(validation))
+        self.assertLess(fallback.index(validation), fallback.index("RespawnCheckpointLocation = FallbackLocation;"))
+        self.assertIn("RespawnCheckpointLocation = FallbackLocation;", fallback)
         self.assertIn("bHasRespawnCheckpointLocation = true;", fallback)
         self.assertLess(fallback.index("if (bFoundSafeRespawn) {"),
-                        fallback.index("RespawnCheckpointLocation = GetActorLocation();"))
-        self.assertLess(fallback.index("RespawnCheckpointLocation = GetActorLocation();"),
+                        fallback.index("RespawnCheckpointLocation = FallbackLocation;"))
+        self.assertLess(fallback.index("RespawnCheckpointLocation = FallbackLocation;"),
                         fallback.index("bHasRespawnCheckpointLocation = true;"))
-        self.assertLess(respawn.index("RespawnCheckpointLocation = GetActorLocation();"),
+        self.assertLess(respawn.index("RespawnCheckpointLocation = FallbackLocation;"),
                         respawn.index("Health = FMath::Max(1.f, MaxHealth);"))
         self.assertIn("Save->CheckpointLocation = RespawnCheckpointLocation;", saver)
         self.assertNotIn("bPersistentSaveWritesBlocked = false;", respawn)
