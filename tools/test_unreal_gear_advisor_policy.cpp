@@ -940,6 +940,30 @@ int main() {
   assert(InvalidPlanner.Finish().Gain>0);
   assert(L::CandidateImprovement(Weapon,Dirty,4)==0);
  }
+ // Compare batched advisor results against independent full-score changes.
+ // Include malformed/inactive worn entries, every trait and empty slots.
+ for(int Active:{3,9,4})for(int Trial=0;Trial<64;++Trial){
+  L::FLoadout Raw{},Normalized{};
+  for(int S=0;S<9;++S){
+   Raw[S]=(Trial+S)%5==0?L::EncodeFullItem((S+1)%9,1,5,25):
+       (Trial+S)%3==0?0:ValidRandom(S);
+   if((Active==3||Active==9)&&S<Active&&RefValid(Raw[S],S))Normalized[S]=Raw[S];
+  }
+  const L::FCandidateAdvisor Advisor(Raw,Active);
+  for(int S=0;S<9;++S)for(int Trait=0;Trait<4;++Trait){
+   const int Candidate=L::EncodeFullItem(S,Trait,1+Trial%5,1+Trial%25);
+   int Expected=0;
+   if((Active==3||Active==9)&&S<Active&&Candidate!=Normalized[S]
+       &&G::Rank(Candidate)>=G::Rank(Normalized[S])){
+    auto Changed=Normalized;Changed[S]=Candidate;
+    Expected=RefTotal(Changed)-RefTotal(Normalized);
+   }
+   assert(Advisor.Improvement(Candidate)==Expected);
+   assert(L::CandidateImprovement(Candidate,Raw,Active)==Expected);
+  }
+  assert(Advisor.Improvement(-1)==0);
+  assert(Advisor.Improvement(0)==0);
+ }
  for(int Trial=0;Trial<24;++Trial){
   L::FLoadout Worn{};
   std::array<std::array<int,3>,9> Options{};
