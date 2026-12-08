@@ -156,6 +156,8 @@ private:
     UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep,
     const FHitResult& SweepResult);
  uint16 EnteredChambersMask = 0;
+ // Prevent spawn/save/presentation callbacks from recursively resolving rooms.
+ bool bResolvingInteriorChamber = false;
  int32 SpawnedEncounterCount = 0;
  TWeakObjectPtr<AMoonfallGroundLoot> SpawnedTreasure[ChamberCount];
  bool SpawnTreasureChamber(AMoonfallHeroPawn* Hero, int32 ChamberIndex);
