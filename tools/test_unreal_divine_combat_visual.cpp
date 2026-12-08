@@ -309,6 +309,21 @@ int main(){
   }
  }
  assert(!MoonfallCouncil::ValidFamilyRecord(-1)&&!MoonfallCouncil::ValidFamilyRecord(20301));
+ // Family events remain bounded and cannot replace grief or create a
+ // betrayal between relatives without an established trust relationship.
+ for(int Trust=0;Trust<=100;Trust+=5)for(int Score=-100;Score<=100;Score+=5)
+ for(int Round=0;Round<12;++Round)for(int PairId=0;PairId<6;++PairId)
+ for(int T=0;T<4;++T){
+  using namespace MoonfallCouncil;
+  const FamilyState Old{Score,Trust};const auto TopicId=static_cast<Topic>(T);
+  const auto Event=SelectFamilyEvent(Old,TopicId,Round,PairId,false);
+  const auto Next=ResolveFamilyEvent(Old,TopicId,Event);
+  assert(ValidFamilyRecord(PackFamily(Next)));
+  assert(Next.Trust>=0&&Next.Trust<=100&&Next.Standing>=-100&&Next.Standing<=100);
+  assert(SelectFamilyEvent(Old,TopicId,Round,PairId,true)==FamilyEvent::Grief);
+  if(Event==FamilyEvent::Betrayal)assert(Trust>=60&&Score>=15&&TopicId==Topic::Dispute);
+  if(Event==FamilyEvent::Reconciliation)assert(TopicId==Topic::Accord&&Next.Trust>Trust);
+ }
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
