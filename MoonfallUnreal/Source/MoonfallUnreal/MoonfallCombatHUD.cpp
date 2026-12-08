@@ -1840,7 +1840,7 @@ void AMoonfallCombatHUD::DrawHUD()
       ChronicleDiscovered, ChronicleDefeated);
   const auto TravelButton=MoonfallStrongholdTravel::Button(Width,Height);
   if(TravelButton.W>0.f){
-   const bool bTravelAction=Hero->IsStrongholdTravelUnlocked(Selected)&&!Hero->bAtlasChronicleFocus;
+   const bool bTravelAction=Hero->CanRequestStrongholdTravel(Selected);
    const float TX=Left+TravelButton.X,TY=Top+TravelButton.Y;
    DrawRect(bTravelAction?FLinearColor(0.15f,0.32f,0.23f,0.95f):FLinearColor(0.16f,0.15f,0.13f,0.95f),TX,TY,TravelButton.W,TravelButton.H);
    if(bTravelAction)DrawHoverFrame(TX,TY,TravelButton.W,TravelButton.H);
