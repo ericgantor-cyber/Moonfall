@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "TimerManager.h"
+#include "MoonfallDivineAbilities.h"
 #include "MoonfallArena.generated.h"
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
@@ -10,6 +11,7 @@ class UPointLightComponent;
 class UDirectionalLightComponent;
 class AMoonfallHeroPawn;
 class AMoonfallDivineCouncil;
+class AMoonfallEnemy;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallArena : public AActor {
  GENERATED_BODY()
@@ -68,7 +70,15 @@ public:
  // by setting this to z_void_reaper or nyra_eclipse_queen in the editor.
  // heaven_hell_ascendant selects Dom's authority-only solo duel; EnemyCount<=0 disables it.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dungeon|Divine") FName FeaturedDivineBossId = NAME_None;
+ // Read-only arena-local status, separate from persistent campaign history.
+ UFUNCTION(BlueprintPure,Category="Moonfall|Divine") FText GetDomEncounterStatus() const;
+ void NotifyDomDefeated(const AMoonfallEnemy* Enemy);
 private:
+ MoonfallDivineAbilities::DuelStatus DomStatus=MoonfallDivineAbilities::DuelStatus::Disabled;
+ TWeakObjectPtr<AMoonfallEnemy> ActiveDom;
+ UPROPERTY(Transient) TObjectPtr<UTextRenderComponent> DomIdentitySign;
+ void SetDomStatus(MoonfallDivineAbilities::DuelStatus Next);
+ UFUNCTION() void OnDomDestroyed(AActor* DestroyedActor);
  FTimerHandle DomSpawnRetryTimer;
  int32 DomSpawnAttempts=0;
  bool bDomSpawnCommitted=false;
