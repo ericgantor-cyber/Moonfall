@@ -417,6 +417,10 @@ int main(){
   assert(DuelResidentX(X,true)>=1900.f&&DuelResidentX(X,true)<=2400.f);
   assert(DuelResidentX(X,true)-200.f>1500.f);
  }
+ for(int Requested=-1;Requested<=13;++Requested)for(int Attempts=-1;Attempts<=8;++Attempts)
+ for(bool Authority:{false,true})for(bool Committed:{false,true})
+  assert(CanAttemptDomSpawn(Requested,Authority,Committed,Attempts)==
+   (Requested>0&&Authority&&!Committed&&Attempts>=0&&Attempts<6));
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
