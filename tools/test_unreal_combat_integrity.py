@@ -96,8 +96,14 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertLess(feedback.index("LastEnemyImpactSoundAt=Now;"),feedback.index("PlaySoundAtLocation("))
         self.assertLess(feedback.index("if(bImportant)LastImportantEnemyImpactSoundAt=Now;"),feedback.index("PlaySoundAtLocation("))
         self.assertIn('const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"));',feedback)
-        self.assertIn("TryPlayBoundedSpellFX(Effect->Get(),Point,1.f);",feedback)
+        self.assertIn("TryPlayBoundedSpellFX(Effect->Get(),Point,1.f,!bImportant);",feedback)
         self.assertNotIn("SpawnSystemAtLocation(",feedback)
+        pool=self.hero.split("bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(",1)[1].split(
+            "void AMoonfallHeroPawn::ClearActiveSpellFX(",1)[0]
+        self.assertLess(pool.index("ActiveSpellImpactFX.RemoveAtSwap(I);"),pool.index("AllowSharedImpactFX("))
+        self.assertLess(pool.index("AllowSharedImpactFX("),pool.index("SpawnSystemAtLocation("))
+        self.assertIn("if(Entry.bAmbientContact)++AmbientCount;",pool)
+        self.assertIn("Entry.bAmbientContact=bAmbientContact;",pool)
         publish=self.enemy.split("void AMoonfallEnemy::PublishEnemyContact(",1)[1].split(
             "void AMoonfallEnemy::TakeMeleeDamage",1)[0]
         self.assertLess(publish.index("OnEnemyContactResolved("),publish.index("Viewer->TryPlayEnemyContactFeedback("))
