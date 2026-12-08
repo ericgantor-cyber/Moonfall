@@ -293,16 +293,22 @@ int main(){
   assert(V>=-100&&V<=100);
   for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom})assert(MoonfallCouncil::Opening(G,Topic)[0]&&MoonfallCouncil::Reply(G,Topic)[0]);
  }
- for(int Stage=0;Stage<=4;++Stage)for(int Warmth=-10;Warmth<=110;Warmth+=10)
- for(int Score=-100;Score<=100;Score+=10)for(int Flags=0;Flags<16;++Flags)
- for(int T=0;T<4;++T){
+ for(int A=0;A<=5;++A)for(int B=0;B<=5;++B)
+  assert(IsDivineFamily(static_cast<God>(A),static_cast<God>(B))==(A>=1&&A<=4&&B>=1&&B<=4&&A!=B));
+ for(int Trust=0;Trust<=100;++Trust)for(int Score=-100;Score<=100;++Score){
   using namespace MoonfallCouncil;
-  const bool Present=Flags&1, Eligible=Flags&2, A=Flags&4, B=Flags&8;
-  const auto Next=AdvanceAffection({static_cast<Bond>(Stage),Warmth},Score,static_cast<Topic>(T),Present,Eligible,A,B);
-  assert(Next.Warmth>=0&&Next.Warmth<=100);
-  if(!Present)assert(Next.Stage==Bond::None&&Next.Warmth==0);
-  if(!Present||!Eligible||!A||!B)assert(!IsRomantic(Next.Stage));
+  const FamilyState State{Score,Trust};
+  const int Record=PackFamily(State);
+  assert(ValidFamilyRecord(Record));
+  const auto Restored=UnpackFamily(Record);
+  assert(Restored.Standing==Score&&Restored.Trust==Trust);
+  assert(BondFor(State,true)==FamilyBond::Mourning);
+  for(int T=0;T<4;++T){
+   const auto Next=AdvanceFamily(State,static_cast<Topic>(T));
+   assert(Next.Trust>=0&&Next.Trust<=100&&Next.Standing>=-100&&Next.Standing<=100);
+  }
  }
+ assert(!MoonfallCouncil::ValidFamilyRecord(-1)&&!MoonfallCouncil::ValidFamilyRecord(20301));
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
