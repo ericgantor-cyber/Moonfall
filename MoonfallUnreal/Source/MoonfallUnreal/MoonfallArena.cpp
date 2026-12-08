@@ -826,7 +826,8 @@ void AMoonfallArena::BeginPlay() {
  }
  const bool bZEncounter = FeaturedDivineBossId == FName(TEXT("z_void_reaper"));
  const bool bNyraEncounter = FeaturedDivineBossId == FName(TEXT("nyra_eclipse_queen"));
- const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter;
+ const bool bDomEncounter = FeaturedDivineBossId == FName(TEXT("heaven_hell_ascendant"));
+ const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter || bDomEncounter;
  if (bSingleDivineEncounter) {
   // Sparse, fixed arena cover: preserves the open central fighting area.
   // Pillars break sight for ranged spells and offer deliberate positioning.
@@ -934,9 +935,17 @@ void AMoonfallArena::BeginPlay() {
    Enemy->bElite = true;
    Enemy->bBoss = true;
    Enemy->DivineBossId = bZ ? FName(TEXT("z_void_reaper")) : FName(TEXT("nyra_eclipse_queen"));
+   if(bNamedGodSlot&&bDomEncounter){
+    Enemy->DivineBossId=FName(TEXT("heaven_hell_ascendant"));
+    Enemy->Tags.AddUnique(FName(TEXT("MoonfallDomEncounter")));
+   }
    Enemy->DivineBossTitle = bZ ? FText::FromString(TEXT("Z, Void Reaper"))
                               : FText::FromString(TEXT("Nyra, Eclipse Queen"));
    Enemy->DivineBossRegion = bZ ? FName(TEXT("ShatteredRuins")) : FName(TEXT("EclipseCitadel"));
+   if(bNamedGodSlot&&bDomEncounter){
+    Enemy->DivineBossTitle=FText::FromString(TEXT("Dom the Hell King"));
+    Enemy->DivineBossRegion=FName(TEXT("GateOfDamnation"));
+   }
    Enemy->Tags.Add(FName(TEXT("DivineWorldBoss")));
    Enemy->Health *= bZ ? 4.f : 4.5f;
    Enemy->AttackCooldown *= 1.15f;
