@@ -812,7 +812,7 @@ int main() {
 
 
     def test_committed_swing_preserves_physical_weapon_and_live_encounter(self):
-        hero=HERO.read_text(encoding="utf-8")
+        hero=(SRC / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
         melee=hero.split("void AMoonfallHeroPawn::MeleeAttack()",1)[1].split(
             "void AMoonfallHeroPawn::BreakGuard()",1)[0]
         self.assertIn("SwingWeaponInstance=WornRuneInstanceIds[0]",melee)
