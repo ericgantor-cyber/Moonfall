@@ -4515,6 +4515,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for token in ("Slash->SetGenerateOverlapEvents(false)","Slash->SetCanEverAffectNavigation(false)","Slash->SetAbsolute(true,true,true)","FinisherFlash->SetAbsolute(true,true,true)"):
             self.assertIn(token,constructor)
 
+    def test_execution_expired_montage_and_replay_ownership(self):
+        register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(",1)[1].split("void AMoonfallHeroPawn::StartFinisherPresentation(",1)[0]
+        self.assertIn("||ActiveExecutionMontage.IsValid()) {",register)
+        self.assertLess(register.index("||ActiveExecutionMontage.IsValid()) {"),register.index("PendingFinishers.Add(Pending)"))
+        self.assertIn("GetWorld()->IsPaused()||bRespawnInProgress||bWorldProgressLoadInProgress",register)
+        update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(",1)[1].split("AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner",1)[0]
+        self.assertIn("GetWorld()->IsPaused()||bRespawnInProgress||bWorldProgressLoadInProgress",update)
+        self.assertLess(update.index("if(Age>=Duration)ActiveExecutionVictim.Reset();"),update.index("while(Age>=Duration&&PendingFinishers.Num()>0)"))
+        replay = update.split("const uint32 ExpectedEpoch=ExecutionPresentationEpoch+1u;",1)[1]
+        self.assertLess(replay.index("StartFinisherPresentation(Pending);"),replay.index("ExpectedEpoch!=ExecutionPresentationEpoch"))
+        self.assertLess(replay.index("ExpectedEpoch!=ExecutionPresentationEpoch"),replay.index("Age=Now-NativeFinisherStartedAt"))
+        self.assertIn("GetWorld()!=ReplayWorld.Get()",replay)
+        self.assertIn("!IsValid(FinisherSlashA)||!IsValid(FinisherSlashB)||!IsValid(FinisherFlash)",replay)
+
     def test_execution_impact_clock_is_shared(self):
         start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
