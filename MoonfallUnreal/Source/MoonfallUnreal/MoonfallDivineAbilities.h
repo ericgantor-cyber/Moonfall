@@ -33,13 +33,15 @@ inline constexpr God RecalledGod(God Speaker,int Phase){
   if(KnowsGod(Speaker,Other)&&Index--==0)return Other;
  return God::None;
 }
+// All registered gods are relatives. Exact family roles are authored separately.
+inline constexpr bool IsDivineFamily(God A,God B){return KnowsGod(A,B);}
 inline constexpr const char* RecognitionLine(God Speaker,God Other){
  if(!KnowsGod(Speaker,Other))return "";
  constexpr const char* Lines[4][4]={
-  {"","Nyra knows the void.","Morvella knows its silence.","Dom knows my name."},
-  {"Z knows the eclipse.","","Morvella knows the moon.","Dom knows its shadow."},
-  {"Z knows my presence.","Nyra knows my name.","","Dom knows death's name."},
-  {"Z knows my power.","Nyra knows my face.","Morvella knows my name.",""}
+  {"","Nyra is my kin; she knows the void.","Morvella is family; she knows its silence.","Dom knows our family's history."},
+  {"Z is my kin; he knows the eclipse.","","Morvella shares our family's history.","Dom is family; he knows its shadow."},
+  {"Z knows the fate of our family.","Nyra is my kin; I remember her.","","Dom is family; he knows death's name."},
+  {"Z is my kin; he knows my power.","Nyra knows our family's past.","Morvella is family; she knows my name.",""}
  };
  return Lines[static_cast<int>(Speaker)-1][static_cast<int>(Other)-1];
 }
