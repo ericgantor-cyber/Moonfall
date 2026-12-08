@@ -54,6 +54,32 @@ namespace MoonfallSupplyEscort {
   return Live(Now,Expiry)&&std::isfinite(DistanceSq)&&DistanceSq>=0.0
       &&DistanceSq<1000.0*1000.0&&std::isfinite(Height)&&std::abs(Height)<=150.0;
  }
+ // A retreat goal stays within the encounter's province. Rotate through
+ // outward directions after blocked pulses; never choose a goal closer
+ // to the attacker. Candidate selection does not perform navigation queries.
+ struct FRetreatGoal { double X=0.0,Y=0.0; bool Valid=false; };
+ inline FRetreatGoal RetreatGoal(double X,double Y,double HeroX,double HeroY,
+     double ForwardX,double ForwardY,double MinX,double MaxX,int Stalls){
+  if(!std::isfinite(X)||!std::isfinite(Y)||!std::isfinite(HeroX)||!std::isfinite(HeroY)
+     ||!std::isfinite(MinX)||!std::isfinite(MaxX)||MinX>=MaxX||X<MinX||X>=MaxX)return {};
+  const double DX=X-HeroX,DY=Y-HeroY;
+  const double Distance=std::hypot(DX,DY);
+  if(!std::isfinite(Distance))return {};
+  const double AX=Distance>0.001?DX:ForwardX,AY=Distance>0.001?DY:ForwardY;
+  const double Length=std::hypot(AX,AY);
+  if(!std::isfinite(Length)||Length<=0.001)return {};
+  const double UX=AX/Length,UY=AY/Length;
+  constexpr double C[]={1.0,0.7071067811865476,0.7071067811865476,0.0,0.0};
+  constexpr double S[]={0.0,0.7071067811865476,-0.7071067811865476,1.0,-1.0};
+  const int Start=Stalls>0?Stalls%5:0;
+  for(int I=0;I<5;++I){
+   const int J=(Start+I)%5;
+   const double GX=X+350.0*(UX*C[J]-UY*S[J]),GY=Y+350.0*(UY*C[J]+UX*S[J]);
+   if(!std::isfinite(GX)||!std::isfinite(GY)||GX<MinX||GX>=MaxX)continue;
+   if(std::hypot(GX-HeroX,GY-HeroY)>Distance+1.0)return {GX,GY,true};
+  }
+  return {};
+ }
  inline int ReturnSeconds(double Now,double LastNearby) {
   if(!std::isfinite(Now)||!std::isfinite(LastNearby)||Now<0.0||LastNearby<0.0||Now<LastNearby)return 0;
   const double Remaining=20.0-(Now-LastNearby);
