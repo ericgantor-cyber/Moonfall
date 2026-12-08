@@ -75,6 +75,8 @@ public:
  UPROPERTY() TArray<int32> DivineFamilyMemories;
  // Optional discovery mask for the four sealed chronicle accounts.
  UPROPERTY() int32 DivineTestimonyMask=0;
+ // Optional packed next pair, round and acknowledged defeat history.
+ UPROPERTY() int32 DivineCouncilCursor=0;
  // Optional tagged variants; zero restores the original spell school unchanged.
  UPROPERTY() int32 LeftSageTechnique=0;
  UPROPERTY() int32 RightSageTechnique=0;
