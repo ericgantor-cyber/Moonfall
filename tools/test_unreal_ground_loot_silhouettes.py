@@ -40,7 +40,7 @@ class GroundLootVisualSafety(unittest.TestCase):
         for text in ("MoonfallEquipmentLayout::CanOperateFull(InItemCode,MoonfallEquipmentLayout::ActiveSlotCount,",
                      "if (ItemCode != 0 || bCollected || IsActorBeingDestroyed()) return;",
                      "PersistentDropId", "CollectPersistedGroundEquipmentCode",
-                     "CollectDungeonTreasureCode", "DistanceSq > FMath::Square(250.f)",
+                     "CollectDungeonTreasureCode", "if(!MoonfallLootPickup::TryReachDistance(Delta.X,Delta.Y,Delta.Z,DistanceSq))return false;",
                      "LineTraceSingleByChannel", "SetActorEnableCollision(false)"):
             self.assertIn(text, source)
 
