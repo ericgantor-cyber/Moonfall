@@ -93,21 +93,15 @@ public:
   if(!P.Valid)return FString();
   const TCHAR* Names[]={TEXT("Kelp"),TEXT("Pearl"),TEXT("Coral"),TEXT("Salt")};
   const TCHAR* ShortNames[]={TEXT("K"),TEXT("P"),TEXT("C"),TEXT("S")};
-  const auto Seconds=[](double Delay){
-   return Delay>999.0?FString(TEXT(">999s")):FString::Printf(TEXT("%.0fs"),FMath::CeilToDouble(Delay));
-  };
-  FString Line;
+  // Show only resources that can be gathered now, never cooldowns or storage guards.
+  FString Line=TEXT("Ready:");
   for(int I=0;I<4;++I){
-   if(I)Line+=Compact?TEXT(" "):TEXT(" | ");
+   if(!(P.ReadyMaterials&(1u<<I)))continue;
+   Line+=TEXT(" ");
    Line+=Compact?ShortNames[I]:Names[I];
-   Line+=TEXT(":");
-   if(P.CappedMaterials&(1u<<I))Line+=Compact?TEXT("MAX"):TEXT("capped");
-   else if(P.ReadyMaterials&(1u<<I))Line+=Compact?TEXT("OK"):TEXT("ready");
-   else if(P.MaterialSeconds[I]>0.0)Line+=Seconds(P.MaterialSeconds[I]);
-   else Line+=Compact?TEXT("--"):TEXT("unavailable");
   }
+  if(P.ReadyMaterials==0)Line+=TEXT(" none");
   Line+=FString::Printf(Compact?TEXT(" | F%d"):TEXT(" | Fish stock %d"),P.SchoolStock);
-  if(P.NextSchoolSeconds>=0.0)Line+=FString::Printf(TEXT(" +%s"),*Seconds(P.NextSchoolSeconds));
   return Line;
  }
  unsigned GetRegionalMilestoneBits(int32 Id) const { return Regions.MilestoneBits(Id); }
