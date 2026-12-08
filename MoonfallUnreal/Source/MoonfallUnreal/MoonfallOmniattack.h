@@ -136,6 +136,28 @@ inline constexpr int CrowdPreference(const FCrowd& C) noexcept {
 inline constexpr bool ComboFinisher(int IncomingStage,bool Connected) noexcept {
  return Connected&&(IncomingStage==3||IncomingStage==7||IncomingStage==11);
 }
+// Contextual executions only affect a confirmed primary blade contact.
+struct FExecution { int Style; float DamageScale; };
+inline constexpr FExecution Execution(int Angle,int Weapon,bool Eligible,bool Boss,bool Elite,
+                                     bool Exposed,bool Counter,float Health,float Maximum) noexcept {
+ if(!Eligible||Angle<0||Angle>3||!(Weapon==0||Weapon==1||Weapon==2||Weapon==3||Weapon==6)
+    ||!(Health>0.f)||!(Maximum>0.f)||Health>Maximum
+    ||!(Health<=3.402823466e38F)||!(Maximum<=3.402823466e38F))return {0,1.f};
+ // Directional lethal hits retain their angle even without an earned opening.
+ const int Direction=Angle==0?5:Angle==1?1:Angle==2?3:4;
+ if(Boss)return {5,1.f};
+ if(Counter&&!Elite&&Health<=Maximum*0.18f)return {2,1.50f};
+ if(Exposed&&Health<=Maximum*(Elite?0.10f:0.18f))return {5,Elite?1.20f:1.35f};
+ return {Counter?2:Direction,1.f};
+}
+static_assert(Execution(0,0,true,false,false,false,false,10,100).Style==5);
+static_assert(Execution(1,0,true,false,false,false,true,18,100).DamageScale==1.50f);
+static_assert(Execution(1,0,true,false,false,false,true,19,100).DamageScale==1.f);
+static_assert(Execution(2,0,true,false,true,true,false,10,100).DamageScale==1.20f);
+static_assert(Execution(2,0,true,true,false,true,true,1,100).DamageScale==1.f);
+static_assert(Execution(2,4,true,false,false,true,true,1,100).Style==0);
+static_assert(Execution(2,0,false,false,false,true,true,1,100).Style==0);
+static_assert(Execution(2,0,true,false,false,true,true,0,100).Style==0);
 inline constexpr float CleaveFinisherScale(bool Finisher) noexcept {
  return Finisher?1.10f:1.f;
 }
