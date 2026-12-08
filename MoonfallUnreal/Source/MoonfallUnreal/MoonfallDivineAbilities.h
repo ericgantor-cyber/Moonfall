@@ -109,6 +109,22 @@ inline constexpr float RelicEnergy(God G,int Phase){
  };
  return Levels[static_cast<int>(G)-1][Phase-1];
 }
+// Relic surges use the existing committed signature and its resolved count.
+ // No new hits, geometry, cooldown, or damage on interruption.
+struct RelicSurgeProfile { bool Active; float Damage,Warning; };
+inline RelicSurgeProfile RelicSurge(God G,int Phase,int Resolved,float Damage,float Warning){
+ const RelicSurgeProfile Base{false,Damage,Warning};
+ if(!IsKnownGod(G)||Phase<2||Phase>4||Resolved<0||Resolved>=100000||Resolved%3!=2
+     ||!std::isfinite(Damage)||Damage<=0.f||Damage>2.3f
+     ||!std::isfinite(Warning)||Warning<=0.f||Warning>5.f)return Base;
+ constexpr float Strength[]={.08f,.06f,.09f,.10f};
+ constexpr float ExtraWarning[]={.30f,.40f,.35f,.35f};
+ const int I=static_cast<int>(G)-1;
+ const float Bonus=Strength[I]*float(Phase-1);
+ const float Boosted=Damage*(1.f+Bonus);
+ const float Longer=Warning+ExtraWarning[I];
+ return {true,Boosted>2.3f?2.3f:Boosted,Longer>5.f?5.f:Longer};
+}
 // Morvella is an adult goddess. The original Z/Nyra art is protected;
 // no other identity is eligible for this optional authored body morph.
 inline constexpr bool SupportsFullerBust(God G){return G==God::Morvella;}
