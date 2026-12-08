@@ -12,6 +12,33 @@ class CombatIntegrityTests(unittest.TestCase):
         cls.header = (SRC / "MoonfallHeroPawn.h").read_text()
         cls.enemy = (SRC / "MoonfallEnemy.cpp").read_text()
 
+    def test_support_commitments_cancel_with_interrupted_attacks(self):
+        clear = self.enemy.split("void AMoonfallEnemy::ClearCommittedSupportAction()", 1)[1].split(
+            "void AMoonfallEnemy::CancelDivineSignature()", 1)[0]
+        for state in ("bSupportCastCommitted=false;", "bSupportWardCommitted=false;", "LockedSupportTarget.Reset();"):
+            self.assertIn(state, clear)
+        divine = self.enemy.split("void AMoonfallEnemy::CancelDivineSignature()", 1)[1].split(
+            "void AMoonfallEnemy::ApplyPostureDamage", 1)[0]
+        self.assertLess(divine.index("ClearCommittedSupportAction();"), divine.index("if (!bDivineSignatureActive)"))
+        retreat = self.enemy.split("TacticalRetreatUntil = Now + 2.f;", 1)[1].split("if (bShatterFinisher", 1)[0]
+        flinch = self.enemy.split("// Immediate ordinary-enemy flinch", 1)[1].split("if (Health <= 0.0f)", 1)[0]
+        for action in (retreat, flinch):
+            self.assertLess(action.index("ClearCommittedSupportAction();"), action.index("WindupEndsAt = -1.f;"))
+            self.assertIn("LockedCompanionTarget.Reset();", action)
+            self.assertIn("CommittedSwordAngle=-1;", action)
+
+    def test_posture_and_defeat_callbacks_revalidate_lifetime(self):
+        posture = self.enemy.split("void AMoonfallEnemy::ApplyPostureDamage", 1)[1].split(
+            "void AMoonfallEnemy::RegisterComboMilestone", 1)[0]
+        guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;"
+        self.assertTrue(posture.split("CancelDivineSignature();", 1)[1].lstrip().startswith(guard))
+        self.assertTrue(posture.rsplit("OnPostureChanged(Posture, MaxPosture);", 1)[1].lstrip().startswith(guard))
+        defeat = self.enemy.split("void AMoonfallEnemy::TickDefeatAnimation", 1)[1].split(
+            "bool AMoonfallEnemy::HasLiveEncounterParent", 1)[0]
+        self.assertLess(defeat.index("DefeatAnimationOrigin.ContainsNaN()"), defeat.index("SetActorLocation("))
+        self.assertTrue(defeat.split("SetActorLocation(DefeatAnimationOrigin + Offset, false);", 1)[1].lstrip().startswith(
+            "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsValid(Body))return;"))
+
     def test_injury_interrupts_buffer_only_for_actual_health_loss(self):
         damage = self.hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
             "void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[0]
