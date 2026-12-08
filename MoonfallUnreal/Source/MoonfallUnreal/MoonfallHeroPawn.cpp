@@ -7221,6 +7221,7 @@ void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pendin
  bNativeFinisherBoss=Pending.bBoss;
  const auto Motion=MoonfallOmniattack::ExecutionMotion(NativeFinisherStyle,NativeFinisherWeapon,bNativeFinisherBoss,bReduceMotion);
  NativeFinisherDuration=Motion.Duration;
+ bExecutionImpactPlayed=false;
  ActiveExecutionMontage.Reset();
  if(!bReduceMotion&&GetMesh()){
   if(UAnimInstance* Anim=GetMesh()->GetAnimInstance()){
@@ -7256,6 +7257,29 @@ void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pendin
   OnContextualExecution(NativeFinisherStyle,NativeFinisherWeapon,NativeFinisherTarget,NativeFinisherDuration);
 }
 
+void AMoonfallHeroPawn::PlayExecutionImpactCue()
+{
+ // One local cue per presentation, including reduced-motion mode.
+ if(bExecutionImpactPlayed)return;
+ bExecutionImpactPlayed=true;
+ if(!GetWorld()||GetNetMode()==NM_DedicatedServer||IsFinisherPresentationBlocked()
+     ||NativeFinisherTarget.ContainsNaN()||!FMath::IsFinite(FinisherImpactVolume)||FinisherImpactVolume<=0.f)return;
+ USoundBase* Sound=bNativeFinisherBoss?BossFinisherImpactSound.Get():nullptr;
+ if(!IsValid(Sound)&&bNativeFinisherShatter)Sound=ShatterFinisherImpactSound.Get();
+ const int32 Slot=NativeFinisherStyle-1;
+ if(!IsValid(Sound)&&NativeFinisherWeapon>=0&&NativeFinisherWeapon<MoonfallOmniattack::WeaponStyleCount
+     &&NativeFinisherWeaponCode==GetEquipmentSlotCode(0)){
+  if(const auto* Set=WeaponMontageSets.Find(static_cast<EMoonfallWeaponMoveset>(NativeFinisherWeapon)))
+   if(Set->ExecutionImpactSounds.Num()<=5&&Set->ExecutionImpactSounds.IsValidIndex(Slot))
+    Sound=Set->ExecutionImpactSounds[Slot].Get();
+ }
+ if(!IsValid(Sound)&&FinisherImpactSounds.IsValidIndex(Slot))Sound=FinisherImpactSounds[Slot].Get();
+ if(IsValid(Sound))
+  UGameplayStatics::PlaySoundAtLocation(this,Sound,NativeFinisherTarget+FVector::UpVector*65.f,
+      FMath::Clamp(FinisherImpactVolume,0.f,1.f),
+      MoonfallOmniattack::ExecutionSoundPitch(NativeFinisherWeapon,bNativeFinisherBoss));
+}
+
 void AMoonfallHeroPawn::CancelExecutionPresentation()
 {
  // Release state before stopping a montage: animation callbacks may run synchronously.
@@ -7266,6 +7290,7 @@ void AMoonfallHeroPawn::CancelExecutionPresentation()
  TArray<FPendingFinisher> Skipped=MoveTemp(PendingFinishers);
  PendingFinishers.Reset();
  NativeFinisherStartedAt=-100.f;
+ bExecutionImpactPlayed=true;
  for(const FPendingFinisher& Pending:Skipped)
   if(auto* WaitingEnemy=Pending.Enemy.Get())WaitingEnemy->BeginFinisherDefeat(Pending.Style);
  if(IsValid(FinisherSlashA))FinisherSlashA->SetHiddenInGame(true);
@@ -7305,6 +7330,7 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
   TArray<FPendingFinisher> Skipped=MoveTemp(PendingFinishers);
   PendingFinishers.Reset();
   NativeFinisherStartedAt=-100.f;
+ bExecutionImpactPlayed=true;
   for(const FPendingFinisher& Pending:Skipped)
    if(auto* WaitingEnemy=Pending.Enemy.Get())WaitingEnemy->BeginFinisherDefeat(Pending.Style);
   if(IsValid(FinisherSlashA))FinisherSlashA->SetHiddenInGame(true);
@@ -7330,6 +7356,9 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
   Duration=bReduceMotion?0.22f:NativeFinisherDuration;
   break;
  }
+ const auto AudioMotion=MoonfallOmniattack::ExecutionMotion(NativeFinisherStyle,NativeFinisherWeapon,bNativeFinisherBoss,bReduceMotion);
+ if(MoonfallOmniattack::ExecutionCueDue(Age,Duration,AudioMotion.Impact,bExecutionImpactPlayed))
+  PlayExecutionImpactCue();
  if(!FMath::IsFinite(Age)||Age<0.f||Age>=Duration||bReduceMotion){
   if(UAnimMontage* Montage=ActiveExecutionMontage.Get()){
    UAnimInstance* Anim=GetMesh()?GetMesh()->GetAnimInstance():nullptr;
