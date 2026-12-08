@@ -43,6 +43,31 @@ inline constexpr const char* RecognitionLine(God Speaker,God Other){
  };
  return Lines[static_cast<int>(Speaker)-1][static_cast<int>(Other)-1];
 }
+// Stable four-bit history, independent of loot, allegiance and respawns.
+inline constexpr int GodBit(God G){return IsKnownGod(G)?1<<(static_cast<int>(G)-1):0;}
+inline constexpr bool ValidDefeatHistory(int Mask){return Mask>=0&&Mask<=15;}
+inline constexpr int RecordDefeat(int Mask,God G){
+ return ValidDefeatHistory(Mask)?Mask|GodBit(G):Mask;
+}
+inline constexpr bool HasDefeat(int Mask,God G){
+ return ValidDefeatHistory(Mask)&&(Mask&GodBit(G))!=0;
+}
+inline constexpr const char* DefeatReaction(God Speaker,God Other,int Mask){
+ if(!KnowsGod(Speaker,Other)||!HasDefeat(Mask,Other))return "";
+ constexpr const char* Lines[4][4]={
+  {"","Nyra fell. The eclipse still echoes.","Morvella fell. Death is not silence.","Dom fell. The void remembers."},
+  {"Z fell. His shadow remains.","","Morvella fell. The moon bears witness.","Dom fell. His fire has faded."},
+  {"Z fell. Even the void has an ending.","Nyra fell. I remember her eclipse.","","Dom fell. I know his fate."},
+  {"Z fell. The void could not save him.","Nyra fell. Her eclipse has passed.","Morvella fell. Even death can fall.",""}
+ };
+ return Lines[static_cast<int>(Speaker)-1][static_cast<int>(Other)-1];
+}
+inline constexpr const char* PhaseLore(God Speaker,int Phase,int History){
+ if(!ValidDefeatHistory(History))return "";
+ const God Other=RecalledGod(Speaker,Phase);
+ const char* Reaction=DefeatReaction(Speaker,Other,History);
+ return Reaction[0]?Reaction:RecognitionLine(Speaker,Other);
+}
 // Four forms only for recognized divine bosses; generic bosses keep their
 // separate three-phase policy. Invalid or lethal hits never trigger a form.
 inline constexpr int FormCount(God G){return G==God::None?3:4;}
