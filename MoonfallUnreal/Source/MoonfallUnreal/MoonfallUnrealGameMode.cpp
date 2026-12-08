@@ -75,7 +75,7 @@ void AMoonfallUnrealGameMode::NotifySupplyCaravanHit(const AMoonfallHeroPawn* He
   RegionalPressure[ActiveSupplyRegion]=MoonfallLivingSimulation::ClampPressure(RegionalPressure[ActiveSupplyRegion]+4);
   RegionalTradeStrain[ActiveSupplyRegion]=MoonfallLivingSimulation::TradeStrainAfterRaid(RegionalTradeStrain[ActiveSupplyRegion]);
  }
- ActiveSupplyRegion=INDEX_NONE;bActiveSupplyRelief=false;ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;
+ ActiveSupplyRegion=INDEX_NONE;bActiveSupplyRelief=false;ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;ActiveSupplyStalls=0;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;SupplyEscortLastNearbyAt=-1.f;
  Trader->LivingIntent=TEXT("Caravan attacked");
 }
@@ -88,7 +88,7 @@ void AMoonfallUnrealGameMode::ResolveFailedSupplyRoute(){
  bActiveSupplyRelief=false;
  if(FailedRegion>=0&&FailedRegion<DungeonZoneCount)
   RegionalTradeStrain[FailedRegion]=MoonfallLivingSimulation::TradeStrainAfterFailure(RegionalTradeStrain[FailedRegion],bRelief);
- ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;
+ ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;ActiveSupplyStalls=0;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;SupplyEscortLastNearbyAt=-1.f;
 }
 bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const {
@@ -139,6 +139,7 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
       Danger<0?TEXT("ROUTE UNAVAILABLE"):Danger>=65?TEXT("DANGER HOLD"):
       Visitor->LivingIntent==TEXT("Sheltering from combat")?TEXT("COMBAT HOLD"):
       Visitor->LivingIntent==TEXT("Speaking with traveler")?TEXT("CONVERSATION HOLD"):
+      Visitor->LivingIntent==TEXT("Rerouting caravan")?TEXT("REROUTING"):
       Visitor->LivingIntent==TEXT("Road obstructed")?TEXT("ROAD OBSTRUCTED"):nullptr;
    const bool bRelief=Visitor->ActorHasTag(FName(TEXT("MoonfallReliefCaravan")));
    const TCHAR* EscortLabel=bRelief?TEXT("RELIEF ESCORT"):TEXT("SUPPLY ESCORT");
@@ -1313,7 +1314,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
          ||!MoonfallSupplyEscort::Live(World->GetTimeSeconds(),ActiveAmbientExpiresAt))return;
       const FVector AfterMove=Trader->GetActorLocation();
       const FVector CurrentHero=Hero->GetActorLocation();
-      if(World->IsPaused()||!Trader->bSupplyCaravan||Trader->bCaravanRaided||BeforeMove.ContainsNaN()
+      if(World->IsPaused())return;
+      if(!Trader->bSupplyCaravan||Trader->bCaravanRaided||BeforeMove.ContainsNaN()
          ||AfterMove.ContainsNaN()||!MoonfallSupplyEscort::CreditableMove(
             FVector::DistSquared2D(BeforeMove,AfterMove),AfterMove.Z-BeforeMove.Z)){
        // A relocation is not a valid road step or escort arrival.
@@ -1321,11 +1323,20 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        ResolveFailedSupplyRoute();
        return;
       }
-      // Report a physically stalled route rather than claiming travel is active.
-      // Arrival and escort credit continue to use the existing validated movement.
-      if(!bArrived&&!AfterMove.ContainsNaN()&&!BeforeMove.ContainsNaN()
-         &&FVector::DistSquared2D(BeforeMove,AfterMove)<=1.0)
-       Trader->LivingIntent=TEXT("Road obstructed");
+      // If the same nav waypoint repeatedly fails, allow a bounded lateral
+      // retry on the next existing pulse. Alternate with normal navigation
+      // so a real path can recover; no extra traces or extended lifetime.
+      const bool bForward=MoonfallSupplyEscort::ForwardStep(
+          FVector::Dist2D(BeforeMove,ActiveSupplyDestination),
+          FVector::Dist2D(AfterMove,ActiveSupplyDestination),FVector::DistSquared2D(BeforeMove,AfterMove));
+      ActiveSupplyStalls=MoonfallSupplyEscort::RoadStallCount(ActiveSupplyStalls,bForward,bArrived);
+      if(ActiveSupplyStalls>0)Trader->LivingIntent=TEXT("Road obstructed");
+      if(MoonfallSupplyEscort::RetryRoadDetour(ActiveSupplyStalls)){
+       Trader->bFollowerWaypointValid=false;
+       Trader->FollowerBlockedSteps=2+(ActiveSupplyStalls/2%2)*2;
+       Trader->NextFollowerPathAt=Now+5.f;
+       Trader->LivingIntent=TEXT("Rerouting caravan");
+      }
       if(SupplyEscortOwner.Get()==Hero&&!AfterMove.ContainsNaN()&&!CurrentHero.ContainsNaN()
          &&MoonfallSupplyEscort::ForwardStep(FVector::Dist2D(BeforeMove,ActiveSupplyDestination),
              FVector::Dist2D(AfterMove,ActiveSupplyDestination),FVector::DistSquared2D(BeforeMove,AfterMove))){
@@ -1339,6 +1350,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        RegionalPressure[ActiveSupplyRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[ActiveSupplyRegion]);
        const int32 DeliveredRegion=ActiveSupplyRegion;
        ActiveSupplyRegion=INDEX_NONE;
+       ActiveSupplyStalls=0;
        const bool bEscortComplete=SupplyEscortOwner.Get()==Hero
          &&MoonfallLivingSimulation::EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)
          &&MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(CurrentHero,AfterMove),
@@ -1727,7 +1739,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  ActiveSupplyRegion=INDEX_NONE;
  bActiveSupplyRelief=false;
  ActiveSupplyDestination=FVector::ZeroVector;
- ActiveSupplyInitialDistance=0.f;SupplyEscortLastNearbyAt=-1.f;
+ ActiveSupplyInitialDistance=0.f;ActiveSupplyStalls=0;SupplyEscortLastNearbyAt=-1.f;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
  if(MoonfallLivingSimulation::CanStartSupplyCaravan(Event,CurrentWeather,Danger,bTradePact)){
   const int32 RouteLength=MoonfallLivingSimulation::SupplyRouteLength(Region,Phase,bTradePact);
