@@ -411,6 +411,12 @@ int main(){
   }
  }
  static_assert(!ValidCouncilCursor(-1)&&!ValidCouncilCursor(1152));
+ // Dom's twelve resident homes fit the connected service annex.
+ for(float X:{-1100.f,-850.f,-600.f}){
+  assert(DuelResidentX(X,false)==X);
+  assert(DuelResidentX(X,true)>=1900.f&&DuelResidentX(X,true)<=2400.f);
+  assert(DuelResidentX(X,true)-200.f>1500.f);
+ }
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
