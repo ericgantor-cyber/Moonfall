@@ -6,6 +6,41 @@ int main(){
  using namespace MoonfallDivineAbilities;
  using MoonfallDivineCombatVisual::Sample;
  namespace V=MoonfallDivineCombatVisual;
+ // Every authored shape has bounded continuous timing, using only the
+ // committed windup; lane reach and cross sweep grow toward release.
+ for(Shape S:{Shape::Lane,Shape::Cross,Shape::TwinLanes,Shape::Prison,
+              Shape::TripleBurst,Shape::Fork,Shape::Radial}){
+  auto Prev=V::SequenceShape(S,0.f);
+  for(int I=1;I<=1000;++I){
+   const auto W=V::SequenceShape(S,I/1000.f);
+   for(float X:{W.Brace,W.Reach,W.Sweep,W.Lift})assert(X>=.55f&&X<=1.f);
+   assert(std::abs(W.Brace-Prev.Brace)<.004f);
+   assert(std::abs(W.Reach-Prev.Reach)<.004f);
+   assert(std::abs(W.Sweep-Prev.Sweep)<.004f);
+   assert(std::abs(W.Lift-Prev.Lift)<.004f);
+   Prev=W;
+  }
+ }
+ const auto LaneEarly=V::SequenceShape(Shape::Lane,.35f);
+ const auto LaneLate=V::SequenceShape(Shape::Lane,.75f);
+ assert(LaneEarly.Brace>LaneLate.Brace&&LaneEarly.Reach<LaneLate.Reach);
+ assert(V::SequenceShape(Shape::Cross,.35f).Sweep<V::SequenceShape(Shape::Cross,.75f).Sweep);
+ assert(V::SequenceShape(Shape::Radial,.35f).Lift<V::SequenceShape(Shape::Radial,.75f).Lift);
+ assert(V::SequenceShape(Shape::Prison,.35f).Brace<V::SequenceShape(Shape::Prison,.75f).Brace);
+ assert(V::SequenceShape(Shape::Lane,std::numeric_limits<float>::quiet_NaN()).Reach==1.f);
+ assert(V::SequenceShape(static_cast<Shape>(99),.5f).Reach==1.f);
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  for(int J=0;J<(G==God::Dom?12:8);++J){
+   const auto M=Moves(G)[J];
+   const auto Early=Sample(G,M,M.Windup*.65f,M.Windup,false);
+   const auto Late=Sample(G,M,M.Windup*.25f,M.Windup,false);
+   assert(Early.Charge==1.f&&Late.Charge==1.f);
+   assert(Early.Brace!=Late.Brace||Early.Reach!=Late.Reach||
+          Early.Sweep!=Late.Sweep||Early.Lift!=Late.Lift);
+   const auto Static=Sample(G,M,M.Windup*.65f,M.Windup,true);
+   assert(Static.Charge==0.f&&Static.Brace==0.f&&Static.Reach==0.f&&Static.Sweep==0.f&&Static.Lift==0.f);
+  }
+ }
  for(int G=1;G<=4;++G)for(int I=0;I<=1000;++I){
   const auto GodId=static_cast<God>(G);
   const float T=I/1000.f;
