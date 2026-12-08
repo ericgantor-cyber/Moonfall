@@ -71,6 +71,8 @@ public:
  UPROPERTY() int32 DivineDefeatHistory=0;
  // Six packed family trust/standing records, absent in older saves.
  UPROPERTY() TArray<int32> DivineFamilyRecords;
+ // Optional six-pair oath, grudge and event history; older saves have none.
+ UPROPERTY() TArray<int32> DivineFamilyMemories;
  // Optional tagged variants; zero restores the original spell school unchanged.
  UPROPERTY() int32 LeftSageTechnique=0;
  UPROPERTY() int32 RightSageTechnique=0;
