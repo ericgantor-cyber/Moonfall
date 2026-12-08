@@ -5831,11 +5831,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Hero->HasDiscoveredDungeon(ZoneIndex, DungeonIndex)", layout)
         self.assertIn("Hero->DiscoverDungeonEntrance(ZoneIndex, DungeonIndex)", layout)
         final = layout.split("void AMoonfallDungeonLayout::HandleFinalChamber(", 1)[1]
-        self.assertIn("if (bFinalChamberNotified", final)
+        self.assertIn("if(bFinalChamberNotified)return;", final)
+        self.assertIn("!ActiveFinalBoss.IsValid()", final)
         self.assertIn("&& !Hero->DiscoverDungeonEntrance(ZoneIndex, DungeonIndex)) return;", final)
         self.assertLess(final.index("bFinalChamberNotified = true;"),
                         final.index("OnFinalChamberEntered(Hero);"))
-        self.assertIn("FinalChamberTrigger->SetGenerateOverlapEvents(false);", final)
+        self.assertNotIn("FinalChamberTrigger->SetGenerateOverlapEvents(false);", final)
+        self.assertLess(final.index("!StartFinalBossChamber(Hero)"), final.index("if(bFinalChamberNotified)return;"))
         self.assertNotIn("SaveWorldProgress(", layout)
         self.assertNotIn("GiveExperience(", layout)
 
@@ -6640,7 +6642,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         boss = layout.split("bool AMoonfallDungeonLayout::StartFinalBossChamber(", 1)[1]
         self.assertIn("bool StartFinalBossChamber(AMoonfallHeroPawn* Hero);", layout_h)
         self.assertIn("void OnDungeonBossSpawned(AMoonfallHeroPawn* Hero, int32 Zone, int32 Dungeon);", layout_h)
-        self.assertIn("if (bFinalChamberNotified", final)
+        self.assertIn("if(bFinalChamberNotified)return;", final)
+        self.assertIn("!ActiveFinalBoss.IsValid()", final)
         self.assertLess(final.index("Hero->DiscoverDungeonEntrance("),
                         final.index("&& !StartFinalBossChamber(Hero)) return;"))
         self.assertLess(final.index("&& !StartFinalBossChamber(Hero)) return;"),
@@ -8556,8 +8559,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn(actor_invalid, stage)
             self.assertIn(invalid_health, stage)
             self.assertLess(stage.index(actor_invalid), stage.index(invalid_health))
-            self.assertLess(stage.index(invalid_health), stage.index("Boss->Destroy();"))
-            self.assertLess(stage.index("Boss->Destroy();"), stage.index("return false;\n }"))
+            self.assertIn("if(!LiveContext())", stage)
+            health_guard = stage.split(invalid_health, 1)[1]
+            self.assertLess(health_guard.index("Boss->Destroy();"), health_guard.index("return false;"))
         self.assertLess(after_encounter.index(invalid_health), after_encounter.index("return true;"))
         self.assertIn("return false; // All collision-safe spawn positions were unavailable.", boss)
 
