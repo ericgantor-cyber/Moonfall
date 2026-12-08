@@ -2311,7 +2311,9 @@ int main(){
         self.assertIn("NextDiplomaticQuest(1023)==-1",journal)
         self.assertIn("NextDiplomaticQuest(RegionalTreatyMask)",hero)
         self.assertIn("Mask.Add(J::DiplomacyStart+Diplomatic)",hero)
-        self.assertIn("C.TrackedCount+(bTrackPath?1:0)<J::MaxTracked",hero)
+        self.assertIn("ResidentSlots+LocalReserve+(bTrackPath?1:0)<J::MaxTracked",hero)
+        self.assertIn("J::HasLocalGoal(Seen,Won,LocalRegion)",hero)
+        self.assertIn("J::ResidentTrackingSlots(C,bLocalGoal)",hero)
         self.assertIn("J::DiplomacyProgress(Hero->RegionalTreatyMask",hud)
         self.assertIn("Obtain both delegate signatures",hud)
 
