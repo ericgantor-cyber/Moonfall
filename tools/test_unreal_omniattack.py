@@ -512,7 +512,7 @@ int main() {
             self.assertIn(token, melee)
         self.assertLess(melee.index("if (bConnected) {"),
                         melee.index("ParryCounterUntil = -1.f;"))
-        self.assertLess(melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {"),
+        self.assertLess(melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || Enemy->GetWorld()!=GetWorld()\n     || !Enemy->HasLiveEncounterParent() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {"),
                         melee.index("Enemy->TakeMeleeDamage("))
         self.assertEqual(melee.count("SweepSingleByChannel("), 1)
 
@@ -579,7 +579,7 @@ int main() {
         self.assertLess(melee.index("Anim->Montage_PlayWithBlendIn("),
                         melee.index("Enemy->TakeMeleeDamage("))
         self.assertLess(melee.index("Anim->Montage_Play(Montage, MeleeRate);"),
-                        melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {"))
+                        melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || Enemy->GetWorld()!=GetWorld()\n     || !Enemy->HasLiveEncounterParent() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {"))
         self.assertLess(melee.index("Anim->Montage_Play(Montage, MeleeRate);"),
                         melee.index("Enemy->TakeMeleeDamage("))
         self.assertIn("OnMeleeSwing(CurrentSwordAngle, false);", melee)
@@ -589,7 +589,7 @@ int main() {
         self.assertNotIn("OnSuccessfulHitCombo(HitComboStage, true);", melee)
         # An accepted miss expends resources and may animate, but does not
         # increment connected-hit combo stages or award posture pressure.
-        miss = melee.split("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {", 1)[1].split("\n }", 1)[0]
+        miss = melee.split("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || Enemy->GetWorld()!=GetWorld()\n     || !Enemy->HasLiveEncounterParent() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {", 1)[1].split("\n }", 1)[0]
         self.assertNotIn("HitComboStage =", miss)
         self.assertNotIn("ApplyPostureDamage(", miss)
 
@@ -604,7 +604,7 @@ int main() {
         self.assertIn("FMath::Clamp(HitComboDamagePerStage, 0.f, 0.12f)", melee)
         self.assertIn("* FMath::Clamp(EffectiveIncomingStage, 0, 3);", melee)
         self.assertIn("* AngleBonus * HitComboMultiplier *", melee)
-        self.assertLess(melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {"),
+        self.assertLess(melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || Enemy->GetWorld()!=GetWorld()\n     || !Enemy->HasLiveEncounterParent() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {"),
                         melee.index("const float HitComboMultiplier"))
         self.assertLess(melee.index("const float HitComboMultiplier"),
                         melee.index("Enemy->TakeMeleeDamage("))
