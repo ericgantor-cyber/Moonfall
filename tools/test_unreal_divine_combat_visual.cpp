@@ -324,6 +324,19 @@ int main(){
   if(Event==FamilyEvent::Betrayal)assert(Trust>=60&&Score>=15&&TopicId==Topic::Dispute);
   if(Event==FamilyEvent::Reconciliation)assert(TopicId==Topic::Accord&&Next.Trust>=Trust&&Next.Standing>=Score&&(Next.Trust>Trust||Next.Standing>Score));
  }
+ for(int G=0;G<=100;++G)for(int B=0;B<=99;++B)for(int R=0;R<=99;R+=11)for(int O=0;O<2;++O){
+  using namespace MoonfallCouncil;
+  const FamilyMemory M{B,R,G,O!=0};
+  const auto Packed=PackMemory(M);const auto Decoded=UnpackMemory(Packed);
+  assert(ValidFamilyMemory(Packed)&&Decoded.Betrayals==B&&Decoded.Repairs==R&&Decoded.Grudge==G&&Decoded.Oath==M.Oath);
+  const auto Broken=RememberEvent(M,FamilyEvent::Betrayal);
+  assert(!Broken.Oath&&Broken.Betrayals==(M.Oath?ClampFamily(B+1,0,99):B));
+  const auto Healed=RememberEvent(M,FamilyEvent::Reconciliation);
+  assert(Healed.Betrayals==B&&Healed.Grudge<=G);
+  assert(RememberedEvent({50,80},M,Topic::Dispute,0,0,false)!=FamilyEvent::Betrayal||M.Oath);
+  assert(RememberedEvent({50,80},M,Topic::Dispute,0,0,true)==FamilyEvent::Grief);
+ }
+ assert(!MoonfallCouncil::ValidFamilyMemory(-1)&&!MoonfallCouncil::ValidFamilyMemory(2020000));
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
