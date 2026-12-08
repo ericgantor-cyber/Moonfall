@@ -254,7 +254,21 @@ assert "Hero->GetMovementBase() != Ship->PassengerDeck" in aboard
 assert "Local.Z >= 260.f && Local.Z <= 800.f" in aboard
 assert "MoonfallNorth::AutoSailShouldArrive" in tick
 assert "Hero->TeleportTo(Destination" in tick
-assert "if (bArrived) OnFerryArrival(Hero, bFirst)" in tick
+assert "bool bUpdatingVoyage = false" in gate_h
+assert "bUpdatingVoyage || IsActorBeingDestroyed()" in start
+assert "PairedGate->bUpdatingVoyage" in start
+assert tick.index("TGuardValue<bool> UpdateGuard") < tick.index("Ship->SetActorLocation(")
+ship_callback = tick.split("const bool bShipMoved = Ship->SetActorLocation(",1)[1].split("const FVector ActualPosition",1)[0]
+assert "if(!SameVoyage())return;" in ship_callback
+assert "if(!EligibleHero()||!LiveRoute())" in ship_callback
+landing = tick.split("Hero->TeleportTo(Destination",1)[1].split("const MoonfallNorth::ESeaPort Origin",1)[0]
+assert landing.index("if(!SameVoyage())return;") < landing.index("Hero->SetBase(Ship->PassengerDeck)")
+assert "StopAutomaticVoyage(bArrived)" in landing
+arrival = tick.rsplit("StopAutomaticVoyage(bArrived);",1)[1]
+assert "VoyageWorld.IsValid()" in arrival
+assert "Hero->IsPlayerControlled()" in arrival
+assert "Hero->Health>0.f" in arrival
+assert arrival.index("if (bFirst) bReachedIslandThisSession = true;") < arrival.index("OnFerryArrival(Hero, bFirst)")
 assert "StopAutomaticVoyage();" in tick
 assert "ClearTimer(AutomaticVoyageTimer)" in cleanup
 assert "Ship->SetActorTransform(OriginalShipTransform" in cleanup
