@@ -15,10 +15,28 @@ constexpr float RangedProjectileWindup(bool bCaster){return bCaster?1.2f:0.95f;}
 constexpr float RangedProjectileDamageScale(bool bCaster){return bCaster?0.95f:1.f;}
 constexpr double RangedPreferredRange=390.0;
 constexpr float RangedAttackRange=520.f;
-inline int RangedRepositionMode(double Distance){
- if(!std::isfinite(Distance)||Distance<0.0)return 0;
- return Distance<280.0?-1:Distance>520.0?1:0;
+// Archers maintain longer firing lanes; casters stay near the front
+// to support allies. Existing generic constants remain compatibility aliases.
+struct FRangedSpacing {float Retreat,Preferred,Attack,SideOffset,RecoveryScale;};
+constexpr FRangedSpacing RangedSpacing(bool Caster){
+ return Caster?FRangedSpacing{230.f,335.f,470.f,75.f,1.15f}
+              :FRangedSpacing{320.f,435.f,550.f,55.f,0.95f};
 }
+inline int RangedRepositionMode(double Distance,bool Caster=false){
+ if(!std::isfinite(Distance)||Distance<0.0)return 0;
+ const auto S=RangedSpacing(Caster);
+ return Distance<S.Retreat?-1:Distance>S.Attack?1:0;
+}
+// Scale only the already-committed ordinary projectile recovery; no extra
+// shot, new timer or change to the warning/impact clock.
+inline float RangedRecovery(float Recovery,bool Caster){
+ if(!std::isfinite(Recovery)||Recovery<=0.f)return 1.f;
+ return std::fmax(0.65f,std::fmin(10.f,Recovery*RangedSpacing(Caster).RecoveryScale));
+}
+static_assert(RangedSpacing(false).Retreat<RangedSpacing(false).Preferred
+ &&RangedSpacing(false).Preferred<RangedSpacing(false).Attack);
+static_assert(RangedSpacing(true).Retreat<RangedSpacing(true).Preferred
+ &&RangedSpacing(true).Preferred<RangedSpacing(true).Attack);
 // Authored ordinary melee personalities. Zero preserves existing behavior.
 struct FPersonality {float Chase,Flank,Strafe;};
 constexpr FPersonality Personality(int Kind,bool Eligible){
@@ -70,9 +88,12 @@ inline float SupportHeal(float Health,float MaxHealth,int Received){
 // Prefer the most wounded reachable ally, then the closer ally and stable ID.
 struct FSupportPriority {float Ratio=1.f;double DistanceSq=0.0;unsigned Id=0u;bool Valid=false;};
 inline bool BetterSupport(const FSupportPriority& A,const FSupportPriority& B){
- if(!A.Valid||!std::isfinite(A.Ratio)||A.Ratio<=0.f||A.Ratio>1.f
-    ||!std::isfinite(A.DistanceSq)||A.DistanceSq<0.0||A.DistanceSq>=550.0*550.0)return false;
- if(!B.Valid)return true;
+ const auto Eligible=[](const FSupportPriority& P){
+  return P.Valid&&std::isfinite(P.Ratio)&&P.Ratio>0.f&&P.Ratio<=1.f
+    &&std::isfinite(P.DistanceSq)&&P.DistanceSq>=0.0&&P.DistanceSq<550.0*550.0;
+ };
+ if(!Eligible(A))return false;
+ if(!Eligible(B))return true;
  if(A.Ratio!=B.Ratio)return A.Ratio<B.Ratio;
  if(A.DistanceSq!=B.DistanceSq)return A.DistanceSq<B.DistanceSq;
  return A.Id<B.Id;
