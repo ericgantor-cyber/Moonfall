@@ -2852,7 +2852,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertLess(cast.index(guard), cast.index("Enemy->TakeSpellDamage("))
             self.assertLess(cast.index(guard), cast.index("Mana -= Costs[School] * Multiplier"))
         self.assertLess(cast.index("Mana > MaxMana"), cast.index("Mana -= Costs[School] * Multiplier"))
-        self.assertLess(cast.index("if (Enemy->IsActorBeingDestroyed()) return false;"),
+        self.assertLess(cast.index("if (Enemy->IsActorBeingDestroyed() || Enemy->GetWorld()!=GetWorld() || !Enemy->HasLiveEncounterParent()) return false;"),
                         cast.index("Enemy->TakeSpellDamage("))
 
     def test_inventory_equipping_validates_item_codes_and_recalculates_armor(self):
