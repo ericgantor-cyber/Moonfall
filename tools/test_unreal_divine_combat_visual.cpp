@@ -4,6 +4,31 @@
 int main(){
  using namespace MoonfallDivineAbilities;
  using MoonfallDivineCombatVisual::Sample;
+ // Transformation openings must demonstrate a newly unlocked signature.
+ // A canceled cast does not mutate the bag or consume its opener.
+ for(unsigned Seed=0;Seed<128;++Seed)for(int Previous=0;Previous<4;++Previous)
+ for(int Phase=Previous+1;Phase<=4;++Phase){
+  Rotation R{};
+  if(Previous>0){
+   const int Old=Plan(R,Previous,Seed,0);
+   assert(Commit(R,Previous,Old));
+  }
+  const auto Before=R;
+  const int Opening=Plan(R,Phase,Seed,0);
+  assert(Opening>=PoolCount(Phase-1)&&Opening<PoolCount(Phase));
+  assert(Plan(R,Phase,Seed,0)==Opening);
+  assert(R.Phase==Before.Phase&&R.Remaining==Before.Remaining&&R.Last==Before.Last);
+  unsigned Seen=0;
+  for(int I=0;I<PoolCount(Phase);++I){
+   const int Index=Plan(R,Phase,Seed,I);
+   assert(Index>=0&&Index<PoolCount(Phase)&&!(Seen&(1u<<Index)));
+   Seen|=1u<<Index;
+   assert(Commit(R,Phase,Index));
+  }
+  assert(Seen==(1u<<PoolCount(Phase))-1u);
+  if(Phase>1)assert(Plan(R,Phase,Seed,PoolCount(Phase))!=R.Last);
+ }
+
  int Count=0;
  for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
   for(int I=0;I<(G==God::Dom?12:8);++I){
