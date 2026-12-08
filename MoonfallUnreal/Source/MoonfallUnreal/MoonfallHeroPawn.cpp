@@ -1244,11 +1244,15 @@ AMoonfallHeroPawn::AMoonfallHeroPawn()
  for (UStaticMeshComponent* Slash : {FinisherSlashA, FinisherSlashB}) {
   if (SlashMesh.Succeeded()) Slash->SetStaticMesh(SlashMesh.Object);
   Slash->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Slash->SetGenerateOverlapEvents(false);
+  Slash->SetCanEverAffectNavigation(false);
+  Slash->SetAbsolute(true,true,true);
   Slash->SetCastShadow(false);
   Slash->SetHiddenInGame(true);
  }
  FinisherFlash = CreateDefaultSubobject<UPointLightComponent>(TEXT("FinisherFlash"));
  FinisherFlash->SetupAttachment(GetRootComponent());
+ FinisherFlash->SetAbsolute(true,true,true);
  FinisherFlash->SetIntensity(0.f);
  FinisherFlash->SetAttenuationRadius(420.f);
  FinisherFlash->SetVisibility(false);
@@ -7529,6 +7533,8 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
  const float T = FMath::Clamp(Age / Duration, 0.f, 1.f);
  const auto Motion=MoonfallOmniattack::ExecutionMotion(NativeFinisherStyle,NativeFinisherWeapon,bNativeFinisherBoss,false);
  const float Envelope = FMath::Sin(T * PI);
+ const auto ImpactProfile=MoonfallOmniattack::ExecutionImpactProfile(NativeFinisherWeapon);
+ const float ContactBlend=MoonfallOmniattack::ExecutionTrailContact(Age,Motion.Duration*Motion.Impact,Motion.Duration);
  // Snapshot facing and style on kill so moving or chaining the next attack
  // does not bend this finisher's trajectory toward an unrelated target.
  const FVector Origin = NativeFinisherOrigin;
@@ -7548,27 +7554,30 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
    : Style == 5 ? 245.f - T * 165.f
    : 105.f + 60.f * FMath::Sin(Spin);
  const float Reach=FMath::Clamp(static_cast<float>(FVector::Dist2D(Origin,NativeFinisherTarget)),35.f,160.f);
- const FVector Center = Origin + Forward * (Reach*(0.60f+0.40f*Envelope))
+ const FVector SweepCenter = Origin + Forward * (Reach*(0.60f+0.40f*Envelope))
     + Side * (Lateral*Motion.Width) + FVector::UpVector * Height;
- const float BladeLength = (bNativeFinisherBoss ? 3.2f : (bNativeFinisherShatter ? 2.8f : 2.25f))*Motion.Reach;
+ const FVector ContactCenter=NativeFinisherTarget+FVector::UpVector*65.f;
+ const FVector Center=FMath::Lerp(SweepCenter,ContactCenter,ContactBlend*0.75f);
+ const float BladeLength = (bNativeFinisherBoss ? 3.2f : (bNativeFinisherShatter ? 2.8f : 2.25f))*ImpactProfile.Length;
  const float Tilt = Style == 2 ? 70.f - 140.f * T
    : Style == 5 ? -70.f + 140.f * T : 110.f * Sweep;
  const FRotator SlashRotation = FRotationMatrix::MakeFromX(Forward).Rotator()
    + FRotator(Tilt, 0.f, Style == 4 ? FMath::RadiansToDegrees(Spin) : 35.f * Sweep);
  FinisherSlashA->SetWorldLocationAndRotation(Center, SlashRotation);
- FinisherSlashA->SetWorldScale3D(FVector(BladeLength * Envelope, 0.055f, 0.025f));
+ FinisherSlashA->SetWorldScale3D(FVector(BladeLength * Envelope, 0.055f*ImpactProfile.Thickness, 0.025f*ImpactProfile.Thickness));
  FinisherSlashA->SetHiddenInGame(bReduceMotion);
  FinisherSlashB->SetWorldLocationAndRotation(Center + Side * 35.f - FVector::UpVector * 30.f,
    SlashRotation + FRotator(Style == 3 ? -55.f : 48.f, 0.f, 0.f));
- FinisherSlashB->SetWorldScale3D(FVector(BladeLength * 0.65f * Envelope, 0.045f, 0.023f));
+ FinisherSlashB->SetWorldScale3D(FVector(BladeLength * ImpactProfile.Secondary * Envelope, 0.045f*ImpactProfile.Thickness, 0.023f*ImpactProfile.Thickness));
  FinisherSlashB->SetHiddenInGame(bReduceMotion || Style == 2);
  // Center the impact light on the defeated target, not the traveling blade trail.
  FinisherFlash->SetWorldLocation(NativeFinisherTarget+FVector::UpVector*65.f);
  FinisherFlash->SetLightColor(bNativeFinisherShatter ? FLinearColor(1.f, 0.25f, 0.8f)
-   : FLinearColor(0.2f, 0.78f, 1.f));
+   : FLinearColor(ImpactProfile.R,ImpactProfile.G,ImpactProfile.B));
  const float Contact=MoonfallOmniattack::ExecutionContact(Age,Motion.Duration*Motion.Impact,Motion.Duration*0.20f);
- FinisherFlash->SetIntensity((bNativeFinisherBoss?2600.f:1800.f)*Contact);
- FinisherFlash->SetVisibility(true);
+ FinisherFlash->SetAttenuationRadius(420.f*ImpactProfile.Radius);
+ FinisherFlash->SetIntensity(FMath::Min(2900.f,(bNativeFinisherBoss?2600.f:1800.f)*ImpactProfile.Light*Contact));
+ FinisherFlash->SetVisibility(Contact>0.f);
 }
 
 AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner() const
