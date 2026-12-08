@@ -35,6 +35,14 @@ namespace MoonfallSupplyEscort {
   return std::isfinite(MovedSq)&&MovedSq>=0.0&&MovedSq<=76.0*76.0
       &&std::isfinite(Height)&&std::abs(Height)<=36.0;
  }
+ // Count only attempted travel pulses, not weather or conversation holds.
+ // The existing route lifetime is shorter than 63 director pulses.
+ constexpr int RoadStallCount(int Previous,bool Forward,bool Arrived){
+  return Forward||Arrived?0:Previous<0?1:Previous>=63?63:Previous+1;
+ }
+ constexpr bool RetryRoadDetour(int Stalls){return Stalls>=2&&Stalls<=62&&Stalls%2==0;}
+ static_assert(RoadStallCount(63,false,false)==63);
+ static_assert(RetryRoadDetour(2)&&!RetryRoadDetour(3));
  inline bool Arrived(double Distance,double Height) {
   return std::isfinite(Distance)&&Distance>=0.0&&Distance<=40.0
       &&std::isfinite(Height)&&std::abs(Height)<=150.0;
