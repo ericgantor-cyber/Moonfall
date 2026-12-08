@@ -2063,7 +2063,9 @@ int main(){
         self.assertIn("SupplyEscortLastNearbyAt=-1.f",failure)
         self.assertIn("bActiveSupplyRelief=bReliefCaravan;",mode)
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady(",1)[0]
-        self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),4)
+        self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),5)
+        discontinuity=pulse.split("!MoonfallSupplyEscort::ContinuousPosition(",1)[1].split("if(SupplyEscortOwner.IsValid())",1)[0]
+        self.assertIn("ResolveFailedSupplyRoute();",discontinuity)
         invalid_move=pulse.split("!MoonfallSupplyEscort::CreditableMove(",1)[1].split("const bool bForward=",1)[0]
         self.assertIn("ResolveFailedSupplyRoute();",invalid_move)
         self.assertIn("return;",invalid_move)
@@ -2562,7 +2564,11 @@ int main(){
             self.assertIn(token,progress)
         for forbidden in ("SaveWorldProgress","ResolvedMoralityChoices.Add","TActorIterator","MoralityAlignment="):
             self.assertNotIn(forbidden,progress)
-        self.assertIn("W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)",hero)
+        self.assertIn("W::MaxVisible-ResidentSlots-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)",hero)
+        self.assertIn("J::ResidentTrackingSlots(C,bLocalGoal)",hero)
+        self.assertIn("ResidentSlots+LocalReserve<J::MaxTracked",hero)
+        self.assertIn("J::ResidentTrackingSlots(Contracts,bLocalGoal)",hud)
+        self.assertIn("Contracts.TrackedCount+LocalReserve<J::MaxTracked",hud)
         self.assertIn("ManualQuestMask&GetActiveQuestMask()",hero)
         self.assertIn("for(int Id=0;Id<J::PathStart;++Id)",hud)
         self.assertIn("else if(Id>=J::PathStart&&Id<J::DiplomacyStart)",hud)
