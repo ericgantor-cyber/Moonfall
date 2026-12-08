@@ -1815,6 +1815,19 @@ void AMoonfallCombatHUD::DrawHUD()
               MoonfallSkillMastery::RouteOrbsPerRegion,Trails,MoonfallSkillMastery::TrailsPerRegion);
       DrawText(MasteryProgress,
           FLinearColor(0.95f,0.80f,0.49f),Left+23.f,Y+55.f,nullptr,Scale*AtlasSideTextScale*0.65f);
+      // Three separated four-segment strips show trail progress without revealing
+      // individual orb positions. Leave the row border and compact layout intact.
+      if(AtlasRowGap>=78.f && AtlasSidebarWidth>=210.f){
+       for(int32 Trail=0;Trail<MoonfallSkillMastery::TrailsPerRegion;++Trail){
+        const int32 Count=Hero->GetMasteryTrailOrbCount(Zone,Trail);
+        if(Count<0||Count>MoonfallSkillMastery::OrbsPerTrail)continue;
+        for(int32 Segment=0;Segment<MoonfallSkillMastery::OrbsPerTrail;++Segment){
+         const float X=Left+23.f+Trail*47.f+Segment*10.f;
+         DrawRect(Segment<Count?FLinearColor(0.95f,0.80f,0.49f):FLinearColor(0.24f,0.22f,0.19f),
+             X,Y+66.f,8.f,3.f);
+        }
+       }
+      }
      }
     }
    }

@@ -328,6 +328,28 @@ int main(){
  Full.XP.fill(M::MaxXP-1);
  for(int I=0;I<4;++I)assert(M::TryCollectWithTrailReward(Full,6,I,I==3?M::Orb::Hidden:M::Orb::Agility,true,Full));
  for(int XP:Full.XP)assert(XP==M::MaxXP);
+ // Exhaust all 4,096 authored masks, including non-sequential discoveries.
+ for(unsigned Mask=0;Mask<(1u<<M::RouteOrbsPerRegion);++Mask){
+  M::State MaskState{};
+  MaskState.Collected[0]=Mask|(std::uint64_t{1}<<63);
+  int Total=0,Complete=0;
+  for(int T=0;T<M::TrailsPerRegion;++T){
+   int Expected=0;
+   for(int L=0;L<M::OrbsPerTrail;++L)
+    if(Mask&(1u<<(T*M::OrbsPerTrail+L)))++Expected;
+   const int Count=M::TrailOrbCount(MaskState,0,T);
+   assert(Count==Expected);
+   Total+=Count;Complete+=Count==M::OrbsPerTrail;
+  }
+  assert(Total==M::RegionOrbCount(MaskState,0));
+  assert(Complete==M::CompletedTrails(MaskState,0));
+ }
+ assert(M::TrailOrbCount(Trail,-1,0)==-1);
+ assert(M::TrailOrbCount(Trail,M::RouteRegions,0)==-1);
+ assert(M::TrailOrbCount(Trail,0,-1)==-1);
+ assert(M::TrailOrbCount(Trail,0,M::TrailsPerRegion)==-1);
+ M::State InvalidTrail{};InvalidTrail.XP[0]=-1;
+ assert(M::TrailOrbCount(InvalidTrail,0,0)==-1);
  // Province completion is derived from the same persisted identities.
  M::State Explorer{};
  for(int Region=0;Region<M::RouteRegions;++Region){

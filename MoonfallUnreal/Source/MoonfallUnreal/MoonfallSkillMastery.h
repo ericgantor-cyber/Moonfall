@@ -320,6 +320,14 @@ constexpr int RegionOrbCount(const State& S,int Region){
  for(int Index=0;Index<RouteOrbsPerRegion;++Index)if(IsCollected(S,Region,Index))++Count;
  return Count;
 }
+// Aggregate authored trail progress only; never expose individual hidden locations.
+constexpr int TrailOrbCount(const State& S,int Region,int Trail){
+ if(!Valid(S)||Region<0||Region>=RouteRegions||Trail<0||Trail>=TrailsPerRegion)return -1;
+ int Count=0;
+ for(int Local=0;Local<OrbsPerTrail;++Local)
+  if(IsCollected(S,Region,Trail*OrbsPerTrail+Local))++Count;
+ return Count;
+}
 constexpr bool ProvinceCompleted(const State& S,int Region){
  return RegionOrbCount(S,Region)==RouteOrbsPerRegion;
 }

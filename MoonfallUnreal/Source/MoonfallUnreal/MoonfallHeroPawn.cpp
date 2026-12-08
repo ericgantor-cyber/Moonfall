@@ -7393,6 +7393,12 @@ int32 AMoonfallHeroPawn::GetCompletedMasteryTrails(int32 Region) const
  return Mode?MoonfallSkillMastery::CompletedTrails(Mode->MasterySessionLedger,Region):-1;
 }
 
+int32 AMoonfallHeroPawn::GetMasteryTrailOrbCount(int32 Region,int32 Trail) const
+{
+ const auto* Mode=GetMasteryPreviewOwner();
+ return Mode?MoonfallSkillMastery::TrailOrbCount(Mode->MasterySessionLedger,Region,Trail):-1;
+}
+
 void AMoonfallHeroPawn::AwardExperience(int32 Amount)
 {
  if (Amount <= 0 || Health <= 0.f || Level >= 100) return;
