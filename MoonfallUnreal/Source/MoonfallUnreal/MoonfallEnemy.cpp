@@ -3,6 +3,7 @@
 #include "Misc/PackageName.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallDivineAbilities.h"
+#include "MoonfallCouncilPolicy.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -3452,7 +3453,22 @@ FText AMoonfallEnemy::GetDivinePhaseLoreForHero(const AMoonfallHeroPawn* Hero) c
  using namespace MoonfallDivineAbilities;
  const auto Speaker=EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),
     ActorHasTag(FName(TEXT("MoonfallDomEncounter"))));
- return FText::FromString(UTF8_TO_TCHAR(PhaseLore(Speaker,BossPhase,Hero->GetDivineDefeatHistory())));
+ const int History=Hero->GetDivineDefeatHistory();
+ const auto Other=RecalledGod(Speaker,BossPhase);
+ const char* Fallback=PhaseLore(Speaker,BossPhase,History);
+ // Preview, invalid or not-yet-restored campaigns retain ordinary phase lore.
+ if(!Hero->IsCompanionPartyRestoreReady()||!KnowsGod(Speaker,Other)||!ValidDefeatHistory(History))
+  return FText::FromString(UTF8_TO_TCHAR(Fallback));
+ const int PairId=MoonfallCouncil::PairIndex(Speaker,Other);
+ const int Record=Hero->GetDivineFamilyRecord(PairId);
+ const int Memory=Hero->GetDivineFamilyMemory(PairId);
+ if(PairId<0||!MoonfallCouncil::ValidFamilyRecord(Record)||!MoonfallCouncil::ValidFamilyMemory(Memory))
+  return FText::FromString(UTF8_TO_TCHAR(Fallback));
+ const auto Tone=MoonfallCouncil::CombatTone(Speaker,Other,History,MoonfallCouncil::UnpackFamily(Record),MoonfallCouncil::UnpackMemory(Memory));
+ const char* Line=MoonfallCouncil::CombatFamilyLine(Speaker,Tone);
+ // Defeat and neutral recognition keep their existing fully named lines.
+ if(!Line[0])return FText::FromString(UTF8_TO_TCHAR(Fallback));
+ return FText::FromString(FString::Printf(TEXT("Of %s: %s"),UTF8_TO_TCHAR(MoonfallCouncil::Name(Other)),UTF8_TO_TCHAR(Line)));
 }
 bool AMoonfallEnemy::KnowsDivineGod(FName OtherGodId) const
 {
