@@ -273,16 +273,24 @@ namespace MoonfallFishing
         double HookWindow=10.0;
         double StageStarted=0.0;
         bool ValidActiveTiming() const {
-            return (Stage==EStage::Waiting||Stage==EStage::Bite||Stage==EStage::Reeling)
-                &&std::isfinite(StageStarted)&&StageStarted>=0.0
-                &&std::isfinite(Deadline)&&Deadline>StageStarted
-                &&std::isfinite(HookWindow)&&HookWindow>=BiteSeconds(0)&&HookWindow<=BiteSeconds(27);
+            if(!std::isfinite(StageStarted)||StageStarted<0.0
+                ||!std::isfinite(Deadline)||Deadline<=StageStarted
+                ||!std::isfinite(HookWindow)||HookWindow<BiteSeconds(0)||HookWindow>BiteSeconds(27))return false;
+            const double Duration=Deadline-StageStarted;
+            constexpr double Tolerance=0.001;
+            switch(Stage){
+                case EStage::Waiting:return Duration>=2.0-Tolerance&&Duration<=7.0+Tolerance;
+                case EStage::Bite:return std::abs(Duration-HookWindow)<=Tolerance;
+                case EStage::Reeling:return std::abs(Duration-1.5)<=Tolerance;
+                default:return false;
+            }
         }
         void Cancel() { Stage=EStage::Idle; Deadline=0.0; HookWindow=10.0; StageStarted=0.0; }
         bool Start(double Now,double Wait,int Catches=0) {
             if(Stage!=EStage::Idle||!std::isfinite(Now)||Now<0.0||!std::isfinite(Wait)||Wait<2.0||Wait>7.0) return false;
             if(!std::isfinite(Now+Wait)||Now+Wait<=Now) return false;
-            HookWindow=BiteSeconds(Catches); Stage=EStage::Waiting; StageStarted=Now; Deadline=Now+Wait; return true;
+            HookWindow=BiteSeconds(Catches); Stage=EStage::Waiting; StageStarted=Now; Deadline=Now+Wait;
+            if(!ValidActiveTiming()){Cancel();return false;}return true;
         }
         bool Hook(double Now) {
             if(!ValidActiveTiming()||!std::isfinite(Now)||Now<StageStarted) return false;
@@ -290,8 +298,10 @@ namespace MoonfallFishing
             // Promote only a due waiting cast, never an early click.
             if(Stage==EStage::Waiting && std::isfinite(Now) && Now>=Deadline)
                 Advance(Now,true);
-            if(Stage!=EStage::Bite||!std::isfinite(Now)||Now<StageStarted||Now>=Deadline||Now+1.5<=Now||!std::isfinite(Now+1.5)) return false;
-            Stage=EStage::Reeling; StageStarted=Now; Deadline=Now+1.5; return true;
+            if(Stage==EStage::Bite&&Now>=Deadline){Cancel();return false;}
+            if(Stage!=EStage::Bite||!std::isfinite(Now)||Now<StageStarted||Now+1.5<=Now||!std::isfinite(Now+1.5)) return false;
+            Stage=EStage::Reeling; StageStarted=Now; Deadline=Now+1.5;
+            if(!ValidActiveTiming()){Cancel();return false;}return true;
         }
         bool Advance(double Now,bool Eligible) {
             if(!Eligible||!std::isfinite(Now)||Now<0.0) { Cancel(); return false; }
@@ -299,8 +309,12 @@ namespace MoonfallFishing
             if(!ValidActiveTiming()||Now<StageStarted) { Cancel(); return false; }
             if(Now<Deadline) return false;
             if(Stage==EStage::Waiting) {
-                if(!std::isfinite(Now+HookWindow)||Now+HookWindow<=Now) { Cancel(); return false; }
-                Stage=EStage::Bite; StageStarted=Now; Deadline=Now+HookWindow; return false;
+                // Normal frame delays retain the full accessible hook window.
+                // A cast already overdue by an entire hook window is stale.
+                if(Now-Deadline>=HookWindow||!std::isfinite(Now+HookWindow)||Now+HookWindow<=Now) { Cancel(); return false; }
+                Stage=EStage::Bite; StageStarted=Now; Deadline=Now+HookWindow;
+                if(!ValidActiveTiming())Cancel();
+                return false;
             }
             const bool Caught=Stage==EStage::Reeling;
             Cancel();
