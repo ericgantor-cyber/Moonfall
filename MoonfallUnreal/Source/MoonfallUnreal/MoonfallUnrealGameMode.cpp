@@ -139,7 +139,6 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
       Danger<0?TEXT("ROUTE UNAVAILABLE"):Danger>=65?TEXT("DANGER HOLD"):
       Visitor->LivingIntent==TEXT("Sheltering from combat")?TEXT("COMBAT HOLD"):
       Visitor->LivingIntent==TEXT("Speaking with traveler")?TEXT("CONVERSATION HOLD"):
-      Visitor->LivingIntent==TEXT("Rerouting caravan")?TEXT("REROUTING"):
       Visitor->LivingIntent==TEXT("Road obstructed")?TEXT("ROAD OBSTRUCTED"):nullptr;
    const bool bRelief=Visitor->ActorHasTag(FName(TEXT("MoonfallReliefCaravan")));
    const TCHAR* EscortLabel=bRelief?TEXT("RELIEF ESCORT"):TEXT("SUPPLY ESCORT");
