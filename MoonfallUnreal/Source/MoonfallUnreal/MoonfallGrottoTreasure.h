@@ -33,4 +33,5 @@ private:
     FTimerHandle ResourceRestoreTimer;
     int32 DepletedResourceIndex=INDEX_NONE;
     bool bResourceDepleted=false;
+    bool bResolvingClaim=false;
 };
