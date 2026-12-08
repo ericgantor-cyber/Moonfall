@@ -60,5 +60,55 @@ class WingGeometryTests(unittest.TestCase):
             wing.validate(vertices, [faces[0][::-1]] + faces[1:])
 
 
+
+
+class DivineAssetPreflightTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        path = PATH.with_name("setup_divine_preview_assets.py")
+        spec = importlib.util.spec_from_file_location("divine_preflight", path)
+        cls.preflight = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.preflight)
+
+    def test_catalog_matches_generators_and_native_paths(self):
+        p = self.preflight
+        p.validate_catalog(wing, p.load_generator("create_divine_aura_previews"),
+                           p.load_generator("create_divine_flame_previews"))
+        entries = p.catalog()
+        self.assertEqual(len(entries), 64)
+        self.assertEqual(len(set(path for path, kind in entries)), 64)
+        self.assertEqual(sum(kind == "wing" for _, kind in entries), 28)
+        self.assertEqual(sum(kind == "material" for _, kind in entries), 32)
+        self.assertEqual(sum(kind == "crown" for _, kind in entries), 4)
+        enemy = (PATH.parents[1] / "Source/MoonfallUnreal/MoonfallEnemy.cpp").read_text()
+        for name in p.WINGS + p.CROWNS + p.FORMS + p.SUFFIXES[1:]:
+            self.assertIn(name, enemy)
+
+    def test_asset_readiness_classifies_missing_and_wrong_types(self):
+        class Mesh:
+            def __init__(self, slots=1):
+                self.slots = slots
+            def get_editor_property(self, name):
+                self.assert_property(name)
+                return [None] * self.slots
+            def assert_property(self, name):
+                if name != "static_materials":
+                    raise AssertionError(name)
+        class Material:
+            pass
+        p = self.preflight
+        assets = {path: Material() if kind == "material" else Mesh() for path, kind in p.catalog()}
+        report = p.inspect_assets(assets.get, Mesh, Material)
+        self.assertEqual(len(report["ready"]), 64)
+        paths = list(assets)
+        del assets[paths[0]]
+        assets[paths[1]] = Mesh(2)
+        assets[paths[28]] = Mesh()
+        report = p.inspect_assets(assets.get, Mesh, Material)
+        self.assertEqual(report["missing"], [paths[0]])
+        self.assertEqual(report["invalid"], [paths[1], paths[28]])
+        self.assertEqual(len(report["ready"]), 61)
+
+
 if __name__ == "__main__":
     unittest.main()
