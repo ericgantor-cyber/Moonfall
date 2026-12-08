@@ -144,9 +144,14 @@ struct FMask {
   return Out;
  }
 };
+constexpr int CountWord(std::uint64_t Word) {
+ int N=0;
+ while(Word){Word&=Word-1;++N;}
+ return N;
+}
 constexpr int Count(FMask Mask) {
  int N=0;
- for(auto Word:Mask.Words) while(Word){Word&=Word-1;++N;}
+ for(auto Word:Mask.Words) N+=CountWord(Word);
  return N;
 }
 constexpr bool CanAccept(int Active) {return Active>=0&&Active<MaxActive;}
@@ -157,17 +162,29 @@ constexpr FMask Toggle(FMask Mask,FMask Active,int Id) {
  else if(Count(Mask)<MaxTracked)Mask.Add(Id);
  return Mask;
 }
+// Skip whole empty or preceding words rather than scanning every possible
+// quest ID for every displayed row. Preserve ascending stable ID order.
 constexpr int EntryAt(FMask Mask,int Row) {
- for(int I=0;I<MaskCapacity;++I)
-  if(Mask.Has(I)&&Row--==0)return I;
+ if(Row<0||Row>=MaskCapacity)return -1;
+ for(int W=0;W<MaskCapacity/64;++W){
+  auto Word=Mask.Words[W];
+  const int N=CountWord(Word);
+  if(Row>=N){Row-=N;continue;}
+  for(;Row>0;--Row)Word&=Word-1;
+  int Bit=0;
+  while((Word&std::uint64_t(1))==0){Word>>=1;++Bit;}
+  return W*64+Bit;
+ }
  return -1;
 }
 // Restore the same quest after active entries have been added or removed.
 constexpr int RowForEntry(FMask Mask,int Id) {
  if(!Mask.Has(Id))return -1;
+ const int WordIndex=Id/64,Bit=Id%64;
  int Row=0;
- for(int I=0;I<Id;++I)if(Mask.Has(I))++Row;
- return Row;
+ for(int W=0;W<WordIndex;++W)Row+=CountWord(Mask.Words[W]);
+ const auto LowerBits=(std::uint64_t(1)<<Bit)-1;
+ return Row+CountWord(Mask.Words[WordIndex]&LowerBits);
 }
 constexpr int CountContracts(FMask Mask) {
  int N=0;
@@ -197,7 +214,7 @@ constexpr int PageRows(float Height) {
  return static_cast<int>((PanelHeight-118.f)/30.f);
 }
 constexpr int HitRow(float LocalY,int Rows) {
- if(!(LocalY>=0.f&&LocalY<Rows*30.f))return -1;
+ if(Rows<=0||Rows>MaskCapacity||!(LocalY>=0.f&&LocalY<Rows*30.f))return -1;
  const int Row=static_cast<int>(LocalY/30.f);
  return LocalY-Row*30.f<28.f?Row:-1;
 }
