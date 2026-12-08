@@ -9455,5 +9455,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("PickupNearestGroundLoot();\n   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;", tick)
 
 
+    def test_core_recovery_skips_idle_calculations_and_guards_callbacks(self):
+        tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split("\n}", 1)[0]
+        mana = tick.split("// Mana regenerates during gameplay", 1)[1].split("const int32 OwnedAccessoryCode", 1)[0]
+        self.assertIn("Mana < MaxMana", mana)
+        self.assertIn("SafeRecoveryDelta>0.f", mana)
+        stamina = tick.split("// Stamina powers dodges", 1)[1]
+        self.assertLess(stamina.index("Stamina<MaxStamina && StaminaDelta>0.f"), stamina.index("GetResolve()"))
+        guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;"
+        dialogue = tick.split("// Dialogue focus and modal state must agree.", 1)[1].split("if(PendingVaultCode", 1)[0]
+        self.assertEqual(dialogue.count("CloseResidentContext();"), 2)
+        self.assertEqual(dialogue.count(guard), 2)
+        self.assertIn("Resident->GetWorld()!=GetWorld()", dialogue)
+        self.assertIn("!FMath::IsFinite(Health)", dialogue)
+        self.assertIn("Dodge();\n   " + guard, tick)
+        self.assertIn("OnHealthChanged(Health, MaxHealth);\n   " + guard, tick)
+
+
 if __name__ == "__main__":
     unittest.main()
