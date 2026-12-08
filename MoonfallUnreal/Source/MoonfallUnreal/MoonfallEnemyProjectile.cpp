@@ -82,9 +82,14 @@ void AMoonfallEnemyProjectile::Initialize(AMoonfallEnemy* InSourceEnemy,AMoonfal
  SourceEnemy=InSourceEnemy;
  IntendedHero=TargetHero;
  SetOwner(InSourceEnemy);
+ if(!IsValid(this)||IsActorBeingDestroyed()||bResolved)return;
+ if(!IsValid(Collision)||!SourceEnemy.IsValid()||!IntendedHero.IsValid()){Destroy();return;}
  Collision->IgnoreActorWhenMoving(InSourceEnemy,true);
  Damage=FMath::Clamp(InDamage,1.f,1000.f);
  SetActorRotation(SafeDirection.Rotation());
+ if(!IsValid(this)||IsActorBeingDestroyed()||bResolved)return;
+ if(!IsValid(ProjectileMovement)||!IsValid(Visual)||!IsValid(ArcaneGlow)
+     ||!SourceEnemy.IsValid()||!IntendedHero.IsValid()){Destroy();return;}
  ProjectileMovement->InitialSpeed=Speed;
  ProjectileMovement->MaxSpeed=Speed;
  ProjectileMovement->Velocity=SafeDirection*Speed;

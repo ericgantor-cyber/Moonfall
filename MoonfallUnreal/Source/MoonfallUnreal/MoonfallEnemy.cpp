@@ -2279,13 +2279,21 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if(bRangedCombatRole){
    AMoonfallEnemyProjectile* SpawnedProjectile=nullptr;
    FVector ProjectileMuzzle=FVector::ZeroVector;
+   const FVector CommittedAim=LockedRangedAimPoint;
+   const bool bCommittedCaster=bCasterCombatRole;
+   const TWeakObjectPtr<UWorld> LaunchWorld=GetWorld();
+   const auto CanFinishLaunch=[this,&LaunchWorld,Hero](){
+    return IsValid(this)&&!IsActorBeingDestroyed()&&LaunchWorld.IsValid()&&GetWorld()==LaunchWorld.Get()
+        &&FMath::IsFinite(Health)&&Health>0.f&&HasLiveEncounterParent()
+        &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==LaunchWorld.Get()
+        &&Hero->IsPlayerControlled()&&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f;
+   };
    // The bolt travels from a real muzzle point to the position locked when
    // the tell began. A later dodge can leave the projectile behind.
-   if(HasAuthority()&&IsValid(Hero)&&Hero->IsPlayerControlled()&&FMath::IsFinite(Hero->Health)
-      &&Hero->Health>0.f&&bCanSeeHero&&!LockedRangedAimPoint.ContainsNaN()){
+   if(HasAuthority()&&CanFinishLaunch()&&bCanSeeHero&&!CommittedAim.ContainsNaN()){
     ProjectileMuzzle=GetActorLocation()+GetActorForwardVector()*90.f+FVector(0.f,0.f,65.f);
-    const FVector Direction=(LockedRangedAimPoint-ProjectileMuzzle).GetSafeNormal();
-    const float DamageScale=MoonfallPackTactics::RangedProjectileDamageScale(bCasterCombatRole);
+    const FVector Direction=(CommittedAim-ProjectileMuzzle).GetSafeNormal();
+    const float DamageScale=MoonfallPackTactics::RangedProjectileDamageScale(bCommittedCaster);
     const float ProjectileDamage=AttackDamage*FMath::Clamp(CurrentAttackMultiplier,0.1f,2.3f)*DamageScale;
     if(!ProjectileMuzzle.ContainsNaN()&&!Direction.ContainsNaN()&&!Direction.IsNearlyZero()
        &&FMath::IsFinite(ProjectileDamage)&&ProjectileDamage>0.f){
@@ -2293,13 +2301,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      SpawnedProjectile=GetWorld()->SpawnActorDeferred<AMoonfallEnemyProjectile>(
        AMoonfallEnemyProjectile::StaticClass(),ProjectileTransform,this,nullptr,
        ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-     if(IsValid(SpawnedProjectile)){
-      SpawnedProjectile->Initialize(this,Hero,ProjectileDamage,Direction,
-        MoonfallPackTactics::RangedProjectileSpeed(bCasterCombatRole),bCasterCombatRole);
-      if(IsValid(SpawnedProjectile)&&!SpawnedProjectile->IsActorBeingDestroyed())
-       SpawnedProjectile->FinishSpawning(ProjectileTransform);
-      if(!IsValid(SpawnedProjectile)||SpawnedProjectile->IsActorBeingDestroyed()) SpawnedProjectile=nullptr;
+     if(IsValid(SpawnedProjectile)&&!SpawnedProjectile->IsActorBeingDestroyed()){
+      if(CanFinishLaunch()){
+       SpawnedProjectile->Initialize(this,Hero,ProjectileDamage,Direction,
+         MoonfallPackTactics::RangedProjectileSpeed(bCommittedCaster),bCommittedCaster);
+       if(IsValid(SpawnedProjectile)&&!SpawnedProjectile->IsActorBeingDestroyed()){
+        if(CanFinishLaunch())
+         SpawnedProjectile->FinishSpawning(ProjectileTransform);
+        else SpawnedProjectile->Destroy();
+       }
+      }else SpawnedProjectile->Destroy();
      }
+     if(!IsValid(SpawnedProjectile)||SpawnedProjectile->IsActorBeingDestroyed()) SpawnedProjectile=nullptr;
     }
    }
    // FinishSpawning can synchronously invoke Blueprint and overlap callbacks.
@@ -2309,7 +2322,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    bComboSecondHitPending=false;
    bComboSecondHitActive=false;
    if(IsValid(SpawnedProjectile)&&!SpawnedProjectile->IsActorBeingDestroyed())
-    OnRangedProjectileFired(ProjectileMuzzle,LockedRangedAimPoint,bCasterCombatRole);
+    OnRangedProjectileFired(ProjectileMuzzle,CommittedAim,bCommittedCaster);
    return;
   }
   if (bBoss) DrawDebugSphere(GetWorld(), GetActorLocation(), AttackRange * CurrentAttackRangeMultiplier, 16, BossPhase >= 3 ? FColor::Magenta : FColor::Orange, false, 0.18f, 0, 2.f);
