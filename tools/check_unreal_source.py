@@ -4323,7 +4323,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[0]
         self.assertIn("NativeFinisherStartedAt=GetWorld()->GetTimeSeconds();", presentation)
         self.assertIn("OnFinisherChain(Pending.ChainStep,Pending.bShatter,Pending.bBoss);", presentation)
-        self.assertIn("Anim->Montage_Play(Montage,1.f)", presentation)
+        self.assertIn("Anim->Montage_Play(Montage,PlaybackRate)", presentation)
         update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split(
             "void AMoonfallHeroPawn::AwardExperience(", 1)[0]
         self.assertIn("const FPendingFinisher Pending=PendingFinishers[0];", update)
@@ -4365,7 +4365,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(register.index("TryClaimFinisherReward()"), register.index("FinisherSequenceCount ="))
         self.assertIn("DefeatedEnemy->GetWorld()!=GetWorld()", register)
         self.assertIn("!FMath::IsFinite(Now)||Now<0.f", register)
-        self.assertLess(start.index("ActiveExecutionMontage=Montage;"), start.index("Anim->Montage_Play(Montage,1.f)"))
+        self.assertLess(start.index("ActiveExecutionMontage=Montage;"), start.index("Anim->Montage_Play(Montage,PlaybackRate)"))
         self.assertIn("Epoch!=ExecutionPresentationEpoch", start)
         self.assertIn("Epoch==ExecutionPresentationEpoch", start)
 
@@ -4409,6 +4409,24 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Pending.WeaponInstance!=WornRuneInstanceIds[0]", update)
         self.assertIn("SkippedEpoch!=ExecutionPresentationEpoch", update)
         self.assertIn("GetWorld()!=SkippedWorld.Get()", update)
+
+    def test_execution_montage_fits_clock_and_retires_before_next_take(self):
+        start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split("void AMoonfallHeroPawn::PlayExecutionImpactCue(", 1)[0]
+        self.assertIn("ExecutionMontageRate(Candidate->GetPlayLength(),Candidate->RateScale,NativeFinisherDuration)", start)
+        self.assertIn("if(Rate<=0.f)return;", start)
+        self.assertIn("if(ExecutionAlternateNext[VariantSlot])TryTake(Alternate,true);", start)
+        self.assertLess(start.index("TryTake(Primary,true);"), start.index("TryTake(FinisherMontages["))
+        self.assertIn("else if(bWeaponTake&&VariantSlot>=0)", start)
+        policy = (ROOT / "MoonfallOmniattack.h").read_text(encoding="utf-8")
+        rate = policy.split("inline float ExecutionMontageRate(", 1)[1].split("\n}", 1)[0]
+        for guard in ("!std::isfinite(Length)", "!std::isfinite(AssetRate)", "!std::isfinite(Duration)", "Length<=0.f", "AssetRate<=0.f", "Duration<=0.f", "(Length/Duration)/AssetRate", "Rate>=0.65f&&Rate<=1.75f"):
+            self.assertIn(guard, rate)
+        update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split("AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner", 1)[0]
+        retire = update.split("const uint32 RetireEpoch=", 1)[1].split("while(Age>=Duration", 1)[0]
+        self.assertLess(retire.index("ActiveExecutionMontage.Reset();"), retire.index("Anim->Montage_Stop("))
+        self.assertIn("RetireEpoch!=ExecutionPresentationEpoch", retire)
+        self.assertIn("GetWorld()!=RetireWorld.Get()", retire)
+        self.assertIn("bReduceMotion&&ActiveExecutionMontage.IsValid()", update)
 
     def test_execution_impact_clock_is_shared(self):
         start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
@@ -4538,7 +4556,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("NativeFinisherStyle=FMath::Clamp(Pending.Style,1,5);", combo)
         self.assertIn("bNativeFinisherBoss=Pending.bBoss;", combo)
         self.assertIn("!bReduceMotion&&GetMesh()", combo)
-        self.assertIn("Anim->Montage_Play(Montage,1.f)", combo)
+        self.assertIn("Anim->Montage_Play(Montage,PlaybackRate)", combo)
         self.assertIn("OnFinisherChain(Pending.ChainStep,Pending.bShatter,Pending.bBoss);", combo)
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(float Amount)", 1)[1].split(
             "void AMoonfallEnemy::Tick(", 1)[0]
