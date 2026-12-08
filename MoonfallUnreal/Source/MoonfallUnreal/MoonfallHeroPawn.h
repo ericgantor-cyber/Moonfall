@@ -682,8 +682,11 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Divine") bool HasDefeatedDivineGod(FName GodId) const;
  int32 GetDivineDefeatHistory() const {return DivineDefeatHistory;}
  void RecordDivineDefeat(const AMoonfallEnemy* DefeatedBoss);
+ int32 GetDivineFamilyRecord(int32 Index) const;
+ bool SetDivineFamilyRecord(const class AMoonfallDivineCouncil* Council,int32 Index,int32 Record);
 private:
  UPROPERTY(Transient) int32 DivineDefeatHistory=0;
+ UPROPERTY(Transient) TArray<int32> DivineFamilyRecords;
 public:
  // Permanent WoW-style zone/campaign completion counters (not discovery).
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Boss")
