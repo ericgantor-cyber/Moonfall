@@ -2296,6 +2296,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
     && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen
     && !FocusedResident.IsValid() && !bGuarding && !bRightHandSpellReadied
     && !bResolvingCombatAction && !DodgeBuffer.HasPending()
+    && HasAuthority() && !GetWorld()->IsPaused() && !bRespawnInProgress
+    && BufferedSwordWeaponInstance==WornRuneInstanceIds[0]
     && BufferedSwordWeaponCode==GetEquipmentSlotCode(0)
     && BufferedSwordWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset())
     && !IsActorBeingDestroyed() && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
@@ -4302,6 +4304,7 @@ void AMoonfallHeroPawn::RightHandAction()
   // Do not replace an accepted defensive input with a sword press.
   if(DodgeBuffer.RetainForRecovery(CombatNow, FMath::Max(NextDodgeAt, DamageImmunityUntil))){SwordBuffer.Clear();return;}
   if (SwordBuffer.Queue(CombatNow, NextMeleeAttackAt)) {
+   BufferedSwordWeaponInstance=WornRuneInstanceIds[0];
    BufferedSwordWeaponCode=GetEquipmentSlotCode(0);
    BufferedSwordWeaponStyle=static_cast<int32>(GetEquippedWeaponMoveset());
    return;
@@ -4775,6 +4778,7 @@ FString AMoonfallHeroPawn::GetWeaponItemLabel(int32 Code) const{
 bool AMoonfallHeroPawn::IsSwordFlowForEquippedWeapon() const
 {
  return LastSwingWeaponCode==GetEquipmentSlotCode(0)
+     &&LastSwingWeaponInstance==WornRuneInstanceIds[0]
      &&LastSwingWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset());
 }
 
@@ -4827,11 +4831,13 @@ void AMoonfallHeroPawn::MeleeAttack()
  const int32 SwingWeaponCode=GetEquipmentSlotCode(0);
  const int64 SwingWeaponInstance=WornRuneInstanceIds[0];
  const TWeakObjectPtr<UWorld> SwingWorld=GetWorld();
- if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex){
+ if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex
+     ||LastSwingWeaponInstance!=SwingWeaponInstance){
   MoonfallOmniattack::Reset(SwordFlow);
   ResetMeleeHitCombo();
   CurrentSwordAngle=-1;
   SwordFlowStep=0;
+  LastSwingWeaponInstance=SwingWeaponInstance;
   LastSwingWeaponCode=SwingWeaponCode;
   LastSwingWeaponStyle=WeaponStyleIndex;
  }
@@ -10822,6 +10828,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  ParryWindowEndsAt = -1.f;
  SwordBuffer.Clear();
  MoonfallOmniattack::Reset(SwordFlow);
+ LastSwingWeaponInstance=0;
  LastSwingWeaponCode=INDEX_NONE;
  LastSwingWeaponStyle=INDEX_NONE;
  CurrentSwordAngle = -1;
