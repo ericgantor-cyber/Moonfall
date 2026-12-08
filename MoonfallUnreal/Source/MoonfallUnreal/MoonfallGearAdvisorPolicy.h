@@ -244,20 +244,32 @@ constexpr int TotalScore(const FLoadout& Codes) {
 }
 // Single-candidate advisor follows the exact whole-loadout objective and
 // the same non-downgrade rule as Equip Best, without changing old power labels.
-constexpr int CandidateImprovement(int Candidate,const FLoadout& Worn,int ActiveSlots=SlotCount) {
- if(!CanOperate(Candidate,ActiveSlots,EInventoryOperation::Equip))return 0;
- const int Slot=(Candidate/10000)%10;
- // Match the planner's normalization even for stale or inactive slot data.
+// Immutable per-pass snapshot: validate each active slot and count set
+// pieces once, rather than repeating the same work for every bag item.
+class FCandidateAdvisor {
+ FLoadout Worn{};
  int Counts[4]{};
- int Old=0;
- for(int Index=0;Index<ActiveSlots;++Index){
-  if(!Valid(Worn[Index],Index))continue;
-  ++Counts[Worn[Index]/100000];
-  if(Index==Slot)Old=Worn[Index];
+ int ActiveSlots=0;
+public:
+ constexpr explicit FCandidateAdvisor(const FLoadout& Equipped,int EnabledSlots=SlotCount)
+     :ActiveSlots(EnabledSlots==LegacySlotCount||EnabledSlots==SlotCount?EnabledSlots:0) {
+  for(int Slot=0;Slot<ActiveSlots;++Slot){
+   if(!Valid(Equipped[Slot],Slot))continue;
+   Worn[Slot]=Equipped[Slot];
+   ++Counts[Worn[Slot]/100000];
+  }
  }
- const int RankDelta=MoonfallGearAdvisor::Rank(Candidate)-MoonfallGearAdvisor::Rank(Old);
- if(Candidate==Old||RankDelta<0)return 0;
- return RankDelta*100+MoonfallEquipmentScoring::ReplacementSetDelta(Old/100000,Candidate/100000,Counts);
+ constexpr int Improvement(int Candidate) const {
+  if(!CanOperate(Candidate,ActiveSlots,EInventoryOperation::Equip))return 0;
+  const int Slot=(Candidate/10000)%10;
+  const int Old=Worn[Slot];
+  const int RankDelta=MoonfallGearAdvisor::Rank(Candidate)-MoonfallGearAdvisor::Rank(Old);
+  if(Candidate==Old||RankDelta<0)return 0;
+  return RankDelta*100+MoonfallEquipmentScoring::ReplacementSetDelta(Old/100000,Candidate/100000,Counts);
+ }
+};
+constexpr int CandidateImprovement(int Candidate,const FLoadout& Worn,int ActiveSlots=SlotCount) {
+ return FCandidateAdvisor(Worn,ActiveSlots).Improvement(Candidate);
 }
 class FPlanner {
  using FChoice=MoonfallGearAdvisor::FChoice;
