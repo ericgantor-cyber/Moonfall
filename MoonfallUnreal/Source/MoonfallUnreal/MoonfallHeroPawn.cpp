@@ -5017,7 +5017,20 @@ void AMoonfallHeroPawn::MeleeAttack()
  const int32 ResolvedSwordAngle = CurrentSwordAngle;
  const FVector ResolvedSwordImpact = Hit.ImpactPoint;
  // Shared enemy health, posture, phase and loot resolution. No mana used.
- Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(Damage));
+ const bool bExposed = Enemy->bPostureFinisherAvailable
+     && FMath::IsFinite(Enemy->PostureBrokenUntil) && Now < Enemy->PostureBrokenUntil;
+ const auto Execution = MoonfallOmniattack::Execution(ResolvedSwordAngle,WeaponStyleIndex,
+     Tier>0.f&&!bCommittedWater&&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+     &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))),
+     Enemy->bBoss,Enemy->bElite,bExposed,bCounterReady,HealthBefore,Enemy->GetMaxHealthAtSpawn());
+ {
+  TGuardValue<TWeakObjectPtr<AMoonfallEnemy>> TargetGuard(ContextualFinisherTarget,PrimaryReactionTarget);
+  TGuardValue<int32> StyleGuard(ContextualFinisherStyle,Execution.Style);
+  // Preserve the shared damage cap, ward, posture, boss phases and reward pipeline.
+  const float ExecutionDamage=Damage*Execution.DamageScale;
+  Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(
+      FMath::IsFinite(ExecutionDamage)?ExecutionDamage:Damage));
+ }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
  if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)) {
   ResetMeleeHitCombo();
@@ -7097,6 +7110,8 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
  FinisherChainCount = FMath::Min(FinisherSequenceCount, 5);
  LastFinisherKillAt = Now;
  const int32 ChainStep = (FinisherSequenceCount - 1) % 5 + 1;
+ const int32 Style = IsValid(DefeatedEnemy) && ContextualFinisherTarget.Get()==DefeatedEnemy
+     && ContextualFinisherStyle>=1 && ContextualFinisherStyle<=5 ? ContextualFinisherStyle : ChainStep;
  // Every confirmed kill contributes capped momentum, independent of queued
  // visual playback. Boss and shatter kills earn stronger resource rewards.
  const float KillRewardScale = bBossKill ? 2.f : (bShatterKill ? 1.5f : 1.f);
@@ -7114,8 +7129,8 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
  // Kills during menus must still resolve the enemy death animation, but must
  // not start or queue hidden finisher choreography.
  if (bOptionsOpen || bInventoryOpen || !FinisherSlashA || !FinisherSlashB || !FinisherFlash) {
-  if (IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(ChainStep);
-  return ChainStep;
+  if (IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Style);
+  return Style;
  }
  // Queue follow-up executions instead of cutting off the current choreography.
  // Five visual styles cycle by combo count; the bounded queue prevents bloat.
@@ -7124,7 +7139,7 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
   FPendingFinisher Pending;
   Pending.Target = DefeatedLocation.ContainsNaN()
     ? GetActorLocation() + GetActorForwardVector() * 140.f : DefeatedLocation;
-  Pending.Style = ChainStep;
+  Pending.Style = Style;
   Pending.Enemy = DefeatedEnemy;
   Pending.bShatter = bShatterKill;
   Pending.bBoss = bBossKill;
@@ -7136,10 +7151,10 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
     SupersededEnemy->BeginFinisherDefeat(PendingFinishers.Last().Style);
    PendingFinishers[PendingFinishers.Num() - 1] = Pending;
   }
-  return ChainStep;
+  return Style;
  }
- StartFinisherPresentation(ChainStep, bShatterKill, bBossKill, DefeatedLocation, DefeatedEnemy);
- return ChainStep;
+ StartFinisherPresentation(Style, bShatterKill, bBossKill, DefeatedLocation, DefeatedEnemy);
+ return Style;
 }
 
 void AMoonfallHeroPawn::StartFinisherPresentation(int32 ChainStep, bool bShatterKill, bool bBossKill, const FVector& DefeatedLocation, AMoonfallEnemy* DefeatedEnemy)
