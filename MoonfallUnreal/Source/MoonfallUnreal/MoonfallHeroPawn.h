@@ -678,6 +678,13 @@ public:
  // Internal kill-path API only: never allow a generic Blueprint event
  // to persist a victory without the real dungeon boss death callback.
  bool MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss);
+ // Read-only history for dialogue; records are added only by verified deaths.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Divine") bool HasDefeatedDivineGod(FName GodId) const;
+ int32 GetDivineDefeatHistory() const {return DivineDefeatHistory;}
+ void RecordDivineDefeat(const AMoonfallEnemy* DefeatedBoss);
+private:
+ UPROPERTY(Transient) int32 DivineDefeatHistory=0;
+public:
  // Permanent WoW-style zone/campaign completion counters (not discovery).
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Boss")
  int32 GetDefeatedDungeonBossCount(int32 Zone) const;
