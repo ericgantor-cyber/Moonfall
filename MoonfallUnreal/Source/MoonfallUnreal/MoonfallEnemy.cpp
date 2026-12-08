@@ -595,8 +595,12 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
 
 void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds,bool bReduceMotion,const FMoonfallDivinePoseSnapshot* RenderSnapshot)
 {
- if(!IsValid(DivineWings)||!DivineWings->IsRegistered())
+ // A split pair is atomic: never display half a pair if registration is lost.
+ if(!IsValid(DivineWings)||!DivineWings->IsRegistered()||
+    (DivineRightWing!=nullptr&&(!IsValid(DivineRightWing)||!DivineRightWing->IsRegistered())))
  {
+  if(IsValid(DivineWings))DivineWings->SetVisibility(false);
+  DisplayedDivineWingPhase=0;
   if(IsValid(DivineRightWing))DivineRightWing->SetVisibility(false);
   RefreshDivineFeathers(false,true,0.f);
   return;
@@ -757,7 +761,7 @@ void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion,const M
     GetNetMode()!=NM_DedicatedServer&&
     ActorHasTag(FName(TEXT("MoonfallDivineTrailPreview")));
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
- if(!bShow||!FMath::IsFinite(Now)||Now<0.f)
+ if(!bShow||bDivineTrailsCreationFailed||!FMath::IsFinite(Now)||Now<0.f)
  {
   if(IsValid(DivineTrails))DivineTrails->SetVisibility(false);
   return;
@@ -805,7 +809,9 @@ void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion,const M
   DivineTrails->SetVisibility(false);
   DivineTrails->ClearInstances();
   for(int32 I=0;I<Count;++I)DivineTrails->AddInstance(FTransform::Identity);
-  if(DivineTrails->GetInstanceCount()!=Count){DivineTrails->ClearInstances();return;}
+  if(DivineTrails->GetInstanceCount()!=Count){
+   DivineTrails->ClearInstances();bDivineTrailsCreationFailed=true;return;
+  }
  }
  const float Clock=FMath::Fmod(Now,20.f);
  for(int32 I=0;I<Count;++I)
@@ -835,7 +841,7 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion,const M
     !IsActorBeingDestroyed()&&GetNetMode()!=NM_DedicatedServer&&
     ActorHasTag(FName(TEXT("MoonfallDivineEmberPreview")));
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
- if(!bShow||!FMath::IsFinite(Now)||Now<0.f)
+ if(!bShow||bDivineEmbersCreationFailed||!FMath::IsFinite(Now)||Now<0.f)
  {
   if(IsValid(DivineEmbers))DivineEmbers->SetVisibility(false);
   return;
@@ -877,7 +883,9 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion,const M
   DivineEmbers->SetVisibility(false);
   DivineEmbers->ClearInstances();
   for(int32 I=0;I<Count;++I)DivineEmbers->AddInstance(FTransform::Identity);
-  if(DivineEmbers->GetInstanceCount()!=Count){DivineEmbers->ClearInstances();return;}
+  if(DivineEmbers->GetInstanceCount()!=Count){
+   DivineEmbers->ClearInstances();bDivineEmbersCreationFailed=true;return;
+  }
  }
  const float Clock=FMath::Fmod(Now,120.f);
  for(int32 I=0;I<Count;++I)
