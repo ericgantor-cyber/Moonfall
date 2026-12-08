@@ -9270,5 +9270,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                 self.assertLess(body.index(reset), body.index("OnRightHandLoadoutChanged("))
 
 
+    def test_aaa_spell_loadout_owns_callbacks_and_clears_left_hand_intent(self):
+        for name in ("ReadyRightHandSpell", "ReadyRightHandWeapon",
+                     "EquipSpellBookSelection", "EquipRightHandFavorite"):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("bResolvingCombatAction", body.split(";", 1)[0])
+            if name.startswith("Ready"):
+                self.assertLess(body.index("TGuardValue<bool> LoadoutCallbackGuard"),
+                                body.index("OnRightHandLoadoutChanged("))
+        book = self.hero_cpp.split("bool AMoonfallHeroPawn::EquipSpellBookSelection(", 1)[1].split("\n}", 1)[0]
+        for start, end in (("if(bLeftHand){", "LeftSpell=School"),
+                           ("if (bLeftHand) {", "LeftSpell = SpellBookSelection")):
+            before = book.split(start, 1)[1].split(end, 1)[0]
+            for reset in ("SwordBuffer.Clear();", "DodgeBuffer.Clear();",
+                          "BufferedDodgeDirection = FVector::ZeroVector;"):
+                self.assertIn(reset, before)
+
+
 if __name__ == "__main__":
     unittest.main()

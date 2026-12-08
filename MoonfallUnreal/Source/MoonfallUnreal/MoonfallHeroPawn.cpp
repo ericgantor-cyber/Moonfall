@@ -4183,7 +4183,7 @@ bool AMoonfallHeroPawn::ReadyRightHandSpell(int32 School)
 {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
-     || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return false;
+     || bWorldProgressSaveInProgress || bResolvingCombatAction || FocusedResident.IsValid()) return false;
  // Equipping from a future spell/favorites panel is allowed while its
  // inventory UI is open; casting never leaks through the open menu.
  if (School < 0 || School >= 6 || Health <= 0.f || !FMath::IsFinite(Health)
@@ -4198,6 +4198,7 @@ bool AMoonfallHeroPawn::ReadyRightHandSpell(int32 School)
   GConfig->SetBool(TEXT("Moonfall.Gameplay"), TEXT("RightHandSpellReadied"), true, GGameUserSettingsIni);
   GConfig->Flush(false, GGameUserSettingsIni);
  }
+ TGuardValue<bool> LoadoutCallbackGuard(bResolvingCombatAction, true);
  OnRightHandLoadoutChanged(true, RightSpell);
  return true;
 }
@@ -4206,7 +4207,7 @@ void AMoonfallHeroPawn::ReadyRightHandWeapon()
 {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
-     || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return;
+     || bWorldProgressSaveInProgress || bResolvingCombatAction || FocusedResident.IsValid()) return;
  if (Health <= 0.f || !FMath::IsFinite(Health) || bOptionsOpen
      || bAtlasOpen || bResidentContextOpen) return;
  // Changing the equipped hand must not inherit a queued old sword swing.
@@ -4218,6 +4219,7 @@ void AMoonfallHeroPawn::ReadyRightHandWeapon()
   GConfig->SetBool(TEXT("Moonfall.Gameplay"), TEXT("RightHandSpellReadied"), false, GGameUserSettingsIni);
   GConfig->Flush(false, GGameUserSettingsIni);
  }
+ TGuardValue<bool> LoadoutCallbackGuard(bResolvingCombatAction, true);
  OnRightHandLoadoutChanged(false, RightSpell);
 }
 
@@ -4270,7 +4272,7 @@ bool AMoonfallHeroPawn::EquipSpellBookSelection(bool bLeftHand)
 {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
-     || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return false;
+     || bWorldProgressSaveInProgress || bResolvingCombatAction || FocusedResident.IsValid()) return false;
  if (!bInventoryOpen || !bSpellBookOpen || bCharacterStatsOpen || bOptionsOpen
      || bAtlasOpen || bResidentContextOpen || Health <= 0.f
      || !FMath::IsFinite(Health)
@@ -4279,12 +4281,20 @@ bool AMoonfallHeroPawn::EquipSpellBookSelection(bool bLeftHand)
   const int32 Id=MoonfallSpellBook::SageTechniqueId(SpellBookSelection);
   if(!HasSageTechnique(Id))return false;
   const int32 School=MoonfallSpellBook::TechniqueSchool(Id);
-  if(bLeftHand){LeftSpell=School;SageTechniques[0]=Id;return true;}
+  if(bLeftHand){
+   SwordBuffer.Clear();
+   DodgeBuffer.Clear();
+   BufferedDodgeDirection = FVector::ZeroVector;
+   LeftSpell=School;SageTechniques[0]=Id;return true;
+  }
   if(!ReadyRightHandSpell(School))return false;
   if(!IsValid(this)||IsActorBeingDestroyed()||RightSpell!=School||!bRightHandSpellReadied)return false;
   SageTechniques[1]=Id;return true;
  }
  if (bLeftHand) {
+  SwordBuffer.Clear();
+  DodgeBuffer.Clear();
+  BufferedDodgeDirection = FVector::ZeroVector;
   SageTechniques[0]=0;
   LeftSpell = SpellBookSelection;
   // Already persisted in the existing world-save format; normal autosave
@@ -4344,7 +4354,7 @@ bool AMoonfallHeroPawn::EquipRightHandFavorite(int32 FavoriteIndex)
 {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
-     || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return false;
+     || bWorldProgressSaveInProgress || bResolvingCombatAction || FocusedResident.IsValid()) return false;
  if (!bInventoryOpen || bCharacterStatsOpen || bSpellBookOpen || bOptionsOpen || bAtlasOpen
      || bResidentContextOpen || Health <= 0.f || !FMath::IsFinite(Health)
      || FavoriteIndex < 0 || FavoriteIndex > 6) return false;
