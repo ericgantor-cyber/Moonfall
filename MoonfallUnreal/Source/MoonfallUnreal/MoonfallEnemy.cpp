@@ -417,6 +417,9 @@ void AMoonfallEnemy::InitializeDivineOrnament()
  DivineOrnament->SetCastShadow(false);
  AddInstanceComponent(DivineOrnament);
  DivineOrnament->RegisterComponent();
+ if(!DivineOrnament->IsRegistered()){
+  DivineOrnament->DestroyComponent();DivineOrnament=nullptr;return;
+ }
  RefreshDivineOrnament();
 }
 
@@ -454,6 +457,7 @@ void AMoonfallEnemy::InitializeDivineWings()
   Wing->SetVisibility(false);
   AddInstanceComponent(Wing);
   Wing->RegisterComponent();
+  if(!Wing->IsRegistered()){Wing->DestroyComponent();return nullptr;}
   return Wing;
  };
  UStaticMesh* Left=LoadWing(Name+TEXT("_L"));
@@ -595,7 +599,14 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
     !IsActorBeingDestroyed()&&ActorHasTag(FName(TEXT("MoonfallDivineWingPreview")));
  if(DivineWings->IsVisible()!=bVisible)DivineWings->SetVisibility(bVisible);
  if(IsValid(DivineRightWing)&&DivineRightWing->IsVisible()!=bVisible)DivineRightWing->SetVisibility(bVisible);
- if(!bVisible){DisplayedDivineWingPhase=0;RefreshDivineFeathers(false,true,0.f);return;}
+ if(!bVisible){
+  DisplayedDivineWingPhase=0;
+  if(IsValid(DivineWingGlow)){
+   DivineWingGlow->SetScalarParameterValue(FName(TEXT("SignatureActive")),0.f);
+   DivineWingGlow->SetScalarParameterValue(FName(TEXT("TransitionActive")),0.f);
+  }
+  RefreshDivineFeathers(false,true,0.f);return;
+ }
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
  const float Size=1.f+0.12f*float(Phase-1);
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
@@ -865,10 +876,15 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion,const M
 
 void AMoonfallEnemy::RefreshDivineOrnament(const FMoonfallDivinePoseSnapshot* RenderSnapshot)
 {
- if(!IsValid(DivineOrnament))return;
+ if(!IsValid(DivineOrnament)||!DivineOrnament->IsRegistered())return;
  const bool bVisible=bBoss&&FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed();
  if(DivineOrnament->IsVisible()!=bVisible)DivineOrnament->SetVisibility(bVisible);
- if(!bVisible)return;
+ if(!bVisible){
+  if(IsValid(DivineCrownGlow)&&DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get())
+   for(const FName Control:{FName(TEXT("SignatureActive")),FName(TEXT("TransitionActive")),FName(TEXT("FlameMotion"))})
+    DivineCrownGlow->SetScalarParameterValue(Control,0.f);
+  return;
+ }
  const bool bAuraEnabled=ActorHasTag(FName(TEXT("MoonfallDivineAuraPreview")));
  const bool bFlameEnabled=bAuraEnabled&&ActorHasTag(FName(TEXT("MoonfallDivineFlamePreview")));
  if(!bAuraEnabled&&IsValid(DivineCrownGlow))
