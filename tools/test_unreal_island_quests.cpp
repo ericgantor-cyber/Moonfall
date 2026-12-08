@@ -16,12 +16,14 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalAtlas.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalResourceForecast.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionUI.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionProgress.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttributes.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRuneSockets.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGearAdvisorPolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestXP.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallOmniattack.h"
+#include <algorithm>
 #include <limits>
 #include <cassert>
 #include <cmath>
@@ -2764,7 +2766,19 @@ int main() {
     assert(MoonfallProfessionUI::Rows(860)==29);
     assert(MoonfallProfessionUI::Rows(1000)==35);
     assert(MoonfallProfessionUI::Rows(1100)==40);
-    assert(MoonfallProfessionUI::Rows(1200)==43);
+    assert(MoonfallProfessionUI::Rows(1200)==44);
+    assert(MoonfallProfessionUI::Rows(1400)==52);
+    for(int Step=3;Step<=5;++Step)for(int Limit=1;Limit<=10;++Limit)
+     for(int Actions=0;Actions<=100;++Actions){
+      const auto M=MoonfallProfessionProgress::MasteryRoadmap(Actions,Step,Limit);
+      const int Earned=std::min(10,1+Actions/Step);
+      const int Rank=std::min(Earned,Limit);
+      const int Next=Rank==10?0:Rank<4?4:Rank<7?7:10;
+      assert(M.Valid&&M.CurrentRank==Rank&&M.TargetRank==Next);
+      assert(M.BankedRanks==Earned-Rank);
+      assert(M.ActionsLeft==std::max(0,(Next-1)*Step-Actions));
+      assert(M.FoliosLeft==std::max(0,Next-Limit));
+     }
     for(int General=0;General<=40;++General)for(int Specialty=0;Specialty<=40;++Specialty){
      const float Ordinary=MoonfallOceanGathering::SpecializedRecovery(General,Specialty,false);
      const float Prepared=MoonfallOceanGathering::SpecializedRecovery(General,Specialty,true);
@@ -2791,11 +2805,11 @@ int main() {
       assert(SpecialistNode.Collect(0,0,0,General,true,Specialty,Mastered,true));
       assert(SpecialistNode.RemainingCooldown(0,0)==Dedicated);
      }
-    assert(MoonfallProfessionUI::Start(99,2)==41);
-    assert(MoonfallProfessionUI::Step(41,2,1)==41);
-    assert(MoonfallProfessionUI::Step(22,40,-1)==2);
+    assert(MoonfallProfessionUI::Start(99,2)==50);
+    assert(MoonfallProfessionUI::Step(50,2,1)==50);
+    assert(MoonfallProfessionUI::Step(22,40,-1)==11);
     assert(MoonfallProfessionUI::Step(1,40,-1)==0);
-    assert(MoonfallProfessionUI::Step(22,43,-1)==0);
+    assert(MoonfallProfessionUI::Step(22,43,-1)==8);
     for(int Height=280;Height<=2160;++Height) {
      const int Rows=MoonfallProfessionUI::Rows(float(Height));
      int Offset=0;
