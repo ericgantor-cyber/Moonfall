@@ -2116,10 +2116,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    AttackTellMarker->SetVisibility(false);
   return;
  }
+ const auto RangedSpacing=MoonfallPackTactics::RangedSpacing(bCasterCombatRole);
  const float EffectiveAttackRange = bRangedCombatRole
-   ? MoonfallPackTactics::RangedAttackRange : AttackRange;
+   ? RangedSpacing.Attack : AttackRange;
  const int32 RangedPositionMode = bRangedCombatRole
-   ? MoonfallPackTactics::RangedRepositionMode(Distance) : 0;
+   ? MoonfallPackTactics::RangedRepositionMode(Distance,bCasterCombatRole) : 0;
  if (bSanctuaryPractice && Distance > 450.f) {
   // A trainee may freely retreat: no lingering aim, tells or instant strike.
   WindupEndsAt = -1.f;
@@ -2260,7 +2261,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Heavy elite crushes demand recovery, leaving a counterattack window.
   // Preserve longer stagger recovery and cap invalid cooldown tuning.
   const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
-  const float AttackRecoveryAt = Now + RecoveryCooldown + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
+  const float RoleRecovery = bRangedCombatRole && !bSupportCastCommitted && !bCompanionAttackCommitted && !bBoss && !bElite
+    ? MoonfallPackTactics::RangedRecovery(RecoveryCooldown,bCasterCombatRole) : RecoveryCooldown;
+  const float AttackRecoveryAt = Now + RoleRecovery + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
   // Resolve the committed support action instead of firing a projectile.
   if(bSupportCastCommitted){
@@ -2759,12 +2762,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // pursuing the same point. Eight fixed approach lanes avoid per-tick random
   // jitter, extra neighbor searches, and new navigation queries.
   if (bRangedNeedsReposition) {
-   // Ranged enemies hold a readable 390-unit lane. They withdraw when rushed
-   // and advance when the hero escapes, using the same cached NavMesh route.
+   // Archers and casters hold separate firing lanes and side offsets.
+   // Both retain the same cached NavMesh route and swept movement.
    const FVector TowardHero=Difference.GetSafeNormal2D();
    const FVector Side(-TowardHero.Y,TowardHero.X,0.f);
-   Target=HeroPosition-TowardHero*MoonfallPackTactics::RangedPreferredRange
-     +Side*MoonfallPackTactics::ApproachLaneSign(GetUniqueID())*55.f;
+   Target=HeroPosition-TowardHero*RangedSpacing.Preferred
+     +Side*MoonfallPackTactics::ApproachLaneSign(GetUniqueID())*RangedSpacing.SideOffset;
   } else if ((bBoss || bCanSeeHero) && Distance > EffectiveAttackRange * 2.f && Distance < 900.f) {
    const FVector Side(-Difference.Y, Difference.X, 0.f);
    float FlankSign = 1.f;
