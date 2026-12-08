@@ -53,18 +53,47 @@ def validate_catalog(wings, aura, flame):
         raise RuntimeError("Unexpected generator package")
 
 
-def inspect_assets(load, mesh_type, material_type):
-    result = {"ready": [], "missing": [], "invalid": []}
+def material_contract(path, scalar_names, vector_names):
+    """Check parameter presence and type, not shader connectivity or compilation."""
+    scalars = {"AuraStrength", "SignatureActive", "TransitionActive", "Roughness"}
+    if path.startswith(AURA + "/M_MF_FlamePreview_"):
+        scalars.add("FlameMotion")
+    # Unreal FName comparisons are case-insensitive.
+    available_scalars = {str(name).casefold() for name in scalar_names}
+    available_vectors = {str(name).casefold() for name in vector_names}
+    return (["Missing scalar: " + name for name in sorted(scalars)
+             if name.casefold() not in available_scalars]
+            + (["Missing vector: AuraTint"] if "auratint" not in available_vectors else []))
+
+
+def inspect_assets(load, mesh_type, material_type, material_parameters=None, exists=None):
+    result = {"ready": [], "missing": [], "invalid": [], "issues": {},
+              "material_parameters_checked": material_parameters is not None}
     for path, kind in catalog():
-        asset = load(path)
-        if asset is None:
-            result["missing"].append(path)
-            continue
-        if kind == "material":
-            valid = isinstance(asset, material_type)
-        else:
-            valid = isinstance(asset, mesh_type) and len(asset.get_editor_property("static_materials")) == 1
-        result["ready" if valid else "invalid"].append(path)
+        issues = []
+        try:
+            asset = load(path)
+            if asset is None:
+                if exists is not None and exists(path):
+                    issues.append("Existing asset could not be loaded")
+                else:
+                    result["missing"].append(path)
+                    continue
+            elif kind == "material":
+                if not isinstance(asset, material_type):
+                    issues.append("Expected MaterialInterface")
+                elif material_parameters is not None:
+                    scalars, vectors = material_parameters(asset)
+                    issues.extend(material_contract(path, scalars, vectors))
+            elif not isinstance(asset, mesh_type):
+                issues.append("Expected StaticMesh")
+            elif len(asset.get_editor_property("static_materials")) != 1:
+                issues.append("Expected exactly one mesh material slot")
+        except Exception as error:
+            issues.append("Asset inspection failed: " + str(error))
+        result["invalid" if issues else "ready"].append(path)
+        if issues:
+            result["issues"][path] = issues
     return result
 
 
@@ -127,18 +156,23 @@ def main(generate=False):
     assets = unreal.EditorAssetLibrary
     def load(path):
         return assets.load_asset(path) if assets.does_asset_exist(path) else None
-    report = inspect_assets(load, unreal.StaticMesh, unreal.MaterialInterface)
+    edit = unreal.MaterialEditingLibrary
+    def parameters(asset):
+        return edit.get_scalar_parameter_names(asset), edit.get_vector_parameter_names(asset)
+    report = inspect_assets(load, unreal.StaticMesh, unreal.MaterialInterface, parameters, assets.does_asset_exist)
     if generate:
         if report["invalid"]:
             raise RuntimeError("Existing invalid preview assets must be reviewed; nothing generated: " + ", ".join(report["invalid"]))
         for generator in (wings, aura, flame):
             generator.main()
-        report = inspect_assets(load, unreal.StaticMesh, unreal.MaterialInterface)
+        report = inspect_assets(load, unreal.StaticMesh, unreal.MaterialInterface, parameters, assets.does_asset_exist)
     unreal.log("Divine preview preflight: %d/64 asset paths ready; %d missing; %d invalid." %
                (len(report["ready"]), len(report["missing"]), len(report["invalid"])))
     for category in ("missing", "invalid"):
         for path in report[category]:
             unreal.log_warning(category + ": " + path)
+            for issue in report["issues"].get(path, []):
+                unreal.log_warning("  " + issue)
     report["gods"] = summarize_gods(report)
     for god, detail in report["gods"].items():
         unreal.log("%s: %d/16 asset paths ready; wing mode=%s; feather prerequisites=%s; crown=%s" %
