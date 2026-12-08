@@ -232,8 +232,29 @@ inline bool ExecutionCueDue(float Age,float Duration,float Impact,bool AlreadyPl
  return !AlreadyPlayed&&std::isfinite(Age)&&std::isfinite(Duration)&&std::isfinite(Impact)
     &&Duration>0.f&&Impact>=0.f&&Impact<=1.f&&Age>=Duration*Impact&&Age<=Duration;
 }
+// Cosmetic profiles for all eight weapon families, independent of damage.
+struct FExecutionImpactProfile {float Length,Thickness,Secondary,Light,Radius,Pitch;float R,G,B;};
+inline constexpr FExecutionImpactProfile ExecutionImpactProfile(int Weapon) noexcept {
+ return Weapon==1?FExecutionImpactProfile{1.22f,1.30f,0.70f,1.12f,1.10f,0.88f,0.72f,0.85f,1.f}:
+        Weapon==2?FExecutionImpactProfile{1.05f,0.70f,0.42f,0.80f,0.88f,1.07f,0.55f,0.85f,1.f}:
+        Weapon==3?FExecutionImpactProfile{0.68f,0.65f,0.90f,0.72f,0.75f,1.14f,0.62f,0.80f,1.f}:
+        Weapon==4?FExecutionImpactProfile{1.18f,1.15f,0.82f,1.08f,1.15f,0.92f,0.55f,0.46f,1.f}:
+        Weapon==5?FExecutionImpactProfile{0.58f,0.55f,0.28f,0.70f,0.75f,1.16f,0.42f,0.78f,1.f}:
+        Weapon==6?FExecutionImpactProfile{1.06f,0.92f,0.72f,1.00f,1.05f,1.03f,0.38f,0.92f,0.85f}:
+        Weapon==7?FExecutionImpactProfile{0.72f,0.85f,0.88f,0.95f,1.12f,1.08f,0.72f,0.52f,1.f}:
+                  FExecutionImpactProfile{1.f,1.f,0.65f,1.f,1.f,1.f,0.2f,0.78f,1.f};
+}
+static_assert(ExecutionImpactProfile(1).Length>ExecutionImpactProfile(3).Length);
+static_assert(ExecutionImpactProfile(4).Radius>ExecutionImpactProfile(5).Radius);
+static_assert(ExecutionImpactProfile(7).Secondary>ExecutionImpactProfile(5).Secondary);
 inline constexpr float ExecutionSoundPitch(int Weapon,bool Boss) noexcept {
- return Boss?0.86f:Weapon==1?0.88f:Weapon==3?1.14f:Weapon==2?1.07f:1.f;
+ return Boss?0.86f:ExecutionImpactProfile(Weapon).Pitch;
+}
+// Ease the moving trail toward actual contact without repositioning the hero.
+inline float ExecutionTrailContact(float Age,float Impact,float Duration) noexcept {
+ if(!std::isfinite(Duration)||Duration<=0.f)return 0.f;
+ const float Contact=ExecutionContact(Age,Impact,Duration*0.20f);
+ return Contact*Contact*(3.f-2.f*Contact);
 }
 static_assert(ExecutionSoundPitch(1,false)<ExecutionSoundPitch(3,false));
 static_assert(ExecutionSoundPitch(3,true)==0.86f);
