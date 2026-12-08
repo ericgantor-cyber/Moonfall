@@ -1425,7 +1425,8 @@ int main(){
         self.assertIn("LocalCombatAwareness(DistSq,ResidentPosition.Z-HeroLocation.Z)",pulse)
         self.assertIn("if(!LiveResidentPulse()||!LiveResident(NPC))return;",pulse)
         self.assertLess(pulse.index("if(!LiveResidentPulse())return;",pulse.index("Bond,bGuide,bHold);")),pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
-        self.assertIn("NextResidentPulseIndex,LivingResidents.Num()",pulse)
+        self.assertNotIn("NextResidentPulseIndex,LivingResidents.Num()",pulse)
+        self.assertIn("ResidentCountAtStart=PulseResidents.Num()",pulse)
         self.assertIn("DistSq<=FMath::Square(1600.f)",pulse)
         self.assertIn("NPC->WitnessNearbyDanger(Now);",pulse)
         self.assertIn("NPC->AdvanceLivingRoutine(Now,HeroLocation,",pulse)
@@ -2958,7 +2959,7 @@ int main(){
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
         self.assertIn("int32 BlockedPursuitIndex=INDEX_NONE;",pulse)
-        self.assertIn("ResidentCountAtStart=LivingResidents.Num()",pulse)
+        self.assertIn("ResidentCountAtStart=PulseResidents.Num()",pulse)
         self.assertIn("ResidentWindowIndex(NextResidentPulseIndex,0,ResidentCountAtStart)",pulse)
         failed=pulse.index("if(bPursuitBudgetUsed)BlockedPursuitIndex=Index;")
         self.assertLess(pulse.index("if(TryAdvanceWantedGuard(NPC,Hero,bPursuitBudgetUsed))"),failed)
@@ -3001,7 +3002,8 @@ int main(){
         self.assertEqual(pursuit.count("LineTraceSingleByChannel("),3)
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
         self.assertIn("if(bPursuitBudgetUsed)BlockedPursuitIndex=Index;",pulse)
-        self.assertIn("if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;",pulse)
+        self.assertIn("if(!LiveResidentPulse()||!LiveResident(NPC))return;",pulse)
+        self.assertIn("!NPC->IsActorBeingDestroyed()",pulse)
 
     def test_guard_pursuit_budget_only_charged_after_cheap_eligibility(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
