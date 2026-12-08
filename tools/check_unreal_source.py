@@ -4468,6 +4468,32 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("&&CastPresentationLive()&&!ExecutionOwnsPresentation()",cast)
         self.assertIn("if(AuthoredCastBurst.IsValid()&&!CastBurstSocket.IsNone()&&CastPresentationLive()",cast)
 
+    def test_execution_victim_profiles_and_interrupt_settle(self):
+        policy = (ROOT / "MoonfallOmniattack.h").read_text(encoding="utf-8")
+        self.assertIn("ExecutionVictimStyle(1).Side<0.f&&ExecutionVictimStyle(3).Side>0.f", policy)
+        self.assertIn("ExecutionVictimStyle(5).Drop>ExecutionVictimStyle(2).Drop", policy)
+        release = self.enemy_cpp.split("void AMoonfallEnemy::ReleaseFinisherDefeat()",1)[1].split("void AMoonfallEnemy::TickDefeatAnimation(",1)[0]
+        for guard in ("Health>0.f","!IsActorTickEnabled()","DefeatReleaseAt>=0.f","Now-DefeatAnimationStartedAt>=0.95f"):
+            self.assertIn(guard,release)
+        self.assertLess(release.index("DefeatReleaseRotation=Rotation;"),release.index("DefeatReleaseAt=Now;"))
+        self.assertLess(release.index("DefeatReleaseLocation=Location;"),release.index("DefeatReleaseAt=Now;"))
+        self.assertNotIn("SetLifeSpan(",release)
+        defeat = self.enemy_cpp.split("void AMoonfallEnemy::TickDefeatAnimation(",1)[1].split("bool AMoonfallEnemy::HasLiveEncounterParent",1)[0]
+        self.assertIn("ExecutionVictimStyle(DefeatAnimationStyle)",defeat)
+        self.assertIn("bBoss?0.45f:(bElite?0.75f:1.f)",defeat)
+        self.assertIn("ExecutionCollapse(ReleaseAge,0.f,0.22f)",defeat)
+        self.assertIn("FQuat::Slerp(DefeatReleaseRotation.Quaternion(),Final.Quaternion(),Blend)",defeat)
+        self.assertIn("FMath::Lerp(DefeatReleaseLocation-DefeatBodyLocation,FinalOffset,Blend)",defeat)
+        self.assertIn("bSettled=ReleaseAge>=0.22f",defeat)
+        self.assertNotIn("SetActorLocation(",defeat)
+        self.assertNotIn("SetRelativeScale",defeat)
+        start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(",1)[1].split("void AMoonfallHeroPawn::PlayExecutionImpactCue(",1)[0]
+        self.assertIn("ActiveExecutionVictim=Pending.Enemy;",start)
+        cancel = self.hero_cpp.split("void AMoonfallHeroPawn::CancelExecutionPresentation()",1)[1].split("void AMoonfallHeroPawn::UpdateNativeFinisher(",1)[0]
+        update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(",1)[1].split("AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner",1)[0]
+        for body in (cancel,update):
+            self.assertLess(body.index("ActiveExecutionVictim.Reset();"),body.index("Enemy->ReleaseFinisherDefeat();"))
+
     def test_execution_impact_clock_is_shared(self):
         start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
