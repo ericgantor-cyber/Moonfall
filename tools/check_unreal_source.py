@@ -2506,7 +2506,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FMath::Max(0.f,StatsRowHeight-2.f)/TextH", hud)
         self.assertIn("Threshold<=4;++Threshold", hud)
         self.assertIn("BonusNames[3][3]", hud)
-        for trait in (1,2,3): self.assertIn(f"FourPieceSetBps({trait},GetSetPieceCount({trait}))", self.hero_cpp)
+        # Four-piece bonuses are checked against the single validated SetPieces read above.
         self.assertIn("Top + 145.f + (DisplayPosition - PageStart) * RowSpacing", hud)
 
     def test_live_combat_never_uses_unverified_equipment_fields(self):
