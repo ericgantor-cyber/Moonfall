@@ -232,6 +232,15 @@ inline bool ExecutionCueDue(float Age,float Duration,float Impact,bool AlreadyPl
  return !AlreadyPlayed&&std::isfinite(Age)&&std::isfinite(Duration)&&std::isfinite(Impact)
     &&Duration>0.f&&Impact>=0.f&&Impact<=1.f&&Age>=Duration*Impact&&Age<=Duration;
 }
+// Offensive spell schools select their own defeat choreography. Healing
+// and invalid schools cannot claim a spell execution presentation.
+inline constexpr int SpellExecutionStyle(int School,bool Boss) noexcept {
+ return School==0||School==1||School==2||School==4||School==5
+    ?(Boss?5:School==0?5:School==1?2:School==2?1:School==4?4:3):0;
+}
+static_assert(SpellExecutionStyle(3,false)==0&&SpellExecutionStyle(-1,true)==0);
+static_assert(SpellExecutionStyle(0,false)!=SpellExecutionStyle(1,false));
+static_assert(SpellExecutionStyle(4,true)==5);
 // Cosmetic profiles for all eight weapon families, independent of damage.
 struct FExecutionImpactProfile {float Length,Thickness,Secondary,Light,Radius,Pitch;float R,G,B;};
 inline constexpr FExecutionImpactProfile ExecutionImpactProfile(int Weapon) noexcept {
@@ -244,6 +253,18 @@ inline constexpr FExecutionImpactProfile ExecutionImpactProfile(int Weapon) noex
         Weapon==7?FExecutionImpactProfile{0.72f,0.85f,0.88f,0.95f,1.12f,1.08f,0.72f,0.52f,1.f}:
                   FExecutionImpactProfile{1.f,1.f,0.65f,1.f,1.f,1.f,0.2f,0.78f,1.f};
 }
+// Spell contact uses a stationary elemental light instead of blade trails.
+inline constexpr FExecutionImpactProfile SpellExecutionImpactProfile(int School,bool Secondary) noexcept {
+ const float S=Secondary?0.65f:1.f;
+ return School==0?FExecutionImpactProfile{0.f,0.f,0.f,1.10f*S,1.15f,0.94f,1.f,0.18f,0.05f}:
+        School==1?FExecutionImpactProfile{0.f,0.f,0.f,0.80f*S,0.90f,1.10f,0.18f,0.78f,1.f}:
+        School==2?FExecutionImpactProfile{0.f,0.f,0.f,1.00f*S,1.00f,0.90f,0.62f,0.24f,1.f}:
+        School==4?FExecutionImpactProfile{0.f,0.f,0.f,1.15f*S,1.20f,1.06f,1.f,0.86f,0.18f}:
+        School==5?FExecutionImpactProfile{0.f,0.f,0.f,0.75f*S,0.95f,0.98f,0.24f,0.82f,0.20f}:
+                  FExecutionImpactProfile{0.f,0.f,0.f,0.f,0.f,1.f,0.f,0.f,0.f};
+}
+static_assert(SpellExecutionImpactProfile(4,true).Light<SpellExecutionImpactProfile(4,false).Light);
+static_assert(SpellExecutionImpactProfile(3,false).Light==0.f);
 static_assert(ExecutionImpactProfile(1).Length>ExecutionImpactProfile(3).Length);
 static_assert(ExecutionImpactProfile(4).Radius>ExecutionImpactProfile(5).Radius);
 static_assert(ExecutionImpactProfile(7).Secondary>ExecutionImpactProfile(5).Secondary);
