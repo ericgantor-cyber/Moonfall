@@ -9197,5 +9197,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("!IsActorBeingDestroyed()", replay)
 
 
+    def test_aaa_combat_input_is_invalidated_on_movement_and_weapon_transitions(self):
+        water = self.hero_cpp.split("if(bWasSwimming!=bWaterSwimming){", 1)[1].split("}", 1)[0]
+        self.assertIn("SwordBuffer.Clear();", water)
+        self.assertIn("DodgeBuffer.Clear();", water)
+        self.assertIn("BufferedDodgeDirection = FVector::ZeroVector;", water)
+        equip = self.hero_cpp.split("bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(", 1)[1].split("\n}", 1)[0]
+        same = equip.split("if (*EquippedCode == Code && *EquippedTier == Tier && *EquippedAffix == Affix)", 1)[1].split("return WornRuneInstanceIds[SlotIndex]>0;", 1)[0]
+        self.assertLess(same.index("if(SlotIndex==0)SwordBuffer.Clear();"), same.index("BindWornRuneInstance("))
+        changed = equip.split("*EquippedCode = Code;", 1)[1]
+        self.assertLess(changed.index("if(SlotIndex==0)SwordBuffer.Clear();"), changed.index("BindWornRuneInstance("))
+
+
 if __name__ == "__main__":
     unittest.main()
