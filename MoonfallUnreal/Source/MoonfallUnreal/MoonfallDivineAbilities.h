@@ -235,6 +235,16 @@ inline float DomRecovery(int Phase,float Recovery,bool Signature){
 // Dom's populated approach remains connected to the dungeon road, but
 // the central combat floor is reserved for the duel.
 inline constexpr float DuelResidentX(float X,bool Dom){return Dom?X+3000.f:X;}
+// Arena-local encounter status is not campaign defeat history. Only a
+// confirmed lethal transaction can publish victory; external destruction cannot.
+enum class DuelStatus { Disabled, AwaitingPlacement, Active, Defeated, Unavailable };
+inline constexpr DuelStatus DuelAfterRemoval(DuelStatus Before,bool Confirmed){
+ return Before==DuelStatus::Active?(Confirmed?DuelStatus::Defeated:DuelStatus::Unavailable):Before;
+}
+inline constexpr const char* DuelStatusLabel(DuelStatus S){
+ return S==DuelStatus::AwaitingPlacement?"AWAITING CHALLENGER":S==DuelStatus::Active?"ENCOUNTER READY":
+ S==DuelStatus::Defeated?"DOM DEFEATED":S==DuelStatus::Unavailable?"ENCOUNTER UNAVAILABLE":"ENCOUNTER DISABLED";
+}
 inline constexpr int MaxDomSpawnAttempts=6;
 inline constexpr bool CanAttemptDomSpawn(int Requested,bool Authority,bool Committed,int Attempts){
  return Requested>0&&Authority&&!Committed&&Attempts>=0&&Attempts<MaxDomSpawnAttempts;
