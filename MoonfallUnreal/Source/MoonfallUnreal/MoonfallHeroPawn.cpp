@@ -1977,15 +1977,16 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   const FVector& Eye=WaterEyePosition;
   if (!Eye.ContainsNaN()) {
    // Fast path: reuse cached capsule overlaps.
-   TArray<AActor*> Pockets;
-   GetCapsuleComponent()->GetOverlappingActors(Pockets, AMoonfallAirPocket::StaticClass());
-   for (AActor* Actor : Pockets) {
+   AirPocketActorScratch.Reset();
+   GetCapsuleComponent()->GetOverlappingActors(AirPocketActorScratch, AMoonfallAirPocket::StaticClass());
+   for (AActor* Actor : AirPocketActorScratch) {
     const auto* Pocket=Cast<AMoonfallAirPocket>(Actor);
     if (IsValid(Pocket) && Pocket->ContainsEye(Eye)) {
      bInsideAirPocket=true;
      break;
     }
    }
+   AirPocketActorScratch.Reset();
    // Cache nearby candidates, not breathing permission. Exact containment
    // is still checked every frame; movement beyond 10 cm refreshes the cache.
    if (!bInsideAirPocket && GetWorld()) {
@@ -1993,15 +1994,16 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
     if (MoonfallWaterRules::RefreshPocketCandidates(Now,LastAirPocketQueryTime,
         FVector::DistSquared(Eye,LastAirPocketQueryEye))) {
      NearbyAirPocketCandidates.Reset();
-     TArray<FOverlapResult> Hits;
+     AirPocketOverlapScratch.Reset();
      FCollisionObjectQueryParams Objects;
      Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
      FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallAirPocketEye),false,this);
-     GetWorld()->OverlapMultiByObjectType(Hits,Eye,FQuat::Identity,Objects,
+     GetWorld()->OverlapMultiByObjectType(AirPocketOverlapScratch,Eye,FQuat::Identity,Objects,
          FCollisionShape::MakeSphere(25.f),Params);
-     for (const FOverlapResult& Hit : Hits)
+     for (const FOverlapResult& Hit : AirPocketOverlapScratch)
       if (auto* Pocket=Cast<AMoonfallAirPocket>(Hit.GetActor()))
        if (IsValid(Pocket)) NearbyAirPocketCandidates.AddUnique(TWeakObjectPtr<AMoonfallAirPocket>(Pocket));
+     AirPocketOverlapScratch.Reset();
      LastAirPocketQueryEye=Eye;
      LastAirPocketQueryTime=Now;
     }
@@ -2016,6 +2018,9 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   }
  } else {
   NearbyAirPocketCandidates.Reset();
+  // Release unusually large scratch allocations when leaving underwater play.
+  if(AirPocketActorScratch.Max()>64)AirPocketActorScratch.Empty();
+  if(AirPocketOverlapScratch.Max()>128)AirPocketOverlapScratch.Empty();
   LastAirPocketQueryTime=-1.0;
  }
  if (bWaterSwimming) {
