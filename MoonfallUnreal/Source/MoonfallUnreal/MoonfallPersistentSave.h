@@ -67,6 +67,8 @@ public:
  UPROPERTY() int32 SageDiscoveryBits=0;
  // Optional campaign-only historical encounter bits; legacy saves are empty.
  UPROPERTY() int64 SageEncounterBits=0;
+ // Optional tagged historical victories; old saves have no divine defeats.
+ UPROPERTY() int32 DivineDefeatHistory=0;
  // Optional tagged variants; zero restores the original spell school unchanged.
  UPROPERTY() int32 LeftSageTechnique=0;
  UPROPERTY() int32 RightSageTechnique=0;
