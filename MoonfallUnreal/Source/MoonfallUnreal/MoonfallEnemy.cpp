@@ -1245,6 +1245,20 @@ void AMoonfallEnemy::NotifySwordHitReaction(int32 Angle,float AppliedDamage,bool
  OnDirectionalSwordReaction(Angle,AppliedDamage,bSecondary,bFinisher);
 }
 
+void AMoonfallEnemy::PublishEnemyContact(FName Outcome,FName AttackKind,float ActualDamage,FVector ImpactPoint)
+{
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
+     ||GetNetMode()==NM_DedicatedServer||ImpactPoint.ContainsNaN()||!HasLiveEncounterParent()
+     ||!FMath::IsFinite(Health)||Health<=0.f)return;
+ UWorld* const FeedbackWorld=GetWorld();
+ const TWeakObjectPtr<AMoonfallHeroPawn> Viewer=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ OnEnemyContactResolved(Outcome,AttackKind,ActualDamage,ImpactPoint);
+ if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!HasLiveEncounterParent()
+     ||!FMath::IsFinite(Health)||Health<=0.f||!Viewer.IsValid()
+     ||UGameplayStatics::GetPlayerPawn(this,0)!=Viewer.Get())return;
+ Viewer->TryPlayEnemyContactFeedback(Outcome,ImpactPoint);
+}
+
 void AMoonfallEnemy::TakeMeleeDamage(float Amount) {
  // Keep a single authoritative damage/defeat path while UE5 melee gains its
  // own hit detection, stamina cost and directional animation hook.
@@ -2035,12 +2049,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       if (bParried) ApplyPostureDamage(ParryPostureDamage);
       else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))OnEnemyAttack();
       if(CanPublishAquaticContact()&&GetNetMode()!=NM_DedicatedServer&&!Target.ContainsNaN())
-       OnEnemyContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),
+       PublishEnemyContact(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),
            FName(TEXT("Aquatic")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,Target);
      } else if(CanPublishAquaticContact()&&GetNetMode()!=NM_DedicatedServer&&!Position.ContainsNaN()) {
       // Only a resolved out-of-envelope move is a miss. Losing sight
       // earlier cancels the windup and does not publish an impact.
-      OnEnemyContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(
+      PublishEnemyContact(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(
           MoonfallAttackOutcome::UnreachedOutcome(false,false)))),FName(TEXT("Aquatic")),0.f,Position);
      }
      return;
@@ -2605,12 +2619,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      if(!CanContinueResolvedAttack())return;
     }
     if(GetNetMode()!=NM_DedicatedServer&&!HeroPosition.ContainsNaN()){
-     OnEnemyContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),
+     PublishEnemyContact(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),
          FName(TEXT("Melee")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,HeroPosition);
      if(!CanContinueResolvedAttack())return;
     }
    } else if(CanContinueResolvedAttack()&&GetNetMode()!=NM_DedicatedServer&&!SightHit.ImpactPoint.ContainsNaN()) {
-    OnEnemyContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(
+    PublishEnemyContact(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(
         MoonfallAttackOutcome::UnreachedOutcome(true,true)))),FName(TEXT("Melee")),0.f,SightHit.ImpactPoint);
     if(!CanContinueResolvedAttack())return;
    }
@@ -2618,7 +2632,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Miss feedback belongs at the attacker, never at a distant target.
    const FVector MissOrigin=GetActorLocation();
    if(!MissOrigin.ContainsNaN()){
-    OnEnemyContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(
+    PublishEnemyContact(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(
         MoonfallAttackOutcome::UnreachedOutcome(false,false)))),FName(TEXT("Melee")),0.f,MissOrigin);
     if(!CanContinueResolvedAttack())return;
    }
