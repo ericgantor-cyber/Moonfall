@@ -2612,7 +2612,7 @@ void AMoonfallCombatHUD::DrawHUD()
         NextUnlock>Hero->GetRunecraftingRecipeRankLimit()?FString::Printf(TEXT("Find rank recipe | Dungeon treasure (%d/9)"),Hero->GetRunecraftingRecipeRankLimit()-1):
         FString::Printf(TEXT("Recipes %d/%d | R%d in %d crafts"),Unlocked,RuneCount-1,NextUnlock,Hero->GetCraftsUntilJewelcraftingRank(NextUnlock))):
         FString::Printf(TEXT("Recipes %d/%d unlocked"),Unlocked,RuneCount-1);
-    DrawText(Hero->bRuneFormulaMode?(Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+1?
+    DrawText(Hero->bRuneFormulaMode?(!Formula.Valid()?FString(TEXT("No learned recipe selected")):Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+1?
       FString::Printf(TEXT("Learned treasure | %s"),*Hero->GetRuneFormulaDiscoveryLabel(Hero->RuneFormulaId)):Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount?
       FString::Printf(TEXT("Formula #%d | SMART"),Hero->RuneFormulaId+1):
       FString::Printf(TEXT("Formula #%d | %s"),Hero->RuneFormulaId+1,
