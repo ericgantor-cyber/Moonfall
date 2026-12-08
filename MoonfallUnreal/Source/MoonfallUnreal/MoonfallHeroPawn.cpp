@@ -7289,6 +7289,14 @@ void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pendin
  if(!bReduceMotion&&GetMesh()){
   if(UAnimInstance* Anim=GetMesh()->GetAnimInstance()){
    UAnimMontage* Montage=nullptr;
+   float PlaybackRate=0.f;
+   bool bWeaponTake=false;
+   const auto TryTake=[&](UAnimMontage* Candidate,bool bWeapon){
+    if(IsValid(Montage)||!IsValid(Candidate))return;
+    const float Rate=MoonfallOmniattack::ExecutionMontageRate(Candidate->GetPlayLength(),Candidate->RateScale,NativeFinisherDuration);
+    if(Rate<=0.f)return;
+    Montage=Candidate;PlaybackRate=Rate;bWeaponTake=bWeapon;
+   };
    const int32 VariantSlot=MoonfallOmniattack::ExecutionVariantSlot(NativeFinisherWeapon,NativeFinisherStyle);
    static_assert(UE_ARRAY_COUNT(ExecutionAlternateNext)==MoonfallOmniattack::ExecutionVariantCount,"Execution slot count");
    // Do not animate a weapon the hero has since put away.
@@ -7297,21 +7305,23 @@ void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pendin
        &&NativeFinisherWeapon==static_cast<int32>(GetEquippedWeaponMoveset())){
     if(const auto* Set=WeaponMontageSets.Find(static_cast<EMoonfallWeaponMoveset>(NativeFinisherWeapon))){
      const int32 Slot=NativeFinisherStyle-1;
-     if(ExecutionAlternateNext[VariantSlot]&&Set->AlternateExecutionMontages.Num()<=5
-         &&Set->AlternateExecutionMontages.IsValidIndex(Slot))
-      Montage=Set->AlternateExecutionMontages[Slot].Get();
-     if(!IsValid(Montage)&&Set->ExecutionMontages.Num()<=5&&Set->ExecutionMontages.IsValidIndex(NativeFinisherStyle-1))
-      Montage=Set->ExecutionMontages[Slot].Get();
+     UAnimMontage* Alternate=Set->AlternateExecutionMontages.Num()<=5&&Set->AlternateExecutionMontages.IsValidIndex(Slot)
+         ?Set->AlternateExecutionMontages[Slot].Get():nullptr;
+     UAnimMontage* Primary=Set->ExecutionMontages.Num()<=5&&Set->ExecutionMontages.IsValidIndex(Slot)
+         ?Set->ExecutionMontages[Slot].Get():nullptr;
+     if(ExecutionAlternateNext[VariantSlot])TryTake(Alternate,true);
+     TryTake(Primary,true);
+     TryTake(Alternate,true);
     }
    }
-   if(!IsValid(Montage)&&FinisherMontages.IsValidIndex(NativeFinisherStyle-1))
-    Montage=FinisherMontages[NativeFinisherStyle-1].Get();
+   if(FinisherMontages.IsValidIndex(NativeFinisherStyle-1))
+    TryTake(FinisherMontages[NativeFinisherStyle-1].Get(),false);
    if(IsValid(Montage)){
     ActiveExecutionMontage=Montage;
-    const float Played=Anim->Montage_Play(Montage,1.f);
+    const float Played=Anim->Montage_Play(Montage,PlaybackRate);
     if(!ContextLive())return;
-    if(Played<=0.f)ActiveExecutionMontage.Reset();
-    else if(VariantSlot>=0)ExecutionAlternateNext[VariantSlot]=!ExecutionAlternateNext[VariantSlot];
+    if(!FMath::IsFinite(Played)||Played<=0.f)ActiveExecutionMontage.Reset();
+    else if(bWeaponTake&&VariantSlot>=0)ExecutionAlternateNext[VariantSlot]=!ExecutionAlternateNext[VariantSlot];
    }
   }
  }
@@ -7381,15 +7391,17 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
   CancelExecutionPresentation();
   return;
  }
- if(bBlocked||bReduceMotion){
+ if(bBlocked||(bReduceMotion&&ActiveExecutionMontage.IsValid())){
   TGuardValue<bool> CombatActionGuard(bResolvingCombatAction,true);
-  ++ExecutionPresentationEpoch;
+  const uint32 StopEpoch=++ExecutionPresentationEpoch;
+  const TWeakObjectPtr<UWorld> StopWorld=GetWorld();
   const TWeakObjectPtr<UAnimMontage> MontageToStop=ActiveExecutionMontage;
   ActiveExecutionMontage.Reset();
   if(UAnimMontage* Montage=MontageToStop.Get())
    if(GetMesh())if(UAnimInstance* Anim=GetMesh()->GetAnimInstance())
     if(Anim->Montage_IsPlaying(Montage))Anim->Montage_Stop(0.08f,Montage);
-  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+  if(!IsValid(this)||IsActorBeingDestroyed()||!StopWorld.IsValid()||GetWorld()!=StopWorld.Get()
+      ||StopEpoch!=ExecutionPresentationEpoch)return;
  }
  if(bBlocked){
   // Move the queue out before callbacks; never replay it on menu close.
@@ -7403,6 +7415,20 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
   if(IsValid(FinisherSlashB))FinisherSlashB->SetHiddenInGame(true);
   if(IsValid(FinisherFlash))FinisherFlash->SetVisibility(false);
   return;
+ }
+ // Retire the previous authored take before starting another, even if its
+ // blend or asset timing outlasted the bounded native presentation clock.
+ if((!FMath::IsFinite(Age)||Age<0.f||Age>=Duration)&&ActiveExecutionMontage.IsValid()){
+  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction,true);
+  const uint32 RetireEpoch=ExecutionPresentationEpoch;
+  const TWeakObjectPtr<UWorld> RetireWorld=GetWorld();
+  const TWeakObjectPtr<UAnimMontage> RetiredMontage=ActiveExecutionMontage;
+  ActiveExecutionMontage.Reset();
+  if(UAnimMontage* Montage=RetiredMontage.Get())
+   if(GetMesh())if(UAnimInstance* Anim=GetMesh()->GetAnimInstance())
+    if(Anim->Montage_IsPlaying(Montage))Anim->Montage_Stop(0.08f,Montage);
+  if(!IsValid(this)||IsActorBeingDestroyed()||!RetireWorld.IsValid()||GetWorld()!=RetireWorld.Get()
+      ||RetireEpoch!=ExecutionPresentationEpoch||IsFinisherPresentationBlocked())return;
  }
  // Discard stale presentations rather than yanking the player toward old kills.
  while(Age>=Duration&&PendingFinishers.Num()>0){
