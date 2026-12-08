@@ -1521,6 +1521,12 @@ bool AMoonfallEnemy::TryClaimFinisherReward()
  return true;
 }
 
+void AMoonfallEnemy::SetFinisherDefeatWeapon(int32 WeaponStyle)
+{
+ if(DefeatAnimationStartedAt>=0.f||!FMath::IsFinite(Health)||Health>0.f)return;
+ DefeatExecutionWeapon=WeaponStyle>=0&&WeaponStyle<MoonfallOmniattack::WeaponStyleCount?WeaponStyle:INDEX_NONE;
+}
+
 void AMoonfallEnemy::BeginFinisherDefeat(int32 Style)
 {
  if (Health > 0.f || !GetWorld() || DefeatAnimationStartedAt >= 0.f) return;
@@ -1561,11 +1567,10 @@ void AMoonfallEnemy::TickDefeatAnimation(float DeltaSeconds)
   SetActorTickEnabled(false);
   return;
  }
- const float T=FMath::Clamp(Age/0.95f,0.f,1.f);
- const auto Motion=MoonfallOmniattack::ExecutionMotion(DefeatAnimationStyle,-1,bBoss,false);
- const float Flinch=FMath::Sin(FMath::Clamp(T/0.30f,0.f,1.f)*PI);
- const float FallT=FMath::Clamp((T-0.20f)/0.80f,0.f,1.f);
- const float Ease=FallT*FallT*(3.f-2.f*FallT);
+ const auto Motion=MoonfallOmniattack::ExecutionMotion(DefeatAnimationStyle,DefeatExecutionWeapon,bBoss,false);
+ const float Impact=MoonfallOmniattack::ExecutionImpactSeconds(DefeatAnimationStyle,DefeatExecutionWeapon,bBoss);
+ const float Flinch=MoonfallOmniattack::ExecutionContact(Age,Impact,0.14f);
+ const float Ease=MoonfallOmniattack::ExecutionCollapse(Age,Impact,0.95f);
  const float Sign=DefeatAnimationStyle==1||DefeatAnimationStyle==3?-1.f:1.f;
  // Keep authored body scale and actor/loot position unchanged. Small local
  // recoil and a controlled collapse replace the old airborne shrink/spin.
@@ -1578,6 +1583,7 @@ void AMoonfallEnemy::TickDefeatAnimation(float DeltaSeconds)
  Body->SetRelativeRotation(Pose);
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsValid(Body))return;
  Body->SetRelativeLocation(DefeatBodyLocation+Offset);
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&Age>=0.95f)SetActorTickEnabled(false);
  // Actor is removed by the 1.25-second lifespan, with collisions already off.
 }
 
