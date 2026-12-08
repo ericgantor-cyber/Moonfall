@@ -160,6 +160,26 @@ namespace MoonfallProfessionProgress
  constexpr int NextMasteryRank(int Rank){
   return Rank<1||Rank>=MaxRank?0:Rank<4?4:Rank<7?7:10;
  }
+ // Unified display-only roadmap for the seven expedition professions and
+ // Runecrafting (five successful crafts per rank). No new XP or save fields.
+ struct FMasteryRoadmap {
+  bool Valid=false;
+  int CurrentRank=1,TargetRank=0,ActionsLeft=0,FoliosLeft=0,BankedRanks=0;
+ };
+ constexpr FMasteryRoadmap MasteryRoadmap(int Actions,int Step,int RankLimit){
+  if(Actions<0||Step<3||Step>5||RankLimit<1||RankLimit>MaxRank)return {};
+  const int Earned=Actions/Step>=MaxRank-1?MaxRank:1+Actions/Step;
+  const int Current=Earned<RankLimit?Earned:RankLimit;
+  const int Target=NextMasteryRank(Current);
+  const int Required=Target>0?(Target-1)*Step:0;
+  return {true,Current,Target,Required>Actions?Required-Actions:0,
+   Target>RankLimit?Target-RankLimit:0,Earned-Current};
+ }
+ static_assert(MasteryRoadmap(15,5,1).TargetRank==4);
+ static_assert(MasteryRoadmap(15,5,1).BankedRanks==3);
+ static_assert(MasteryRoadmap(15,5,1).FoliosLeft==3);
+ static_assert(MasteryRoadmap(15,5,1).ActionsLeft==0);
+ static_assert(MasteryRoadmap(45,5,10).TargetRank==0);
  constexpr FRankPlan PlanNextMastery(int Id,int Actions,int Found){
   if(Id<0||Id>=TrackCount||Actions<0||Found<0)return {};
   return PlanRank(Id,Actions,Found,NextMasteryRank(Progress(Id,Actions,Found).Rank));
