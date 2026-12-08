@@ -7274,7 +7274,9 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
  const int32 ChainStep = (FinisherSequenceCount - 1) % 5 + 1;
  const bool bContextual = IsValid(DefeatedEnemy) && ContextualFinisherTarget.Get()==DefeatedEnemy
      && ContextualFinisherStyle>=1 && ContextualFinisherStyle<=5;
- const int32 Style = bContextual ? ContextualFinisherStyle : ChainStep;
+ const int32 PeriodicSchool=DefeatedEnemy->GetPeriodicExecutionSchool();
+ const int32 PeriodicStyle=MoonfallOmniattack::SpellExecutionStyle(PeriodicSchool,bBossKill);
+ const int32 Style = bContextual ? ContextualFinisherStyle : (PeriodicStyle>0?PeriodicStyle:ChainStep);
  // Every confirmed kill contributes capped momentum, independent of queued
  // visual playback. Boss and shatter kills earn stronger resource rewards.
  const float KillRewardScale = bBossKill ? 2.f : (bShatterKill ? 1.5f : 1.f);
@@ -7295,8 +7297,8 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
  Pending.Style = Style;
  Pending.ChainStep = ChainStep;
  Pending.WeaponStyle = bContextual?ContextualFinisherWeapon:INDEX_NONE;
- Pending.School = bContextual?ContextualFinisherSchool:INDEX_NONE;
- Pending.bSecondary = bContextual&&bContextualFinisherSecondary;
+ Pending.School = bContextual?ContextualFinisherSchool:(PeriodicStyle>0?PeriodicSchool:INDEX_NONE);
+ Pending.bSecondary = bContextual?bContextualFinisherSecondary:PeriodicStyle>0;
  Pending.WeaponCode = bContextual?ContextualFinisherWeaponCode:INDEX_NONE;
  Pending.WeaponInstance = bContextual?ContextualFinisherWeaponInstance:0;
  Pending.Enemy = DefeatedEnemy;
