@@ -47,6 +47,61 @@ inline constexpr FamilyBond BondFor(FamilyState S,bool Mourning){
  if(S.Standing>=15&&S.Trust>=50)return FamilyBond::Close;
  return FamilyBond::Kin;
 }
+// Political accord and personal loyalty can diverge. Events require a
+// fitting agenda and pre-existing trust, rather than inventing a feud.
+enum class FamilyEvent { Ordinary, Rivalry, Betrayal, Reconciliation, Solidarity, Grief };
+inline constexpr FamilyEvent SelectFamilyEvent(FamilyState S,Topic T,int Round,int PairId,bool NewLoss){
+ if(Round<0||PairId<0||PairId>=6)return FamilyEvent::Ordinary;
+ if(NewLoss||T==Topic::Remembrance)return FamilyEvent::Grief;
+ const int Slot=(Round%6+PairId)%6;
+ if(T==Topic::Dispute){
+  if(S.Trust>=60&&S.Standing>=15&&Slot==0)return FamilyEvent::Betrayal;
+  if(S.Standing<=-10||S.Trust<20)return FamilyEvent::Rivalry;
+ }
+ if(T==Topic::Accord){
+  if((S.Standing<0||S.Trust<35)&&Slot%2==0)return FamilyEvent::Reconciliation;
+  if(S.Trust>=65&&S.Standing>=25)return FamilyEvent::Solidarity;
+ }
+ return FamilyEvent::Ordinary;
+}
+inline constexpr FamilyState ResolveFamilyEvent(FamilyState Old,Topic T,FamilyEvent E){
+ const auto S=AdvanceFamily(Old,T);
+ int StandingDelta=0,TrustDelta=0;
+ switch(E){
+ case FamilyEvent::Betrayal: StandingDelta=-20;TrustDelta=-30;break;
+ case FamilyEvent::Rivalry: StandingDelta=-3;break;
+ case FamilyEvent::Reconciliation: StandingDelta=8;TrustDelta=10;break;
+ case FamilyEvent::Solidarity: TrustDelta=4;break;
+ case FamilyEvent::Grief: return AdvanceFamily(Old,Topic::Remembrance);
+ default:break;
+ }
+ return {ClampFamily(S.Standing+StandingDelta,-100,100),ClampFamily(S.Trust+TrustDelta,0,100)};
+}
+inline constexpr const char* EventName(FamilyEvent E){
+ return E==FamilyEvent::Rivalry?"Family rivalry":E==FamilyEvent::Betrayal?"Broken promise":
+ E==FamilyEvent::Reconciliation?"Reconciliation":E==FamilyEvent::Solidarity?"Family solidarity":
+ E==FamilyEvent::Grief?"Remembrance":"";
+}
+inline constexpr const char* EventOpening(God G,FamilyEvent E){
+ if(!IsKnownGod(G))return "";
+ switch(E){
+ case FamilyEvent::Betrayal:return G==God::Dom?"I will not honor our pact at this cost.":G==God::Z?"I withdraw the protection I promised.":G==God::Nyra?"I cannot keep the promise I made you.":"The oath we made can no longer stand.";
+ case FamilyEvent::Rivalry:return G==God::Dom?"I will not yield my throne to family.":G==God::Z?"The void is not yours to govern.":G==God::Nyra?"Do not challenge my claim to the eclipse.":"You cannot dictate the laws of death.";
+ case FamilyEvent::Reconciliation:return G==God::Dom?"I will hear your grievances.":G==God::Z?"We have been divided long enough.":G==God::Nyra?"Can we repair the harm between us?":"Even old wounds deserve a chance to heal.";
+ case FamilyEvent::Solidarity:return G==God::Dom?"My kingdom will stand with our family.":G==God::Z?"Our kin will not face the darkness alone.":G==God::Nyra?"I will stand beside our family.":"I will keep faith with our kin.";
+ default:return "";
+ }
+}
+inline constexpr const char* EventReply(God G,FamilyEvent E){
+ if(!IsKnownGod(G))return "";
+ switch(E){
+ case FamilyEvent::Betrayal:return G==God::Dom?"I will remember this broken oath.":G==God::Z?"Trust will not return easily.":G==God::Nyra?"You have wounded our family.":"Promises have consequences.";
+ case FamilyEvent::Rivalry:return G==God::Dom?"Then defend your claim.":G==God::Z?"I answer to no throne.":G==God::Nyra?"Our blood does not grant you authority.":"I will not surrender my duty.";
+ case FamilyEvent::Reconciliation:return G==God::Dom?"Words first. Then deeds.":G==God::Z?"Let us begin with the truth.":G==God::Nyra?"We can try, if we both mean it.":"Trust must be earned again.";
+ case FamilyEvent::Solidarity:return G==God::Dom?"Our family has my word.":G==God::Z?"And mine.":G==God::Nyra?"We will face it together.":"I honor that commitment.";
+ default:return "";
+ }
+}
 inline constexpr const char* FamilyName(FamilyBond B){
  return B==FamilyBond::Estranged?"Estranged family":B==FamilyBond::Strained?"Strained family":
  B==FamilyBond::Close?"Close family":B==FamilyBond::Devoted?"Devoted family":B==FamilyBond::Mourning?"Family in mourning":"Family";
