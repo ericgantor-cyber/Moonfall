@@ -3428,40 +3428,49 @@ void AMoonfallHeroPawn::RefreshAirPocketGuide()
  GuidedAirPocket.Reset();
  const auto* Volume=GetPhysicsVolume();
  const FVector Eye=GetPawnViewLocation();
- if (!IsValid(Volume) || !Volume->bWaterVolume || Eye.ContainsNaN()) return;
+ if (!IsValid(Volume) || Volume->IsActorBeingDestroyed() || Volume->GetWorld()!=World
+     || !Volume->bWaterVolume || Eye.ContainsNaN()) return;
  const FBox Bounds=Volume->GetComponentsBoundingBox(true);
- if (!Bounds.IsValid || !Bounds.IsInsideOrOn(Eye)) return;
- TArray<FOverlapResult> Hits;
+ if (!Bounds.IsValid || Bounds.Min.ContainsNaN() || Bounds.Max.ContainsNaN() || !Bounds.IsInsideOrOn(Eye)) return;
+ // The containment query has already released its results before this guide runs.
+ // Reuse capacity without retaining collision hits between calls.
+ AirPocketOverlapScratch.Reset();
  FCollisionObjectQueryParams Objects;
  Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallAirGuide),false,this);
- World->OverlapMultiByObjectType(Hits,Eye,FQuat::Identity,Objects,FCollisionShape::MakeSphere(1200.f),Params);
+ World->OverlapMultiByObjectType(AirPocketOverlapScratch,Eye,FQuat::Identity,Objects,FCollisionShape::MakeSphere(1200.f),Params);
  struct FGuideCandidate {
-  AMoonfallAirPocket* Pocket;
+  TWeakObjectPtr<AMoonfallAirPocket> Pocket;
   FVector Center;
   double EdgeDistance;
  };
- TArray<FGuideCandidate> Candidates;
+ TArray<FGuideCandidate,TInlineAllocator<8>> Candidates;
  TSet<AMoonfallAirPocket*> Seen;
- for (const FOverlapResult& Hit:Hits) {
+ for (const FOverlapResult& Hit:AirPocketOverlapScratch) {
   auto* Pocket=Cast<AMoonfallAirPocket>(Hit.GetActor());
   FVector Center; float Radius=0.f;
-  if (!IsValid(Pocket) || Seen.Contains(Pocket)
+  if (!IsValid(Pocket) || Pocket->IsActorBeingDestroyed() || Pocket->GetWorld()!=World || Seen.Contains(Pocket)
       || !Pocket->GetBreathingSphere(Center,Radius) || !Bounds.IsInsideOrOn(Center)) continue;
   Seen.Add(Pocket);
   const double Edge=MoonfallWaterRules::GuideEdgeDistance(FVector::Dist(Eye,Center),Radius);
-  if (Edge>=0.0) Candidates.Add({Pocket,Center,MoonfallWaterRules::GuidePriority(Edge,Pocket==PreviousGuide)});
+  if (Edge>=0.0) Candidates.Add({TWeakObjectPtr<AMoonfallAirPocket>(Pocket),Center,MoonfallWaterRules::GuidePriority(Edge,Pocket==PreviousGuide)});
  }
+ AirPocketOverlapScratch.Reset();
  Candidates.Sort([](const FGuideCandidate& A,const FGuideCandidate& B) {
   return A.EdgeDistance<B.EdgeDistance;
  });
  // Try the closest eight candidates, not just the closest obstructed one.
  for (int32 I=0;I<FMath::Min(Candidates.Num(),8);++I) {
   const auto& Candidate=Candidates[I];
+  if (!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World||GetPhysicsVolume()!=Volume) return;
+  auto* Pocket=Candidate.Pocket.Get();
+  if (!IsValid(Pocket)||Pocket->IsActorBeingDestroyed()||Pocket->GetWorld()!=World) continue;
   FCollisionQueryParams SightParams(SCENE_QUERY_STAT(MoonfallAirGuideSight),false,this);
-  SightParams.AddIgnoredActor(Candidate.Pocket);
+  SightParams.AddIgnoredActor(Pocket);
   FHitResult Hit;
   if (!World->LineTraceSingleByChannel(Hit,Eye,Candidate.Center,ECC_Visibility,SightParams)) {
+   if (!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World||GetPhysicsVolume()!=Volume) return;
+   if (!Candidate.Pocket.IsValid()||Pocket->IsActorBeingDestroyed()||Pocket->GetWorld()!=World) continue;
    GuidedAirPocket=Candidate.Pocket;
    break;
   }
