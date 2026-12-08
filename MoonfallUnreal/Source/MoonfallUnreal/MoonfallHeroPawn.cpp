@@ -12250,7 +12250,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    const int32 Id=Preview->NextRegionalContract();
    const bool bDelivered=!IsRecentlyInCombatForAmbientAI()&&Preview->DeliverRegionalContract(Id);
    ResidentFeedbackMessage=bDelivered?FString::Printf(TEXT("Delivered to %s: +1 breath tonic."),UTF8_TO_TCHAR(MoonfallNorth::Zones[Id].Name)):
-     FString(TEXT("Need regional discovery, fish, kelp, mineral and tonic space."));
+     IsRecentlyInCombatForAmbientAI()?FString(TEXT("Cannot deliver in combat")):Preview->GetRegionalDeliveryGuidance();
    ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
    return bDelivered;
   }
