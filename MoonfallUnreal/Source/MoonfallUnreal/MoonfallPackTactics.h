@@ -22,7 +22,13 @@ constexpr FRangedSpacing RangedSpacing(bool Caster){
  return Caster?FRangedSpacing{230.f,335.f,470.f,75.f,1.15f}
               :FRangedSpacing{320.f,435.f,550.f,55.f,0.95f};
 }
-inline int RangedRepositionMode(double Distance,bool Caster=false){
+// Keep the established generic policy for callers without a committed role.
+// Live enemy AI explicitly selects the new archer/caster overload.
+inline int RangedRepositionMode(double Distance){
+ if(!std::isfinite(Distance)||Distance<0.0)return 0;
+ return Distance<280.0?-1:Distance>RangedAttackRange?1:0;
+}
+inline int RangedRepositionMode(double Distance,bool Caster){
  if(!std::isfinite(Distance)||Distance<0.0)return 0;
  const auto S=RangedSpacing(Caster);
  return Distance<S.Retreat?-1:Distance>S.Attack?1:0;
