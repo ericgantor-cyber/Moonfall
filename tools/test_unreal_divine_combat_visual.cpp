@@ -293,6 +293,16 @@ int main(){
   assert(V>=-100&&V<=100);
   for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom})assert(MoonfallCouncil::Opening(G,Topic)[0]&&MoonfallCouncil::Reply(G,Topic)[0]);
  }
+ for(int Stage=0;Stage<=4;++Stage)for(int Warmth=-10;Warmth<=110;Warmth+=10)
+ for(int Score=-100;Score<=100;Score+=10)for(int Flags=0;Flags<16;++Flags)
+ for(int T=0;T<4;++T){
+  using namespace MoonfallCouncil;
+  const bool Present=Flags&1, Eligible=Flags&2, A=Flags&4, B=Flags&8;
+  const auto Next=AdvanceAffection({static_cast<Bond>(Stage),Warmth},Score,static_cast<Topic>(T),Present,Eligible,A,B);
+  assert(Next.Warmth>=0&&Next.Warmth<=100);
+  if(!Present)assert(Next.Stage==Bond::None&&Next.Warmth==0);
+  if(!Present||!Eligible||!A||!B)assert(!IsRomantic(Next.Stage));
+ }
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
