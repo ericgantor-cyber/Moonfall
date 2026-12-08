@@ -592,6 +592,24 @@ static void TestBossBasicVariety(){
     assert(RecoveryExtension(.5f,true,2)==1.f);
     assert(RecoveryExtension(.5f,true,5)==1.10f);
     assert(RecoveryExtension(std::numeric_limits<float>::quiet_NaN(),true,0)==0.f);
+    for(int Opener=0;Opener<=5;++Opener)
+      for(int Current=0;Current<=5;++Current)
+        for(int Hit=0;Hit<=1;++Hit)
+          for(int Posture=0;Posture<=1;++Posture)
+            for(int Windup=0;Windup<=1;++Windup)
+              for(int Transition=0;Transition<=1;++Transition)
+                assert(CanContinueCombo(Opener,Current,10.f,Hit?11.f:10.f,
+                    Posture?11.f:10.f,Windup?11.f:-1.f,Transition?11.f:10.f)==
+                    (Opener>=2&&Opener<=4&&Opener==Current&&!Hit&&!Posture&&!Windup&&!Transition));
+    const float Invalid=std::numeric_limits<float>::quiet_NaN();
+    const float Infinite=std::numeric_limits<float>::infinity();
+    assert(!CanContinueCombo(2,2,Invalid,0.f,0.f,-1.f,0.f));
+    assert(!CanContinueCombo(2,2,10.f,Invalid,0.f,-1.f,0.f));
+    assert(!CanContinueCombo(2,2,10.f,0.f,Invalid,-1.f,0.f));
+    assert(!CanContinueCombo(2,2,10.f,0.f,0.f,Infinite,0.f));
+    assert(!CanContinueCombo(2,2,10.f,0.f,0.f,-1.f,Invalid));
+    assert(!CanContinueCombo(2,2,-1.f,-2.f,-2.f,-1.f,-2.f));
+    assert(!CanContinueCombo(2,2,10.f,0.f,0.f,0.f,0.f));
     std::printf("Boss basic attack variety: %u scenario checks passed (not native gameplay).\n",Cases);
 }
 // Check personality multipliers and resulting swept-step budgets.

@@ -5849,7 +5849,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_directional_melee_uses_locked_windup_facing(self):
         self.assertIn("FVector LockedAttackDirection = FVector::ZeroVector;", self.enemy_h)
-        self.assertEqual(self.enemy_cpp.count("LockedAttackDirection = Difference.GetSafeNormal2D();"), 2)
+        self.assertEqual(self.enemy_cpp.count("LockedAttackDirection = Difference.GetSafeNormal2D();"), 1)
+        self.assertEqual(self.enemy_cpp.count("LockedAttackDirection = FollowUpDifference.GetSafeNormal2D();"), 1)
+        continuation = self.enemy_cpp.split("// Synchronous damage/presentation callbacks can replace the player,", 1)[1].split("// Keep the enemy committed to a telegraphed strike", 1)[0]
+        for token in ("!HasLiveEncounterParent()", "Hero->GetWorld()!=GetWorld()", "!Hero->IsPlayerControlled()",
+                      "UGameplayStatics::GetPlayerPawn(this,0)!=Hero", "CachedHero.Get()!=Hero",
+                      "GetWorld()->IsPaused()", "CanContinueCombo(ResolvedOpenerPhase,BossPhase,Now",
+                      "HitReactionEndsAt,PostureBrokenUntil,WindupEndsAt,BossPhaseMessageUntil"):
+            self.assertIn(token, continuation)
+        followup = continuation.split("// The follow-up has its own tell and can be dodged or interrupted.", 1)[1].split("} else {", 1)[0]
+        self.assertIn("const FVector FollowUpDifference = Hero->GetActorLocation() - GetActorLocation();", followup)
+        invalid = followup.split("if (FollowUpDifference.ContainsNaN())", 1)[1].split("}", 1)[0]
+        for reset in ("bComboSecondHitPending = false;", "bComboSecondHitActive = false;", "return;"):
+            self.assertIn(reset, invalid)
+        self.assertLess(continuation.index("CanContinueCombo("), continuation.index("LockedAttackDirection = FollowUpDifference.GetSafeNormal2D();"))
+        self.assertLess(followup.index("FollowUpDifference.ContainsNaN()"), followup.index("LockedAttackDirection = FollowUpDifference.GetSafeNormal2D();"))
+        self.assertLess(followup.index("LockedAttackDirection = FollowUpDifference.GetSafeNormal2D();"), followup.index("BossWarningEndTime = WindupEndsAt;"))
         self.assertIn("const bool bSpinningSweep = bBoss && BossSpecialMove == 4;", self.enemy_cpp)
         self.assertIn("const bool bWithinAttackArc", self.enemy_cpp)
         self.assertIn("bWithinAttackArc && Distance <= AttackRange * CurrentAttackRangeMultiplier;", self.enemy_cpp)
