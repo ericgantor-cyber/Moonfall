@@ -2157,8 +2157,34 @@ int main() {
         for(double Bad:{std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity(),-std::numeric_limits<double>::infinity()}){
             Corrupt.ReadyAt[0]=Bad;
             assert(!Corrupt.Ready(0,10)&&!Corrupt.Collect(0,0,10));
-            assert(Corrupt.RemainingCooldown(0,10)==0);
+            assert(Corrupt.RemainingCooldown(0,10)==-1);
         }
+    }
+    // The restore timer distinguishes ready, cooling and invalid nodes.
+    {
+        FCollection Nodes{};
+        assert(Nodes.RemainingCooldown(0,0)==0);
+        assert(Nodes.RemainingCooldown(-1,0)<0);
+        assert(Nodes.RemainingCooldown(0,-1)<0);
+        assert(Nodes.Collect(0,0,10,36,true,36,true,true));
+        assert(Nodes.RemainingCooldown(0,10)==30);
+        assert(Nodes.RemainingCooldown(0,39.999)>0);
+        assert(Nodes.RemainingCooldown(0,40)==0);
+        Nodes.ReadyAt[0]=-1;
+        assert(Nodes.RemainingCooldown(0,40)<0);
+        Nodes.ReadyAt[0]=0;
+        Nodes.Harvested[0]=MaxMaterialPerType;
+        assert(Nodes.RemainingCooldown(0,40)<0);
+        Nodes.Harvested[0]=0;
+        Nodes.Harvested[1]=-1;
+        assert(Nodes.RemainingCooldown(0,40)<0);
+        // At 2^58 the 90s guard advances, but the 30s mastered
+        // interval rounds to the same double and must not award a harvest.
+        FCollection HugeClock{};
+        const double Huge=std::ldexp(1.0,58);
+        assert(HugeClock.Ready(0,Huge));
+        assert(!HugeClock.Collect(0,0,Huge,36,true,36,true,true));
+        assert(HugeClock.Materials()==0&&HugeClock.ReadyAt[0]==0);
     }
     assert(!CanCollect(4,false,false,true));
     assert(!Invalid.Catch(3,0) && !Invalid.Catch(0,100));
