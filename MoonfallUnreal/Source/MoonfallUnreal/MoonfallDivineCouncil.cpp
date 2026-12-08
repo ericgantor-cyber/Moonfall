@@ -91,14 +91,19 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
   const Pair P=Pairs[Index];const Topic T=bNewLoss&&History?Topic::Remembrance:Agenda(Round,Index,History,Hero->GetMoralityAlignment());
   const FamilyState BeforeState=UnpackFamily(Hero->GetDivineFamilyRecord(Index));
   const FamilyBond Before=BondFor(BeforeState,false);
-  const FamilyState AfterState=AdvanceFamily(BeforeState,T);
+  const FamilyEvent Event=SelectFamilyEvent(BeforeState,T,Round,Index,bNewLoss&&History!=0);
+  const FamilyState AfterState=ResolveFamilyEvent(BeforeState,T,Event);
   if(!Hero->SetDivineFamilyRecord(this,Index,PackFamily(AfterState)))return;
   const FamilyBond After=BondFor(AfterState,false);
-  const char* PersonalOpening=FamilyOpening(Before,After);
-  const char* PersonalReply=FamilyReply(Before,After);
+  // The actual event must be spoken instead of being hidden by a bond change.
+  const char* EventLine=EventOpening(P.A,Event);
+  const char* EventResponse=EventReply(P.B,Event);
+  const char* PersonalOpening=EventLine[0]?EventLine:FamilyOpening(Before,After);
+  const char* PersonalReply=EventResponse[0]?EventResponse:FamilyReply(Before,After);
   CurrentStanding=FText::FromString(FString::Printf(TEXT("%s / %s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(Standing(AfterState.Standing))));
   CurrentExchange=FText::FromString(FString::Printf(TEXT("%s: %s\n%s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(PersonalOpening[0]?PersonalOpening:Opening(P.A,T)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(PersonalReply[0]?PersonalReply:Reply(P.B,T))));
   CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+GetPersonalBond(static_cast<int>(P.A),static_cast<int>(P.B)).ToString());
+  if(EventName(Event)[0])CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+UTF8_TO_TCHAR(EventName(Event)));
   const bool bWrapped=Index<NextIndex||Index==5;NextIndex=(Index+1)%6;if(bWrapped)Round=(Round+1)%12;
  }
  if(IsValid(CouncilText))CouncilText->SetText(FText::FromString(FString(TEXT("DIVINE COUNCIL\n"))+CurrentExchange.ToString()+TEXT("\n")+CurrentStanding.ToString()));
