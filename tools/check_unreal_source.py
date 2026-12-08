@@ -4333,6 +4333,24 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                         update.index("StartFinisherPresentation(Pending)"))
         self.assertNotIn("SHATTER KO", self.hud)
 
+    def test_dodge_execution_is_attacker_bound_and_single_use(self):
+        attack = self.hero_cpp.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertIn("DodgeExecutionTarget.Get()==Enemy", attack)
+        self.assertIn("MoonfallOmniattack::DodgeExecution(BaseExecution,bDodgeExecution", attack)
+        self.assertLess(attack.index("Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage("),
+                        attack.index("if(bConnected&&bDodgeExecution)"))
+        self.assertIn("DodgeExecutionTarget.Reset();", attack)
+        opening = self.hero_cpp.split("void AMoonfallHeroPawn::RegisterDodgeExecutionOpening(", 1)[1].split(
+            "bool AMoonfallHeroPawn::ApplyMoonfallDodgeOnlyDamageFrom", 1)[0]
+        self.assertIn("LastPerfectDodgeRewardAt!=Now", opening)
+        self.assertIn("DodgeExecutionTarget=Attacker;", opening)
+        self.assertIn("DodgeExecutionUntil=Now+1.25f;", opening)
+        self.assertIn("Attacker->bBoss", opening)
+        self.assertIn('if (bPerfectDodge) {\n     Hero->RegisterDodgeExecutionOpening(this);', self.enemy_cpp)
+        self.assertIn("AlternateExecutionMontages.IsValidIndex(Slot)", self.hero_cpp)
+        self.assertIn("TArray<TObjectPtr<UAnimMontage>> AlternateExecutionMontages;", self.hero_h)
+
     def test_contextual_execution_replay_and_accessibility(self):
         register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split(
             "void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[0]
