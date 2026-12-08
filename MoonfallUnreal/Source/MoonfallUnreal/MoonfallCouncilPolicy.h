@@ -77,6 +77,43 @@ inline constexpr FamilyState ResolveFamilyEvent(FamilyState Old,Topic T,FamilyEv
  }
  return {ClampFamily(S.Standing+StandingDelta,-100,100),ClampFamily(S.Trust+TrustDelta,0,100)};
 }
+// Historical state is separate from current trust: forgiveness does not erase history.
+struct FamilyMemory { int Betrayals=0, Repairs=0, Grudge=0; bool Oath=false; };
+inline constexpr int MaxFamilyMemory=2019999;
+inline constexpr bool ValidFamilyMemory(int V){return V>=0&&V<=MaxFamilyMemory;}
+inline constexpr int PackMemory(FamilyMemory M){
+ return (M.Oath?1010000:0)+ClampFamily(M.Grudge,0,100)*10000+
+  ClampFamily(M.Repairs,0,99)*100+ClampFamily(M.Betrayals,0,99);
+}
+inline constexpr FamilyMemory UnpackMemory(int V){
+ if(!ValidFamilyMemory(V))return {};
+ return {V%100,(V/100)%100,(V%1010000)/10000,V>=1010000};
+}
+inline constexpr FamilyEvent RememberedEvent(FamilyState S,FamilyMemory M,Topic T,int Round,int PairId,bool NewLoss){
+ auto E=SelectFamilyEvent(S,T,Round,PairId,NewLoss);
+ // A promise must actually have been made before it can be broken.
+ if(E==FamilyEvent::Betrayal&&!M.Oath)E=FamilyEvent::Ordinary;
+ if(NewLoss||T==Topic::Remembrance)return E;
+ if(T==Topic::Accord&&M.Grudge>=20&&Round>=0&&PairId>=0&&PairId<6)return FamilyEvent::Reconciliation;
+ if(T==Topic::Dispute&&M.Grudge>=35&&E==FamilyEvent::Ordinary)return FamilyEvent::Rivalry;
+ return E;
+}
+inline constexpr FamilyMemory RememberEvent(FamilyMemory M,FamilyEvent E){
+ if(E==FamilyEvent::Solidarity&&M.Grudge<20)M.Oath=true;
+ if(E==FamilyEvent::Betrayal&&M.Oath){
+  M.Oath=false;M.Betrayals=ClampFamily(M.Betrayals+1,0,99);M.Grudge=ClampFamily(M.Grudge+45,0,100);
+ }
+ if(E==FamilyEvent::Rivalry)M.Grudge=ClampFamily(M.Grudge+5,0,100);
+ if(E==FamilyEvent::Reconciliation){
+  if(M.Grudge>0)M.Repairs=ClampFamily(M.Repairs+1,0,99);
+  M.Grudge=ClampFamily(M.Grudge-25,0,100);
+ }
+ return M;
+}
+inline constexpr const char* MemorySummary(FamilyMemory M){
+ return M.Grudge>=35?"Unresolved grudge":M.Grudge>0?"Healing old wounds":M.Oath?"Family oath":
+ M.Betrayals>0?"Past betrayal remembered":"";
+}
 inline constexpr const char* EventName(FamilyEvent E){
  return E==FamilyEvent::Rivalry?"Family rivalry":E==FamilyEvent::Betrayal?"Broken promise":
  E==FamilyEvent::Reconciliation?"Reconciliation":E==FamilyEvent::Solidarity?"Family solidarity":
