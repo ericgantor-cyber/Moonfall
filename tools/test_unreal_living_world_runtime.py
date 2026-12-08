@@ -3464,7 +3464,7 @@ int main(){
         self.assertIn("InitialLifeSpan=3.5f;",projectile)
         self.assertIn("PrimaryActorTick.bCanEverTick=false;",projectile)
         self.assertIn("bSweepCollision=true;",projectile)
-        self.assertLess(projectile.index("bResolved=true;",projectile.index("void AMoonfallEnemyProjectile::ResolveHeroImpact")),projectile.index("Hero->ApplyMoonfallDamageFrom("))
+        self.assertLess(projectile.index("bResolved=true;",projectile.index("void AMoonfallEnemyProjectile::ResolveHeroImpact")),projectile.index("Hero->ApplyMoonfallDamageFromMeasured("))
 
     def test_ranged_shooter_revalidates_after_projectile_spawn_callbacks(self):
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
