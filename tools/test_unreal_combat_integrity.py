@@ -42,6 +42,21 @@ class CombatIntegrityTests(unittest.TestCase):
             "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsValid(Body))return;"))
         self.assertIn("Body->SetRelativeLocation(DefeatBodyLocation+Offset);", defeat)
 
+    def test_resolved_enemy_attack_revalidates_after_callbacks(self):
+        resolution = self.enemy.split("const auto CanContinueResolvedAttack=[&]()",1)[1].split(
+            "// Keep the enemy committed to a telegraphed strike",1)[0]
+        for token in ("ResolvedAttackWorld", "!ResolvedAttackWorld->IsPaused()", "HasLiveEncounterParent()",
+                      "BossPhase==ResolvedOpenerPhase", "WindupEndsAt<0.f", "Hero->IsPlayerControlled()",
+                      "CachedHero.Get()==Hero", "UGameplayStatics::GetPlayerPawn(this,0)==Hero"):
+            self.assertIn(token, resolution)
+        for call in ("Hero->TryRewardPerfectDodge();", "Hero->RegisterDodgeExecutionOpening(this);",
+                     "ApplyPostureDamage(DodgePressure);", "OnPerfectDodged(DodgePressure);",
+                     "Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation()));",
+                     "ApplyPostureDamage(FMath::Max(0.f, ParryPostureDamage));",
+                     "OnPerfectParried(ParryStaggerSeconds);", "OnEnemyAttack();"):
+            self.assertTrue(resolution.split(call,1)[1].lstrip().startswith(
+                "if(!CanContinueResolvedAttack())return;"), call)
+
     def test_injury_interrupts_buffer_only_for_actual_health_loss(self):
         damage = self.hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
             "void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[0]
