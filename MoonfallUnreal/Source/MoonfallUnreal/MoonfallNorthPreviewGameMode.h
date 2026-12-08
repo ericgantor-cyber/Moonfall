@@ -413,13 +413,17 @@ public:
  FString GetOceanBatchMasteryPreview(int32 Recipe,int32 Actions) const {
   using namespace MoonfallProfessionProgress;
   const int Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
-  if(Track<0||Actions<=0||Actions>MoonfallOceanCrafting::MaxBatchCrafts)return FString();
+  if(Track<0||Actions<0||Actions>MoonfallOceanCrafting::MaxBatchCrafts)return FString();
   const auto F=ForecastActivity(Track,GetProfessionActions(Track),Actions,GetDiscoveredProfessionRecipes());
-  if(!F.Valid)return FString();
-  if(F.Masteries>0)return FString::Printf(TEXT(" | Mastery: %s"),*GetMasteryRewardLabel(Track,F.RankAfter));
-  if(F.NewlyNeedsFolio)return TEXT(" | Rank ready; find folio");
-  if(F.NeedsFolio)return TEXT(" | Actions banked");
-  return FString();
+  switch(Outcome(F)){
+   case ActivityOutcome::SupplyOnly:return TEXT(" | Supply only");
+   case ActivityOutcome::Mastery:return FString::Printf(TEXT(" | R%d>%d Mastery: %s"),F.RankBefore,F.RankAfter,*GetMasteryRewardLabel(Track,F.RankAfter));
+   case ActivityOutcome::Rank:return FString::Printf(TEXT(" | R%d>%d%s"),F.RankBefore,F.RankAfter,F.NeedsFolio?TEXT("; find folio"):TEXT(""));
+   case ActivityOutcome::Maxed:return TEXT(" | R10 MAX");
+   case ActivityOutcome::Banked:return FString::Printf(TEXT(" | +%d actions banked; find folio"),F.Actions);
+   case ActivityOutcome::Progress:return FString::Printf(TEXT(" | +%d actions; R%d needs %d"),F.Actions,F.RankAfter+1,F.ActionsToNext);
+   default:return FString();
+  }
  }
  int32 GetOceanTrainingTarget(int32 Recipe) const {
   using namespace MoonfallOceanCrafting;
