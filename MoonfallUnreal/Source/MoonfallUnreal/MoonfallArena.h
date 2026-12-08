@@ -59,6 +59,7 @@ public:
  // Keeps the new-player sanctuary on the same continuous world map.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Starting Zone")
  bool bEnableStartingSanctuary = true;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Divine Council") bool bEnableDivineCouncil=false;
  FVector GetStartingSanctuaryLocation() const;
  UPROPERTY(EditAnywhere, Category="Dungeon") int32 EnemyCount = 5;
  // NAME_None keeps the previous combined showcase. Select one god per arena
