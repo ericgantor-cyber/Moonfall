@@ -96,7 +96,8 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertLess(feedback.index("LastEnemyImpactSoundAt=Now;"),feedback.index("PlaySoundAtLocation("))
         self.assertLess(feedback.index("if(bImportant)LastImportantEnemyImpactSoundAt=Now;"),feedback.index("PlaySoundAtLocation("))
         self.assertIn('const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"));',feedback)
-        self.assertIn("TryPlayBoundedSpellFX(Effect->Get(),Point,1.f,!bImportant);",feedback)
+        self.assertIn("TryPlayBoundedSpellFX(Effect->Get(),Point,1.f,!bImportant,",feedback)
+        self.assertIn("bImportant?EnemyImpactLifetime:EnemyAmbientImpactLifetime",feedback)
         self.assertNotIn("SpawnSystemAtLocation(",feedback)
         pool=self.hero.split("bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(",1)[1].split(
             "void AMoonfallHeroPawn::ClearActiveSpellFX(",1)[0]
@@ -104,6 +105,12 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertLess(pool.index("AllowSharedImpactFX("),pool.index("SpawnSystemAtLocation("))
         self.assertIn("if(Entry.bAmbientContact)++AmbientCount;",pool)
         self.assertIn("Entry.bAmbientContact=bAmbientContact;",pool)
+        self.assertIn("GetWorld()!=SpawnWorld",pool)
+        self.assertIn("FX->GetWorld()!=SpawnWorld",pool)
+        self.assertIn("SpawnWorld->IsPaused()",pool)
+        self.assertLess(pool.index("FX->GetWorld()!=SpawnWorld"),pool.index("SpawnWorld->GetTimerManager().SetTimer("))
+        self.assertIn("SafeImpactLifetime(LifetimeSeconds)",pool)
+        self.assertIn("}),CleanupDelay,false);",pool)
         publish=self.enemy.split("void AMoonfallEnemy::PublishEnemyContact(",1)[1].split(
             "void AMoonfallEnemy::TakeMeleeDamage",1)[0]
         self.assertLess(publish.index("OnEnemyContactResolved("),publish.index("Viewer->TryPlayEnemyContactFeedback("))
