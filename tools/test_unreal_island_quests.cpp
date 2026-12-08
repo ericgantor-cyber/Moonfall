@@ -1803,6 +1803,20 @@ int main() {
         static_assert(FourPieceSetBps(2,4)==150&&FourPieceSetBps(3,4)==200);
         static_assert(FourPieceSetBps(0,4)==0&&FourPieceSetBps(4,24)==0);
         static_assert(FourPieceSetBps(1,24)==FourPieceSetBps(1,4));
+        // All nine raw set milestones and every legal old/new piece count.
+        constexpr int Expected[3][3]={{300,400,200},{300,250,150},{400,600,200}};
+        for(int Trait=1;Trait<=3;++Trait)for(int Threshold=2;Threshold<=4;++Threshold){
+            const int Bonus=Expected[Trait-1][Threshold-2];
+            assert(SetMilestoneBps(Trait,Threshold)==Bonus);
+            for(int Before=0;Before<=24;++Before)for(int After=0;After<=24;++After){
+                const int Delta=((After>=Threshold?1:0)-(Before>=Threshold?1:0))*Bonus;
+                assert(SetMilestoneDeltaBps(Trait,Threshold,Before,After)==Delta);
+                assert(SetMilestoneDeltaBps(Trait,Threshold,Before,After)==-SetMilestoneDeltaBps(Trait,Threshold,After,Before));
+            }
+        }
+        static_assert(SetMilestoneBps(0,2)==0&&SetMilestoneBps(4,4)==0);
+        static_assert(SetMilestoneDeltaBps(1,2,-1,2)==0&&SetMilestoneDeltaBps(2,3,2,25)==0);
+
         static_assert(LegendaryAffixBps(-1)==0&&LegendaryAffixBps(0)==0);
         static_assert(LegendaryAffixBps(1)==50&&LegendaryAffixBps(2)==100);
         static_assert(LegendaryAffixBps(3)==150&&LegendaryAffixBps(24)==350);
