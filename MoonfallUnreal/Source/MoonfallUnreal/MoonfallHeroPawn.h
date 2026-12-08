@@ -311,6 +311,8 @@ public:
  virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
  virtual void BeginPlay() override;
  virtual void PossessedBy(AController* NewController) override;
+ virtual void UnPossessed() override;
+ virtual bool TeleportTo(const FVector& DestLocation, const FRotator& DestRotation, bool bIsATest=false, bool bNoCheck=false) override;
  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  virtual void Tick(float DeltaSeconds) override;
  virtual void CheckJumpInput(float DeltaTime) override;
@@ -1341,6 +1343,8 @@ private:
  int32 LastSwingWeaponCode = INDEX_NONE;
  int32 LastSwingWeaponStyle = INDEX_NONE;
  MoonfallCombatInputBuffer::FSingleSwing SwordBuffer;
+ int32 BufferedSwordWeaponCode = INDEX_NONE;
+ int32 BufferedSwordWeaponStyle = INDEX_NONE;
  float NextMeleeAttackAt = 0.f;
  TWeakObjectPtr<AMoonfallEnemy> LastHitComboTarget;
  FMoonfallCompanionPartyRecord CompanionParty;

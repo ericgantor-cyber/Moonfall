@@ -54,6 +54,12 @@ struct FSingleSwing {
    Clear();
    return false;
   }
+  // A recovery deadline moved outside this input's original lifetime.
+  // Discard immediately rather than reviving the input on a later timer edit.
+  if (NextReadyAt <= QueuedAt || NextReadyAt > ExpiresAt) {
+   Clear();
+   return false;
+  }
   if (Now < NextReadyAt) return false;
   Clear();
   return true;

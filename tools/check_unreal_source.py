@@ -9177,5 +9177,80 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("DivineFullWingR=Full[1]", feather)
 
 
+    def test_aaa_buffered_combat_intent_keeps_loadout_and_modal_ownership(self):
+        queue = self.hero_cpp.split("void AMoonfallHeroPawn::RightHandAction()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(queue.index("SwordBuffer.Queue("), queue.index("BufferedSwordWeaponCode=GetEquipmentSlotCode(0)"))
+        self.assertIn("BufferedSwordWeaponStyle=static_cast<int32>(GetEquippedWeaponMoveset())", queue)
+        pending = self.hero_cpp.split("const bool bCanDispatchBufferedMelee", 1)[1].split("SwordBuffer.Consume(", 1)[0]
+        self.assertIn("BufferedSwordWeaponCode==GetEquipmentSlotCode(0)", pending)
+        self.assertIn("BufferedSwordWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset())", pending)
+        self.assertIn("!bResolvingCombatAction", pending)
+        dodge = self.hero_cpp.split("void AMoonfallHeroPawn::Dodge()", 1)[1].split("\n}", 1)[0]
+        replay = self.hero_cpp.split("const bool bCanDodge = GetWorld()", 1)[1].split("DodgeBuffer.Consume(", 1)[0]
+        for flag in ("bWorldProgressSaveInProgress", "bWorldProgressLoadInProgress", "bEquipmentCraftInProgress",
+                     "bTalentAllocationInProgress", "bCharacterStatsOpen", "bCharacterRacePageOpen",
+                     "bCharacterRepPageOpen", "bCharacterProfessionsPageOpen", "bSpellBookOpen", "bQuestLogOpen"):
+            self.assertLess(dodge.index(flag), dodge.index("DodgeBuffer.Queue("))
+            self.assertIn("!" + flag, replay)
+        self.assertIn("!GetCharacterMovement()->IsSwimming()", replay)
+        self.assertIn("!bResolvingCombatAction", replay)
+        self.assertIn("!IsActorBeingDestroyed()", replay)
+
+
+    def test_aaa_combat_input_is_invalidated_on_movement_and_weapon_transitions(self):
+        water = self.hero_cpp.split("if(bWasSwimming!=bWaterSwimming){", 1)[1].split("}", 1)[0]
+        self.assertIn("SwordBuffer.Clear();", water)
+        self.assertIn("DodgeBuffer.Clear();", water)
+        self.assertIn("BufferedDodgeDirection = FVector::ZeroVector;", water)
+        equip = self.hero_cpp.split("bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(", 1)[1].split("\n}", 1)[0]
+        same = equip.split("if (*EquippedCode == Code && *EquippedTier == Tier && *EquippedAffix == Affix)", 1)[1].split("return WornRuneInstanceIds[SlotIndex]>0;", 1)[0]
+        self.assertLess(same.index("if(SlotIndex==0)SwordBuffer.Clear();"), same.index("BindWornRuneInstance("))
+        changed = equip.split("*EquippedCode = Code;", 1)[1]
+        self.assertLess(changed.index("if(SlotIndex==0)SwordBuffer.Clear();"), changed.index("BindWornRuneInstance("))
+
+
+    def test_aaa_accepted_defensive_input_has_dispatch_priority(self):
+        tick = self.hero_cpp.split("// Replay one deliberately buffered dodge", 1)[1].split(
+            "// Keep one save slot forever", 1)[0]
+        guard = tick.split("const bool bCanDodge", 1)[1].split("DodgeBuffer.Consume(", 1)[0]
+        for condition in ("DodgeCooldown>0.f", "MaxStamina>0.f", "Stamina>=DodgeStaminaCost",
+                          "DodgeLaunchSpeed>0.f"):
+            self.assertIn(condition, guard)
+        consumed = tick.split("DodgeBuffer.Consume(", 1)[1].split("Dodge();", 1)[0]
+        self.assertIn("SwordBuffer.Clear();", consumed)
+        pending = tick.split("const bool bCanDispatchBufferedMelee", 1)[1].split("SwordBuffer.Consume(", 1)[0]
+        self.assertIn("!DodgeBuffer.HasPending()", pending)
+        queue = self.hero_cpp.split("void AMoonfallHeroPawn::RightHandAction()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(queue.index("DodgeBuffer.ValidAt(CombatNow)"), queue.index("SwordBuffer.Queue("))
+        melee = self.hero_cpp.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(melee.index("DodgeBuffer.ValidAt(Now)"), melee.index("Stamina = FMath::Clamp(Stamina - Cost"))
+
+
+    def test_aaa_combat_input_does_not_cross_controller_or_checkpoint_ownership(self):
+        for method, boundary in (("PossessedBy", "Super::PossessedBy(NewController)"),
+                                 ("UnPossessed", "Super::UnPossessed()")):
+            body = self.hero_cpp.split("void AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for reset in ("SwordBuffer.Clear();", "DodgeBuffer.Clear();",
+                          "BufferedDodgeDirection = FVector::ZeroVector;"):
+                self.assertLess(body.index(reset), body.index(boundary))
+        self.assertIn("virtual void UnPossessed() override;", self.hero_h)
+        restore = self.hero_cpp.split("bWorldProgressLoadInProgress = true;\n // A synchronous checkpoint restore", 1)[1].split("TeleportTo(SavedCheckpoint", 1)[0]
+        for reset in ("SwordBuffer.Clear();", "DodgeBuffer.Clear();",
+                      "BufferedDodgeDirection = FVector::ZeroVector;"):
+            self.assertIn(reset, restore)
+
+
+    def test_aaa_teleport_discards_combat_intent_but_preserves_navigation_probes(self):
+        body = self.hero_cpp.split("bool AMoonfallHeroPawn::TeleportTo(", 1)[1].split("\n}", 1)[0]
+        probe = "if(bIsATest)return Super::TeleportTo(DestLocation,DestRotation,bIsATest,bNoCheck);"
+        self.assertIn(probe, body)
+        real = body.split(probe, 1)[1]
+        for reset in ("SwordBuffer.Clear();", "DodgeBuffer.Clear();",
+                      "BufferedDodgeDirection = FVector::ZeroVector;"):
+            self.assertLess(real.index(reset), real.index("return Super::TeleportTo("))
+        self.assertLess(real.index("TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);"),
+                        real.index("return Super::TeleportTo("))
+
+
 if __name__ == "__main__":
     unittest.main()

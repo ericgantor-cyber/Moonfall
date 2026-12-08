@@ -70,6 +70,14 @@ int main() {
  if (queue.HasPending()) return 40;
  if (!queue.Queue(12.85f,13.f)) return 41;
  if (queue.Queue(13.2f,14.f) || queue.HasPending()) return 42;
+ if (!queue.Queue(14.85f,15.f)) return 43;
+ if (queue.Consume(14.90f,15.5f,true) || queue.HasPending()) return 44;
+ if (queue.Consume(15.01f,15.f,true)) return 45; // No resurrection after timer edit.
+ if (!queue.Queue(15.85f,16.f)) return 46;
+ if (queue.Consume(15.90f,15.8f,true) || queue.HasPending()) return 47;
+ if (!queue.Queue(16.85f,17.f)) return 48;
+ if (queue.Consume(16.90f,17.05f,true) || !queue.HasPending()) return 49;
+ if (!queue.Consume(17.06f,17.05f,true)) return 50; // Valid within original lifetime.
  return 0;
 }
 """

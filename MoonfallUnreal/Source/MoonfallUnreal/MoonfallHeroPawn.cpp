@@ -1943,6 +1943,12 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  WaterCurrentStrength = 0.f;
  bWaterSwimming = FMath::IsFinite(Health) && Health > 0.f && GetCharacterMovement()
      && GetCharacterMovement()->IsSwimming();
+ // An input queued in one movement mode must not execute in the other.
+ if(bWasSwimming!=bWaterSwimming){
+  SwordBuffer.Clear();
+  DodgeBuffer.Clear();
+  BufferedDodgeDirection = FVector::ZeroVector;
+ }
  bWaterSubmerged = false;
  float WaterEyeDepth = 0.f;
  bool bValidWaterSurface = false;
@@ -2217,9 +2223,20 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   const bool bCanDodge = GetWorld() && FMath::IsFinite(Health) && Health > 0.f
      && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen
      && !bResidentContextOpen && !FocusedResident.IsValid()
+     && !IsActorBeingDestroyed() && !bResolvingCombatAction
+     && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
+     && !bEquipmentCraftInProgress && !bTalentAllocationInProgress
+     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
+     && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen
+     && GetCharacterMovement() && !GetCharacterMovement()->IsSwimming()
      && FMath::IsFinite(NextDodgeAt) && FMath::IsFinite(DamageImmunityUntil)
+     && FMath::IsFinite(DodgeCooldown) && DodgeCooldown>0.f
+     && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina>0.f
+     && FMath::IsFinite(DodgeStaminaCost) && DodgeStaminaCost>=0.f && Stamina>=DodgeStaminaCost
+     && FMath::IsFinite(DodgeLaunchSpeed) && DodgeLaunchSpeed>0.f
      && !BufferedDodgeDirection.ContainsNaN() && !BufferedDodgeDirection.IsNearlyZero();
   if (DodgeBuffer.Consume(DodgeNow, FMath::Max(NextDodgeAt, DamageImmunityUntil), bCanDodge)) {
+   SwordBuffer.Clear(); // A committed defensive replay owns this dispatch.
    TGuardValue<bool> DispatchGuard(bDispatchingBufferedDodge, true);
    Dodge();
   }
@@ -2235,6 +2252,9 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
     && FMath::IsFinite(Health) && !bOptionsOpen && !bInventoryOpen
     && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen
     && !FocusedResident.IsValid() && !bGuarding && !bRightHandSpellReadied
+    && !bResolvingCombatAction && !DodgeBuffer.HasPending()
+    && BufferedSwordWeaponCode==GetEquipmentSlotCode(0)
+    && BufferedSwordWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset())
     && !IsActorBeingDestroyed() && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
     && !bEquipmentCraftInProgress && !bTalentAllocationInProgress
     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
@@ -4146,7 +4166,13 @@ void AMoonfallHeroPawn::RightHandAction()
  // Spells retain their existing immediate cast path and never queue a sword.
  if (!bRightHandSpellReadied && !bGuarding) {
   const float CombatNow = GetWorld()->GetTimeSeconds();
-  if (SwordBuffer.Queue(CombatNow, NextMeleeAttackAt)) return;
+  // Do not replace an accepted defensive input with a sword press.
+  if(DodgeBuffer.ValidAt(CombatNow)){SwordBuffer.Clear();return;}
+  if (SwordBuffer.Queue(CombatNow, NextMeleeAttackAt)) {
+   BufferedSwordWeaponCode=GetEquipmentSlotCode(0);
+   BufferedSwordWeaponStyle=static_cast<int32>(GetEquippedWeaponMoveset());
+   return;
+  }
  }
  SwordBuffer.Clear();
  if (bRightHandSpellReadied) CastRight();
@@ -4625,6 +4651,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  const float Now = GetWorld()->GetTimeSeconds();
  if (!FMath::IsFinite(Now) || !FMath::IsFinite(NextMeleeAttackAt)
      || Now < NextMeleeAttackAt) return;
+ if(DodgeBuffer.ValidAt(Now))return; // Direct melee honors the same defense priority.
  const float Cost = FMath::Clamp(MeleeStaminaCost, 0.f, 50.f);
  if (Stamina < Cost) return;
  const FVector Facing = GetActorForwardVector().GetSafeNormal2D();
@@ -5373,7 +5400,9 @@ void AMoonfallHeroPawn::EndSprint() {
 
 void AMoonfallHeroPawn::Dodge()
 {
- if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen
      || bEquipmentCraftInProgress || bTalentAllocationInProgress
      || bOptionsOpen || bInventoryOpen || bAtlasOpen || FocusedResident.IsValid() || bResidentContextOpen || Health <= 0.f || !GetWorld()) return;
  if (bTalentWebOpen) return;
@@ -7227,12 +7256,35 @@ bool AMoonfallHeroPawn::TryCollectMasteryOrb(int32 Region,int32 Index,MoonfallSk
 }
 void AMoonfallHeroPawn::PossessedBy(AController* NewController)
 {
+ // No queued action may cross controller ownership.
+ SwordBuffer.Clear();
+ DodgeBuffer.Clear();
+ BufferedDodgeDirection = FVector::ZeroVector;
  Super::PossessedBy(NewController);
  // The first player can possess an already initialized pawn after BeginPlay.
  // Defer until the controller's pawn and the local player identity are settled.
  if(HasAuthority()&&GetWorld()&&!IsActorBeingDestroyed()&&bWorldProgressInitialized
      &&IsMasteryCheckpointPreview()&&IsValid(NewController)&&NewController->IsPlayerController())
   GetWorldTimerManager().SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps);
+}
+void AMoonfallHeroPawn::UnPossessed()
+{
+ SwordBuffer.Clear();
+ DodgeBuffer.Clear();
+ BufferedDodgeDirection = FVector::ZeroVector;
+ Super::UnPossessed();
+}
+bool AMoonfallHeroPawn::TeleportTo(const FVector& DestLocation, const FRotator& DestRotation, bool bIsATest, bool bNoCheck)
+{
+ // Navigation probes must not discard the player's real input.
+ if(bIsATest)return Super::TeleportTo(DestLocation,DestRotation,bIsATest,bNoCheck);
+ // Clear before relocation, including a blocked attempt: overlap callbacks
+ // must not dispatch an action accepted at the previous location.
+ SwordBuffer.Clear();
+ DodgeBuffer.Clear();
+ BufferedDodgeDirection = FVector::ZeroVector;
+ TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);
+ return Super::TeleportTo(DestLocation,DestRotation,bIsATest,bNoCheck);
 }
 void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps()
 {
@@ -8334,6 +8386,7 @@ bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(int32 InventoryIndex,
      : (SlotIndex == 1 ? &EquippedArmorCode : &EquippedAccessoryCode);
  if (*EquippedCode == Code && *EquippedTier == Tier && *EquippedAffix == Affix) {
   if(Health<=0.f||GetBagItemInstanceId(InventoryIndex)<=0||WornRuneInstanceIds[SlotIndex]==GetBagItemInstanceId(InventoryIndex))return false;
+  if(SlotIndex==0)SwordBuffer.Clear(); // Identical item code can identify a different physical weapon.
   BindWornRuneInstance(SlotIndex,InventoryIndex);
   return WornRuneInstanceIds[SlotIndex]>0;
  }
@@ -8346,6 +8399,7 @@ bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(int32 InventoryIndex,
  *EquippedTier = Tier;
  *EquippedAffix = Affix;
  *EquippedCode = Code;
+ if(SlotIndex==0)SwordBuffer.Clear(); // Includes crafted weapon replacement.
  BindWornRuneInstance(SlotIndex,InventoryIndex);
  // An explicitly equipped weapon becomes the active right-hand action,
  // just as explicitly equipping a spell readies the spell.
@@ -9716,6 +9770,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Teleport can synchronously cause shrine overlap callbacks; do not let
  // those callbacks save stale loot, NPC state or the previous shrine ledger.
  bWorldProgressLoadInProgress = true;
+ // A synchronous checkpoint restore must discard intent before teleport callbacks.
+ SwordBuffer.Clear();
+ DodgeBuffer.Clear();
+ BufferedDodgeDirection = FVector::ZeroVector;
  FVector ResolvedCheckpoint = SavedCheckpoint;
  if (!TeleportTo(SavedCheckpoint, GetActorRotation(), false, false)) {
   // Saved position may be blocked by new dungeon geometry. Recover at an
