@@ -770,9 +770,10 @@ void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion,const M
  }
  if(!IsValid(DivineTrails))
  {
+  if(bDivineTrailsCreationFailed)return;
   if(!IsValid(AttackTellMarker)||!IsValid(AttackTellMarker->GetStaticMesh()))return;
   DivineTrails=NewObject<UInstancedStaticMeshComponent>(this,TEXT("DivineWingEnergy"));
-  if(!IsValid(DivineTrails))return;
+  if(!IsValid(DivineTrails)){bDivineTrailsCreationFailed=true;return;}
   DivineTrails->SetupAttachment(Body);
   DivineTrails->SetAbsolute(true,true,true);
   DivineTrails->SetStaticMesh(AttackTellMarker->GetStaticMesh());
@@ -785,6 +786,7 @@ void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion,const M
   AddInstanceComponent(DivineTrails);
   DivineTrails->RegisterComponent();
   if(!DivineTrails->IsRegistered()){
+   bDivineTrailsCreationFailed=true;
    DivineTrails->DestroyComponent();DivineTrails=nullptr;return;
   }
  }
@@ -846,9 +848,10 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion,const M
  }
  if(!IsValid(DivineEmbers))
  {
+  if(bDivineEmbersCreationFailed)return;
   if(!IsValid(AttackTellMarker)||!IsValid(AttackTellMarker->GetStaticMesh()))return;
   DivineEmbers=NewObject<UInstancedStaticMeshComponent>(this,TEXT("DivineCrownEmbers"));
-  if(!IsValid(DivineEmbers))return;
+  if(!IsValid(DivineEmbers)){bDivineEmbersCreationFailed=true;return;}
   DivineEmbers->SetupAttachment(DivineOrnament);
   DivineEmbers->SetStaticMesh(AttackTellMarker->GetStaticMesh());
   DivineEmbers->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -861,6 +864,7 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion,const M
   AddInstanceComponent(DivineEmbers);
   DivineEmbers->RegisterComponent();
   if(!DivineEmbers->IsRegistered()){
+   bDivineEmbersCreationFailed=true;
    DivineEmbers->DestroyComponent();DivineEmbers=nullptr;return;
   }
  }
