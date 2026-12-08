@@ -128,7 +128,13 @@ class CombatIntegrityTests(unittest.TestCase):
         for after in movement.split("BreakGuard();")[1:3]:
             self.assertTrue(after.lstrip().startswith(lifetime))
         self.assertIn("if (IsValid(GetCharacterMovement()))", movement)
-        self.assertIn("if (IsValid(CameraBoom))", tick)
+        camera = tick.split("// Bounded camera impulse", 1)[1].split("// Mana regenerates", 1)[0]
+        self.assertIn("const bool bHasCamera=IsValid(CameraBoom);", camera)
+        self.assertIn("bHasCamera && FMath::IsFinite(CameraBoom->TargetArmLength)", camera)
+        self.assertIn("if(bHasCamera)CameraBoom->TargetArmLength=CameraFrame.Distance;", camera)
+        self.assertLess(camera.index("IsValid(CameraBoom)"), camera.index("CameraBoom->TargetArmLength"))
+        self.assertLess(camera.index("if (bReduceMotion ||"), camera.index("AdvanceCamera("))
+        self.assertIn("ImpactCameraOffset = 0.f;", camera.split("if (bReduceMotion ||", 1)[1].split("}", 1)[0])
 
     def test_xp_and_speed_reject_corrupted_inputs(self):
         xp = self.hero.split("void AMoonfallHeroPawn::AwardExperience(int32 Amount)", 1)[1].split(
