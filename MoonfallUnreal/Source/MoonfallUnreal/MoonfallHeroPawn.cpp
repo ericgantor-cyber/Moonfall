@@ -9400,7 +9400,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
 }
 bool AMoonfallHeroPawn::LoadWorldProgress() {
- if (!HasAuthority() || bWorldProgressSaveInProgress) return false;
+ if (!HasAuthority() || bWorldProgressSaveInProgress || bResolvingCombatAction) return false;
  if (GetWorld() && IsValid(GetWorld()->GetAuthGameMode())
      && GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass()))
   return false;
@@ -9789,6 +9789,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  // Teleport can synchronously cause shrine overlap callbacks; do not let
  // those callbacks save stale loot, NPC state or the previous shrine ledger.
+ TGuardValue<bool> RestoreGuard(bWorldProgressLoadInProgress,true);
  bWorldProgressLoadInProgress = true;
  // A synchronous checkpoint restore must discard intent before teleport callbacks.
  SwordBuffer.Clear();
@@ -9798,6 +9799,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if (!TeleportTo(SavedCheckpoint, GetActorRotation(), false, false)) {
   // Saved position may be blocked by new dungeon geometry. Recover at an
   // authored PlayerStart instead of reviving inside a wall or at death site.
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return false;
   if (!RestoreSafeSpawnLocation()) {
    bPersistentSaveWritesBlocked = true;
    UE_LOG(LogTemp, Warning, TEXT("Moonfall checkpoint and PlayerStart are blocked; writes disabled."));
@@ -9807,8 +9809,14 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   // The fallback teleport is collision-checked. Remember its actual location
   // instead of persisting the blocked shrine coordinates on the next autosave.
   // Retain the discovered-shrine ledger so existing progression is not lost.
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return false;
   ResolvedCheckpoint = GetActorLocation();
   UE_LOG(LogTemp, Warning, TEXT("Moonfall checkpoint blocked; using a safe PlayerStart."));
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return false;
+ if(ResolvedCheckpoint.ContainsNaN()||ResolvedCheckpoint.SizeSquared()>=1.0e14f){
+  bPersistentSaveWritesBlocked=true;
+  return false;
  }
  bPersistentSaveWritesBlocked = false;
  RespawnCheckpointLocation = ResolvedCheckpoint;
@@ -10071,6 +10079,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return false;
  bWorldProgressLoadInProgress = false;
  if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())ReconcileMasteryOrbOverlaps();
  return true;
