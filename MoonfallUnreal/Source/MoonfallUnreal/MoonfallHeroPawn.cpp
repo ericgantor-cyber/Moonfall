@@ -3624,7 +3624,8 @@ void AMoonfallHeroPawn::ApplyConfirmedHitFeedback(float Now, float Damage, bool 
 
 bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
 {
- if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+ if (!HasAuthority() || !GetWorld() || GetWorld()->IsPaused() || IsActorBeingDestroyed()
+     || bRespawnInProgress || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || bEquipmentCraftInProgress || bTalentAllocationInProgress) return false;
  if (bResolvingCombatAction) return false;
  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);
@@ -3673,6 +3674,18 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  };
  TArray<FSplashContact,TInlineAllocator<8>> SplashContacts;
  TWeakObjectPtr<AMoonfallEnemy> SplashPrimary;
+ TWeakObjectPtr<AActor> SplashEncounterOwner;
+ bool bSplashDungeon=false;
+ int32 SplashChamber=-1;
+ const FName DungeonTag(TEXT("MoonfallDungeonEncounter"));
+ const auto ValidSplashTarget=[this,&SplashEncounterOwner,&bSplashDungeon,&SplashChamber,DungeonTag](const AMoonfallEnemy* Extra){
+  if(!IsValid(Extra)||Extra->IsActorBeingDestroyed()||Extra->GetWorld()!=GetWorld()
+      ||!Extra->HasLiveEncounterParent()||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f
+      ||!FMath::IsFinite(Extra->GetMaxHealthAtSpawn())||Extra->GetMaxHealthAtSpawn()<=0.f)return false;
+  return MoonfallSpellBook::SameSplashEncounter(bSplashDungeon,Extra->ActorHasTag(DungeonTag),
+      SplashEncounterOwner.IsValid()&&Extra->GetOwner()==SplashEncounterOwner.Get(),
+      SplashChamber,Extra->DungeonChamberIndex);
+ };
  FVector SplashCenter=FVector::ZeroVector;
  const FVector CastPosition=GetActorLocation();
  float SplashBase=0.f;
@@ -3739,7 +3752,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   }else{
   AMoonfallEnemy* Enemy = Cast<AMoonfallEnemy>(Hit.GetActor());
   if (!IsValid(Enemy) || Enemy->Health <= 0.f) return false;
-  if (Enemy->IsActorBeingDestroyed()) return false;
+  if (Enemy->IsActorBeingDestroyed() || Enemy->GetWorld()!=GetWorld() || !Enemy->HasLiveEncounterParent()) return false;
   // Reject corrupted target resource state before damage, mana cost or combo rewards.
   if (!FMath::IsFinite(Enemy->Health) || !FMath::IsFinite(Enemy->GetMaxHealthAtSpawn())
       || Enemy->GetMaxHealthAtSpawn() <= 0.f) return false;
@@ -3815,6 +3828,9 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
    SplashCenter=Enemy->GetActorLocation();
    if(!SplashCenter.ContainsNaN()){
     SplashPrimary=Enemy;
+    bSplashDungeon=Enemy->ActorHasTag(DungeonTag);
+    SplashEncounterOwner=Enemy->GetOwner();
+    SplashChamber=Enemy->DungeonChamberIndex;
     // Exclude critical, combo, counter and momentum bonuses from secondary hits.
     // The primary still uses the original full damage pipeline.
     // Apply the spell soft cap only once, after each secondary's resistance.
@@ -3830,8 +3846,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
         FCollisionShape::MakeSphere(SplashPolicy.Radius),Query);
     for(const auto& Overlap:Overlaps){
      auto* Extra=Cast<AMoonfallEnemy>(Overlap.GetActor());
-     if(!IsValid(Extra)||Extra==Enemy||Extra->IsActorBeingDestroyed()
-         ||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f
+     if(!ValidSplashTarget(Extra)||Extra==Enemy
          ||Extra->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
          ||Extra->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))continue;
      const FVector P=Extra->GetActorLocation();
@@ -3992,15 +4007,14 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   for(const auto& Contact:SplashContacts){
    if(AppliedCount>=SplashPolicy.Cap)break;
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return true;
-   if(bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bEquipmentCraftInProgress
+   if(GetWorld()->IsPaused()||bRespawnInProgress||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bEquipmentCraftInProgress
        ||bTalentAllocationInProgress||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen
        ||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
        ||bCharacterProfessionsPageOpen||bSpellBookOpen||bQuestLogOpen||bResidentContextOpen
        ||FocusedResident.IsValid()||GetActorLocation().ContainsNaN()
        ||!MoonfallOmniattack::ContactStillLocal(FVector::DistSquared(CastPosition,GetActorLocation())))break;
    auto* Extra=Contact.Target.Get();
-   if(!IsValid(Extra)||Extra==SplashPrimary.Get()||Extra->IsActorBeingDestroyed()
-       ||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f
+   if(!ValidSplashTarget(Extra)||Extra==SplashPrimary.Get()
        ||Extra->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
        ||Extra->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))continue;
    const FVector P=Extra->GetActorLocation();
@@ -4013,8 +4027,9 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
        &&Block.GetActor()!=Extra)continue;
    const float Damage=MoonfallAttributes::SpellHitDamage(SplashBase
        *MoonfallSpellBook::ResistanceMultiplier(School,Extra->ElementalResistanceBps(School)),Multiplier)
-       *MoonfallSpellBook::SplashScale(School,AppliedCount++)*MoonfallSpellBook::StormMasterySplash(School,SchoolMasteryRank)*CriticalEffect.SplashScale*Attunement.Splash*MagicMoveset.Splash*EchoSignature.Splash*EvolutionEffects.Splash;
+       *MoonfallSpellBook::SplashScale(School,AppliedCount)*MoonfallSpellBook::StormMasterySplash(School,SchoolMasteryRank)*CriticalEffect.SplashScale*Attunement.Splash*MagicMoveset.Splash*EchoSignature.Splash*EvolutionEffects.Splash;
    if(FMath::IsFinite(Damage)&&Damage>0.f){
+    ++AppliedCount;
     const auto Challenge=Extra->bBoss?MoonfallSkillMastery::Challenge::Boss:
         Extra->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard;
     Extra->TakeSpellDamage(Damage);
