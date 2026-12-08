@@ -88,20 +88,23 @@ class CombatIntegrityTests(unittest.TestCase):
 
     def test_enemy_contact_audio_and_fx_share_one_local_budget(self):
         feedback=self.hero.split("void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(",1)[1].split(
-            "bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(",1)[0]
-        for token in ("IsLocallyControlled()", "NM_DedicatedServer", "FMath::Square(2200.0)",
-                      "EnemyImpactAttenuation.Get()", "EnemyImpactConcurrency.Get()",
-                      "MayPlayPrioritizedImpactSound(Now,LastEnemyImpactSoundAt,LastImportantEnemyImpactSoundAt,bImportant)", "bReduceMotion"):
+            "void AMoonfallHeroPawn::TryPlayPlayerMeleeFeedback(",1)[0]
+        shared=self.hero.split("void AMoonfallHeroPawn::TryPlayCombatImpactSound(",1)[1].split(
+            "void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(",1)[0]
+        for token in ("IsLocallyControlled()", "NM_DedicatedServer", "FMath::Square(2200.0)", "bReduceMotion"):
             self.assertIn(token,feedback)
-        self.assertLess(feedback.index("LastEnemyImpactSoundAt=Now;"),feedback.index("PlaySoundAtLocation("))
-        self.assertLess(feedback.index("if(bImportant)LastImportantEnemyImpactSoundAt=Now;"),feedback.index("PlaySoundAtLocation("))
+        for token in ("EnemyImpactAttenuation.Get()", "EnemyImpactConcurrency.Get()",
+                      "MayPlayPrioritizedImpactSound(Now,LastEnemyImpactSoundAt,LastImportantEnemyImpactSoundAt,bImportant)"):
+            self.assertIn(token,shared)
+        self.assertLess(shared.index("LastEnemyImpactSoundAt=Now;"),shared.index("PlaySoundAtLocation("))
+        self.assertLess(shared.index("if(bImportant)LastImportantEnemyImpactSoundAt=Now;"),shared.index("PlaySoundAtLocation("))
         self.assertIn('const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"));',feedback)
         self.assertIn("TryPlayBoundedSpellFX(Effect->Get(),Point,1.f,!bImportant,",feedback)
         self.assertIn("bImportant?EnemyImpactLifetime:EnemyAmbientImpactLifetime",feedback)
         self.assertNotIn("SpawnSystemAtLocation(",feedback)
         self.assertIn("if(bPublishingEnemyContactFeedback||",feedback)
-        self.assertLess(feedback.index("TGuardValue<bool> FeedbackGuard"),feedback.index("PlaySoundAtLocation("))
-        self.assertLess(feedback.index("PlaySoundAtLocation("),feedback.index("AllowEnemyImpactVisual("))
+        self.assertLess(feedback.index("TGuardValue<bool> FeedbackGuard"),feedback.index("TryPlayCombatImpactSound("))
+        self.assertLess(feedback.index("TryPlayCombatImpactSound("),feedback.index("AllowEnemyImpactVisual("))
         self.assertLess(feedback.index("AllowEnemyImpactVisual("),feedback.index("EnemyImpactEffects.Find("))
         self.assertIn("FVector::DistSquared(GetActorLocation(),Point)",feedback)
         respawn=self.hero.split("// Presentation state is transient, including forced or failed respawns.",1)[1]
@@ -127,6 +130,20 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertEqual(projectile.count("Viewer->TryPlayEnemyContactFeedback("),4)
         self.assertIn("FName(TEXT(\"Cover\")),Hit.ImpactPoint",projectile)
         self.assertIn("FName(TEXT(\"Miss\")),EndPoint",projectile)
+
+    def test_player_melee_native_cues_share_budget_and_use_measured_damage(self):
+        player=self.hero.split("void AMoonfallHeroPawn::TryPlayPlayerMeleeFeedback(",1)[1].split(
+            "bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(",1)[0]
+        for token in ("MeleeCue(Damage,Angle", "EMeleeCue::None", "TryPlayCombatImpactSound(",
+                      "TryPlayBoundedSpellFX(", "bReduceMotion", "FeedbackEpoch!=SpellFXEpoch",
+                      "PlayerMeleeImpactSounds.Find(Fallback)", "PlayerMeleeImpactEffects.Find(Fallback)"):
+            self.assertIn(token,player)
+        self.assertNotIn("PlaySoundAtLocation(",player)
+        self.assertNotIn("SpawnSystemAtLocation(",player)
+        self.assertIn("float CueDamage=bEmitSwordImpact?Dealt:0.f;",self.hero)
+        self.assertIn("if(CueDamage<=0.f&&FMath::IsFinite(SideDealt))",self.hero)
+        self.assertIn("ContactFeedbackEpoch==SpellFXEpoch&&CueDamage>0.f",self.hero)
+        self.assertIn("TryPlayPlayerMeleeFeedback(Angle,ConfirmedPoint,Applied",self.hero)
 
     def test_injury_interrupts_buffer_only_for_actual_health_loss(self):
         damage = self.hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
