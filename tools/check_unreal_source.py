@@ -3081,7 +3081,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         getter = self.hero_cpp.split("int32 AMoonfallHeroPawn::GetEquipmentSlotCode(", 1)[1].split(
             "int32 AMoonfallHeroPawn::GetItemPower(", 1)[0]
         self.assertIn("GetValidatedEquippedTier(Slot) > 0 ? Code : 0", getter)
-        self.assertIn("InventoryItemCodes.Contains(Code) ? ValidEquippedTier(Code, Slot) : 0", getter)
+        self.assertIn("ValidEquippedTier(CachedValidatedEquipmentCodes[Slot],Slot)", getter)
         self.assertNotIn("InventoryItemCodes.Add(", snapshot)
         self.assertNotIn("EquipInventoryItem(", snapshot)
 
@@ -3125,7 +3125,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "int32 AMoonfallHeroPawn::GetSetPieceCount(", 1)[0]
         self.assertIn("int32 GetValidatedEquippedTier(int32 Slot) const;", self.hero_h)
         self.assertIn("Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount", getter)
-        self.assertIn("InventoryItemCodes.Contains(Code) ? ValidEquippedTier(Code, Slot) : 0", getter)
+        self.assertIn("ValidEquippedTier(CachedValidatedEquipmentCodes[Slot],Slot)", getter)
         self.assertIn("GetValidatedEquippedTier(0)", hud)
         self.assertIn("GetValidatedEquippedTier(1)", hud)
         self.assertIn("GetValidatedEquippedTier(2)", hud)
@@ -9358,6 +9358,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("CachedValidatedEquipmentCodes.Init(0,MoonfallEquipmentLayout::FullSlotCount)", refresh)
         wrapper = self.hero_cpp.split("void AMoonfallHeroPawn::GetValidatedEquipmentCodes(TArray<int32>& OutCodes) const", 1)[1].split("\n}", 1)[0]
         self.assertLess(wrapper.index("RefreshValidatedEquipmentSnapshot();"), wrapper.index("OutCodes=CachedValidatedEquipmentCodes;"))
+
+
+    def test_core_nine_slot_and_expanded_tiers_share_ownership_snapshot(self):
+        getter = self.hero_cpp.split("int32 AMoonfallHeroPawn::GetValidatedEquippedTier(int32 Slot) const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", getter)
+        self.assertNotIn("InventoryItemCodes.Contains", getter)
+        self.assertNotIn("ActiveSlotCount>MoonfallEquipmentLayout::SlotCount", getter)
+        refresh = self.hero_cpp.split("void AMoonfallHeroPawn::RefreshValidatedEquipmentSnapshot() const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("ValidEquippedTier(Code,Slot)>0", refresh)
+        self.assertIn("ValidEquippedTier(Code,Slot)<=0", refresh)
+        self.assertIn("*Owned>=*Required", refresh)
+        decoder = self.hero_cpp.split("bool DecodeEquippedItem(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("MoonfallEquipmentLayout::ValidFullItem(Code, ExpectedSlot)", decoder)
+        self.assertIn("MoonfallEquipmentLayout::CanWearFullItem(Code,ExpectedSlot", decoder)
 
 
 if __name__ == "__main__":
