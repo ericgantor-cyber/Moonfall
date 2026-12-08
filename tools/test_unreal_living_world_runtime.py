@@ -2129,6 +2129,18 @@ int main(){
         self.assertIn('Trader->LivingIntent=TEXT("Rerouting caravan")',mode)
         self.assertEqual(move.split("if (MoonfallLivingSimulation::ShouldRetireAmbient",1)[0].count("AdvanceFollowerToward("),0)
 
+    def test_supply_route_continuity_between_pulses(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertIn("ActiveSupplyVerifiedPosition=Spawned->GetActorLocation()",pulse)
+        self.assertLess(pulse.index("ContinuousPosition("),pulse.index("const bool bArrived=Trader->AdvanceFollowerToward"))
+        move=pulse.split("const bool bArrived=Trader->AdvanceFollowerToward",1)[1]
+        self.assertLess(move.index("CreditableMove("),move.index("ActiveSupplyVerifiedPosition=AfterMove"))
+        self.assertLess(move.index("ActiveSupplyVerifiedPosition=AfterMove"),move.index("++SupplyEscortTotalSteps"))
+        offer=mode.split("bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(",1)[1].split(
+            "bool AMoonfallUnrealGameMode::IsSupplyEscortActive",1)[0]
+        self.assertIn("ContinuousPosition(",offer)
+
     def test_moving_supply_delivery_uses_existing_ambient_slot(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
