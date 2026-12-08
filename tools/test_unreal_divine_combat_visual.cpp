@@ -29,6 +29,25 @@ int main(){
   if(Phase>1)assert(Plan(R,Phase,Seed,PoolCount(Phase))!=R.Last);
  }
 
+ static_assert(Identity("heaven_hell_ascendant")==God::None);
+ static_assert(EncounterIdentity("heaven_hell_ascendant",false)==God::None);
+ static_assert(EncounterIdentity("heaven_hell_ascendant",true)==God::Dom);
+ static_assert(EncounterIdentity("z_void_reaper",false)==God::Z);
+ for(unsigned Seed=0;Seed<128;++Seed){
+  Rotation R{};
+  for(int Phase=1;Phase<=4;++Phase){
+   for(int Cast=0;Cast<12;++Cast){
+    const auto Before=R;
+    const int I=PlanForGod(God::Dom,R,Phase,Seed,Cast);
+    assert(I==Cast%3);
+    assert(Select(God::Dom,Phase,I).Id==DomMoves[(Phase-1)*3+I].Id);
+    assert(PlanForGod(God::Dom,R,Phase,Seed,Cast)==I);
+    assert(R.Phase==Before.Phase&&R.Last==Before.Last&&R.Remaining==Before.Remaining);
+    assert(!CommitForGod(God::Dom,R,Phase,(I+1)%3));
+    assert(CommitForGod(God::Dom,R,Phase,I));
+   }
+  }
+ }
  int Count=0;
  for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
   for(int I=0;I<(G==God::Dom?12:8);++I){
