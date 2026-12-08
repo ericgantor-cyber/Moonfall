@@ -66,6 +66,8 @@ private:
  FName LastRoutinePresentationCue = NAME_None;
  FName RequestedRoutinePresentationCue = NAME_None;
  double NextRoutineCueAttemptAt = -1.0;
+ FVector RoutineRetryTarget=FVector::ZeroVector;
+ int32 RoutineBlockedPulses=0;
  FVector LastRoutineWorldDisplacement = FVector::ZeroVector;
  double LastRoutineMotionAt = -1.0;
  void UpdateRoutinePresentation(FName Cue);
