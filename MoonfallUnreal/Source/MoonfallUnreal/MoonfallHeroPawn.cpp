@@ -2217,6 +2217,12 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   const bool bCanDodge = GetWorld() && FMath::IsFinite(Health) && Health > 0.f
      && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen
      && !bResidentContextOpen && !FocusedResident.IsValid()
+     && !IsActorBeingDestroyed() && !bResolvingCombatAction
+     && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
+     && !bEquipmentCraftInProgress && !bTalentAllocationInProgress
+     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
+     && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen
+     && GetCharacterMovement() && !GetCharacterMovement()->IsSwimming()
      && FMath::IsFinite(NextDodgeAt) && FMath::IsFinite(DamageImmunityUntil)
      && !BufferedDodgeDirection.ContainsNaN() && !BufferedDodgeDirection.IsNearlyZero();
   if (DodgeBuffer.Consume(DodgeNow, FMath::Max(NextDodgeAt, DamageImmunityUntil), bCanDodge)) {
@@ -2235,6 +2241,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
     && FMath::IsFinite(Health) && !bOptionsOpen && !bInventoryOpen
     && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen
     && !FocusedResident.IsValid() && !bGuarding && !bRightHandSpellReadied
+    && !bResolvingCombatAction && BufferedSwordWeaponCode==GetEquipmentSlotCode(0)
+    && BufferedSwordWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset())
     && !IsActorBeingDestroyed() && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
     && !bEquipmentCraftInProgress && !bTalentAllocationInProgress
     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
@@ -4146,7 +4154,11 @@ void AMoonfallHeroPawn::RightHandAction()
  // Spells retain their existing immediate cast path and never queue a sword.
  if (!bRightHandSpellReadied && !bGuarding) {
   const float CombatNow = GetWorld()->GetTimeSeconds();
-  if (SwordBuffer.Queue(CombatNow, NextMeleeAttackAt)) return;
+  if (SwordBuffer.Queue(CombatNow, NextMeleeAttackAt)) {
+   BufferedSwordWeaponCode=GetEquipmentSlotCode(0);
+   BufferedSwordWeaponStyle=static_cast<int32>(GetEquippedWeaponMoveset());
+   return;
+  }
  }
  SwordBuffer.Clear();
  if (bRightHandSpellReadied) CastRight();
@@ -5373,7 +5385,9 @@ void AMoonfallHeroPawn::EndSprint() {
 
 void AMoonfallHeroPawn::Dodge()
 {
- if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen
      || bEquipmentCraftInProgress || bTalentAllocationInProgress
      || bOptionsOpen || bInventoryOpen || bAtlasOpen || FocusedResident.IsValid() || bResidentContextOpen || Health <= 0.f || !GetWorld()) return;
  if (bTalentWebOpen) return;
