@@ -7274,6 +7274,18 @@ void AMoonfallHeroPawn::UnPossessed()
  BufferedDodgeDirection = FVector::ZeroVector;
  Super::UnPossessed();
 }
+bool AMoonfallHeroPawn::TeleportTo(const FVector& DestLocation, const FRotator& DestRotation, bool bIsATest, bool bNoCheck)
+{
+ // Navigation probes must not discard the player's real input.
+ if(bIsATest)return Super::TeleportTo(DestLocation,DestRotation,bIsATest,bNoCheck);
+ // Clear before relocation, including a blocked attempt: overlap callbacks
+ // must not dispatch an action accepted at the previous location.
+ SwordBuffer.Clear();
+ DodgeBuffer.Clear();
+ BufferedDodgeDirection = FVector::ZeroVector;
+ TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);
+ return Super::TeleportTo(DestLocation,DestRotation,bIsATest,bNoCheck);
+}
 void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps()
 {
  if(!GetMasteryPreviewOwner())return;
