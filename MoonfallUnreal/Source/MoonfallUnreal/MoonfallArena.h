@@ -8,6 +8,7 @@ class UTextRenderComponent;
 class UPointLightComponent;
 class UDirectionalLightComponent;
 class AMoonfallHeroPawn;
+class AMoonfallDivineCouncil;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallArena : public AActor {
  GENERATED_BODY()
@@ -67,6 +68,7 @@ public:
  // heaven_hell_ascendant selects Dom's authority-only solo duel; EnemyCount<=0 disables it.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dungeon|Divine") FName FeaturedDivineBossId = NAME_None;
 private:
+ TWeakObjectPtr<AMoonfallDivineCouncil> DivineCouncil;
  TWeakObjectPtr<UDirectionalLightComponent> CelestialDirectionalLight;
  bool bCelestialLightResolved=false;
  bool bCelestialLightApplied=false;
