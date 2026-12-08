@@ -1341,6 +1341,7 @@ private:
  int32 NativeFinisherWeapon = INDEX_NONE;
  float NativeFinisherDuration = 0.78f;
  TWeakObjectPtr<UAnimMontage> ActiveExecutionMontage;
+ uint32 ExecutionPresentationEpoch = 0;
  bool ExecutionAlternateNext[40] = {};
  int32 NativeFinisherWeaponCode = INDEX_NONE;
  void CancelExecutionPresentation();
