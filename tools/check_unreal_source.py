@@ -5456,11 +5456,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const bool bLegacyGodSlot = !bSingleDivineEncounter && Count >= 5", arena)
         self.assertIn("const bool bZ = bNamedGodSlot ? bZEncounter : i == Count - 2;", arena)
         self.assertIn("else if (!bSingleDivineEncounter && Count == 4", arena)
-        # Sanctuary architecture is separate from the four divine cover blocks.
+        # Four combat pillars are distinct from Dom's two walkable annex blocks.
         divine_cover = arena.split("if (bSingleDivineEncounter) {", 1)[1].split(
-            "// Fixed showcase NPC", 1
+            "if(bDomEncounter){", 1
         )[0]
         self.assertEqual(divine_cover.count("CreateBlock(FVector("), 4)
+        self.assertEqual(divine_cover.count("CoverScale);"), 4)
+        annex = arena.split("// Connected service annex outside the east combat wall.", 1)[1].split(
+            "// Static text identifies", 1
+        )[0]
+        self.assertEqual(annex.count("CreateBlock(FVector("), 2)
+        self.assertIn("CreateBlock(FVector(2250.f,0.f,-60.f),FVector(15.f,25.f,1.f))", annex)
+        self.assertIn("CreateBlock(FVector(2250.f,-1650.f,-20.f),FVector(5.f,9.f,.4f))", annex)
+        self.assertIn("DuelResidentX(Local.X,bDomEncounter)", arena)
+        self.assertLess(arena.index("Person->SocialRole = FName(Resident.Role)"),
+                        arena.index("Person->FinishSpawning(ResidentTransform)"))
         self.assertNotIn("PrimaryActorTick.bCanEverTick = true", arena)
         self.assertLess(arena.index("Enemy->DivineBossId ="), arena.index("FinishSpawningActor(Enemy, SpawnTransform)"))
 
