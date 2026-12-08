@@ -1101,7 +1101,14 @@ void AMoonfallEnemy::RecordDivineRecoveryPose(FName Move, EMoonfallDivineVisualO
  LastDivineVisualAt=Now;
 }
 
+void AMoonfallEnemy::ClearCommittedSupportAction() {
+ bSupportCastCommitted=false;
+ bSupportWardCommitted=false;
+ LockedSupportTarget.Reset();
+}
+
 void AMoonfallEnemy::CancelDivineSignature() {
+ ClearCommittedSupportAction();
  ClearDivineFootprint();
  if (!bDivineSignatureActive) return;
  // Blueprint events are synchronous and may inspect this actor. Publish
@@ -1137,6 +1144,7 @@ void AMoonfallEnemy::ApplyPostureDamage(float Amount) {
  const float VulnerabilitySeconds = bBoss ? 1.5f : (bElite ? 2.f : 2.5f);
  PostureBrokenUntil = Now + VulnerabilitySeconds;
  CancelDivineSignature();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  bPostureFinisherAvailable = true;
  PostureBreakCount = FMath::Min(PostureBreakCount + 1, 100000);
  if (bBoss && FMath::IsFinite(BasePostureAtSpawn) && BasePostureAtSpawn > 0.f) {
@@ -1169,6 +1177,7 @@ void AMoonfallEnemy::ApplyPostureDamage(float Amount) {
  bHasCachedNavigationWaypoint = false;
  CachedWaypoint = FVector::ZeroVector;
  OnPostureChanged(Posture, MaxPosture);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  OnPostureBroken(VulnerabilitySeconds);
 }
 
@@ -1315,6 +1324,12 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    NextTacticalRetreatAt = Now + 8.f;
    bRetreatFlankLeft = !bRetreatFlankLeft;
    NextAttackAt = FMath::Max(NextAttackAt, TacticalRetreatUntil + 0.25f);
+   ClearCommittedSupportAction();
+   bCompanionAttackCommitted=false;
+   LockedCompanionTarget.Reset();
+   CommittedSwordAngle=-1;
+   LockedAttackDirection=FVector::ZeroVector;
+   BossWarningEndTime=-1.f;
    WindupEndsAt = -1.f;
    // Wounded elite retreats cancel the pending warning immediately.
    if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
@@ -1399,6 +1414,10 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   // throttled AI tick. Bosses retain their normal phase/posture safeguards.
   if (!bBoss && ActualDamage > 0.f && Health > 0.f
       && FMath::IsFinite(Now) && WindupEndsAt > Now) {
+   ClearCommittedSupportAction();
+   bCompanionAttackCommitted=false;
+   LockedCompanionTarget.Reset();
+   CommittedSwordAngle=-1;
    WindupEndsAt = -1.f;
    BossWarningEndTime = -1.f;
    bComboSecondHitPending = false;
@@ -1496,6 +1515,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
 void AMoonfallEnemy::BeginFinisherDefeat(int32 Style)
 {
  if (Health > 0.f || !GetWorld() || DefeatAnimationStartedAt >= 0.f) return;
+ if(!FMath::IsFinite(Health)||IsActorBeingDestroyed()||GetActorLocation().ContainsNaN())return;
  DefeatAnimationStyle = FMath::Clamp(Style, 1, 5);
  const float Now = GetWorld()->GetTimeSeconds();
  if (!FMath::IsFinite(Now)) return;
@@ -1526,7 +1546,9 @@ void AMoonfallEnemy::TickDefeatAnimation(float DeltaSeconds)
  const float Backward = (bDefeatAnimationShatter ? 160.f : 95.f) * Ease;
  const FVector Offset = -GetActorForwardVector().GetSafeNormal2D() * Backward
    + FVector::UpVector * Launch;
+ if(DefeatAnimationOrigin.ContainsNaN()||Offset.ContainsNaN()||(DefeatAnimationOrigin+Offset).ContainsNaN())return;
  SetActorLocation(DefeatAnimationOrigin + Offset, false);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsValid(Body))return;
  Body->SetRelativeRotation(FRotator(Direction * Spin * Ease, 0.f,
    DefeatAnimationStyle == 3 ? Direction * 180.f * Ease : 0.f));
  const float Shrink = FMath::Clamp(1.f - 0.94f * FMath::Pow(T, 2.f), 0.06f, 1.f);
