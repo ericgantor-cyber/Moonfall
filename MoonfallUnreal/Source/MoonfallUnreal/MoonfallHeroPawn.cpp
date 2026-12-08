@@ -4190,12 +4190,13 @@ bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(int32 School, const FVector& 
 void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point)
 {
  // All enemy audio and Niagara share this local viewer, never per-attacker pools.
- if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
+ if(bPublishingEnemyContactFeedback||!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
      ||GetNetMode()==NM_DedicatedServer||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
      ||Point.ContainsNaN()||GetActorLocation().ContainsNaN()
      ||FVector::DistSquared(GetActorLocation(),Point)>FMath::Square(2200.0))return;
  if(Outcome!=FName(TEXT("Hit"))&&Outcome!=FName(TEXT("Parry"))&&Outcome!=FName(TEXT("Dodge"))
      &&Outcome!=FName(TEXT("Cover"))&&Outcome!=FName(TEXT("Miss"))&&Outcome!=FName(TEXT("NoDamage")))return;
+ TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
  UWorld* const FeedbackWorld=GetWorld();
  const float Now=FeedbackWorld->GetTimeSeconds();
  const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"));
@@ -4210,8 +4211,13 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
   UGameplayStatics::PlaySoundAtLocation(this,Sound->Get(),Point,1.f,1.f,0.f,
       EnemyImpactAttenuation.Get(),EnemyImpactConcurrency.Get());
  }
- if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||FeedbackWorld->IsPaused()
-     ||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||bReduceMotion)return;
+ if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!IsValid(FeedbackWorld)||FeedbackWorld->IsPaused()
+     ||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||bReduceMotion||!bEnableAuthoredSpellVFX)return;
+ const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
+ // The sound call may have moved the viewer. Recompute distance rather
+ // than using the pre-audio location or consuming a distant particle slot.
+ if(!MoonfallImpactFeedback::AllowEnemyImpactVisual(FVector::DistSquared(GetActorLocation(),Point),
+      Settings?Settings->GetVisualEffectQuality():2,bImportant))return;
  if(const auto* Effect=EnemyImpactEffects.Find(Outcome);Effect&&IsValid(Effect->Get()))
   TryPlayBoundedSpellFX(Effect->Get(),Point,1.f,!bImportant,
       MoonfallImpactFeedback::SafeImpactLifetime(bImportant?EnemyImpactLifetime:EnemyAmbientImpactLifetime,
@@ -10875,6 +10881,8 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  ReleaseBackpackPointer();
  DefeatElapsedSeconds = 0.f;
  // Presentation state is transient, including forced or failed respawns.
+ LastEnemyImpactSoundAt=-100.f;
+ LastImportantEnemyImpactSoundAt=-100.f;
  ClearActiveSpellFX();
  ImpactCameraOffset = 0.f;
  LastOffensiveImpactAt = -100.f;
