@@ -237,8 +237,13 @@ static_assert(ExecutionVariantSlot(0,1)==0);
 static_assert(ExecutionVariantSlot(7,5)==ExecutionVariantCount-1);
 static_assert(ExecutionVariantSlot(-1,1)==-1);
 static_assert(ExecutionVariantSlot(0,6)==-1);
+inline constexpr float ExecutionReplayWindow=1.55f;
+// Do not park a defeated enemy in a queue that cannot begin in time.
+inline bool CanQueueExecution(float Wait) noexcept {
+ return std::isfinite(Wait)&&Wait>=0.f&&Wait<=ExecutionReplayWindow;
+}
 inline bool CanReplayExecution(float Age,double MovementSquared,double TargetDistanceSquared) noexcept {
- return std::isfinite(Age)&&Age>=0.f&&Age<=1.55f
+ return CanQueueExecution(Age)
      &&std::isfinite(MovementSquared)&&MovementSquared>=0.0&&MovementSquared<=32400.0
      &&std::isfinite(TargetDistanceSquared)&&TargetDistanceSquared>=0.0&&TargetDistanceSquared<=122500.0;
 }
