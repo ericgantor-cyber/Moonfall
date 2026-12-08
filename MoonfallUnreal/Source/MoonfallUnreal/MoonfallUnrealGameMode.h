@@ -202,6 +202,7 @@ private:
  bool bActiveSupplyRelief=false;
  void ResolveFailedSupplyRoute();
  FVector ActiveSupplyDestination=FVector::ZeroVector;
+ FVector ActiveSupplyVerifiedPosition=FVector::ZeroVector;
  TWeakObjectPtr<AMoonfallHeroPawn> SupplyEscortOwner;
  int32 SupplyEscortNearbySteps=0,SupplyEscortTotalSteps=0;
  float SupplyEscortLastNearbyAt=-1.f;
