@@ -181,8 +181,9 @@ public:
   const bool bMastered=Regions.Complete(Province);
   const int32 General=GetEffectiveProfessionActions(6),Specialty=GetOceanSpecialtyActions(Material);
   const int32 CandidateKit=Workshop.AvailableFieldKit(Material);
-  const bool bSpecialistKit=CandidateKit>=0&&CandidateKit<2;
-  const int32 Kit=MoonfallOceanGathering::BenefitsFromKit(General,Specialty,bMastered,bSpecialistKit)?CandidateKit:-1;
+  const auto Plan=Workshop.PlanFieldKit(Material,General,Specialty,bMastered);
+  const int32 Kit=Plan.Type;
+  const bool bSpecialistKit=Kit>=0&&Kit<2;
   const int32 Track=Material==0?1:2;
   const int32 BeforeGeneral=GetProfessionActions(6),BeforeSpecialty=GetProfessionActions(Track);
   const double Now=GetWorld()->GetTimeSeconds();
@@ -201,7 +202,7 @@ public:
    if(CandidateKit>=0){
     if(!Notice.IsEmpty())Notice+=TEXT(" | ");
     const TCHAR* KitNames[]={TEXT("Herbalist kit"),TEXT("Mining kit"),TEXT("Universal kit")};
-    Notice+=Kit>=0?FString::Printf(TEXT("%s used"),KitNames[Kit]):FString(TEXT("Kit saved"));
+    Notice+=Kit>=0?FString::Printf(TEXT("%s used | %.0fs renewal"),KitNames[Kit],double(Plan.Seconds)):FString(TEXT("Kit saved"));
    }
    if(!Notice.IsEmpty()){LastGatheringAdvancement=Notice;LastGatheringAdvancementAt=GetWorld()->GetTimeSeconds();}
   }
