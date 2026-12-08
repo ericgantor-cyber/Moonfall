@@ -547,6 +547,27 @@ namespace MoonfallOceanCrafting
             if(Type<0)return -1;
             return FieldCharges[Type]>0&&FieldCharges[Type]<=FieldCapacity?Type:FieldCharges[2]>0&&FieldCharges[2]<=FieldCapacity?2:-1;
         }
+        // Choose by actual renewal, not theoretical bonus. Equal outcomes
+        // consume the more abundant stock; ties conserve universal supplies.
+        // A capped resource never consumes a kit for zero benefit.
+        struct FFieldKitPlan {int Type=-1;float Seconds=0.f;};
+        constexpr FFieldKitPlan PlanFieldKit(int Material,int General,int Specialty,bool Mastered)const{
+            using namespace MoonfallOceanGathering;
+            const float Baseline=SpecializedRecovery(General,Specialty,false,Mastered);
+            FFieldKitPlan Best{-1,Baseline};
+            const int Specific=FieldForMaterial(Material);
+            if(Specific<0||General<0||Specialty<0)return Best;
+            const int Types[2]={Specific,2};
+            for(int Type:Types){
+                const int Stock=FieldCharges[Type];
+                if(Stock<=0||Stock>FieldCapacity)continue;
+                const float Seconds=SpecializedRecovery(General,Specialty,true,Mastered,Type<2);
+                if(Seconds>=Baseline)continue;
+                if(Seconds<Best.Seconds||(Seconds==Best.Seconds&&Best.Type>=0&&Stock>FieldCharges[Best.Type]))
+                    Best={Type,Seconds};
+            }
+            return Best;
+        }
         bool UseFieldKit(int Type){if(Type<0||Type>=3||FieldCharges[Type]<=0||FieldCharges[Type]>FieldCapacity)return false;--FieldCharges[Type];return true;}
         unsigned DeliveredContracts=0;
         int ContractCount() const {

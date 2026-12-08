@@ -1,4 +1,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallEliteTactics.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallPackTactics.h"
+#include <limits>
+#include <initializer_list>
 #include <cassert>
 #include <iostream>
 using namespace MoonfallEliteTactics;
@@ -20,6 +23,33 @@ static_assert(ParryMemorySeconds>0.f && ParryMemorySeconds<ParryResponseCooldown
 static_assert(ParryResponseCooldownSeconds == 5.f, "Elite counter cooldown must be five seconds");
 
 int main(){
+ namespace P=MoonfallPackTactics;
+ const auto Archer=P::RangedSpacing(false),Caster=P::RangedSpacing(true);
+ assert(Archer.Preferred>Caster.Preferred&&Archer.Attack>Caster.Attack);
+ assert(Archer.Retreat>Caster.Retreat&&Archer.SideOffset<Caster.SideOffset);
+ for(bool Cast:{false,true}){
+  const auto S=P::RangedSpacing(Cast);
+  assert(P::RangedRepositionMode(S.Retreat-1,Cast)==-1);
+  assert(P::RangedRepositionMode(S.Retreat,Cast)==0);
+  assert(P::RangedRepositionMode(S.Preferred,Cast)==0);
+  assert(P::RangedRepositionMode(S.Attack,Cast)==0);
+  assert(P::RangedRepositionMode(S.Attack+1,Cast)==1);
+  assert(P::RangedRepositionMode(-1,Cast)==0);
+  assert(P::RangedRepositionMode(std::numeric_limits<double>::infinity(),Cast)==0);
+  for(int I=0;I<=1000;++I){
+   const int Expected=I<S.Retreat?-1:I>S.Attack?1:0;
+   assert(P::RangedRepositionMode(I,Cast)==Expected);
+   const float Recovery=P::RangedRecovery(I*0.01f,Cast);
+   assert(Recovery>=0.65f&&Recovery<=10.f);
+  }
+ }
+ assert(P::RangedRecovery(2.f,false)<2.f&&P::RangedRecovery(2.f,true)>2.f);
+ const P::FSupportPriority A{0.4f,100.0,4,true};
+ const P::FSupportPriority Corrupt{std::numeric_limits<float>::quiet_NaN(),0.0,1,true};
+ assert(P::BetterSupport(A,Corrupt)&&!P::BetterSupport(Corrupt,A));
+ assert(P::BetterSupport(A,{0.4f,100.0,5,true}));
+ assert(!P::BetterSupport(A,A));
+ assert(!P::BetterSupport({0.1f,550.0*550.0,1,true},A));
  long checked=0;
  // All four original patterns, eight enemy/practice/health state flags,
  // plus independent response availability. No combat RNG involved.

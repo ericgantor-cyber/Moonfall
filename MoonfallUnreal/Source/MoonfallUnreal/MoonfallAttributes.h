@@ -139,6 +139,18 @@ namespace MoonfallAttributes {
  constexpr int FourPieceSetBps(int Trait,int Pieces) {
   return Pieces<4?0:Trait==1?200:Trait==2?150:Trait==3?200:0;
  }
+ // Exact raw set milestone delta for previews. Use the existing gameplay
+ // coefficients, not the advisor's abstract item power score.
+ constexpr int SetMilestoneBps(int Trait,int Threshold) {
+  if(Trait<1||Trait>3)return 0;
+  return Threshold==2?static_cast<int>(TwoPieceSetBonus(Trait,2)*10000.f+0.5f)
+       :Threshold==3?static_cast<int>(ThreePieceSetBonus(Trait,3)*10000.f+0.5f)
+       :Threshold==4?FourPieceSetBps(Trait,4):0;
+ }
+ constexpr int SetMilestoneDeltaBps(int Trait,int Threshold,int Before,int After) {
+  if(Before<0||Before>24||After<0||After>24||Threshold<2||Threshold>4)return 0;
+  return ((After>=Threshold?1:0)-(Before>=Threshold?1:0))*SetMilestoneBps(Trait,Threshold);
+ }
  // Non-core, non-ring gear contributes small raw secondary ratings.
  // First 20 rarity points grant 10 bps each, later legal points grant 5.
  constexpr int ExtraAffixBps(int RaritySum) {return 10*Clamp(RaritySum,0,20)+5*Clamp(Clamp(RaritySum,0,55)-20,0,35);}

@@ -96,5 +96,35 @@ int main() {
    }
   }
  }
+ // Verify the preview against actual legal purchases for every node.
+ using namespace MoonfallTalents;
+ for(int Target=0;Target<NodeCount;++Target){
+  Ranks R{};
+  auto Read=[&R](int I){return R[I];};
+  const auto Initial=PurchasePath(Target,Read);
+  assert(Initial.Valid&&!Initial.Maxed&&Initial.PointsNeeded>=1);
+  assert(Initial.RequiredLevel==Nodes[Target].MinLevel);
+  int Bought=0;
+  while(R[Target]==0){
+   const auto Path=PurchasePath(Target,Read);
+   assert(Path.Valid&&Path.PointsNeeded==Initial.PointsNeeded-Bought);
+   const int Next=Path.FirstMissing<0?Target:Path.FirstMissing;
+   assert(Spend(100,R,Next)==Result::Ok);
+   ++Bought;
+   assert(Bought<=NodeCount);
+  }
+  assert(Bought==Initial.PointsNeeded);
+  const auto Next=PurchasePath(Target,Read);
+  assert(Next.Valid&&Next.FirstMissing==-1);
+  assert(Next.Maxed==(Nodes[Target].MaxRank==1));
+  if(!Next.Maxed)assert(Next.PointsNeeded==1);
+ }
+ Ranks Empty{};
+ auto Read=[&Empty](int I){return Empty[I];};
+ const auto Titan=PurchasePath(3,Read);
+ assert(Titan.PointsNeeded==4&&Titan.FirstMissing==0);
+ assert(!PurchasePath(-1,Read).Valid&&!PurchasePath(NodeCount,Read).Valid);
+ Empty[0]=-1;
+ assert(!PurchasePath(3,Read).Valid);
  return 0;
 }

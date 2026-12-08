@@ -175,6 +175,41 @@ int main() {
   const auto BV=MoonfallMenuScale::Viewport(float(W),float(H));
   if(std::fabs(Bag.Left-(BV.Width-Bag.Width-12.f))>0.001f||std::fabs(Bag.Top-(BV.Height-Bag.Height)*0.5f)>0.001f)return 71;
  }
+ // All ten distinct hostile pairs react in either order. Existing Sage IDs
+ // remain stable, and restoration never forms a hostile pair.
+ {
+  const int Schools[]={0,1,2,4,5};
+  unsigned Seen=0;
+  for(int A:Schools)for(int B:Schools){
+   const auto Id=ReactionPair(A,B);
+   if(A==B){if(Id!=ReactionId::None)return 106;continue;}
+   if(Id==ReactionId::None||Id!=ReactionPair(B,A)||!ReactionName(Id)[0])return 107;
+   Seen|=1u<<static_cast<unsigned>(Id);
+   FElementMark Mark{A,13.f};
+   if(ReactionMultiplier(Mark,B,10.f,false)!=1.10f||
+      ReactionMultiplier(Mark,B,10.f,true)!=1.05f||
+      ReactionMultiplier(Mark,B,13.f,false)!=1.f)return 108;
+   CommitElementMark(Mark,B,10.f,false);
+   if(MarkActive(Mark,10.f))return 109;
+  }
+  if(Seen!=2046u||ReactionPair(3,0)!=ReactionId::None||
+     ReactionPair(-1,0)!=ReactionId::None||ReactionPair(6,5)!=ReactionId::None)return 110;
+  static_assert(static_cast<int>(ReactionId::WildGrowth)==6);
+  const ReactionId NewIds[]={ReactionId::ArcaneFlare,ReactionId::CrystalRupture,
+       ReactionId::WinterThorns,ReactionId::TempestBloom};
+  for(auto Id:NewIds){
+   FDebuffs D{};FPeriodicState P{};
+   const auto E=ApplyReactionEffect(Id,D,P,40.f,10.f,true);
+   if(E.RecoverySeconds<0.f||E.RecoverySeconds>0.65f||Frozen(D,10.f,true))return 111;
+   if(Id==ReactionId::ArcaneFlare&&(!PeriodicActive(P.Burn,10.f)||E.RecoverySeconds!=0.35f))return 112;
+   if(Id==ReactionId::CrystalRupture&&(!DebuffActive(D.ChillUntil,10.f)||E.RecoverySeconds!=0.45f))return 113;
+   if(Id==ReactionId::WinterThorns&&(!PeriodicActive(P.Frost,10.f)||!DebuffActive(D.ChillUntil,10.f)||!DebuffActive(D.WeakenUntil,10.f)))return 114;
+   if(Id==ReactionId::TempestBloom&&(!PeriodicActive(P.Poison,10.f)||!DebuffActive(D.WeakenUntil,10.f)||E.RecoverySeconds!=0.25f))return 115;
+   FDebuffs Rejected{};FPeriodicState Empty{};
+   const auto R=ApplyReactionEffect(Id,Rejected,Empty,40.f,10.f,false);
+   if(R.PeriodicChanged||R.RecoverySeconds!=0.f||StatusSnapshot(Rejected,Empty,10.f,true,false,0.f).Count!=0)return 116;
+  }
+ }
  // Malformed reinforcement must not amplify an existing elemental effect.
  {
   FPeriodicState P{};

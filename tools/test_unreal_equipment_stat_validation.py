@@ -22,7 +22,8 @@ class EquipmentStatSafety(unittest.TestCase):
         for token in ("Trait<=3", "Threshold<=4", "GetSetPieceCount(Trait)",
                       "GetProjectedSetPieceCount(Trait,SelectedCode)",
                       "(Current>=Threshold)==(Projected>=Threshold)",
-                      'Projected>=Threshold?TEXT("+"):TEXT("-")',
+                      "SetMilestoneDeltaBps(Trait,Threshold,Current,Projected)",
+                      'TEXT("%s %+.1f%%")', 'TEXT(" raw")',
                       "SET PREVIEW: bonuses unchanged"):
             self.assertIn(token, preview)
 

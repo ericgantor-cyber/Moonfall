@@ -41,6 +41,42 @@ inline Layout ForViewport(double width,double height,int firstTier) {
  p.Valid=p.TileWidth>=100.0 && p.TileHeight>=36.0;
  return p;
 }
+// Read-only next-rank route. Walk backward over the authored topological
+// catalog, counting each shared prerequisite only once. Never buy a rank.
+struct FPurchasePath {
+ bool Valid=false,Maxed=false;
+ int PointsNeeded=0,RequiredLevel=0,FirstMissing=-1;
+};
+template<class RankReader>
+inline FPurchasePath PurchasePath(int Selected,RankReader RankAt) {
+ using namespace MoonfallTalents;
+ if(Selected<0||Selected>=NodeCount)return {};
+ const auto& Target=Nodes[Selected];
+ const int Current=RankAt(Selected);
+ if(Current<0||Current>Target.MaxRank)return {};
+ FPurchasePath Out{true,Current==Target.MaxRank,0,Target.MinLevel,-1};
+ if(Out.Maxed)return Out;
+ std::array<bool,NodeCount> Needed{};
+ Needed[Selected]=true;
+ for(int I=Selected;I>=0;--I){
+  if(!Needed[I])continue;
+  const auto& N=Nodes[I];
+  const int Rank=RankAt(I);
+  if(Rank<0||Rank>N.MaxRank)return {};
+  if(I!=Selected&&Rank>0)continue;
+  ++Out.PointsNeeded;
+  Out.RequiredLevel=std::max(Out.RequiredLevel,N.MinLevel);
+  if(I!=Selected)Out.FirstMissing=I;
+  for(int Parent:{N.RequiresA,N.RequiresB}){
+   if(Parent<0)continue;
+   if(Parent>=I)return {};
+   const int P=RankAt(Parent);
+   if(P<0||P>Nodes[Parent].MaxRank)return {};
+   if(P==0)Needed[Parent]=true;
+  }
+ }
+ return Out;
+}
 inline int BranchOf(int nodeIndex) {
  return nodeIndex>=0 && nodeIndex<MoonfallTalents::NodeCount
     ? static_cast<int>(MoonfallTalents::Nodes[nodeIndex].Tree) : -1;

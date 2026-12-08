@@ -202,7 +202,7 @@ void AMoonfallNorthWeatherActor::RefreshWeatherParticles() {
   return;
  }
  const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
- const int32 Count=MoonfallNorth::PrecipitationBudget(Settings?Settings->GetVisualEffectQuality():3);
+ const int32 Count=MoonfallNorth::ClimatePrecipitationBudget(ProvinceIndex,Settings?Settings->GetVisualEffectQuality():3);
  const bool bInitialBuild =
    WeatherParticles->GetInstanceCount()!=Count;
  if(bInitialBuild) WeatherParticles->ClearInstances();
@@ -215,7 +215,7 @@ void AMoonfallNorthWeatherActor::RefreshWeatherParticles() {
   const FVector Scale(static_cast<float>(P.HalfWidthCm)/50.f,
     static_cast<float>(P.HalfDepthCm)/50.f,
     static_cast<float>(P.HalfHeightCm)/50.f);
-  const FTransform InstanceTransform(FRotator::ZeroRotator,Center,Scale);
+  const FTransform InstanceTransform(FRotator(static_cast<float>(P.TiltDegrees),0.f,0.f),Center,Scale);
   Transforms.Add(InstanceTransform);
  }
  // Submit the bounded local-space instances as one update, avoiding

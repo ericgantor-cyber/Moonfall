@@ -33,6 +33,7 @@ int main() {
     }
     std::set<int> colors;
     std::set<int> weathers;
+    std::set<int> fallRates;
     for (int zone = 0; zone < North::ZoneCount; ++zone) {
         const auto* climate = North::ClimateFor(zone);
         assert(climate != nullptr);
@@ -43,6 +44,14 @@ int main() {
         assert(climate->HasTextCue);
         assert(climate->Red >= 125 && climate->Green >= 125 && climate->Blue >= 125);
         assert(weathers.insert(static_cast<int>(climate->Type)).second);
+        const auto& motion=North::WeatherMotion[zone];
+        assert(fallRates.insert(motion.Fall).second);
+        for(int quality=-1;quality<=5;++quality){
+            const int count=North::ClimatePrecipitationBudget(zone,quality);
+            assert(count>=1 && count<=North::PrecipitationBudget(quality));
+            if(quality>=0&&quality<3)
+                assert(count<=North::ClimatePrecipitationBudget(zone,quality+1));
+        }
 
         const auto& tone = North::BiomeTones[zone];
         assert(std::strlen(tone.Surface) >= 5);
@@ -71,10 +80,20 @@ int main() {
                 assert(drop.HalfHeightCm >= 4 && drop.HalfHeightCm <= 14);
                 assert(drop.Xcm == repeat.Xcm && drop.Ycm == repeat.Ycm);
                 assert(drop.Zcm == repeat.Zcm);
+                assert(drop.TiltDegrees == motion.Tilt);
+                assert(drop.TiltDegrees == repeat.TiltDegrees);
+                const auto next=North::PrecipitationAt(zone,slot,step+1);
+                assert(North::PositiveMod(drop.Zcm-next.Zcm,500)==motion.Fall);
             }
         }
     }
-    assert(colors.size() == 9u && weathers.size() == 9u);
+    assert(colors.size() == 9u && weathers.size() == 9u && fallRates.size()==9u);
+    assert(North::ClimatePrecipitationBudget(-1,3)==0);
+    assert(North::ClimatePrecipitationBudget(9,3)==0);
+    assert(North::ClimatePrecipitationBudget(5,3)==48);
+    assert(North::ClimatePrecipitationBudget(1,3)==24);
+    assert(North::WeatherMotion[5].Fall>North::WeatherMotion[4].Fall);
+    assert(North::WeatherMotion[8].Tilt<0);
 
     // Invalid user input cannot start preview weather.
     assert(North::PreviewIntensityPercent(-1, 0) == 0);
