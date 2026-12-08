@@ -719,7 +719,8 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
   }
   if(IsValid(DivineWingGlow))
   {
-   const float Strength=0.15f+0.12f*float(Phase-1);
+   const float Strength=MoonfallDivineAbilities::RelicGlow(0.15f+0.12f*float(Phase-1),
+       IsDivineRelicSurgeActive(Now),.28f);
    DivineWingGlow->SetScalarParameterValue(FName(TEXT("AuraStrength")),Strength);
    DivineWingGlow->SetScalarParameterValue(FName(TEXT("SignatureActive")),
       bCombatChoreography?CombatWings.Energy:(!bReduceMotion&&bCast?1.f:0.f));
@@ -979,6 +980,9 @@ void AMoonfallEnemy::RefreshDivineOrnament(const FMoonfallDivinePoseSnapshot* Re
  const float Signature=bCombatChoreography?CombatCrown.Energy:(bCast?1.f:0.f);
  const float FlameMotion=bFlameEnabled&&!bStaticPose?1.f:0.f;
  const auto ApplyCrownSignals=[&](UMaterialInstanceDynamic* Aura){
+  const float BaseStrength=.25f+.15f*float(FMath::Clamp(BossPhase,1,4)-1);
+  Aura->SetScalarParameterValue(FName(TEXT("AuraStrength")),
+      MoonfallDivineAbilities::RelicGlow(BaseStrength,RenderSnapshot&&IsDivineRelicSurgeActive(PoseNow),.25f));
   Aura->SetScalarParameterValue(FName(TEXT("TransitionActive")),CrownPose.Energy);
   Aura->SetScalarParameterValue(FName(TEXT("SignatureActive")),Signature);
   Aura->SetScalarParameterValue(FName(TEXT("FlameMotion")),FlameMotion);
@@ -1869,8 +1873,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const bool bCast=bLiving&&!bTransition&&bDivineSignatureActive&&
       FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now;
    // Reduced motion suppresses transient aura emphasis, never attack tells.
-   const float Aura=bLiving?FMath::Clamp(0.25f+0.45f*PhaseWeight+
-      ((!Hero->bReduceMotion&&(bCast||bTransition))?0.15f:0.f),0.f,0.85f):0.f;
+   const bool bSurge=bCast&&IsDivineRelicSurgeActive(Now);
+   const float Aura=bLiving?MoonfallDivineAbilities::RelicGlow(
+      FMath::Clamp(0.25f+0.45f*PhaseWeight+
+      ((!Hero->bReduceMotion&&(bCast||bTransition))?0.15f:0.f),0.f,0.85f),bSurge,.20f):0.f;
    if(CharacterRig->MaterialScalars.Contains(AuraControl))
     CharacterRig->SetRigMaterialScalar(AuraControl,Aura);
    if(CharacterRig->MaterialScalars.Contains(CastControl))
@@ -1889,8 +1895,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    };
    const int32 GodIndex=static_cast<int32>(VisualGod)-1;
    const int32 FormIndex=FMath::Clamp(BossPhase,1,4)-1;
-   const float Wings=bLiving&&GodIndex>=0&&GodIndex<4?WingLevels[GodIndex][FormIndex]:0.f;
-   const float Crown=bLiving?FMath::Clamp(0.35f+0.45f*PhaseWeight,0.f,1.f):0.f;
+   const float Wings=bLiving&&GodIndex>=0&&GodIndex<4?
+      MoonfallDivineAbilities::RelicGlow(WingLevels[GodIndex][FormIndex],bSurge,.20f):0.f;
+   const float Crown=bLiving?MoonfallDivineAbilities::RelicGlow(
+      FMath::Clamp(0.35f+0.45f*PhaseWeight,0.f,1.f),bSurge,.20f):0.f;
    if(CharacterRig->MaterialScalars.Contains(WingControl))
     CharacterRig->SetRigMaterialScalar(WingControl,Wings);
    if(CharacterRig->MaterialScalars.Contains(CrownControl))
@@ -2809,7 +2817,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    const char* Label=MoonfallDivineAbilities::Label(TCHAR_TO_UTF8(*ActiveDivineMoveId.ToString()));
    if(Label)DrawDebugString(GetWorld(),DivineSignatureCenter+FVector(0.f,0.f,120.f),
-      bCommittedRelicSurge?FString(TEXT("RELIC SURGE | "))+UTF8_TO_TCHAR(Label):FString(UTF8_TO_TCHAR(Label)),
+      UTF8_TO_TCHAR(Label),
       nullptr,FColor::White,0.12f,false);
   }
   DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f,0.f,160.f), BossSpecialMove == 5 ? TEXT("SKYFALL SLAM") : (BossSpecialMove == 4 ? TEXT("SPINNING SWEEP") : (BossSpecialMove == 3 ? TEXT("DASH STRIKE") : (bComboSecondHitActive ? TEXT("COMBO FOLLOW-UP") : (BossSpecialMove == 2 ? TEXT("ECLIPSE SLAM") : (BossSpecialMove == 1 ? TEXT("MOON CLEAVE") : (CurrentAttackMultiplier > 2.f ? (bBoss ? TEXT("BOSS CRUSH") : TEXT("ELITE CRUSH")) : (CurrentAttackMultiplier > 1.5f ? TEXT("HEAVY") : (CurrentAttackRangeMultiplier > 1.f ? TEXT("SWEEP") : TEXT("STRIKE"))))))))), nullptr, TellColor, 0.12f, false);
