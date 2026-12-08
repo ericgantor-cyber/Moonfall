@@ -7543,7 +7543,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (Health <= 0.f || ItemCode <= 0) return false;
  // The shared transaction is also reached by direct Blueprint/C++ callers.
- if (!FMath::IsFinite(Health) || !GetWorld() || IsActorBeingDestroyed()
+ if (!FMath::IsFinite(Health) || !GetWorld() || GetWorld()->IsPaused() || IsActorBeingDestroyed()
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked
      || bOptionsOpen || bInventoryOpen || bAtlasOpen || bTalentWebOpen
      || bCharacterStatsOpen || bResidentContextOpen || FocusedResident.IsValid()) return false;
@@ -8166,8 +8166,17 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
  // Automatic collection protects higher rarity loot when space is scarce;
  // manual collection remains nearest first. Snapshot before sorting; callbacks cannot invalidate
  // the comparator or make a removed actor eligible for a second pickup.
+ const int32 Room=FMath::Max(0,BagCapacity-InventoryItemCodes.Num());
+ // Only pay for preflight sight traces when the bag could be contested.
+ // Blocked drops must not make an otherwise spacious bag reorder its loot.
+ if(MoonfallLootPickup::PrioritizeQuality(bAutoLootDispatch,Room,NearbyLoot.Num())){
+  NearbyLoot.RemoveAll([this](const FPickupCandidate& Candidate){
+   const auto* Loot=Candidate.Loot.Get();
+   return !IsValid(Loot)||!Loot->IsReachableFrom(this);
+  });
+ }
  const bool bQualityPriority=MoonfallLootPickup::PrioritizeQuality(bAutoLootDispatch,
-     FMath::Max(0,BagCapacity-InventoryItemCodes.Num()),NearbyLoot.Num());
+     Room,NearbyLoot.Num());
  NearbyLoot.Sort([bQualityPriority](const FPickupCandidate& A,const FPickupCandidate& B){
   if(bQualityPriority)return MoonfallLootPickup::QualityBefore(A.Order,A.Quality,B.Order,B.Quality);
   return MoonfallLootPickup::Before(A.Order,B.Order);
