@@ -9308,5 +9308,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                             fallback.index(callback))
 
 
+    def test_core_save_restore_revalidates_lifetime_after_external_callbacks(self):
+        load = self.hero_cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
+        self.assertIn("bResolvingCombatAction", load.split(";", 1)[0])
+        self.assertLess(load.index("TGuardValue<bool> RestoreGuard"), load.index("TeleportTo(SavedCheckpoint"))
+        fallback = load.split("if (!TeleportTo(SavedCheckpoint", 1)[1].split("ResolvedCheckpoint = GetActorLocation();", 1)[0]
+        guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return false;"
+        self.assertGreaterEqual(fallback.count(guard), 2)
+        self.assertLess(load.index("ResolvedCheckpoint.ContainsNaN()"), load.index("RespawnCheckpointLocation = ResolvedCheckpoint;"))
+        final = load.split("OnHealthChanged(Health, MaxHealth);", 1)[1]
+        self.assertLess(final.index("IsActorBeingDestroyed()"), final.index("bWorldProgressLoadInProgress = false;"))
+
+
 if __name__ == "__main__":
     unittest.main()
