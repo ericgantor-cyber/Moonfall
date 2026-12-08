@@ -1349,7 +1349,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   if (bBoss && Health > 0.f) {
-   const auto TransformationGod=MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+   const auto TransformationGod=MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),ActorHasTag(FName(TEXT("MoonfallDomEncounter"))));
    const int32 NewPhase = TransformationGod!=MoonfallDivineAbilities::God::None
      ? MoonfallDivineAbilities::ResolveForm(BossPhase,Health,MaxHealthAtSpawn)
      : MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
@@ -1374,7 +1374,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     // after the existing 1.5-second breathing window. The scheduler
     // tests the pre-increment attack sequence when deciding ranged casts.
     // Generic bosses keep their normal fresh-cycle opening.
-    const bool bDivinePhase = MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString())) != MoonfallDivineAbilities::God::None;
+    const bool bDivinePhase = MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),ActorHasTag(FName(TEXT("MoonfallDomEncounter")))) != MoonfallDivineAbilities::God::None;
     const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);
     AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;
     BossSpecialMove = 0;
@@ -2450,7 +2450,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // A cast counts once at resolution, even when it misses. Staggers,
    // posture breaks, phase transitions and deaths do not consume an
    // alternate phase-three pattern before the cast actually resolves.
-   MoonfallDivineAbilities::Commit(DivineRotation,BossPhase,CommittedDivineIndex);
+   MoonfallDivineAbilities::CommitForGod(MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),ActorHasTag(FName(TEXT("MoonfallDomEncounter")))),DivineRotation,BossPhase,CommittedDivineIndex);
    CommittedDivineIndex=-1;
    DivineSignatureCastCount = FMath::Min(DivineSignatureCastCount + 1, 100000);
    bDivineSignatureActive = false;
@@ -2757,12 +2757,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // measured spell range. Only the next scheduled signature is eligible:
  // normal blows, other bosses, elites and ordinary mobs remain melee-only.
  // This checks existing state without adding extra AI ticks or nav queries.
- const auto DivineGod=bBoss&&!DivineBossId.IsNone()?MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString())):MoonfallDivineAbilities::God::None;
+ const auto DivineGod=bBoss&&!DivineBossId.IsNone()?MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),ActorHasTag(FName(TEXT("MoonfallDomEncounter")))):MoonfallDivineAbilities::God::None;
  const bool bDivineSignatureDue = bBoss
    && DivineGod!=MoonfallDivineAbilities::God::None
    && AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;
  const int32 PlannedDivineIndex=bDivineSignatureDue
-   ?MoonfallDivineAbilities::Plan(DivineRotation,BossPhase,GetUniqueID(),DivineSignatureCastCount):-1;
+   ?MoonfallDivineAbilities::PlanForGod(DivineGod,DivineRotation,BossPhase,GetUniqueID(),DivineSignatureCastCount):-1;
  const auto PlannedDivineMove=MoonfallDivineAbilities::Select(DivineGod,BossPhase,PlannedDivineIndex);
  const bool bDivineRangedCastCandidate = bDivineSignatureDue
    && WindupEndsAt < 0.f && Now >= NextAttackAt
