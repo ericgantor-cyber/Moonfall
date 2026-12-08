@@ -8171,7 +8171,17 @@ bool AMoonfallHeroPawn::TryFishingAction() {
  const float Now=GetWorld()->GetTimeSeconds();
  if (Fishing.Stage!=MoonfallFishing::EStage::Idle) {
   if (!IsFishingWaterValid(true)) { CancelFishingWithFeedback(); return false; }
-  if(Fishing.Hook(Now)) SyncFishingPresentation();
+  const auto PreviousStage=Fishing.Stage;
+  const bool bHooked=Fishing.Hook(Now);
+  if(Fishing.Stage==MoonfallFishing::EStage::Idle){
+   FishingWaterVolume.Reset();
+   FishingEndNotice=MoonfallFishing::EndNotice(PreviousStage,Fishing.Stage,true,Now);
+   bFishingCaught=false;
+   FishingNoticeUntil=FMath::IsFinite(Now)&&Now>=0.f?Now+4.f:0.f;
+   SyncFishingPresentation();
+   return false;
+  }
+  if(bHooked)SyncFishingPresentation();
   return true;
  }
  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
