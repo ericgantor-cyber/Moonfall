@@ -57,10 +57,10 @@ inline constexpr bool HasDefeat(int Mask,God G){
 inline constexpr const char* DefeatReaction(God Speaker,God Other,int Mask){
  if(!KnowsGod(Speaker,Other)||!HasDefeat(Mask,Other))return "";
  constexpr const char* Lines[4][4]={
-  {"","Nyra fell. The eclipse still echoes.","Morvella fell. Death is not silence.","Dom fell. The void remembers."},
-  {"Z fell. His shadow remains.","","Morvella fell. The moon bears witness.","Dom fell. His fire has faded."},
-  {"Z fell. Even the void has an ending.","Nyra fell. I remember her eclipse.","","Dom fell. I know his fate."},
-  {"Z fell. The void could not save him.","Nyra fell. Her eclipse has passed.","Morvella fell. Even death can fall.",""}
+  {"","Nyra fell. Our family will never be the same.","Morvella fell. I mourn my own kin.","Dom fell. The void remembers our kin."},
+  {"Z fell. Our family carries his shadow.","","Morvella fell. The moon mourns our kin.","Dom fell. Our family has lost his fire."},
+  {"Z fell. Even death grieves for family.","Nyra fell. I will remember my kin.","","Dom fell. His place in our family remains."},
+  {"Z fell. I could not protect my kin.","Nyra fell. Our family mourns her.","Morvella fell. Even death cannot spare our family.",""}
  };
  return Lines[static_cast<int>(Speaker)-1][static_cast<int>(Other)-1];
 }
