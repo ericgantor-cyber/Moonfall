@@ -391,6 +391,26 @@ int main(){
  static_assert(TestimonyCount(15)==4&&TestimonyCount(0)==0&&TestimonyCount(16)==0);
  static_assert(TestimonySummary(7,8)[0]!='\0');
  static_assert(TestimonySummary(0,15)[0]=='\0');
+ // Exhaustive saved-cursor/availability scheduling, including dead gods.
+ for(int C=0;C<1152;++C){
+  const auto Cursor=UnpackCursor(C);
+  assert(PackCursor(Cursor)==C);
+  for(int H=0;H<16;++H)for(int M=0;M<64;++M){
+   const auto Turn=SelectCouncilTurn(Cursor,M,H);
+   int Expected=-1,Offset=0;
+   for(;Offset<6;++Offset){const int I=(Cursor.Next+Offset)%6;
+    if((M&(1<<I))&&Available(Pairs[I],H)){Expected=I;break;}}
+   assert(Turn.PairId==Expected);
+   if(Expected>=0){
+    const int R=(Cursor.Round+(Cursor.Next+Offset)/6)%12;
+    assert(Turn.Round==R&&Turn.Next.Next==(Expected+1)%6);
+    assert(Turn.Next.Round==(R+(Expected==5?1:0))%12);
+    assert(Turn.Next.Acknowledged==H&&ValidCouncilCursor(PackCursor(Turn.Next)));
+    assert(!HasNewCouncilLoss(Turn.Next,H));
+   }
+  }
+ }
+ static_assert(!ValidCouncilCursor(-1)&&!ValidCouncilCursor(1152));
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
