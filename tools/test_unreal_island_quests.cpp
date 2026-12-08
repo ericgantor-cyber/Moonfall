@@ -633,6 +633,19 @@ static void TestPackCoordinationRecovery(){
             ++Cases;
           }
     assert(Cases==51712);
+    for(int Role=0;Role<2;++Role) {
+        const auto F=RangedFormation(Role!=0);
+        assert(F.Retreat<F.Preferred && F.Preferred<F.Attack);
+        for(int Distance=0;Distance<=800;++Distance) {
+            const int Mode=RangedRepositionMode(Distance,Role!=0);
+            assert(Mode==(Distance<F.Retreat?-1:Distance>F.Attack?1:0));
+        }
+        assert(RangedRepositionMode(-1,Role!=0)==0);
+        assert(RangedRepositionMode(std::numeric_limits<double>::quiet_NaN(),Role!=0)==0);
+    }
+    assert(RangedFormation(true).Side>RangedFormation(false).Side);
+    assert(RangedRepositionMode(300,false)==0 && RangedRepositionMode(300,true)==-1);
+    assert(RangedRepositionMode(550,false)==1 && RangedRepositionMode(550,true)==0);
     assert(CoordinatedRetry(0.f,1.f,false)==0.f);
     assert(CoordinatedRetry(0.4f,std::numeric_limits<float>::infinity(),false)==0.4f);
     for(int Self=0;Self<2;++Self)

@@ -2116,10 +2116,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    AttackTellMarker->SetVisibility(false);
   return;
  }
+ const auto RangedFormation=MoonfallPackTactics::RangedFormation(bCasterCombatRole);
  const float EffectiveAttackRange = bRangedCombatRole
-   ? MoonfallPackTactics::RangedAttackRange : AttackRange;
+   ? RangedFormation.Attack : AttackRange;
  const int32 RangedPositionMode = bRangedCombatRole
-   ? MoonfallPackTactics::RangedRepositionMode(Distance) : 0;
+   ? MoonfallPackTactics::RangedRepositionMode(Distance,bCasterCombatRole) : 0;
  if (bSanctuaryPractice && Distance > 450.f) {
   // A trainee may freely retreat: no lingering aim, tells or instant strike.
   WindupEndsAt = -1.f;
@@ -2759,12 +2760,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // pursuing the same point. Eight fixed approach lanes avoid per-tick random
   // jitter, extra neighbor searches, and new navigation queries.
   if (bRangedNeedsReposition) {
-   // Ranged enemies hold a readable 390-unit lane. They withdraw when rushed
+   // Archers and casters hold distinct lanes, retreat when rushed,
    // and advance when the hero escapes, using the same cached NavMesh route.
-   const FVector TowardHero=Difference.GetSafeNormal2D();
+   FVector TowardHero=Difference.GetSafeNormal2D();
+   // Coincident horizontal positions still require a valid retreat lane.
+   if(TowardHero.ContainsNaN() || TowardHero.IsNearlyZero()){
+    TowardHero=GetActorForwardVector().GetSafeNormal2D();
+    if(TowardHero.ContainsNaN() || TowardHero.IsNearlyZero())
+     TowardHero=FVector::ForwardVector;
+   }
    const FVector Side(-TowardHero.Y,TowardHero.X,0.f);
-   Target=HeroPosition-TowardHero*MoonfallPackTactics::RangedPreferredRange
-     +Side*MoonfallPackTactics::ApproachLaneSign(GetUniqueID())*55.f;
+   Target=HeroPosition-TowardHero*RangedFormation.Preferred
+     +Side*MoonfallPackTactics::ApproachLaneSign(GetUniqueID())*RangedFormation.Side;
   } else if ((bBoss || bCanSeeHero) && Distance > EffectiveAttackRange * 2.f && Distance < 900.f) {
    const FVector Side(-Difference.Y, Difference.X, 0.f);
    float FlankSign = 1.f;
