@@ -190,6 +190,18 @@ inline constexpr FExecutionMotion ExecutionMotion(int Style,int Weapon,bool Boss
          Style==2?14.f:Style==3?22.f:Style==5?10.f:18.f,
          Style==5?78.f:Style==2?62.f:72.f};
 }
+// Stable per-weapon/style slots allow alternating takes even between kill chains.
+inline constexpr int ExecutionVariantCount=WeaponStyleCount*5;
+inline constexpr int ExecutionVariantSlot(int Weapon,int Style) noexcept {
+ return Weapon>=0&&Weapon<WeaponStyleCount&&Style>=1&&Style<=5?Weapon*5+Style-1:-1;
+}
+inline bool ExecutionTravelSafe(double MovementSquared) noexcept {
+ return std::isfinite(MovementSquared)&&MovementSquared>=0.0&&MovementSquared<=14400.0;
+}
+static_assert(ExecutionVariantSlot(0,1)==0);
+static_assert(ExecutionVariantSlot(7,5)==ExecutionVariantCount-1);
+static_assert(ExecutionVariantSlot(-1,1)==-1);
+static_assert(ExecutionVariantSlot(0,6)==-1);
 inline bool CanReplayExecution(float Age,double MovementSquared,double TargetDistanceSquared) noexcept {
  return std::isfinite(Age)&&Age>=0.f&&Age<=1.55f
      &&std::isfinite(MovementSquared)&&MovementSquared>=0.0&&MovementSquared<=32400.0
