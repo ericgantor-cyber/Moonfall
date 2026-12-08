@@ -1899,7 +1899,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
       && FMath::IsFinite(Health) && Health>0.f && !bOptionsOpen && !bInventoryOpen
       && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen && !FocusedResident.IsValid()
       && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
-      && !bSpellBookOpen && !bQuestLogOpen;
+      && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen
+      && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress;
   PerformanceAudit.Observe(Now,bGameplay);
   if (bGameplay) UpdateRecoverySnapshot(Now);
   // Throttled estimates from the engine; no GPU flush or profiler capture.
@@ -2321,7 +2322,9 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   const AMoonfallEnemy* ComboTarget = LastHitComboTarget.Get();
   if (!FMath::IsFinite(Health) || Health <= 0.f || bOptionsOpen || bInventoryOpen || bAtlasOpen || !IsValid(ComboTarget)
        || bTalentWebOpen || bResidentContextOpen || FocusedResident.IsValid()
-       || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bSpellBookOpen || bQuestLogOpen
+       || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen
+       || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+       || ComboTarget->IsActorBeingDestroyed() || ComboTarget->GetWorld()!=GetWorld()
        || !FMath::IsFinite(ComboTarget->Health) || ComboTarget->Health <= 0.f
        || !FMath::IsFinite(ComboNow) || !FMath::IsFinite(LastSuccessfulHitAt)
       || ComboNow < LastSuccessfulHitAt || ComboNow - LastSuccessfulHitAt > ComboWindow) {
@@ -2341,7 +2344,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  }
  const float SafeCameraDelta = FMath::IsFinite(DeltaSeconds) ? FMath::Clamp(DeltaSeconds, 0.f, 0.1f) : 0.f;
  ImpactCameraOffset = FMath::Clamp(FMath::FInterpTo(FMath::Clamp(ImpactCameraOffset, 0.f, 24.f), 0.f, SafeCameraDelta, 12.f), 0.f, 24.f);
- if (CameraBoom) {
+ if (IsValid(CameraBoom)) {
   const float SafeDistance = FMath::IsFinite(CameraDistance) ? FMath::Clamp(CameraDistance, 250.f, 850.f) : 450.f;
   const float TargetCameraDistance = FMath::Clamp(SafeDistance + (bReduceMotion ? 0.f : ImpactCameraOffset), 250.f, 874.f);
   const float CurrentCameraDistance = FMath::IsFinite(CameraBoom->TargetArmLength)
@@ -2416,6 +2419,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  }
  const bool bSprinting = bCanSprint && !bSprintExhausted;
  TickPlayerPhysique(SafeTimerDelta,bSprinting);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
  // Invalid Blueprint resource tuning cannot leave the hero guarding forever.
  // BreakGuard also restores movement speed and clears the counterattack window.
  if (bGuarding && !bOptionsOpen && Health > 0.f && GetWorld()
@@ -2423,6 +2427,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
          || MaxStamina <= 0.f || !FMath::IsFinite(GuardStaminaCost)
          || GuardStaminaCost < 0.f)) {
   BreakGuard();
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
  }
  // Sustained guarding is a deliberate defensive commitment. Drain only on
  // playable frames and never allow invalid Blueprint values to corrupt stamina.
@@ -2437,10 +2442,12 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
       GetWorld()->GetTimeSeconds() + 0.8f);
   // Guard cannot continue in a state where even a base block is impossible.
   // Positive-cost guards break at the threshold; zero-cost guards break at zero.
-  if (Stamina <= 0.f || (GuardStaminaCost > 0.f && Stamina < GuardStaminaCost))
+  if (Stamina <= 0.f || (GuardStaminaCost > 0.f && Stamina < GuardStaminaCost)){
    BreakGuard();
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+  }
  }
- if (GetCharacterMovement()) {
+ if (IsValid(GetCharacterMovement())) {
   const float WalkSpeed = GetEffectiveWalkSpeed();
   // Ramp into sprint without allowing boosted speed during guard, dodges,
   // menus, death, exhaustion or a released sprint key.
