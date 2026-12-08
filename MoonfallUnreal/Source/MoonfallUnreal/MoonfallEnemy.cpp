@@ -2015,16 +2015,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      AquaticResolvedRecoveryUntil=NextAttackAt;
      AquaticAttackSequence=MoonfallAquaticTactics::AfterResolvedAttack(AquaticAttackSequence);
      RefreshAttackTellMarker(Now, Hero->bReduceMotion);
-     if (bHitEnvelope) {
-      UWorld* const ContactWorld=GetWorld();
-      const auto CanPublishAquaticContact=[&](){
+     UWorld* const ContactWorld=GetWorld();
+     const auto CanPublishAquaticContact=[&](){
        return IsValid(this)&&!IsActorBeingDestroyed()&&ContactWorld&&GetWorld()==ContactWorld
            &&!ContactWorld->IsPaused()&&FMath::IsFinite(Health)&&Health>0.f&&HasLiveEncounterParent()
            &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==ContactWorld
            &&Hero->IsPlayerControlled()&&CachedHero.Get()==Hero
            &&UGameplayStatics::GetPlayerPawn(this,0)==Hero&&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f;
-      };
-      if(!CanPublishAquaticContact())return;
+     };
+     if(!CanPublishAquaticContact())return;
+     if (bHitEnvelope) {
       float ActualDamage=0.f;
       const bool bParried = Move.bUnblockable
        ? Hero->ApplyMoonfallDodgeOnlyDamageFromMeasured(Move.Damage, Position, ActualDamage)
@@ -2037,6 +2037,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       if(CanPublishAquaticContact()&&GetNetMode()!=NM_DedicatedServer&&!Target.ContainsNaN())
        OnEnemyContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),
            FName(TEXT("Aquatic")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,Target);
+     } else if(CanPublishAquaticContact()&&GetNetMode()!=NM_DedicatedServer&&!Position.ContainsNaN()) {
+      // Only a resolved out-of-envelope move is a miss. Losing sight
+      // earlier cancels the windup and does not publish an impact.
+      OnEnemyContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(
+          MoonfallAttackOutcome::UnreachedOutcome(false,false)))),FName(TEXT("Aquatic")),0.f,Position);
      }
      return;
     }
@@ -2507,6 +2512,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
       ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
   }
+  if(!CanContinueResolvedAttack())return;
   if (bWithinDivineMarker || bWithinBasicAttack) {
    // Do not damage the hero through solid arena walls or cover.
    FCollisionQueryParams SightParams(SCENE_QUERY_STAT(MoonfallMeleeSight), false);
@@ -2603,6 +2609,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
          FName(TEXT("Melee")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,HeroPosition);
      if(!CanContinueResolvedAttack())return;
     }
+   } else if(CanContinueResolvedAttack()&&GetNetMode()!=NM_DedicatedServer&&!SightHit.ImpactPoint.ContainsNaN()) {
+    OnEnemyContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(
+        MoonfallAttackOutcome::UnreachedOutcome(true,true)))),FName(TEXT("Melee")),0.f,SightHit.ImpactPoint);
+    if(!CanContinueResolvedAttack())return;
+   }
+  } else if(CanContinueResolvedAttack()&&GetNetMode()!=NM_DedicatedServer) {
+   // Miss feedback belongs at the attacker, never at a distant target.
+   const FVector MissOrigin=GetActorLocation();
+   if(!MissOrigin.ContainsNaN()){
+    OnEnemyContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(
+        MoonfallAttackOutcome::UnreachedOutcome(false,false)))),FName(TEXT("Melee")),0.f,MissOrigin);
+    if(!CanContinueResolvedAttack())return;
    }
   }
   // Synchronous damage/presentation callbacks can replace the player,
