@@ -2434,6 +2434,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     // attacking enemy. Repeated overlapping hits cannot farm posture.
     const bool bPerfectDodge = Hero->TryRewardPerfectDodge();
     if (bPerfectDodge) {
+     Hero->RegisterDodgeExecutionOpening(this);
      const float DodgePressure = FMath::IsFinite(PerfectDodgePostureDamage)
        ? FMath::Clamp(PerfectDodgePostureDamage, 0.f, 100.f) : 0.f;
      if (DodgePressure > 0.f) ApplyPostureDamage(DodgePressure);
