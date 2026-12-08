@@ -11,7 +11,8 @@ inline constexpr Topic Agenda(int Round,int Index,int History,int Morality){
  if(Round<0||Index<0||Index>=6||!ValidDefeatHistory(History))return Topic::Accord;
  if(History&&Round%3==2)return Topic::Remembrance;
  if(Morality>=50||Morality<=-50)return Round%2==0?Topic::MortalWorld:Topic::Dispute;
- return static_cast<Topic>((Round%4+Index)%4);
+ const auto T=static_cast<Topic>((Round%4+Index)%4);
+ return T==Topic::Remembrance&&!History?Topic::Accord:T;
 }
 inline constexpr bool Available(Pair P,int History){return ValidDefeatHistory(History)&&KnowsGod(P.A,P.B)&&!HasDefeat(History,P.A)&&!HasDefeat(History,P.B);}
 inline constexpr int UpdateStanding(int Previous,Topic T){
