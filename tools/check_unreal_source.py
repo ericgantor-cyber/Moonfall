@@ -5330,7 +5330,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_divine_phase_transitions_open_with_readable_signature(self):
         enemy = self.enemy_cpp
         self.assertIn("void OnDivinePhaseEntered(FName BossId, int32 NewPhase, float RecoverySeconds);", self.enemy_h)
-        self.assertIn("const bool bDivinePhase = MoonfallDivineAbilities::Identity(", enemy)
+        self.assertIn("const bool bDivinePhase = MoonfallDivineAbilities::EncounterIdentity(", enemy)
         self.assertIn("!= MoonfallDivineAbilities::God::None;", enemy)
         self.assertIn("const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);", enemy)
         self.assertIn("AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;", enemy)
@@ -5361,7 +5361,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_divine_signatures_can_cast_at_range_without_ranged_melee(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
         self.assertIn("const bool bDivineSignatureDue = bBoss", tick)
-        self.assertIn("const auto DivineGod=bBoss&&!DivineBossId.IsNone()?MoonfallDivineAbilities::Identity(", tick)
+        self.assertIn("const auto DivineGod=bBoss&&!DivineBossId.IsNone()?MoonfallDivineAbilities::EncounterIdentity(", tick)
         self.assertIn("DivineGod!=MoonfallDivineAbilities::God::None", tick)
         self.assertIn("AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;", tick)
         self.assertIn("const bool bDivineRangedCastCandidate = bDivineSignatureDue", tick)
@@ -5412,7 +5412,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bool bDivineSignatureActive = false;", self.enemy_h)
         self.assertIn("FVector DivineSignatureCenter = FVector::ZeroVector;", self.enemy_h)
         self.assertIn("float DivineSignatureRadius = 0.f;", self.enemy_h)
-        self.assertIn("MoonfallDivineAbilities::Identity(", enemy)
+        self.assertIn("MoonfallDivineAbilities::EncounterIdentity(", enemy)
         self.assertIn("AttackSequence%DivineSignatureInterval==0", enemy)
         self.assertIn("DivineSignatureCenter=Move.CasterCentered?GetActorLocation():HeroPosition;", enemy)
         self.assertIn("DivineSignatureRadius=Move.Outer;", enemy)
