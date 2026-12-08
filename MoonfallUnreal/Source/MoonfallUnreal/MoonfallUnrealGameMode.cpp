@@ -1255,17 +1255,32 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     if(!Position.ContainsNaN()&&!HeroLocation.ContainsNaN()
        &&MoonfallSupplyEscort::ShouldRetreat(FVector::DistSquared2D(Position,HeroLocation),
           Position.Z-HeroLocation.Z,Now,ActiveAmbientExpiresAt)){
-     FVector Away=(Position-HeroLocation).GetSafeNormal2D();
-     if(Away.IsNearlyZero())Away=Trader->GetActorForwardVector().GetSafeNormal2D();
-     if(!Away.ContainsNaN()&&!Away.IsNearlyZero()){
+     const int32 RetreatRegion=MoonfallLivingSimulation::RegionFromWorldX(Position.X);
+     const FVector Facing=Trader->GetActorForwardVector();
+     const double RegionMin=-20250.0+6750.0*RetreatRegion;
+     const auto Goal=RetreatRegion>=0?MoonfallSupplyEscort::RetreatGoal(
+        Position.X,Position.Y,HeroLocation.X,HeroLocation.Y,Facing.X,Facing.Y,
+        RegionMin,RegionMin+6750.0,ActiveSupplyStalls):MoonfallSupplyEscort::FRetreatGoal{};
+     if(Goal.Valid){
       Trader->LivingIntent=TEXT("Fleeing attackers");
-      Trader->AdvanceFollowerToward(Position+Away*350.f,Now,25.f,100.f);
+      if(ActiveSupplyStalls>0)Trader->bFollowerWaypointValid=false;
+      Trader->AdvanceFollowerToward(FVector(Goal.X,Goal.Y,Position.Z),Now,25.f,100.f);
       if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World
          ||!IsValid(Trader)||Trader->IsActorBeingDestroyed()||ActiveAmbientEncounter.Get()!=Trader
          ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=World
-         ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero)return;
+         ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||World->IsPaused()
+         ||!Trader->bSupplyCaravan||!Trader->bCaravanRaided)return;
+      const FVector After=Trader->GetActorLocation();
+      const bool bEscapedStep=!After.ContainsNaN()
+         &&FVector::Dist2D(After,HeroLocation)>FVector::Dist2D(Position,HeroLocation)+1.0
+         &&FVector::DistSquared2D(Position,After)<=101.0*101.0
+         &&FMath::Abs(After.Z-Position.Z)<=36.0;
+      ActiveSupplyStalls=MoonfallSupplyEscort::RoadStallCount(ActiveSupplyStalls,bEscapedStep,false);
      }
-    }else Trader->LivingIntent=TEXT("Caravan abandoned");
+    }else{
+     ActiveSupplyStalls=0;
+     Trader->LivingIntent=TEXT("Caravan abandoned");
+    }
    }
    if(SupplyEscortOwner.IsValid()){
     const bool bNear=bHeroReady&&SupplyEscortOwner.Get()==Hero&&!Active->GetActorLocation().ContainsNaN()
