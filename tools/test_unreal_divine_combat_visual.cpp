@@ -48,6 +48,26 @@ int main(){
    }
   }
  }
+ // Dom's form tactics never shorten authored signatures or bypass caps.
+ for(int Phase=1;Phase<=4;++Phase){
+  const auto T=DomTactics(Phase);
+  for(int I=0;I<=1000;++I){
+   const float V=I*.01f;
+   const float Damage=DomMeleeDamage(Phase,V);
+   assert(Damage>=0.f&&Damage<=2.3f);
+   assert(std::abs(Damage-std::fmin(2.3f,V*T.MeleeDamage))<.0001f);
+   assert(DomMeleeWarning(Phase,V)>=T.MinMeleeTell);
+   const float Recovery=DomRecovery(Phase,V,false);
+   assert(Recovery>=.65f&&Recovery<=10.f);
+   if(V>=.65f&&V<=10.f)assert(DomRecovery(Phase,V,true)==V);
+  }
+  assert(DomMeleeWarning(Phase,std::numeric_limits<float>::quiet_NaN())==T.MinMeleeTell);
+  assert(DomMeleeDamage(Phase,std::numeric_limits<float>::infinity())==0.f);
+  assert(DomRecovery(Phase,std::numeric_limits<float>::quiet_NaN(),false)==1.f);
+ }
+ assert(DomTactics(4).MeleeDamage>DomTactics(1).MeleeDamage);
+ assert(DomTactics(4).MinMeleeTell>DomTactics(1).MinMeleeTell);
+ assert(DomTactics(4).Recovery<DomTactics(1).Recovery);
  int Count=0;
  for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
   for(int I=0;I<(G==God::Dom?12:8);++I){
