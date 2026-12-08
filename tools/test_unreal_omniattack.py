@@ -246,6 +246,20 @@ int main() {
  if(MoonfallOmniattack::EnemyAngle(-1)!=-1 || MoonfallOmniattack::EnemyAngle(4)!=-1
     || MoonfallOmniattack::GuardCostScale(-1)!=1.f
     || MoonfallOmniattack::GuardCostScale(0)<=MoonfallOmniattack::GuardCostScale(1)) return 21;
+ using MoonfallOmniattack::SpellExecutionStyle;
+ using MoonfallOmniattack::SpellExecutionImpactProfile;
+ for(int School=-2;School<=7;++School){
+  const bool Valid=School>=0&&School<=5&&School!=3;
+  const int Style=SpellExecutionStyle(School,false);
+  if(Valid!=(Style>=1&&Style<=5))return 71;
+  if(SpellExecutionStyle(School,true)!=(Valid?5:0))return 72;
+  const auto P=SpellExecutionImpactProfile(School,false);
+  const auto S=SpellExecutionImpactProfile(School,true);
+  if(P.Length!=0.f||P.Thickness!=0.f||P.Secondary!=0.f)return 73;
+  if(Valid){if(!(P.Light>0.f&&P.Light<=1.2f&&S.Light<P.Light&&S.Light>0.f&&P.Radius>0.f&&P.Radius<=1.2f))return 74;}
+  else if(P.Light!=0.f||S.Light!=0.f)return 75;
+ }
+ if(SpellExecutionStyle(0,false)==SpellExecutionStyle(1,false)||SpellExecutionImpactProfile(0,false).R<=SpellExecutionImpactProfile(0,false).B)return 76;
  return 0;
 }
 """
