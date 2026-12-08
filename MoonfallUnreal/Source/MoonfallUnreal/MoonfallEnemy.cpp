@@ -2291,12 +2291,24 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  }
  if (WindupEndsAt > 0.f && Now >= WindupEndsAt) {
   const int32 ResolvedOpenerPhase = BossPhase;
+  UWorld* const ResolvedAttackWorld=GetWorld();
+  const auto CanContinueResolvedAttack=[&](){
+   return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()==ResolvedAttackWorld
+       &&ResolvedAttackWorld&&!ResolvedAttackWorld->IsPaused()&&HasLiveEncounterParent()
+       &&FMath::IsFinite(Health)&&Health>0.f&&BossPhase==ResolvedOpenerPhase
+       &&FMath::IsFinite(WindupEndsAt)&&WindupEndsAt<0.f
+       &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->IsPlayerControlled()
+       &&Hero->GetWorld()==ResolvedAttackWorld&&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f
+       &&CachedHero.Get()==Hero&&UGameplayStatics::GetPlayerPawn(this,0)==Hero
+       &&!Hero->GetActorLocation().ContainsNaN()&&!GetActorLocation().ContainsNaN();
+  };
   const int32 ResolvedSwordAngle = CommittedSwordAngle;
   CommittedSwordAngle = -1;
   WindupEndsAt = -1.f;
   BossWarningEndTime = -1.f;
   // Clear the presentation before damage, projectile or support callbacks.
   RefreshAttackTellMarker(Now, Hero->bReduceMotion);
+  if(!CanContinueResolvedAttack())return;
   // Heavy elite crushes demand recovery, leaving a counterattack window.
   // Preserve longer stagger recovery and cap invalid cooldown tuning.
   const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
@@ -2501,11 +2513,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     // One actual timed dodge rewards the hero and pressures only the
     // attacking enemy. Repeated overlapping hits cannot farm posture.
     const bool bPerfectDodge = Hero->TryRewardPerfectDodge();
+    if(!CanContinueResolvedAttack())return;
     if (bPerfectDodge) {
      Hero->RegisterDodgeExecutionOpening(this);
+     if(!CanContinueResolvedAttack())return;
      const float DodgePressure = FMath::IsFinite(PerfectDodgePostureDamage)
        ? FMath::Clamp(PerfectDodgePostureDamage, 0.f, 100.f) : 0.f;
      if (DodgePressure > 0.f) ApplyPostureDamage(DodgePressure);
+     if(!CanContinueResolvedAttack())return;
      // Evading a committed strike interrupts the attacker's combo, creating
      // a real opening without adding more immunity to the hero.
      const float RecoverySeconds = FMath::IsFinite(PerfectDodgeRecoverySeconds)
@@ -2518,6 +2533,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      bHasCachedNavigationWaypoint = false;
      CachedWaypoint = FVector::ZeroVector;
      OnPerfectDodged(DodgePressure);
+     if(!CanContinueResolvedAttack())return;
     }
     const bool bDodgeOnlyStrike = bBoss
       && Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
@@ -2527,6 +2543,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       : (bElite && !bBoss && !bSanctuaryPractice && MoonfallOmniattack::ValidAngle(ResolvedSwordAngle)
           ? Hero->ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle)
           : Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation()));
+    if(!CanContinueResolvedAttack())return;
     if (!bSanctuaryPractice && (bElite || bBoss) && Health>0.f
         && (bPerfectDodge || bParried))
      LearnedDefense.Observe(bParried?1:2,Now);
@@ -2536,7 +2553,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      const float ParryStaggerSeconds = bBoss ? 0.45f : 0.75f;
      HitReactionEndsAt = FMath::Max(HitReactionEndsAt, Now + ParryStaggerSeconds);
      ApplyPostureDamage(FMath::Max(0.f, ParryPostureDamage));
+     if(!CanContinueResolvedAttack())return;
      OnPerfectParried(ParryStaggerSeconds);
+     if(!CanContinueResolvedAttack())return;
      // A parried non-boss elite can schedule one ordinary sweep, not a bonus hit.
      // The four-second memory and five-second re-arm cooldown bound the response.
      if (MoonfallEliteTactics::CanArm(bElite, bBoss, bSanctuaryPractice,
@@ -2560,6 +2579,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      CachedWaypoint = FVector::ZeroVector;
     } else if (!bPerfectDodge) {
      OnEnemyAttack();
+     if(!CanContinueResolvedAttack())return;
     }
    }
   }
@@ -3197,19 +3217,37 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      return;
     }
    }
-   // Prefer healing critical allies; otherwise ward one moderately wounded ally.
-   const bool bChooseWard=!IsValid(SupportCandidate)&&IsValid(WardCandidate);
-   if(bChooseWard)SupportCandidate=WardCandidate;
-   if(bSupportReady&&IsValid(SupportCandidate)&&!SupportCandidate->IsActorBeingDestroyed()
-       &&SupportCandidate->GetWorld()==GetWorld()){
-    const FVector Aim=SupportCandidate->GetActorLocation();
+   // Prefer healing critical allies; fall back to one ward if the heal
+   // candidate becomes invalid or obstructed. At most two commit traces.
+   if(bSupportReady)for(int32 Choice=0;Choice<2;++Choice){
+    const bool bChooseWard=Choice==1;
+    AMoonfallEnemy* Candidate=bChooseWard?WardCandidate:SupportCandidate;
+    const auto CanSupportCandidate=[&](){
+     return IsValid(Candidate)&&Candidate!=this&&!Candidate->IsActorBeingDestroyed()
+         &&Candidate->GetWorld()==GetWorld()&&Candidate->HasLiveEncounterParent()
+         &&!Candidate->bBoss&&!Candidate->bElite&&!Candidate->ActorHasTag(SupportRoleTag)
+         &&!Candidate->ActorHasTag(AquaticRoleTag)&&!Candidate->ActorHasTag(PracticeSimulationTag)
+         &&IsValid(GetOwner())&&Candidate->GetOwner()==GetOwner()
+         &&DungeonChamberIndex>=0&&Candidate->DungeonChamberIndex==DungeonChamberIndex
+         &&Candidate->ActorHasTag(DungeonEncounterTag)&&EncounterBoss.Get()==Candidate->EncounterBoss.Get()
+         &&(bChooseWard?MoonfallPackTactics::CanSupportWard(Candidate->Health,Candidate->MaxHealthAtSpawn,
+                  Candidate->SupportWardsReceived,Now,Candidate->PostureBrokenUntil):
+            MoonfallPackTactics::SupportHeal(Candidate->Health,Candidate->MaxHealthAtSpawn,Candidate->SupportHealsReceived)>0.f);
+    };
+    if(!CanSupportCandidate())continue;
+    const FVector Aim=Candidate->GetActorLocation(),CastOrigin=GetActorLocation();
+    if(Aim.ContainsNaN()||CastOrigin.ContainsNaN()
+        ||FVector::DistSquared2D(CastOrigin,Aim)>=FMath::Square(550.0)
+        ||FMath::Abs(CastOrigin.Z-Aim.Z)>100.0)continue;
     FCollisionQueryParams SupportSight(SCENE_QUERY_STAT(MoonfallSupportSight),false,this);
     FHitResult SupportBlock;
-    if(!Aim.ContainsNaN()&&(!GetWorld()->LineTraceSingleByChannel(SupportBlock,GetActorLocation(),Aim,ECC_Visibility,SupportSight)
-        ||SupportBlock.GetActor()==SupportCandidate)){
-     if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
-     if(!IsValid(SupportCandidate)||SupportCandidate->IsActorBeingDestroyed()||SupportCandidate->GetWorld()!=GetWorld())return;
-     LockedSupportTarget=SupportCandidate;
+    if(!GetWorld()->LineTraceSingleByChannel(SupportBlock,CastOrigin,Aim,ECC_Visibility,SupportSight)
+        ||SupportBlock.GetActor()==Candidate){
+     if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
+         ||!HasLiveEncounterParent()||GetWorld()->IsPaused())return;
+     if(!CanSupportCandidate()||SupportAttemptsUsed<0||SupportAttemptsUsed>=MoonfallPackTactics::SupportAttempts)continue;
+     if(Candidate->GetActorLocation()!=Aim||GetActorLocation()!=CastOrigin)continue;
+     LockedSupportTarget=Candidate;
      bSupportCastCommitted=true;
      ++SupportAttemptsUsed; // interruptions spend an attempt, preventing retry loops.
      bSupportWardCommitted=bChooseWard;
