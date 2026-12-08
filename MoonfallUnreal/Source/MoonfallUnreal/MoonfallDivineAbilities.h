@@ -160,6 +160,26 @@ inline constexpr bool CommitForGod(God G,Rotation& R,int Phase,int Index){
  R={Phase,0u,Index};
  return true;
 }
+// Dom's original form-specific melee pressure from the realm design.
+// Signatures retain their authored warning/damage and normal recovery.
+struct FDomTactics {float MeleeDamage,Recovery,MinMeleeTell;};
+inline constexpr FDomTactics DomTactics(int Phase){
+ return Phase==1?FDomTactics{1.f,1.f,.38f}:
+        Phase==2?FDomTactics{1.04f,.96f,.40f}:
+        Phase==3?FDomTactics{1.08f,.92f,.42f}:
+        Phase==4?FDomTactics{1.15f,.88f,.45f}:FDomTactics{1.f,1.f,0.f};
+}
+inline float DomMeleeDamage(int Phase,float Damage){
+ if(!std::isfinite(Damage)||Damage<=0.f)return 0.f;
+ return std::fmin(2.3f,Damage*DomTactics(Phase).MeleeDamage);
+}
+inline float DomMeleeWarning(int Phase,float Warning){
+ return std::fmax(std::isfinite(Warning)?Warning:0.f,DomTactics(Phase).MinMeleeTell);
+}
+inline float DomRecovery(int Phase,float Recovery,bool Signature){
+ if(!std::isfinite(Recovery)||Recovery<=0.f)return 1.f;
+ return std::fmax(.65f,std::fmin(10.f,Recovery*(Signature?1.f:DomTactics(Phase).Recovery)));
+}
 inline constexpr float CastRange(Move M) {
  return !M.Id?0.f:M.CasterCentered?M.Outer:750.f;
 }
