@@ -28,6 +28,14 @@ namespace MoonfallGeneratedRecipes {
  }
  static_assert(TreasureKey(TreasureFormula(418))==418&&TreasureFormula(419)==-1);
  constexpr int TreasureCount=360;
+ // Only authored treasure rooms grant rank discoveries, never entry/exit
+ // sentinel slots or appended/corrupt ledger entries.
+ template<class Collected> inline int DiscoveryRankLimit(Collected IsCollected){
+  int Found=0;
+  for(int Key=0;Key<TreasureSlots&&Found<9;++Key)
+   if(TreasureFormula(Key)>=0&&IsCollected(Key))++Found;
+  return 1+Found;
+ }
  template<class Known> inline int CountRecovered(Known IsKnown){
   int N=0;for(int Key=0;Key<TreasureSlots;++Key){const int Id=TreasureFormula(Key);if(Id>=0&&IsKnown(Id))++N;}
   return N;
