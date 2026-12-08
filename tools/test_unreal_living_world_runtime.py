@@ -333,6 +333,12 @@ int main(){
  for(int i=0;i<80;++i)assert(crowdedVisits[i]==(i<40?2:0));
  // Sparse/empty/invalid registries must not run any routines or divide by 0.
  int calls=0;
+ assert(LocalCombatAwareness(0,150));
+ assert(LocalCombatAwareness(699.0*699.0,-150));
+ assert(!LocalCombatAwareness(700.0*700.0,0));
+ assert(!LocalCombatAwareness(0,151));
+ assert(!LocalCombatAwareness(-1,0));
+ assert(!LocalCombatAwareness(0,std::numeric_limits<double>::quiet_NaN()));
  assert(ProcessNearbyResidents(17,0,
     [](int){return true;},[&](int){++calls;})==0);
  assert(ProcessNearbyResidents(0,80,
@@ -1427,7 +1433,13 @@ int main(){
         self.assertIn("ResidentWindowIndex(int cursor,int step,int registered)",policy)
         self.assertIn("int32 NextResidentPulseIndex = 0;",header)
         self.assertIn("ProcessNearbyResidents(",pulse)
-        self.assertIn("NextResidentPulseIndex,LivingResidents.Num()",pulse)
+        self.assertIn("PulseResidents.Append(LivingResidents);",pulse)
+        self.assertIn("NextResidentPulseIndex,ResidentCountAtStart,",pulse)
+        self.assertIn("LocalCombatAwareness(DistSq,ResidentPosition.Z-HeroLocation.Z)",pulse)
+        self.assertIn("if(!LiveResidentPulse()||!LiveResident(NPC))return;",pulse)
+        self.assertLess(pulse.index("if(!LiveResidentPulse())return;",pulse.index("Bond,bGuide,bHold);")),pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
+        self.assertNotIn("NextResidentPulseIndex,LivingResidents.Num()",pulse)
+        self.assertIn("ResidentCountAtStart=PulseResidents.Num()",pulse)
         self.assertIn("DistSq<=FMath::Square(1600.f)",pulse)
         self.assertIn("NPC->WitnessNearbyDanger(Now);",pulse)
         self.assertIn("NPC->AdvanceLivingRoutine(Now,HeroLocation,",pulse)
@@ -2986,7 +2998,7 @@ int main(){
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
         self.assertIn("int32 BlockedPursuitIndex=INDEX_NONE;",pulse)
-        self.assertIn("ResidentCountAtStart=LivingResidents.Num()",pulse)
+        self.assertIn("ResidentCountAtStart=PulseResidents.Num()",pulse)
         self.assertIn("ResidentWindowIndex(NextResidentPulseIndex,0,ResidentCountAtStart)",pulse)
         failed=pulse.index("if(bPursuitBudgetUsed)BlockedPursuitIndex=Index;")
         self.assertLess(pulse.index("if(TryAdvanceWantedGuard(NPC,Hero,bPursuitBudgetUsed))"),failed)
@@ -3029,7 +3041,8 @@ int main(){
         self.assertEqual(pursuit.count("LineTraceSingleByChannel("),3)
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
         self.assertIn("if(bPursuitBudgetUsed)BlockedPursuitIndex=Index;",pulse)
-        self.assertIn("if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;",pulse)
+        self.assertIn("if(!LiveResidentPulse()||!LiveResident(NPC))return;",pulse)
+        self.assertIn("!NPC->IsActorBeingDestroyed()",pulse)
 
     def test_guard_pursuit_budget_only_charged_after_cheap_eligibility(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()

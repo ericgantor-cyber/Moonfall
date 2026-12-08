@@ -81,6 +81,12 @@ inline EAlertReaction ReactionFor(ERole role,float secondsSinceDanger) {
   return EAlertReaction::Normal;
  return role==ERole::Guard?EAlertReaction::HoldPost:EAlertReaction::SeekShelter;
 }
+// Hearing nearby combat is local to the same floor. This is a danger
+// observation, not a line-of-sight claim or proof of a particular crime.
+inline bool LocalCombatAwareness(double distanceSquared,double height){
+ return std::isfinite(distanceSquared)&&distanceSquared>=0.0&&distanceSquared<700.0*700.0
+     &&std::isfinite(height)&&std::abs(height)<=150.0;
+}
 // Nearby civilians must still retreat during danger or severe weather,
 // and guards should return to their posts. A conversation always pins the
 // focused resident in place so mouse/gamepad dialogue is not interrupted.
