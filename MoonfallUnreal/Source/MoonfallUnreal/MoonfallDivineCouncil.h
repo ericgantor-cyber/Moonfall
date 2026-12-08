@@ -24,7 +24,5 @@ private:
  UPROPERTY(Transient) TObjectPtr<UTextRenderComponent> CouncilText;
  UPROPERTY(Transient) TArray<TObjectPtr<AMoonfallWorldNPC>> Participants;
  FTimerHandle CouncilTimer;
- int32 LastHistory=0;
- int32 NextIndex=0, Round=0;
  void AdvanceCouncil();
 };
