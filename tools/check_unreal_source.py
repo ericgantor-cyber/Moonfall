@@ -4163,45 +4163,44 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_inventory_menu_cancels_pending_finisher_visuals(self):
         update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)", 1)[1].split(
             "void AMoonfallHeroPawn::AwardExperience", 1)[0]
-        self.assertIn("if (Health <= 0.f || bOptionsOpen || bInventoryOpen || bMissingFinisherVisuals) {", update)
+        self.assertIn("if(bBlocked){", update)
         self.assertIn("WaitingEnemy->BeginFinisherDefeat(Pending.Style);", update)
         self.assertIn("PendingFinishers.Reset();", update)
-        self.assertIn("if (Health > 0.f && !bOptionsOpen && !bInventoryOpen && Age >= Duration", update)
-        self.assertIn("if (Health <= 0.f || bOptionsOpen || bInventoryOpen || Age < 0.f || Age >= Duration) {", update)
+        self.assertIn("while(Age>=Duration&&PendingFinishers.Num()>0)", update)
+        self.assertIn("if(!FMath::IsFinite(Age)||Age<0.f||Age>=Duration||bReduceMotion){", update)
         self.assertLess(update.index("PendingFinishers.Reset();"),
-                        update.index("if (Health > 0.f && !bOptionsOpen && !bInventoryOpen"))
+                        update.index("while(Age>=Duration"))
 
     def test_finisher_lifecycle_handles_menu_kills_and_missing_visuals(self):
         register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split(
             "void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[0]
         update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split(
             "void AMoonfallHeroPawn::AwardExperience(", 1)[0]
-        self.assertIn("if (bOptionsOpen || bInventoryOpen || !FinisherSlashA || !FinisherSlashB || !FinisherFlash) {", register)
-        self.assertIn("if (IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(ChainStep);", register)
-        self.assertLess(register.index("FinisherManaRestore"), register.index("if (bOptionsOpen || bInventoryOpen || !FinisherSlashA"))
-        self.assertLess(register.index("if (bOptionsOpen || bInventoryOpen || !FinisherSlashA"),
-                        register.index("PendingFinishers.Num() > 0"))
-        self.assertIn("const bool bMissingFinisherVisuals = !FinisherSlashA || !FinisherSlashB || !FinisherFlash;", update)
-        self.assertIn("if (Health <= 0.f || bOptionsOpen || bInventoryOpen || bMissingFinisherVisuals) {", update)
-        self.assertLess(update.index("WaitingEnemy->BeginFinisherDefeat(Pending.Style);"),
-                        update.index("PendingFinishers.Reset();"))
+        self.assertIn("if (IsFinisherPresentationBlocked() || GetNetMode()==NM_DedicatedServer", register)
+        self.assertIn("if (IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Style);", register)
+        self.assertLess(register.index("FinisherManaRestore"), register.index("if (IsFinisherPresentationBlocked()"))
+        self.assertLess(register.index("if (IsFinisherPresentationBlocked()"),
+                        register.index("PendingFinishers.Num()>0"))
+        self.assertIn("const bool bMissingFinisherVisuals=!IsValid(FinisherSlashA)||!IsValid(FinisherSlashB)||!IsValid(FinisherFlash);", update)
+        self.assertIn("if(bBlocked){", update)
         self.assertLess(update.index("PendingFinishers.Reset();"),
-                        update.index("if (bMissingFinisherVisuals) return;"))
-        self.assertLess(update.index("if (bMissingFinisherVisuals) return;"),
-                        update.index("FinisherSlashA->SetHiddenInGame(true);"))
+                        update.index("WaitingEnemy->BeginFinisherDefeat(Pending.Style);"))
+        self.assertLess(update.index("PendingFinishers.Reset();"),
+                        update.index("if(IsValid(FinisherSlashA))"))
+        self.assertIn("if(IsValid(FinisherSlashA))FinisherSlashA->SetHiddenInGame(true);", update)
 
     def test_finisher_cleanup_when_queue_overflows_or_is_cancelled(self):
         register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split(
             "void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[0]
-        self.assertIn("SupersededEnemy->BeginFinisherDefeat(PendingFinishers.Last().Style);", register)
-        self.assertLess(register.index("SupersededEnemy->BeginFinisherDefeat("),
-                        register.index("PendingFinishers[PendingFinishers.Num() - 1] = Pending;"))
+        self.assertIn("else if(IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Style);", register)
+        self.assertLess(register.index("PendingFinishers.Add(Pending);"),
+                        register.index("else if(IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Style);"))
         update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split(
             "void AMoonfallHeroPawn::AwardExperience(", 1)[0]
-        self.assertIn("for (const FPendingFinisher& Pending : PendingFinishers)", update)
+        self.assertIn("for(const FPendingFinisher& Pending:Skipped)", update)
         self.assertIn("WaitingEnemy->BeginFinisherDefeat(Pending.Style);", update)
-        self.assertLess(update.index("WaitingEnemy->BeginFinisherDefeat(Pending.Style);"),
-                        update.index("PendingFinishers.Reset();"))
+        self.assertLess(update.index("PendingFinishers.Reset();"),
+                        update.index("WaitingEnemy->BeginFinisherDefeat(Pending.Style);"))
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(float Amount)", 1)[1].split(
             "void AMoonfallEnemy::BeginFinisherDefeat(", 1)[0]
         self.assertLess(damage.index("SetLifeSpan(9.5f);"), damage.index("Hero->RegisterFinisherKill("))
@@ -4216,11 +4215,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split(
             "void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[0]
         self.assertIn("Pending.Enemy = DefeatedEnemy;", register)
-        self.assertIn("StartFinisherPresentation(ChainStep, bShatterKill, bBossKill, DefeatedLocation, DefeatedEnemy);", register)
+        self.assertIn("StartFinisherPresentation(Pending);", register)
         presentation = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[0]
-        self.assertIn("if (IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(ChainStep);", presentation)
-        self.assertLess(presentation.index("BeginFinisherDefeat(ChainStep);"), presentation.index("NativeFinisherStartedAt = Now;"))
+        self.assertIn("if(IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Pending.Style);", presentation)
+        self.assertLess(presentation.index("BeginFinisherDefeat(Pending.Style);"), presentation.index("NativeFinisherStartedAt=GetWorld()->GetTimeSeconds();"))
         update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split(
             "void AMoonfallHeroPawn::AwardExperience(", 1)[0]
         self.assertIn("Pending.Enemy.Get()", update)
@@ -4299,8 +4298,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FMath::Min(FinisherSequenceCount + 1, 1000000) : 1;", register)
         self.assertIn("FinisherChainCount = FMath::Min(FinisherSequenceCount, 5);", register)
         self.assertIn("const int32 ChainStep = (FinisherSequenceCount - 1) % 5 + 1;", register)
-        self.assertIn("Pending.Target = DefeatedLocation.ContainsNaN()", register)
-        self.assertIn("PendingFinishers.Num() < MaxPendingFinishers", register)
+        self.assertIn("Pending.Target = DefeatedLocation;", register)
+        self.assertIn("PendingFinishers.Num()<MaxPendingFinishers", register)
+        self.assertIn("Pending.ChainStep = ChainStep;", register)
+        self.assertIn("const int32 Style = bContextual ? ContextualFinisherStyle : ChainStep;", register)
         self.assertNotIn('TEXT("GUARD BROKEN")', self.hud)
 
     def test_finisher_queue_preserves_rapid_kill_choreography(self):
@@ -4309,28 +4310,48 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("TArray<FPendingFinisher> PendingFinishers;", self.hero_h)
         register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split(
             "void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[0]
-        self.assertIn("PendingFinishers.Num() > 0 || (Now >= NativeFinisherStartedAt", register)
-        self.assertIn("Now - NativeFinisherStartedAt < NativeDuration", register)
-        self.assertIn("PendingFinishers.Num() < MaxPendingFinishers", register)
+        self.assertIn("PendingFinishers.Num()>0||(Now>=NativeFinisherStartedAt", register)
+        self.assertIn("Now-NativeFinisherStartedAt<ActiveDuration", register)
+        self.assertIn("PendingFinishers.Num()<MaxPendingFinishers", register)
         self.assertIn("PendingFinishers.Add(Pending);", register)
-        self.assertIn("PendingFinishers[PendingFinishers.Num() - 1] = Pending;", register)
-        self.assertIn("Pending.Target = DefeatedLocation.ContainsNaN()", register)
-        self.assertIn("Pending.Style = ChainStep;", register)
-        self.assertIn("return ChainStep;", register)
+        self.assertIn("else if(IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Style);", register)
+        self.assertIn("Pending.Target = DefeatedLocation;", register)
+        self.assertIn("Pending.Style = Style;", register)
+        self.assertIn("return Style;", register)
         presentation = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[0]
-        self.assertIn("NativeFinisherStartedAt = Now;", presentation)
-        self.assertIn("OnFinisherChain(ChainStep, bShatterKill, bBossKill);", presentation)
-        self.assertIn("AnimInstance->Montage_Play(Montage, 1.f);", presentation)
+        self.assertIn("NativeFinisherStartedAt=GetWorld()->GetTimeSeconds();", presentation)
+        self.assertIn("OnFinisherChain(Pending.ChainStep,Pending.bShatter,Pending.bBoss);", presentation)
+        self.assertIn("Anim->Montage_Play(Montage,1.f)", presentation)
         update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split(
             "void AMoonfallHeroPawn::AwardExperience(", 1)[0]
-        self.assertIn("const FPendingFinisher Pending = PendingFinishers[0];", update)
+        self.assertIn("const FPendingFinisher Pending=PendingFinishers[0];", update)
         self.assertIn("PendingFinishers.RemoveAt(0);", update)
-        self.assertIn("StartFinisherPresentation(Pending.Style, Pending.bShatter, Pending.bBoss, Pending.Target, Pending.Enemy.Get());", update)
+        self.assertIn("StartFinisherPresentation(Pending);", update)
         self.assertIn("PendingFinishers.Reset();", update)
         self.assertLess(update.index("PendingFinishers.RemoveAt(0);"),
-                        update.index("StartFinisherPresentation(Pending.Style"))
+                        update.index("StartFinisherPresentation(Pending)"))
         self.assertNotIn("SHATTER KO", self.hud)
+
+    def test_contextual_execution_replay_and_accessibility(self):
+        register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split(
+            "void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[0]
+        update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split(
+            "AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner", 1)[0]
+        blocked = self.hero_cpp.split("bool AMoonfallHeroPawn::IsFinisherPresentationBlocked() const", 1)[1].split(
+            "int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[0]
+        for menu in ("bAtlasOpen", "bTalentWebOpen", "bSpellBookOpen", "bQuestLogOpen", "bResidentContextOpen", "bCelestialWaitOpen", "IsRunePanelOpen()"):
+            self.assertIn(menu, blocked)
+        self.assertIn("CanReplayExecution(0.f,0.0", register)
+        self.assertIn("CanReplayExecution(Now-Pending.RequestedAt", update)
+        self.assertIn("FVector::DistSquared(Position,Pending.RequestedOrigin)", update)
+        self.assertIn("FVector::DistSquared(Position,Pending.Target)", update)
+        self.assertIn("ActiveExecutionMontage.Reset();", update)
+        self.assertIn("Anim->Montage_Stop(0.08f,Montage)", update)
+        self.assertIn("NativeFinisherStartedAt=-100.f;", update)
+        self.assertIn("TArray<TObjectPtr<UAnimMontage>> ExecutionMontages;", self.hero_h)
+        self.assertIn("Set->ExecutionMontages.IsValidIndex(NativeFinisherStyle-1)", self.hero_cpp)
+        self.assertIn("OnContextualExecution(NativeFinisherStyle,NativeFinisherWeapon", self.hero_cpp)
 
     def test_finisher_direction_is_locked_to_killed_target(self):
         self.assertIn("FVector NativeFinisherOrigin = FVector::ZeroVector;", self.hero_h)
@@ -4339,8 +4360,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bool bNativeFinisherBoss = false;", self.hero_h)
         combo = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split(
             "void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[0]
-        self.assertIn("NativeFinisherStyle = ChainStep;", combo)
-        self.assertIn("NativeFinisherForward = (NativeFinisherTarget - NativeFinisherOrigin).GetSafeNormal2D();", combo)
+        self.assertIn("NativeFinisherStyle=FMath::Clamp(Pending.Style,1,5);", combo)
+        self.assertIn("NativeFinisherForward=(NativeFinisherTarget-NativeFinisherOrigin).GetSafeNormal2D();", combo)
         native = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split(
             "void AMoonfallHeroPawn::AwardExperience(", 1)[0]
         self.assertIn("const FVector Origin = NativeFinisherOrigin;", native)
@@ -4364,20 +4385,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const FVector Origin = NativeFinisherOrigin;", native)
         self.assertIn("const FVector Forward = NativeFinisherForward;", native)
         self.assertIn("bNativeFinisherBoss ? 3.2f", native)
-        self.assertIn("bNativeFinisherBoss ? 4800.f", native)
+        self.assertIn("bNativeFinisherBoss?2600.f:1800.f", native)
         self.assertIn("FinisherSlashA->SetWorldLocationAndRotation", native)
         self.assertIn("FinisherSlashB->SetWorldLocationAndRotation", native)
         self.assertIn("FinisherFlash->SetIntensity", native)
-        self.assertIn("bReduceMotion ? 0.22f : 0.78f", native)
+        self.assertIn("bReduceMotion?0.22f:NativeFinisherDuration", native)
         self.assertIn("FinisherSlashA->SetHiddenInGame(bReduceMotion);", native)
-        self.assertIn("OnFinisherChain(ChainStep, bShatterKill, bBossKill);", self.hero_cpp)
+        self.assertIn("OnFinisherChain(Pending.ChainStep,Pending.bShatter,Pending.bBoss);", self.hero_cpp)
         self.assertIn("void TickDefeatAnimation(float DeltaSeconds);", self.enemy_h)
         defeat = self.enemy_cpp.split("void AMoonfallEnemy::TickDefeatAnimation(float DeltaSeconds)", 1)[1].split(
             "void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[0]
-        self.assertIn("DefeatAnimationStyle == 4 ? 900.f", defeat)
+        self.assertIn("MoonfallOmniattack::ExecutionMotion(DefeatAnimationStyle,-1,bBoss,false)", defeat)
         self.assertIn("Body->SetRelativeRotation", defeat)
-        self.assertIn("Body->SetRelativeScale3D", defeat)
-        self.assertIn("SetActorLocation(DefeatAnimationOrigin + Offset, false);", defeat)
+        self.assertNotIn("Body->SetRelativeScale3D", defeat)
+        self.assertNotIn("SetActorLocation(", defeat)
+        self.assertIn("Body->SetRelativeLocation(DefeatBodyLocation+Offset);", defeat)
         self.assertIn("if (Health <= 0.f) {", self.enemy_cpp)
         self.assertIn("TickDefeatAnimation(DeltaSeconds);", self.enemy_cpp)
         self.assertNotIn("SetActorHiddenInGame(true);", self.enemy_cpp)
@@ -4396,15 +4418,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FMath::Min(FinisherSequenceCount + 1, 1000000) : 1", combo)
         self.assertIn("FinisherChainCount = FMath::Min(FinisherSequenceCount, 5);", combo)
         self.assertIn("const int32 ChainStep = (FinisherSequenceCount - 1) % 5 + 1;", combo)
-        self.assertIn("NativeFinisherStartedAt = Now;", combo)
-        self.assertIn("NativeFinisherTarget = DefeatedLocation.ContainsNaN()", combo)
-        self.assertIn("NativeFinisherOrigin = GetActorLocation();", combo)
-        self.assertIn("NativeFinisherForward = (NativeFinisherTarget - NativeFinisherOrigin).GetSafeNormal2D();", combo)
-        self.assertIn("NativeFinisherStyle = ChainStep;", combo)
-        self.assertIn("bNativeFinisherBoss = bBossKill;", combo)
-        self.assertIn("!bReduceMotion && GetMesh() && FinisherMontages.Num() > 0", combo)
-        self.assertIn("AnimInstance->Montage_Play(Montage, 1.f);", combo)
-        self.assertIn("OnFinisherChain(ChainStep, bShatterKill, bBossKill);", combo)
+        self.assertIn("NativeFinisherStartedAt=GetWorld()->GetTimeSeconds();", combo)
+        self.assertIn("NativeFinisherTarget=Pending.Target;", combo)
+        self.assertIn("NativeFinisherOrigin=GetActorLocation();", combo)
+        self.assertIn("NativeFinisherForward=(NativeFinisherTarget-NativeFinisherOrigin).GetSafeNormal2D();", combo)
+        self.assertIn("NativeFinisherStyle=FMath::Clamp(Pending.Style,1,5);", combo)
+        self.assertIn("bNativeFinisherBoss=Pending.bBoss;", combo)
+        self.assertIn("!bReduceMotion&&GetMesh()", combo)
+        self.assertIn("Anim->Montage_Play(Montage,1.f)", combo)
+        self.assertIn("OnFinisherChain(Pending.ChainStep,Pending.bShatter,Pending.bBoss);", combo)
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(float Amount)", 1)[1].split(
             "void AMoonfallEnemy::Tick(", 1)[0]
         self.assertIn("Hero->RegisterFinisherKill(bLastHitWasShatter, bBoss, GetActorLocation(), this)", damage)
@@ -5394,7 +5416,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         caster = "if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;"
         target = "!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)"
         for callback, next_operation in (
-            ("Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(Damage));", "const float Dealt"),
+            ("Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(", "const float Dealt"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(ParryCounterPostureDamage, 0.f, 100.f));", "Enemy->SwordGuardAngle ="),
             ("Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));", "const float Window"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f));", "Enemy->RegisterComboMilestone("),
