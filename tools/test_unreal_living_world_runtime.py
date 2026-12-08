@@ -2021,7 +2021,10 @@ int main(){
         self.assertIn("SupplyEscortLastNearbyAt=-1.f",failure)
         self.assertIn("bActiveSupplyRelief=bReliefCaravan;",mode)
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady(",1)[0]
-        self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),3)
+        self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),4)
+        invalid_move=pulse.split("!MoonfallSupplyEscort::CreditableMove(",1)[1].split("const bool bForward=",1)[0]
+        self.assertIn("ResolveFailedSupplyRoute();",invalid_move)
+        self.assertIn("return;",invalid_move)
         self.assertIn("if (!IsValid(Active) || Active->IsActorBeingDestroyed()) {\n   ResolveFailedSupplyRoute();",pulse)
         retire=pulse.split("if (MoonfallLivingSimulation::ShouldRetireAmbient(",1)[1].split("Active->Destroy();",1)[0]
         self.assertIn("ResolveFailedSupplyRoute();",retire)
@@ -2076,6 +2079,23 @@ int main(){
         self.assertIn("bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief,&bDeedCommitted)",mode)
         self.assertIn("Escort supply trader",hud)
 
+    def test_supply_escort_rejects_relocated_caravan_before_credit(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertIn("if (!World || World->IsPaused()) return;",pulse)
+        move=pulse.split("const bool bArrived=Trader->AdvanceFollowerToward",1)[1]
+        guard=move.split("!MoonfallSupplyEscort::CreditableMove(",1)[1].split("++SupplyEscortTotalSteps",1)[0]
+        self.assertIn("ResolveFailedSupplyRoute();",guard)
+        self.assertIn("return;",guard)
+        self.assertLess(move.index("CreditableMove("),move.index("AwardSupplyEscortCoins("))
+        self.assertLess(move.index("if(World->IsPaused())return;"),move.index("CreditableMove("))
+        self.assertIn("RoadStallCount(ActiveSupplyStalls,bForward,bArrived)",move)
+        self.assertIn("RetryRoadDetour(ActiveSupplyStalls)",move)
+        self.assertIn("Trader->NextFollowerPathAt=Now+5.f;",move)
+        self.assertNotIn('TEXT("REROUTING")',mode)
+        self.assertIn('Trader->LivingIntent=TEXT("Rerouting caravan")',mode)
+        self.assertEqual(move.split("if (MoonfallLivingSimulation::ShouldRetireAmbient",1)[0].count("AdvanceFollowerToward("),0)
+
     def test_moving_supply_delivery_uses_existing_ambient_slot(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -2115,7 +2135,9 @@ int main(){
             self.assertIn('Visitor->LivingIntent==TEXT("'+intent+'")?TEXT("'+label+'")',hint)
         self.assertIn("else if(RouteDanger>=65)",mode)
         self.assertIn("else if(MoonfallLivingSimulation::Severe(Weather))",mode)
-        self.assertIn("FVector::DistSquared2D(BeforeMove,AfterMove)<=1.0",mode)
+        self.assertIn("const bool bForward=MoonfallSupplyEscort::ForwardStep(",mode)
+        self.assertIn("RoadStallCount(ActiveSupplyStalls,bForward,bArrived)",mode)
+        self.assertIn('if(ActiveSupplyStalls>0)Trader->LivingIntent=TEXT("Road obstructed")',mode)
         movement=mode.split("const int32 MovingRegion=ActiveSupplyRegion;",1)[1].split("if(bArrived&&!AfterMove.ContainsNaN()",1)[0]
         for guard in ("ActiveSupplyRegion!=MovingRegion","ActiveSupplyRegion>=DungeonZoneCount",
                       "ActiveSupplyDestination!=MovingDestination","ActiveAmbientExpiresAt!=MovingExpiry",
@@ -2763,11 +2785,15 @@ int main(){
         retreat=mode.split("// A surviving raided trader retreats",1)[1].split("if(SupplyEscortOwner.IsValid())",1)[0]
         for token in ("Trader->bAmbientVisitor","Trader->bSupplyCaravan","Trader->bCaravanRaided",
                       "Trader->GetResidentCombatHealth()>0.f","MoonfallSupplyEscort::ShouldRetreat(",
-                      "(Position-HeroLocation).GetSafeNormal2D()","Position+Away*350.f,Now,25.f,100.f",
+                      "MoonfallSupplyEscort::RetreatGoal(","FVector(Goal.X,Goal.Y,Position.Z),Now,25.f,100.f",
+                      "RoadStallCount(ActiveSupplyStalls,bEscapedStep,false)",
                       "ActiveAmbientEncounter.Get()!=Trader"):
             self.assertIn(token,retreat)
         for token in ("Live(Now,Expiry)","DistanceSq<1000.0*1000.0","std::abs(Height)<=150.0"):
             self.assertIn(token,policy)
+        self.assertEqual(retreat.count("AdvanceFollowerToward("),1)
+        self.assertIn("RegionMin,RegionMin+6750.0,ActiveSupplyStalls",retreat)
+        self.assertIn("std::hypot(GX-HeroX,GY-HeroY)>Distance+1.0",policy)
         for forbidden in ("SpawnActor","SetTimer","ActiveAmbientExpiresAt=","AwardSupplyEscortCoins("):
             self.assertNotIn(forbidden,retreat)
         self.assertNotIn("CARAVAN ATTACKED | TRADER FLEEING",mode)

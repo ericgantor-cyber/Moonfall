@@ -206,6 +206,7 @@ private:
  int32 SupplyEscortNearbySteps=0,SupplyEscortTotalSteps=0;
  float SupplyEscortLastNearbyAt=-1.f;
  float ActiveSupplyInitialDistance=0.f;
+ int32 ActiveSupplyStalls=0;
  float NextAmbientEncounterAt = 120.f;
  int32 LastAmbientEventPhase = -1;
  // Transient placement failure memory. No save fields or additional timers.

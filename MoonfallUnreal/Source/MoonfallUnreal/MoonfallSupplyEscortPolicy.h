@@ -29,6 +29,20 @@ namespace MoonfallSupplyEscort {
   return std::isfinite(Before)&&std::isfinite(After)&&Before>=0.0&&After>=0.0
       &&std::isfinite(MovedSq)&&MovedSq>1.0&&Before-After>1.0;
  }
+ // A normal road step is at most 75 horizontal units and 35 vertical.
+ // A small numerical tolerance preserves swept movement at the boundary.
+ inline bool CreditableMove(double MovedSq,double Height) {
+  return std::isfinite(MovedSq)&&MovedSq>=0.0&&MovedSq<=76.0*76.0
+      &&std::isfinite(Height)&&std::abs(Height)<=36.0;
+ }
+ // Count only attempted travel pulses, not weather or conversation holds.
+ // The existing route lifetime is shorter than 63 director pulses.
+ constexpr int RoadStallCount(int Previous,bool Forward,bool Arrived){
+  return Forward||Arrived?0:Previous<0?1:Previous>=63?63:Previous+1;
+ }
+ constexpr bool RetryRoadDetour(int Stalls){return Stalls>=2&&Stalls<=62&&Stalls%2==0;}
+ static_assert(RoadStallCount(63,false,false)==63);
+ static_assert(RetryRoadDetour(2)&&!RetryRoadDetour(3));
  inline bool Arrived(double Distance,double Height) {
   return std::isfinite(Distance)&&Distance>=0.0&&Distance<=40.0
       &&std::isfinite(Height)&&std::abs(Height)<=150.0;
@@ -39,6 +53,32 @@ namespace MoonfallSupplyEscort {
  inline bool ShouldRetreat(double DistanceSq,double Height,double Now,double Expiry) {
   return Live(Now,Expiry)&&std::isfinite(DistanceSq)&&DistanceSq>=0.0
       &&DistanceSq<1000.0*1000.0&&std::isfinite(Height)&&std::abs(Height)<=150.0;
+ }
+ // A retreat goal stays within the encounter's province. Rotate through
+ // outward directions after blocked pulses; never choose a goal closer
+ // to the attacker. Candidate selection does not perform navigation queries.
+ struct FRetreatGoal { double X=0.0,Y=0.0; bool Valid=false; };
+ inline FRetreatGoal RetreatGoal(double X,double Y,double HeroX,double HeroY,
+     double ForwardX,double ForwardY,double MinX,double MaxX,int Stalls){
+  if(!std::isfinite(X)||!std::isfinite(Y)||!std::isfinite(HeroX)||!std::isfinite(HeroY)
+     ||!std::isfinite(MinX)||!std::isfinite(MaxX)||MinX>=MaxX||X<MinX||X>=MaxX)return {};
+  const double DX=X-HeroX,DY=Y-HeroY;
+  const double Distance=std::hypot(DX,DY);
+  if(!std::isfinite(Distance))return {};
+  const double AX=Distance>0.001?DX:ForwardX,AY=Distance>0.001?DY:ForwardY;
+  const double Length=std::hypot(AX,AY);
+  if(!std::isfinite(Length)||Length<=0.001)return {};
+  const double UX=AX/Length,UY=AY/Length;
+  constexpr double C[]={1.0,0.7071067811865476,0.7071067811865476,0.0,0.0};
+  constexpr double S[]={0.0,0.7071067811865476,-0.7071067811865476,1.0,-1.0};
+  const int Start=Stalls>0?Stalls%5:0;
+  for(int I=0;I<5;++I){
+   const int J=(Start+I)%5;
+   const double GX=X+350.0*(UX*C[J]-UY*S[J]),GY=Y+350.0*(UY*C[J]+UX*S[J]);
+   if(!std::isfinite(GX)||!std::isfinite(GY)||GX<MinX||GX>=MaxX)continue;
+   if(std::hypot(GX-HeroX,GY-HeroY)>Distance+1.0)return {GX,GY,true};
+  }
+  return {};
  }
  inline int ReturnSeconds(double Now,double LastNearby) {
   if(!std::isfinite(Now)||!std::isfinite(LastNearby)||Now<0.0||LastNearby<0.0||Now<LastNearby)return 0;
