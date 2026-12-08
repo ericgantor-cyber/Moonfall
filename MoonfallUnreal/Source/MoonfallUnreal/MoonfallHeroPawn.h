@@ -1353,6 +1353,7 @@ private:
  bool bExecutionImpactPlayed = true;
  void PlayExecutionImpactCue();
  TWeakObjectPtr<UAnimMontage> ActiveExecutionMontage;
+ TWeakObjectPtr<AMoonfallEnemy> ActiveExecutionVictim;
  uint32 ExecutionPresentationEpoch = 0;
  bool ExecutionAlternateNext[40] = {};
  int32 NativeFinisherWeaponCode = INDEX_NONE;
