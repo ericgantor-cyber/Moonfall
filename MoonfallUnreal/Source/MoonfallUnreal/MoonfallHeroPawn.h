@@ -1578,6 +1578,7 @@ private:
  void ClearActiveSpellFX();
  float LastFallbackSpellFXAt=-100.f;
  float LastEnemyImpactSoundAt=-100.f;
+ float LastImportantEnemyImpactSoundAt=-100.f;
  bool bEquipmentCraftInProgress = false;
  bool bEquipBestInProgress = false;
  bool bTalentAllocationInProgress = false;
