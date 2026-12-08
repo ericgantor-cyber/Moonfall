@@ -352,6 +352,13 @@ int main(){
   if(Tone==CombatFamilyTone::Recognition||Tone==CombatFamilyTone::Mourning)assert(Line[0]=='\0');
   else assert(Line[0]!='\0');
  }
+ // Reject invalid enum values before offset arithmetic or matrix indexing.
+ using namespace MoonfallCouncil;
+ static_assert(CombatFamilyLine(God::Z,static_cast<CombatFamilyTone>(-2147483647-1))[0]=='\0');
+ static_assert(CombatFamilyLine(God::Z,static_cast<CombatFamilyTone>(2147483647))[0]=='\0');
+ static_assert(CombatFamilyLine(God::None,CombatFamilyTone::Oath)[0]=='\0');
+ static_assert(CombatTone(God::Z,God::Z,0,{50,80},{1,0,100,true})==CombatFamilyTone::Recognition);
+ static_assert(CombatTone(God::Z,God::Nyra,16,{50,80},{1,0,100,true})==CombatFamilyTone::Recognition);
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
