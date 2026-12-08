@@ -4255,15 +4255,16 @@ void AMoonfallCombatHUD::DrawHUD()
       for(int32 Threshold=2;Threshold<=4;++Threshold){
        if((Current>=Threshold)==(Projected>=Threshold))continue;
        if(!SetChanges.IsEmpty())SetChanges+=TEXT(" | ");
-       SetChanges+=FString::Printf(TEXT("%s%s"),Projected>=Threshold?TEXT("+"):TEXT("-"),
-          BonusNames[Trait-1][Threshold-2]);
+       const int32 DeltaBps=MoonfallAttributes::SetMilestoneDeltaBps(Trait,Threshold,Current,Projected);
+       if(DeltaBps!=0)SetChanges+=FString::Printf(TEXT("%s %+.1f%%"),
+          BonusNames[Trait-1][Threshold-2],DeltaBps*0.01f);
       }
      }
     }
     const FString SetLine=!bValidDetail?TEXT("SET PREVIEW: invalid gear")
       :!bSetLoadoutValid?TEXT("SET PREVIEW: invalid loadout")
       :SetChanges.IsEmpty()?TEXT("SET PREVIEW: bonuses unchanged")
-      :FString(TEXT("SET PREVIEW: "))+SetChanges;
+      :FString(TEXT("SET PREVIEW: "))+SetChanges+TEXT(" raw");
     CachedSetPreviewLine=SetLine;
     CachedSetPreviewHero=Hero;
     CachedSetPreviewLoadout=SetLoadout;
