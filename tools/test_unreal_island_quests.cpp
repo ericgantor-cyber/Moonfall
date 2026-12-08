@@ -2937,5 +2937,30 @@ int main() {
      Missing[0]=32u;assert(RD::PlanDelivery(0,0,0,RD::Mask&~1u,Missing).Province==-1);
     }
     assert(MoonfallRegionalAtlas::Node(0,std::numeric_limits<float>::quiet_NaN(),600).W==0);
+    // Catch stock and bait are one transaction, including legendary records.
+    {
+     namespace O=MoonfallOceanCrafting;
+     MoonfallOceanGathering::FCollection FishStock{};
+     O::FWorkshop FishingWorkshop{};
+     assert(!O::LandFish(FishingWorkshop,FishStock,0,0,0,true,0,true));
+     assert(FishStock.Catches()==0&&FishStock.Legendaries()==0);
+     FishingWorkshop.Bait=2;
+     assert(!O::LandFish(FishingWorkshop,FishStock,3,0,0,true,0,true));
+     assert(FishingWorkshop.Bait==2&&FishStock.Catches()==0);
+     assert(O::LandFish(FishingWorkshop,FishStock,0,0,0,true,0,true));
+     assert(FishingWorkshop.Bait==1&&FishStock.Catches()==1&&FishStock.Legendaries()==1);
+     assert(O::LandFish(FishingWorkshop,FishStock,0,0,0,false,-1,false));
+     assert(FishingWorkshop.Bait==1&&FishStock.Catches()==2);
+     FishingWorkshop.FishSpent[0]=3;
+     assert(!O::LandFish(FishingWorkshop,FishStock,0,0,0,false,-1,true));
+     assert(FishingWorkshop.Bait==1&&FishStock.Catches()==2);
+     FishingWorkshop.FishSpent[0]=0;
+     FishingWorkshop.Bait=O::BaitCapacity+1;
+     assert(!O::LandFish(FishingWorkshop,FishStock,0,0,0,false,-1,false));
+     assert(FishStock.Catches()==2);
+     FishingWorkshop.Bait=0;
+     assert(O::LandFish(FishingWorkshop,FishStock,0,0,0,false,-1,false));
+     assert(FishStock.Catches()==3&&FishingWorkshop.Bait==0);
+    }
     return 0;
 }
