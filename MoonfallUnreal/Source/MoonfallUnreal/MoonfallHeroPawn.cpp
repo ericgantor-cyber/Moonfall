@@ -12175,12 +12175,20 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
     if(Next>=0)OceanGeneratedRecipe=Next;
    }
    else if(Choice==5){
-    const int32 Suggested=Preview->RecommendOceanFormula(OceanGeneratedRecipe);
+    int32 Quantity=0;
+    const int32 Suggested=Preview->RecommendOceanFormula(OceanGeneratedRecipe,&Quantity);
     if(Suggested<0){
-     ResidentFeedbackMessage=TEXT("No craftable formula for this profession.");
+     ResidentFeedbackMessage=TEXT("No craftable or supply-ready formula for this profession.");
      ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;
     }
     OceanGeneratedRecipe=Suggested;
+    const auto SuggestedQuote=Preview->GetOceanRecipeQuote(Suggested);
+    if(!SuggestedQuote.Ready()&&Quantity>0){
+     OceanRecipePage=Suggested;
+     const int32 Row=CraftRowForQuantity(Suggested,Quantity);
+     ResidentContextSelection=Row>=0?Row:0;
+     ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
+    }
    }
    else if(Choice==6){
     const int32 Next=BrowseTierPosition(OceanGeneratedRecipe,LearnedRank,DiscoveryMask);
