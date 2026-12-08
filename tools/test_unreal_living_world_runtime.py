@@ -1268,7 +1268,8 @@ int main(){
         self.assertIn("!FMath::IsFinite(Scout->CompanionHealth)",mode)
         self.assertIn("&& !bFreshThreat".replace(" ",""),mode.replace(" ",""))
         self.assertIn("Distance<=StopDistance&&bSameFloor",npc)
-        self.assertIn("FMath::Abs(GetActorLocation().Z-Goal.Z)<=150.0",npc)
+        self.assertIn("FMath::Abs(Final.Z-Goal.Z)<=150.0",npc)
+        self.assertIn("!Final.ContainsNaN()&&FVector::Dist2D(Final,Goal)<=StopDistance",npc)
         self.assertIn("FMath::Max(0.0,Distance-StopDistance)",npc)
 
     def test_v27_guard_reports_remain_indirect_and_contextual(self):
