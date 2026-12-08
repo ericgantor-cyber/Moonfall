@@ -190,6 +190,23 @@ inline constexpr FExecutionMotion ExecutionMotion(int Style,int Weapon,bool Boss
          Style==2?14.f:Style==3?22.f:Style==5?10.f:18.f,
          Style==5?78.f:Style==2?62.f:72.f};
 }
+// Shared impact clock keeps the weapon flash and victim recoil on the same beat.
+inline constexpr float ExecutionClamp01(float V) noexcept {return V<0.f?0.f:V>1.f?1.f:V;}
+inline constexpr float ExecutionImpactSeconds(int Style,int Weapon,bool Boss) noexcept {
+ const auto Motion=ExecutionMotion(Style,Weapon,Boss,false);
+ return Motion.Duration*Motion.Impact;
+}
+inline float ExecutionContact(float Age,float Impact,float Width) noexcept {
+ if(!std::isfinite(Age)||!std::isfinite(Impact)||!std::isfinite(Width)||Width<=0.f||Age<0.f)return 0.f;
+ return ExecutionClamp01(1.f-std::abs(Age-Impact)/Width);
+}
+inline float ExecutionCollapse(float Age,float Impact,float End) noexcept {
+ if(!std::isfinite(Age)||!std::isfinite(Impact)||!std::isfinite(End)||End<=Impact)return 0.f;
+ const float T=ExecutionClamp01((Age-Impact)/(End-Impact));
+ return T*T*(3.f-2.f*T);
+}
+static_assert(ExecutionImpactSeconds(2,3,false)<ExecutionImpactSeconds(2,1,false));
+static_assert(ExecutionImpactSeconds(5,0,true)>0.f);
 // Stable per-weapon/style slots allow alternating takes even between kill chains.
 inline constexpr int ExecutionVariantCount=WeaponStyleCount*5;
 inline constexpr int ExecutionVariantSlot(int Weapon,int Style) noexcept {
