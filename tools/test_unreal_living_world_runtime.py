@@ -1938,8 +1938,12 @@ int main(){
         travel=hero.split("bool AMoonfallHeroPawn::RequestStrongholdTravel()",1)[1].split("void AMoonfallHeroPawn::ToggleAtlas()",1)[0]
         self.assertIn("GetDefeatedDungeonBossCount(Zone)==5",hero)
         self.assertIn("HasDiscoveredShrine(FName(StrongholdShrineIds[Zone]))",hero)
-        self.assertIn("if(Now<StrongholdTravelConfirmAt)return false",travel)
-        self.assertIn("IsRecentlyInCombatForAmbientAI()",travel)
+        self.assertIn("if(Phase==MoonfallStrongholdTravel::Confirmation::Waiting)return false",travel)
+        gate=hero.split("bool AMoonfallHeroPawn::CanRequestStrongholdTravel(int32 Zone) const",1)[1].split("bool AMoonfallHeroPawn::IsStrongholdTravelArmed()",1)[0]
+        for token in ("IsRecentlyInCombatForAmbientAI()", "bRespawnInProgress", "bCelestialWaitInProgress", "bSpellBookOpen", "bWorldProgressSaveInProgress"):
+            self.assertIn(token,gate)
+        self.assertIn("CanRequestStrongholdTravel(Zone)",travel)
+        self.assertIn("Hero->CanRequestStrongholdTravel(Selected)",hud)
         self.assertIn('if(Destination)return Reject(TEXT("INVALID DESTINATION"))',travel)
         self.assertIn("Enemy->GetActorLocation(),Target",travel)
         # Threat checks must use the floor-adjusted destination, not the raw shrine point.
@@ -1947,8 +1951,13 @@ int main(){
         self.assertLess(travel.index("Enemy->GetActorLocation(),Target"),travel.index("TeleportTo(Target"))
         self.assertIn('Reject(TEXT("INVALID TRAVEL CLOCK"))',travel)
         armed=hero.split("bool AMoonfallHeroPawn::IsStrongholdTravelArmed() const",1)[1].split("void AMoonfallHeroPawn::ResetStrongholdTravelSelection()",1)[0]
-        self.assertIn("FMath::IsFinite(StrongholdTravelConfirmAt)",armed)
-        self.assertIn("StrongholdTravelConfirmAt-Now<=0.351",armed)
+        self.assertIn("MoonfallStrongholdTravel::Phase(",armed)
+        self.assertIn("CanRequestStrongholdTravel(AtlasSelectedRegion)",armed)
+        policy=(SRC/"MoonfallStrongholdTravel.h").read_text()
+        self.assertIn("std::isfinite(ReadyAt)",policy)
+        self.assertIn("ReadyAt-Now>ArmDelay+ClockTolerance",policy)
+        self.assertIn("Now>=ReadyAt+ConfirmLifetime",policy)
+        self.assertIn("MoonfallStrongholdTravel::Phase(Zone,PendingStrongholdTravelZone,Now,StrongholdTravelConfirmAt)",travel)
         self.assertIn("OverlapBlockingTestByChannel(Target",travel)
         self.assertIn("TeleportTo(Target,GetActorRotation(),false,false)",travel)
         self.assertNotIn("RespawnCheckpointLocation=",travel)
@@ -1963,7 +1972,7 @@ int main(){
         self.assertIn("static_assert(Button(300,240).Hit(151,85))",(SRC/"MoonfallStrongholdTravel.h").read_text())
         self.assertIn("CLEAR BOSSES %d/5",hero)
         self.assertIn("VISIT STRONGHOLD",hero)
-        self.assertIn("StrongholdTravelConfirmAt+12.0",hero)
+        self.assertIn("StrongholdTravelConfirmAt+MoonfallStrongholdTravel::ConfirmLifetime-Now",hero)
         self.assertIn("LineTraceSingleByChannel(Floor",travel)
         self.assertIn("Floor.ImpactNormal.Z<0.7f",travel)
         self.assertIn("Bounds.Intersect(LandingBounds)",travel)
