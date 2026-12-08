@@ -92,7 +92,7 @@ void AMoonfallUnrealGameMode::ResolveFailedSupplyRoute(){
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;SupplyEscortLastNearbyAt=-1.f;
 }
 bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const {
- return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&Trader->bAmbientVisitor&&!Trader->bCaravanRaided
+ return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&Trader->bAmbientVisitor&&Trader->bSupplyCaravan&&!Trader->bCaravanRaided
    &&ActiveAmbientEncounter.Get()==Trader&&Trader->GetWorld()==GetWorld()
    &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&GetWorld()
    &&!SupplyEscortOwner.IsValid()&&!ActiveSupplyDestination.ContainsNaN()
@@ -101,7 +101,8 @@ bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(const AMoonfallWorldNPC* Trad
       FVector::Dist2D(Trader->GetActorLocation(),ActiveSupplyDestination));
 }
 bool AMoonfallUnrealGameMode::IsSupplyEscortActive(const AMoonfallWorldNPC* Trader) const {
- return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&ActiveAmbientEncounter.Get()==Trader
+ return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&Trader->bSupplyCaravan&&!Trader->bCaravanRaided
+   &&ActiveAmbientEncounter.Get()==Trader&&Trader->GetWorld()==GetWorld()
    &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&SupplyEscortOwner.IsValid()
    &&GetWorld()&&MoonfallSupplyEscort::Live(GetWorld()->GetTimeSeconds(),ActiveAmbientExpiresAt);
 }
@@ -1152,7 +1153,7 @@ int32 AMoonfallUnrealGameMode::GetRegionalTradeStrain(int32 Region) const {
 }
 void AMoonfallUnrealGameMode::PulseLivingWorld() {
  UWorld* World=GetWorld();
- if (!World) return;
+ if (!World || World->IsPaused()) return;
  const float Now=World->GetTimeSeconds();
  if (!FMath::IsFinite(Now) || Now<0.f) return;
  if(auto* SocialMemory=World->GetSubsystem<UMoonfallLivingWorldSubsystem>())SocialMemory->FlushSocialMemory();
@@ -1312,6 +1313,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
          ||!MoonfallSupplyEscort::Live(World->GetTimeSeconds(),ActiveAmbientExpiresAt))return;
       const FVector AfterMove=Trader->GetActorLocation();
       const FVector CurrentHero=Hero->GetActorLocation();
+      if(World->IsPaused()||!Trader->bSupplyCaravan||Trader->bCaravanRaided||BeforeMove.ContainsNaN()
+         ||AfterMove.ContainsNaN()||!MoonfallSupplyEscort::CreditableMove(
+            FVector::DistSquared2D(BeforeMove,AfterMove),AfterMove.Z-BeforeMove.Z)){
+       // A relocation is not a valid road step or escort arrival.
+       // End the old route so the next pulse cannot reward a teleported trader.
+       ResolveFailedSupplyRoute();
+       return;
+      }
       // Report a physically stalled route rather than claiming travel is active.
       // Arrival and escort credit continue to use the existing validated movement.
       if(!bArrived&&!AfterMove.ContainsNaN()&&!BeforeMove.ContainsNaN()
