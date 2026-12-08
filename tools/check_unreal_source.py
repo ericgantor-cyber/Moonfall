@@ -5381,8 +5381,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(impact.index("DivineSignatureCastCount = FMath::Min("),
                         impact.index("OnDivineAttackResolved("))
         self.assertIn("CommittedDivineIndex=PlannedDivineIndex;", selection)
-        self.assertIn("MoonfallDivineAbilities::Commit(DivineRotation,BossPhase,CommittedDivineIndex);", impact)
-        self.assertIn("MoonfallDivineAbilities::Plan(DivineRotation,BossPhase,GetUniqueID(),DivineSignatureCastCount)", enemy)
+        self.assertIn("MoonfallDivineAbilities::CommitForGod(", impact)
+        self.assertIn("MoonfallDivineAbilities::PlanForGod(DivineGod,DivineRotation,BossPhase,GetUniqueID(),DivineSignatureCastCount)", enemy)
         self.assertNotIn("++DivineSignatureCastCount;", selection)
         interruption = enemy.split("void AMoonfallEnemy::CancelDivineSignature() {", 1)[1].split("void AMoonfallEnemy::ApplyPostureDamage(", 1)[0]
         self.assertNotIn("DivineSignatureCastCount + 1", interruption)
@@ -5433,7 +5433,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FName FeaturedDivineBossId = NAME_None;", header)
         self.assertIn('FeaturedDivineBossId == FName(TEXT("z_void_reaper"))', arena)
         self.assertIn('FeaturedDivineBossId == FName(TEXT("nyra_eclipse_queen"))', arena)
-        self.assertIn("const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter;", arena)
+        self.assertIn("const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter || bDomEncounter;", arena)
+        self.assertIn('FeaturedDivineBossId == FName(TEXT("heaven_hell_ascendant"))', arena)
+        self.assertIn('Enemy->Tags.AddUnique(FName(TEXT("MoonfallDomEncounter")))', arena)
+        self.assertIn('MoonfallDivineAbilities::EncounterIdentity(', self.enemy_cpp)
+        self.assertIn('ActorHasTag(FName(TEXT("MoonfallDomEncounter")))', self.enemy_cpp)
         self.assertIn("if (bSingleDivineEncounter) {", arena)
         self.assertIn("const float CoverOffset = bZEncounter ? 850.f : 700.f;", arena)
         self.assertIn("const FVector CoverScale = bZEncounter ?", arena)
