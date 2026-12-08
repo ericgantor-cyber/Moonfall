@@ -833,12 +833,30 @@ void AMoonfallArena::BeginPlay() {
   // Sparse, fixed arena cover: preserves the open central fighting area.
   // Pillars break sight for ranged spells and offer deliberate positioning.
   // No tick, procedural allocation storm, or destructible prop simulation.
-  const float CoverOffset = bZEncounter ? 850.f : 700.f;
-  const FVector CoverScale = bZEncounter ? FVector(1.8f,1.8f,3.2f) : FVector(1.3f,2.4f,3.2f);
+  const float CoverOffset = bDomEncounter ? 1050.f : (bZEncounter ? 850.f : 700.f);
+  const FVector CoverScale = bDomEncounter ? FVector(1.8f,1.8f,4.2f)
+     : (bZEncounter ? FVector(1.8f,1.8f,3.2f) : FVector(1.3f,2.4f,3.2f));
   CreateBlock(FVector(CoverOffset, CoverOffset, 160.f), CoverScale);
   CreateBlock(FVector(-CoverOffset, CoverOffset, 160.f), CoverScale);
   CreateBlock(FVector(CoverOffset,-CoverOffset, 160.f), CoverScale);
   CreateBlock(FVector(-CoverOffset,-CoverOffset,160.f), CoverScale);
+  if(bDomEncounter){
+   // Static text identifies the selected preview without a new HUD or input.
+   UTextRenderComponent* Sign=NewObject<UTextRenderComponent>(this,TEXT("DomArenaIdentity"));
+   if(IsValid(Sign)){
+    Sign->SetupAttachment(GetRootComponent());
+    Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Sign->SetGenerateOverlapEvents(false);
+    Sign->SetCanEverAffectNavigation(false);
+    Sign->SetText(FText::FromString(TEXT("GATE OF DAMNATION\nDOM THE HELL KING")));
+    Sign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+    Sign->SetWorldSize(44.f);
+    Sign->SetTextRenderColor(FColor(255,215,165));
+    Sign->SetRelativeLocation(FVector(0.f,1350.f,310.f));
+    AddInstanceComponent(Sign);
+    Sign->RegisterComponent();
+   }
+  }
  }
  // Fixed showcase NPC in the existing world. No separate gameplay mode.
  // The player or an interaction UI calls TryTalk; the actor never ticks.
@@ -921,10 +939,32 @@ void AMoonfallArena::BeginPlay() {
       ? GetActorTransform().TransformPosition(FVector(0.f,0.f,100.f))
       : GetActorLocation() + FVector(450.f*FMath::Cos(Angle),450.f*FMath::Sin(Angle),60.f);
   if(bDomEncounter&&Position.ContainsNaN())continue;
+  if(bDomEncounter){
+   // The default player start can occupy the arena center. Probe a fixed,
+   // bounded set of alternatives; never force a boss into an occupied spot.
+   const FVector LocalAlternates[]={FVector(0,550,100),FVector(0,-550,100),
+      FVector(550,0,100),FVector(-550,0,100)};
+   FCollisionQueryParams PlacementQuery(SCENE_QUERY_STAT(MoonfallDomPlacement),false);
+   const auto Clear=[&](const FVector& Candidate){
+    return !Candidate.ContainsNaN()&&Candidate.SizeSquared()<1.0e14&&
+      !GetWorld()->OverlapBlockingTestByChannel(Candidate,FQuat::Identity,ECC_Pawn,
+        FCollisionShape::MakeSphere(85.f),PlacementQuery);
+   };
+   if(!Clear(Position)){
+    bool bFound=false;
+    for(const FVector& Local:LocalAlternates){
+     const FVector Candidate=GetActorTransform().TransformPosition(Local);
+     if(Clear(Candidate)){Position=Candidate;bFound=true;break;}
+    }
+    if(!bFound){UE_LOG(LogTemp,Warning,TEXT("Dom arena: no clear boss placement"));continue;}
+   }
+  }
   // Defer BeginPlay until elite/boss properties are configured.
   const FTransform SpawnTransform(FRotator::ZeroRotator, Position);
   AMoonfallEnemy* Enemy = Cast<AMoonfallEnemy>(UGameplayStatics::BeginDeferredActorSpawnFromClass(
-    this, AMoonfallEnemy::StaticClass(), SpawnTransform));
+    this, AMoonfallEnemy::StaticClass(), SpawnTransform,
+    bDomEncounter ? ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding
+                  : ESpawnActorCollisionHandlingMethod::Undefined));
   if (!Enemy) continue;
   // Each ordinary combatant has a stable racial origin; boss IDs/art are unaffected.
   Enemy->RaceId = i % 12;
