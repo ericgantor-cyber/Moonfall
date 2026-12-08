@@ -1521,6 +1521,15 @@ void AMoonfallEnemy::BeginFinisherDefeat(int32 Style)
  if (!FMath::IsFinite(Now)) return;
  DefeatAnimationOrigin = GetActorLocation();
  DefeatAnimationStartedAt = Now;
+ if(IsValid(Body)){
+  DefeatBodyRotation=Body->GetRelativeRotation();
+  DefeatBodyLocation=Body->GetRelativeLocation();
+ }
+ const auto* Viewer=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(GetNetMode()==NM_DedicatedServer||!IsValid(Body)||(IsValid(Viewer)&&Viewer->bReduceMotion)){
+  SetLifeSpan(1.25f);
+  return;
+ }
  // Only active defeat choreography needs every-frame mesh updates.
  SetActorTickInterval(0.f);
  SetActorTickEnabled(true);
@@ -1536,23 +1545,29 @@ void AMoonfallEnemy::TickDefeatAnimation(float DeltaSeconds)
  if (!FMath::IsFinite(WorldTime)) return;
  const float Age = WorldTime - DefeatAnimationStartedAt;
  if (!FMath::IsFinite(Age)) return;
- const float T = FMath::Clamp(Age / 1.15f, 0.f, 1.f);
- const float Ease = T * T * (3.f - 2.f * T);
- const float Direction = DefeatAnimationStyle % 2 == 0 ? -1.f : 1.f;
- const float Spin = DefeatAnimationStyle == 4 ? 900.f : (DefeatAnimationStyle == 3 ? 540.f : 200.f);
- const float Launch = DefeatAnimationStyle == 2 ? 210.f * FMath::Sin(T * PI)
-   : DefeatAnimationStyle == 5 ? 100.f * FMath::Sin(T * PI)
-   : 85.f * FMath::Sin(T * PI);
- const float Backward = (bDefeatAnimationShatter ? 160.f : 95.f) * Ease;
- const FVector Offset = -GetActorForwardVector().GetSafeNormal2D() * Backward
-   + FVector::UpVector * Launch;
- if(DefeatAnimationOrigin.ContainsNaN()||Offset.ContainsNaN()||(DefeatAnimationOrigin+Offset).ContainsNaN())return;
- SetActorLocation(DefeatAnimationOrigin + Offset, false);
- if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsValid(Body))return;
- Body->SetRelativeRotation(FRotator(Direction * Spin * Ease, 0.f,
-   DefeatAnimationStyle == 3 ? Direction * 180.f * Ease : 0.f));
- const float Shrink = FMath::Clamp(1.f - 0.94f * FMath::Pow(T, 2.f), 0.06f, 1.f);
- Body->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.4f) * Shrink);
+ const auto* Viewer=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(IsValid(Viewer)&&Viewer->bReduceMotion){
+  Body->SetRelativeRotation(DefeatBodyRotation);
+  Body->SetRelativeLocation(DefeatBodyLocation);
+  SetActorTickEnabled(false);
+  return;
+ }
+ const float T=FMath::Clamp(Age/0.95f,0.f,1.f);
+ const auto Motion=MoonfallOmniattack::ExecutionMotion(DefeatAnimationStyle,-1,bBoss,false);
+ const float Flinch=FMath::Sin(FMath::Clamp(T/0.30f,0.f,1.f)*PI);
+ const float FallT=FMath::Clamp((T-0.20f)/0.80f,0.f,1.f);
+ const float Ease=FallT*FallT*(3.f-2.f*FallT);
+ const float Sign=DefeatAnimationStyle==1||DefeatAnimationStyle==3?-1.f:1.f;
+ // Keep authored body scale and actor/loot position unchanged. Small local
+ // recoil and a controlled collapse replace the old airborne shrink/spin.
+ const float Recoil=Motion.Recoil*Flinch*(bBoss?0.35f:1.f);
+ const float Fall=Motion.Fall*Ease*(bBoss?0.45f:1.f);
+ const FRotator Pose=DefeatBodyRotation+FRotator(-Recoil-Fall,0.f,Sign*12.f*Ease);
+ const FVector Offset(-8.f*Flinch,Sign*6.f*Flinch,-(bBoss?10.f:24.f)*Ease);
+ if(!Pose.ContainsNaN()&&!Offset.ContainsNaN()&&!DefeatBodyLocation.ContainsNaN()){
+  Body->SetRelativeRotation(Pose);
+  Body->SetRelativeLocation(DefeatBodyLocation+Offset);
+ }
  // Actor is removed by the 1.25-second lifespan, with collisions already off.
 }
 
