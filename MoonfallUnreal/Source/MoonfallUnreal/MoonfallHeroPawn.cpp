@@ -7394,7 +7394,20 @@ void AMoonfallHeroPawn::PlayExecutionImpactCue()
  if(bExecutionImpactPlayed)return;
  bExecutionImpactPlayed=true;
  if(!GetWorld()||GetNetMode()==NM_DedicatedServer||IsFinisherPresentationBlocked()
-     ||NativeFinisherTarget.ContainsNaN()||!FMath::IsFinite(FinisherImpactVolume)||FinisherImpactVolume<=0.f)return;
+     ||GetWorld()->IsPaused()||!IsLocallyControlled()||NativeFinisherTarget.ContainsNaN())return;
+ TGuardValue<bool> ContactGuard(bResolvingCombatAction,true);
+ const TWeakObjectPtr<UWorld> ContactWorld=GetWorld();
+ const uint32 ContactEpoch=ExecutionPresentationEpoch;
+ const auto Impact=MoonfallImpactFeedback::ExecutionContact(ImpactCameraOffset,LastOffensiveImpactAt,
+     GetWorld()->GetTimeSeconds(),MoonfallOmniattack::ExecutionImpactProfile(NativeFinisherWeapon).Light,
+     bNativeFinisherBoss,bNativeFinisherShatter,bReduceMotion,false);
+ ImpactCameraOffset=Impact.Offset;
+ LastOffensiveImpactAt=Impact.LastAt;
+ // Muting the optional sound does not mute the contact event or camera cue.
+ OnExecutionContact(NativeFinisherStyle,NativeFinisherWeapon,NativeFinisherTarget,bNativeFinisherBoss,bNativeFinisherShatter,bReduceMotion);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!ContactWorld.IsValid()||GetWorld()!=ContactWorld.Get()
+    ||ContactEpoch!=ExecutionPresentationEpoch||GetWorld()->IsPaused()||IsFinisherPresentationBlocked()
+    ||!IsLocallyControlled()||!FMath::IsFinite(FinisherImpactVolume)||FinisherImpactVolume<=0.f)return;
  USoundBase* Sound=bNativeFinisherBoss?BossFinisherImpactSound.Get():nullptr;
  if(!IsValid(Sound)&&bNativeFinisherShatter)Sound=ShatterFinisherImpactSound.Get();
  const int32 Slot=NativeFinisherStyle-1;
@@ -7530,8 +7543,14 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
   break;
  }
  const auto AudioMotion=MoonfallOmniattack::ExecutionMotion(NativeFinisherStyle,NativeFinisherWeapon,bNativeFinisherBoss,bReduceMotion);
- if(MoonfallOmniattack::ExecutionCueDue(Age,Duration,AudioMotion.Impact,bExecutionImpactPlayed))
+ if(MoonfallOmniattack::ExecutionCueDue(Age,Duration,AudioMotion.Impact,bExecutionImpactPlayed)){
+  const uint32 CueEpoch=ExecutionPresentationEpoch;
+  const TWeakObjectPtr<UWorld> CueWorld=GetWorld();
   PlayExecutionImpactCue();
+  if(!IsValid(this)||IsActorBeingDestroyed()||!CueWorld.IsValid()||GetWorld()!=CueWorld.Get()
+      ||CueEpoch!=ExecutionPresentationEpoch||IsFinisherPresentationBlocked()||GetWorld()->IsPaused()
+      ||!IsValid(FinisherSlashA)||!IsValid(FinisherSlashB)||!IsValid(FinisherFlash))return;
+ }
  if(!FMath::IsFinite(Age)||Age<0.f||Age>=Duration||bReduceMotion){
   if(UAnimMontage* Montage=ActiveExecutionMontage.Get()){
    UAnimInstance* Anim=GetMesh()?GetMesh()->GetAnimInstance():nullptr;
