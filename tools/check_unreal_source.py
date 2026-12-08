@@ -9221,9 +9221,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         pending = tick.split("const bool bCanDispatchBufferedMelee", 1)[1].split("SwordBuffer.Consume(", 1)[0]
         self.assertIn("!DodgeBuffer.HasPending()", pending)
         queue = self.hero_cpp.split("void AMoonfallHeroPawn::RightHandAction()", 1)[1].split("\n}", 1)[0]
-        self.assertLess(queue.index("DodgeBuffer.ValidAt(CombatNow)"), queue.index("SwordBuffer.Queue("))
+        self.assertLess(queue.index("DodgeBuffer.RetainForRecovery(CombatNow, FMath::Max(NextDodgeAt, DamageImmunityUntil))"), queue.index("SwordBuffer.Queue("))
         melee = self.hero_cpp.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split("\n}", 1)[0]
-        self.assertLess(melee.index("DodgeBuffer.ValidAt(Now)"), melee.index("Stamina = FMath::Clamp(Stamina - Cost"))
+        self.assertLess(melee.index("DodgeBuffer.RetainForRecovery(Now, FMath::Max(NextDodgeAt, DamageImmunityUntil))"), melee.index("Stamina = FMath::Clamp(Stamina - Cost"))
 
 
     def test_aaa_combat_input_does_not_cross_controller_or_checkpoint_ownership(self):
