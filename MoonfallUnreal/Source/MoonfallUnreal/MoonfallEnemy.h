@@ -364,6 +364,7 @@ private:
  int32 BossSpecialMove = 0;
  // Distinct, telegraphed divine signatures use the standard damage pipeline.
  void CancelDivineSignature();
+ void ClearCommittedSupportAction();
  void ShowDivineFootprint();
  void ClearDivineFootprint();
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineFootprintMesh;
