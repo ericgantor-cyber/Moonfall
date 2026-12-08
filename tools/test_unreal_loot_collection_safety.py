@@ -82,14 +82,19 @@ class GroundLootCollectionSafety(unittest.TestCase):
 
     def test_pickup_proximity_visibility_and_persistent_saves(self):
         body = self.source.split("bool AMoonfallGroundLoot::TryCollect()", 1)[1]
+        reach = self.source.split("bool AMoonfallGroundLoot::IsReachableFrom(", 1)[1].split(
+            "bool AMoonfallGroundLoot::TryCollect()",1)[0]
         for token in ("HeroPosition.ContainsNaN()", "LootPosition.ContainsNaN()",
                       "if(!MoonfallLootPickup::TryReachDistance(Delta.X,Delta.Y,Delta.Z,DistanceSq))return false;",
-                      "LineTraceSingleByChannel", "ECC_Visibility",
+                      "LineTraceSingleByChannel", "ECC_Visibility"):
+            self.assertIn(token, reach)
+        for token in ("if(!IsReachableFrom(Hero))return false;",
                       "CollectPersistedGroundEquipmentCode", "CollectDungeonTreasureCode",
                       "if (!bSaved) return false;", "bCollected = true",
                       "bCollected || ItemCode <= 0 || IsActorBeingDestroyed()"):
             self.assertIn(token, body)
-        self.assertLess(body.index("LineTraceSingleByChannel"), body.index("if (!bSaved)"))
+        self.assertLess(body.index("IsReachableFrom(Hero)"), body.index("if (!bSaved)"))
+        self.assertLess(body.index("if (!bSaved)"), body.index("if(!IsValid(this)||IsActorBeingDestroyed())return true;"))
         self.assertLess(body.index("if (!bSaved)"), body.index("bCollected = true"))
     def test_pickup_authority_and_modal_guards(self):
         body = self.source.split("bool AMoonfallGroundLoot::TryCollect()", 1)[1]
@@ -110,10 +115,15 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertLess(pickup.index(guard), pickup.index("TActorIterator<AMoonfallGroundLoot>"))
         self.assertIn("MoonfallLootPickup::PrioritizeQuality(bAutoLootDispatch,", pickup)
         self.assertIn("MoonfallLootPickup::QualityBefore", pickup)
+        self.assertLess(pickup.index("NearbyLoot.RemoveAll("),pickup.index("const bool bQualityPriority"))
+        self.assertIn("!Loot->IsReachableFrom(this)",pickup)
+        self.assertLess(pickup.index("PrioritizeQuality(bAutoLootDispatch,Room,NearbyLoot.Num())"),
+                        pickup.index("NearbyLoot.RemoveAll("))
     def test_confirmed_pickup_feedback_follows_save(self):
         hero = (SOURCE.parent / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
         body = hero.split("bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(", 1)[1].split(
             "bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops(", 1)[0]
+        self.assertIn("GetWorld()->IsPaused()",body)
         self.assertLess(body.index("if (!SaveWorldProgress())"), body.index("LastCollectedEquipmentCode=ItemCode"))
         self.assertIn("return false;", body.split("if (!SaveWorldProgress())",1)[1].split("LastCollectedEquipmentCode",1)[0])
         self.assertIn("FullCandidateImprovement(ItemCode,Worn,",body)
