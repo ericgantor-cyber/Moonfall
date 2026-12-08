@@ -207,6 +207,16 @@ inline float ExecutionCollapse(float Age,float Impact,float End) noexcept {
 }
 static_assert(ExecutionImpactSeconds(2,3,false)<ExecutionImpactSeconds(2,1,false));
 static_assert(ExecutionImpactSeconds(5,0,true)>0.f);
+// Cosmetic one-shot contact: ignore late frames instead of replaying stale sound.
+inline bool ExecutionCueDue(float Age,float Duration,float Impact,bool AlreadyPlayed) noexcept {
+ return !AlreadyPlayed&&std::isfinite(Age)&&std::isfinite(Duration)&&std::isfinite(Impact)
+    &&Duration>0.f&&Impact>=0.f&&Impact<=1.f&&Age>=Duration*Impact&&Age<=Duration;
+}
+inline constexpr float ExecutionSoundPitch(int Weapon,bool Boss) noexcept {
+ return Boss?0.86f:Weapon==1?0.88f:Weapon==3?1.14f:Weapon==2?1.07f:1.f;
+}
+static_assert(ExecutionSoundPitch(1,false)<ExecutionSoundPitch(3,false));
+static_assert(ExecutionSoundPitch(3,true)==0.86f);
 // Stable per-weapon/style slots allow alternating takes even between kill chains.
 inline constexpr int ExecutionVariantCount=WeaponStyleCount*5;
 inline constexpr int ExecutionVariantSlot(int Weapon,int Style) noexcept {
