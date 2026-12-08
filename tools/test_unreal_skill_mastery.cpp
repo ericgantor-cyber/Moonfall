@@ -330,19 +330,19 @@ int main(){
  for(int XP:Full.XP)assert(XP==M::MaxXP);
  // Exhaust all 4,096 authored masks, including non-sequential discoveries.
  for(unsigned Mask=0;Mask<(1u<<M::RouteOrbsPerRegion);++Mask){
-  M::State S{};
-  S.Collected[0]=Mask|(std::uint64_t{1}<<63);
+  M::State MaskState{};
+  MaskState.Collected[0]=Mask|(std::uint64_t{1}<<63);
   int Total=0,Complete=0;
   for(int T=0;T<M::TrailsPerRegion;++T){
    int Expected=0;
    for(int L=0;L<M::OrbsPerTrail;++L)
     if(Mask&(1u<<(T*M::OrbsPerTrail+L)))++Expected;
-   const int Count=M::TrailOrbCount(S,0,T);
+   const int Count=M::TrailOrbCount(MaskState,0,T);
    assert(Count==Expected);
    Total+=Count;Complete+=Count==M::OrbsPerTrail;
   }
-  assert(Total==M::RegionOrbCount(S,0));
-  assert(Complete==M::CompletedTrails(S,0));
+  assert(Total==M::RegionOrbCount(MaskState,0));
+  assert(Complete==M::CompletedTrails(MaskState,0));
  }
  assert(M::TrailOrbCount(Trail,-1,0)==-1);
  assert(M::TrailOrbCount(Trail,M::RouteRegions,0)==-1);
