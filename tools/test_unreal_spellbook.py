@@ -40,6 +40,7 @@ class UnrealSpellBookTests(unittest.TestCase):
             self.skipTest("C++17 compiler unavailable")
         code = r"""
 #include "MoonfallSpellBook.h"
+#include "MoonfallOmniattack.h"
 #include <cmath>
 #include <cstring>
 #include <initializer_list>
@@ -209,6 +210,27 @@ int main() {
    const auto R=ApplyReactionEffect(Id,Rejected,Empty,40.f,10.f,false);
    if(R.PeriodicChanged||R.RecoverySeconds!=0.f||StatusSnapshot(Rejected,Empty,10.f,true,false,0.f).Count!=0)return 116;
   }
+ }
+ // Integration: the three new periodic-producing reactions can deliver
+ // exactly one clamped lethal tick and the correct elemental presentation.
+ {
+  const ReactionId Cases[]={ReactionId::ArcaneFlare,ReactionId::WinterThorns,ReactionId::TempestBloom};
+  const int Schools[]={0,1,5};
+  const int Styles[]={5,2,3};
+  for(int I=0;I<3;++I){
+   FDebuffs D{};FPeriodicState P{};
+   if(!ApplyReactionEffect(Cases[I],D,P,100.f,10.f,true).PeriodicChanged)return 117;
+   float Burn=ConsumePeriodic(P.Burn,10.5f),Frost=ConsumePeriodic(P.Frost,10.5f),Poison=ConsumePeriodic(P.Poison,10.5f);
+   if(PeriodicVictorySchool(Burn,Frost,Poison)!=-1||PeriodicDamage(1.f,Burn+Frost+Poison)!=0.f)return 118;
+   Burn=ConsumePeriodic(P.Burn,11.f);Frost=ConsumePeriodic(P.Frost,11.f);Poison=ConsumePeriodic(P.Poison,11.f);
+   const int School=PeriodicVictorySchool(Burn,Frost,Poison);
+   if(School!=Schools[I]||PeriodicDamage(1.f,Burn+Frost+Poison)!=1.f||
+      MoonfallOmniattack::SpellExecutionStyle(School,false)!=Styles[I])return 119;
+   if(ConsumePeriodic(P.Burn,11.f)+ConsumePeriodic(P.Frost,11.f)+ConsumePeriodic(P.Poison,11.f)!=0.f)return 120;
+  }
+  if(PeriodicVictorySchool(2.f,2.f,2.f)!=0||PeriodicVictorySchool(0.f,2.f,2.f)!=1||
+     PeriodicVictorySchool(0.f,0.f,2.f)!=5||PeriodicVictorySchool(-1.f,2.f,3.f)!=-1||
+     PeriodicDamage(0.f,5.f)!=0.f||MoonfallOmniattack::SpellExecutionStyle(3,false)!=0)return 121;
  }
  // Malformed reinforcement must not amplify an existing elemental effect.
  {
