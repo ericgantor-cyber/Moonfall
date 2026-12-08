@@ -1757,6 +1757,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(Chip>0.f){
     const int VictorySchool=MoonfallSpellBook::PeriodicVictorySchool(Burn,Frost,Poison);
     TGuardValue<bool> PeriodicGuard(bPeriodicDamageHit,true);
+    TGuardValue<int32> PeriodicSchoolGuard(PeriodicExecutionSchool,VictorySchool);
     TakeSpellDamage(Chip);
     if(IsValid(this)&&FMath::IsFinite(Health)&&Health<=0.f&&VictorySchool>=0
         &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed())
