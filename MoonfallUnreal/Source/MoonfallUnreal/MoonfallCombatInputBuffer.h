@@ -46,20 +46,24 @@ struct FSingleSwing {
   return true;
  }
 
+ // A queued action only owns priority while its current recovery deadline
+ // still belongs to the original input lifetime. Clear stale ownership immediately.
+ bool RetainForRecovery(float Now, float NextReadyAt) noexcept {
+  if (!HasPending()) return false;
+  if (!ValidAt(Now) || !std::isfinite(NextReadyAt)
+      || NextReadyAt <= QueuedAt || NextReadyAt > ExpiresAt) {
+   Clear();
+   return false;
+  }
+  return true;
+ }
+
  // Pending input is consumed at most once. Unsafe state or an expired
  // deadline discards it instead of leaking an attack through a closed menu.
  bool Consume(float Now, float NextReadyAt, bool bCanAttack) noexcept {
   if (!HasPending()) return false;
-  if (!bCanAttack || !ValidAt(Now) || !std::isfinite(NextReadyAt) || NextReadyAt < 0.f) {
-   Clear();
-   return false;
-  }
-  // A recovery deadline moved outside this input's original lifetime.
-  // Discard immediately rather than reviving the input on a later timer edit.
-  if (NextReadyAt <= QueuedAt || NextReadyAt > ExpiresAt) {
-   Clear();
-   return false;
-  }
+  if (!bCanAttack) { Clear(); return false; }
+  if (!RetainForRecovery(Now, NextReadyAt)) return false;
   if (Now < NextReadyAt) return false;
   Clear();
   return true;
