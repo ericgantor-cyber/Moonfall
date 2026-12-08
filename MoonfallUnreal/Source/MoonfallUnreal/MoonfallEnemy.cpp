@@ -466,7 +466,11 @@ void AMoonfallEnemy::InitializeDivineWings()
  {
   DivineWings=Attach(Left,TEXT("DivineWingLeft"));
   DivineRightWing=Attach(Right,TEXT("DivineWingRight"));
-  if(IsValid(DivineWings)&&IsValid(DivineRightWing))return;
+  if(IsValid(DivineWings)&&IsValid(DivineRightWing)){
+   // Capture our exact original assets before any optional feather work.
+   DivineFullWingL=Left;DivineFullWingR=Right;
+   return;
+  }
   if(IsValid(DivineWings))DivineWings->DestroyComponent();
   if(IsValid(DivineRightWing))DivineRightWing->DestroyComponent();
   DivineWings=nullptr;DivineRightWing=nullptr;
@@ -509,8 +513,9 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
   if(Index<0||Index>=4)return;
   UStaticMesh* Meshes[2]={nullptr,nullptr};
   UStaticMesh* Cores[2]={nullptr,nullptr};
-  UStaticMesh* Full[2]={DivineWings->GetStaticMesh(),DivineRightWing->GetStaticMesh()};
-  if(!IsValid(Full[0])||!IsValid(Full[1]))return;
+  UStaticMesh* Full[2]={DivineFullWingL.Get(),DivineFullWingR.Get()};
+  if(!IsValid(Full[0])||!IsValid(Full[1])||
+     DivineWings->GetStaticMesh()!=Full[0]||DivineRightWing->GetStaticMesh()!=Full[1])return;
   for(int32 Side=0;Side<2;++Side)
   {
    const FString Name=FString(Names[Index])+(Side==0?TEXT("_FeatherL"):TEXT("_FeatherR"));
@@ -547,7 +552,6 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
    if(IsValid(DivineFeatherR))DivineFeatherR->DestroyComponent();
    DivineFeatherL=nullptr;DivineFeatherR=nullptr;return;
   }
-  DivineFullWingL=Full[0];DivineFullWingR=Full[1];
   DivineCoreWingL=Cores[0];DivineCoreWingR=Cores[1];
  }
  // Never replace an externally changed wing mesh with our preview core.
