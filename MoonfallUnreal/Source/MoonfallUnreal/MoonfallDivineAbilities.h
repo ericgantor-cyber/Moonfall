@@ -116,8 +116,15 @@ inline constexpr std::uint32_t Mix(std::uint32_t X) {
  X^=X>>16;X*=0x7feb352du;X^=X>>15;X*=0x846ca68bu;return X^(X>>16);
 }
 inline constexpr int Plan(const Rotation& R,int Phase,std::uint32_t Seed,int Resolved) {
- const unsigned Available=Choices(R,Phase);
+ unsigned Available=Choices(R,Phase);
  if(!Available||Resolved<0)return -1;
+ // The first resolved signature of a new form demonstrates its newly
+ // unlocked ability set. Interruptions leave the same opener eligible.
+ if(R.Phase!=Phase&&Phase>1){
+  const unsigned Previous=(1u<<PoolCount(Phase-1))-1u;
+  const unsigned NewMoves=Available&~Previous;
+  if(NewMoves)Available=NewMoves;
+ }
  unsigned Count=0;
  for(int I=0;I<PoolCount(Phase);++I)if(Available&(1u<<I))++Count;
  unsigned Pick=Mix(Seed^std::uint32_t(Resolved)^std::uint32_t(Phase)*0x9e3779b9u)%Count;
