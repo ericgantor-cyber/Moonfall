@@ -3359,6 +3359,19 @@ int main(){
         self.assertLess(hit.index("ResolveHeroImpact(OtherActor)"),hit.index("bResolved=true;"))
         self.assertLess(hit.index("bResolved=true;"),hit.index("Destroy();"))
 
+    def test_projectile_impact_revalidates_source_after_callbacks(self):
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        impact=projectile.split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[1]
+        self.assertLess(impact.index("if(Hero!=IntendedHero.Get())return;"),impact.index("Destroy();"))
+        self.assertLess(impact.index("!FMath::IsFinite(Damage)"),impact.index("Hero->ApplyMoonfallDamageFrom("))
+        live=impact.split("const auto LiveSource=",1)[1].split("if(Hero->TryRewardPerfectDodge())",1)[0]
+        for guard in ("!IsValid(this)","!ImpactWorld.IsValid()","GetWorld()!=ImpactWorld.Get()",
+                      "SourceEnemy.Get()","Source->GetWorld()==ImpactWorld.Get()",
+                      "Source->Health>0.f","Source->HasLiveEncounterParent()"):
+            self.assertIn(guard,live)
+        self.assertEqual(impact.count("if(auto* Source=LiveSource())"),4)
+        self.assertIn("if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=ImpactWorld.Get())return;",impact)
+
     def test_boss_minion_pair_is_bounded_and_parent_owned(self):
         dungeon=(SRC/"MoonfallDungeonLayout.cpp").read_text()
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
