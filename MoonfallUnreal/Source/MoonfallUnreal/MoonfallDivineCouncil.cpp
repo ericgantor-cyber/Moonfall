@@ -1,0 +1,100 @@
+#include "MoonfallDivineCouncil.h"
+#include "MoonfallCouncilPolicy.h"
+#include "MoonfallWorldNPC.h"
+#include "MoonfallHeroPawn.h"
+#include "Components/SceneComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+using namespace MoonfallCouncil;
+AMoonfallDivineCouncil::AMoonfallDivineCouncil(){
+ PrimaryActorTick.bCanEverTick=false;
+ SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+ CouncilText=CreateDefaultSubobject<UTextRenderComponent>(TEXT("CouncilText"));
+ CouncilText->SetupAttachment(GetRootComponent());
+ CouncilText->SetRelativeLocation(FVector(0,300,220));
+ CouncilText->SetRelativeRotation(FRotator(0,-90,0));
+ CouncilText->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+ CouncilText->SetWorldSize(22.f);
+ CouncilText->SetTextRenderColor(FColor(236,217,180));
+ CouncilText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CouncilText->SetGenerateOverlapEvents(false);
+ CouncilText->SetCanEverAffectNavigation(false);
+ CouncilText->SetText(FText::FromString(TEXT("DIVINE COUNCIL")));
+}
+void AMoonfallDivineCouncil::BeginPlay(){
+ Super::BeginPlay();
+ if(!HasAuthority()||GetNetMode()!=NM_Standalone||!GetWorld())return;
+ Participants.SetNum(4);
+ const FVector Local[]={FVector(-430,-180,60),FVector(430,-180,60),FVector(-430,180,60),FVector(430,180,60)};
+ for(int I=0;I<4;++I){
+  const FVector Pos=GetActorTransform().TransformPosition(Local[I]);
+  if(Pos.ContainsNaN()||Pos.SizeSquared()>=1.0e14)continue;
+  const FTransform T(GetActorRotation(),Pos);
+  auto* NPC=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),T,this,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+  if(!IsValid(NPC))continue;
+  NPC->DisplayName=FText::FromString(FString::Printf(TEXT("%s | Divine Manifestation"),UTF8_TO_TCHAR(Name(static_cast<God>(I+1)))));
+  NPC->Greeting=FText::FromString(TEXT("The Council is listening."));
+  NPC->SocialRole=FName(TEXT("DivineCouncil"));
+  NPC->bEssentialQuestGiver=true;
+  NPC->bAmbientVisitor=true;
+  NPC->bUsePersonalityRoutines=false;
+  NPC->bAllowLocalScoutGuidance=false;
+  NPC->InteractRange=350.f;
+  NPC->Tags.AddUnique(FName(TEXT("MoonfallDivineCouncil")));
+  NPC->FinishSpawning(T);
+  if(IsValid(NPC)&&!NPC->IsActorBeingDestroyed())Participants[I]=NPC;
+ }
+ if(GetWorld()&&!IsActorBeingDestroyed())GetWorldTimerManager().SetTimer(CouncilTimer,this,&AMoonfallDivineCouncil::AdvanceCouncil,12.f,true,2.f);
+}
+void AMoonfallDivineCouncil::EndPlay(const EEndPlayReason::Type Reason){
+ if(GetWorld())GetWorldTimerManager().ClearTimer(CouncilTimer);
+ for(const auto& Entry:Participants)if(auto* NPC=Entry.Get();IsValid(NPC)&&!NPC->IsActorBeingDestroyed())NPC->Destroy();
+ Participants.Reset();
+ Super::EndPlay(Reason);
+}
+int32 AMoonfallDivineCouncil::GetRelationship(int32 First,int32 Second) const{
+ const int I=PairIndex(static_cast<God>(First),static_cast<God>(Second));return I<0?0:Scores[I];
+}
+void AMoonfallDivineCouncil::AdvanceCouncil(){
+ if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||IsActorBeingDestroyed())return;
+ auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld())return;
+ const int History=Hero->GetDivineDefeatHistory();
+ if(!ValidDefeatHistory(History))return;
+ for(int I=0;I<Participants.Num();++I)if(auto* NPC=Participants[I].Get();IsValid(NPC)){
+  const bool bAlive=!HasDefeat(History,static_cast<God>(I+1));
+  NPC->SetActorHiddenInGame(!bAlive);NPC->SetActorEnableCollision(bAlive);
+ }
+ int Index=-1;
+ for(int Offset=0;Offset<6;++Offset){
+  const int Candidate=(NextIndex+Offset)%6;const auto P=Pairs[Candidate];
+  if(Available(P,History)&&Participants.IsValidIndex(static_cast<int>(P.A)-1)&&Participants.IsValidIndex(static_cast<int>(P.B)-1)
+     &&IsValid(Participants[static_cast<int>(P.A)-1].Get())&&IsValid(Participants[static_cast<int>(P.B)-1].Get())){Index=Candidate;break;}
+ }
+ if(Index<0){CurrentExchange=FText::FromString(TEXT("The Council is silent."));CurrentStanding=FText::GetEmpty();}
+ else{
+  const Pair P=Pairs[Index];const Topic T=Agenda(Round,Index,History,Hero->GetMoralityAlignment());
+  Scores[Index]=UpdateStanding(Scores[Index],T);
+  CurrentStanding=FText::FromString(FString::Printf(TEXT("%s / %s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(Standing(Scores[Index]))));
+  CurrentExchange=FText::FromString(FString::Printf(TEXT("%s: %s\n%s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(Opening(P.A,T)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(Reply(P.B,T))));
+  const bool bWrapped=Index<NextIndex||Index==5;NextIndex=(Index+1)%6;if(bWrapped)Round=(Round+1)%12;
+ }
+ if(IsValid(CouncilText))CouncilText->SetText(FText::FromString(FString(TEXT("DIVINE COUNCIL\n"))+CurrentExchange.ToString()+TEXT("\n")+CurrentStanding.ToString()));
+}
+FText AMoonfallDivineCouncil::TalkToGod(const AMoonfallWorldNPC* Participant,const AMoonfallHeroPawn* Hero) const{
+ if(!IsValid(Participant)||!IsValid(Hero)||Participant->GetOwner()!=this||Hero->GetWorld()!=GetWorld()||IsActorBeingDestroyed())return FText::GetEmpty();
+ int I=-1;for(int J=0;J<Participants.Num();++J)if(Participants[J].Get()==Participant){I=J;break;}
+ if(I<0||I>=4)return FText::GetEmpty();
+ const God Speaker=static_cast<God>(I+1);const int History=Hero->GetDivineDefeatHistory();
+ if(!ValidDefeatHistory(History)||HasDefeat(History,Speaker))return FText::GetEmpty();
+ FString Line;
+ for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  const char* Reaction=DefeatReaction(Speaker,Other,History);
+  if(Reaction[0]){Line=UTF8_TO_TCHAR(Reaction);break;}
+ }
+ if(Line.IsEmpty())Line=UTF8_TO_TCHAR(Opening(Speaker,Topic::MortalWorld));
+ for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom})if(Other!=Speaker&&!HasDefeat(History,Other))
+  Line+=FString::Printf(TEXT("\n%s: %s"),UTF8_TO_TCHAR(Name(Other)),UTF8_TO_TCHAR(Standing(GetRelationship(I+1,static_cast<int>(Other)))));
+ return FText::FromString(Line);
+}
