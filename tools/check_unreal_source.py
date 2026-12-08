@@ -9240,5 +9240,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn(reset, restore)
 
 
+    def test_aaa_teleport_discards_combat_intent_but_preserves_navigation_probes(self):
+        body = self.hero_cpp.split("bool AMoonfallHeroPawn::TeleportTo(", 1)[1].split("\n}", 1)[0]
+        probe = "if(bIsATest)return Super::TeleportTo(DestLocation,DestRotation,bIsATest,bNoCheck);"
+        self.assertIn(probe, body)
+        real = body.split(probe, 1)[1]
+        for reset in ("SwordBuffer.Clear();", "DodgeBuffer.Clear();",
+                      "BufferedDodgeDirection = FVector::ZeroVector;"):
+            self.assertLess(real.index(reset), real.index("return Super::TeleportTo("))
+        self.assertLess(real.index("TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);"),
+                        real.index("return Super::TeleportTo("))
+
+
 if __name__ == "__main__":
     unittest.main()
