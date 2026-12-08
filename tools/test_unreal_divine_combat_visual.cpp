@@ -359,6 +359,23 @@ int main(){
  static_assert(CombatFamilyLine(God::None,CombatFamilyTone::Oath)[0]=='\0');
  static_assert(CombatTone(God::Z,God::Z,0,{50,80},{1,0,100,true})==CombatFamilyTone::Recognition);
  static_assert(CombatTone(God::Z,God::Nyra,16,{50,80},{1,0,100,true})==CombatFamilyTone::Recognition);
+ // Third-party politics must be grounded in a living relative's real oath.
+ for(int A=1;A<=4;++A)for(int B=1;B<=4;++B)if(A!=B)
+ for(int C=1;C<=4;++C)for(int H=0;H<16;++H)
+ for(int TA=0;TA<=100;TA+=10)for(int TB=0;TB<=100;TB+=10)
+ for(int OA=0;OA<2;++OA)for(int OB=0;OB<2;++OB){
+  using namespace MoonfallCouncil;
+  const Pair P{static_cast<God>(A),static_cast<God>(B)};
+  const God Third=static_cast<God>(C);
+  const FamilyState SA{30,TA},SB{30,TB};
+  const FamilyMemory MA{0,0,0,OA!=0},MB{0,0,0,OB!=0};
+  const auto V=AssessPoliticalPressure(P,Third,H,SA,MA,SB,MB,Topic::Dispute,FamilyEvent::Ordinary);
+  if(C==A||C==B||!Available(P,H)||HasDefeat(H,Third)||(!OA&&!OB))assert(V.Pressure==PoliticalPressure::None);
+  if(V.Pressure!=PoliticalPressure::None)assert(V.Strength>=25&&V.Third==Third);
+  assert(AssessPoliticalPressure(P,Third,H,SA,MA,SB,MB,Topic::Dispute,FamilyEvent::Grief).Pressure==PoliticalPressure::None);
+  const auto State=ApplyPoliticalPressure({-100,0},V.Pressure);
+  assert(State.Standing>=-100&&State.Trust>=0);
+ }
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
