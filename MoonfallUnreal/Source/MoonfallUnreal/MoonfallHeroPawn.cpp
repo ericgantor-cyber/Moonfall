@@ -2140,7 +2140,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   TGuardValue<bool> NoBlockGuard(bIncomingDamageDodgeOnly, true);
   TGuardValue<bool> NoSourceGuard(bHasIncomingDamageSource, false);
   ApplyMoonfallDamage(MaxHealth * MoonfallWaterRules::DrowningHealthFraction);
-  if (IsActorBeingDestroyed()) return;
+  if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;
  }
  if (bPersistentSaveWritesBlocked && GetWorld()) {
   const float SchoolScanNow = GetWorld()->GetTimeSeconds();
@@ -7736,27 +7736,35 @@ bool AMoonfallHeroPawn::IsFishingWaterValid(bool bCheckSight) const {
 bool AMoonfallHeroPawn::CanContinueFishing() const {
  const auto* Movement=GetCharacterMovement();
  return HasAuthority() && GetWorld() && !GetWorld()->IsPaused() && bPersistentSaveWritesBlocked
-     && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
-     && UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")
      && !IsActorBeingDestroyed() && FMath::IsFinite(Health) && Health>0.f
      && FMath::IsFinite(GetWorld()->GetTimeSeconds()) && !GetActorLocation().ContainsNaN()
      && !bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen
      && IsValid(Movement) && Movement->IsMovingOnGround() && !bWaterSwimming
      && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen
      && !bCharacterStatsOpen && !bSpellBookOpen && !bQuestLogOpen
-     && !bWorldProgressLoadInProgress && !bResidentContextOpen && !FocusedResident.IsValid()
+     && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
+     && !bResidentContextOpen && !FocusedResident.IsValid()
      && !IsRecentlyInCombatForAmbientAI()
+     && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
+     && UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")
      && (Fishing.Stage==MoonfallFishing::EStage::Idle ||
          (IsFishingWaterValid(false) && FVector::DistSquared(GetActorLocation(),FishingOrigin)<=FMath::Square(35.f)));
 }
 
 namespace {
 int32 ResolveFishingProvince(const APhysicsVolume* Volume) {
- if(!IsValid(Volume)) return -1;
+ if(!IsValid(Volume)||Volume->IsActorBeingDestroyed()) return -1;
+ // Cache immutable tag names only, never the volume's mutable tag membership.
+ static const TArray<FName> ProvinceTags=[](){
+  TArray<FName> Tags;
+  Tags.Reserve(MoonfallNorth::ZoneCount);
+  for(int32 I=0;I<MoonfallNorth::ZoneCount;++I)
+   Tags.Emplace(*FString::Printf(TEXT("MoonfallFishingProvince_%d"),I));
+  return Tags;
+ }();
  int32 Region=-1;
  for(int32 I=0;I<MoonfallNorth::ZoneCount;++I) {
-  const FName Tag(*FString::Printf(TEXT("MoonfallFishingProvince_%d"),I));
-  if(Volume->ActorHasTag(Tag)) {
+  if(Volume->ActorHasTag(ProvinceTags[I])) {
    if(Region>=0) return -1;
    Region=I;
   }
@@ -7817,7 +7825,8 @@ void AMoonfallHeroPawn::StepRegionalWaypoint(int32 Direction) {
 void AMoonfallHeroPawn::RefreshFishingSchools(float Now) {
  NearbyFishingSchools.Reset();
  NextFishingSchoolScan=FMath::IsFinite(Now)?Now+1.f:0.f;
- if(!FMath::IsFinite(Now)||!CanContinueFishing()||Fishing.Stage!=MoonfallFishing::EStage::Idle) return;
+ // Active sessions never show school candidates; skip their extra eligibility/geometry queries.
+ if(!FMath::IsFinite(Now)||Fishing.Stage!=MoonfallFishing::EStage::Idle||!CanContinueFishing()) return;
  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
  if(!IsValid(Preview)||!Preview->CanCatchOceanFish()) return;
  const FVector Start=GetPawnViewLocation();
