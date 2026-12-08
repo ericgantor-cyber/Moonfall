@@ -2305,7 +2305,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       &&ActorHasTag(FName(TEXT("MoonfallDomEncounter")))&&!bSanctuaryPractice;
   const float FormRecovery=bDomRecovery
       ?MoonfallDivineAbilities::DomRecovery(BossPhase,RoleRecovery,bDivineSignatureActive):RoleRecovery;
-  const float AttackRecoveryAt = Now + FormRecovery + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
+  const int32 RegionalRecoveryMove=bBoss&&!DungeonBossFamily.IsNone()
+      &&Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))&&DivineBossId.IsNone()
+      &&!bDomRecovery&&!bSanctuaryPractice&&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+      &&!bDivineSignatureActive&&!bComboSecondHitActive&&!bRangedCombatRole
+      &&ActiveGuardianFootprint<0 ? BossSpecialMove : 0;
+  const float AttackRecoveryAt = Now + FormRecovery
+      + MoonfallBossPhase::RecoveryExtension(CurrentAttackMultiplier,bElite||bBoss,RegionalRecoveryMove);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
   // Resolve the committed support action instead of firing a projectile.
   if(bSupportCastCommitted){
@@ -3249,6 +3255,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     else if (DungeonBossFamily == FName(TEXT("Storm"))) BossSpecialMove = 3;
     else if (DungeonBossFamily == FName(TEXT("Eclipse"))) BossSpecialMove = 1;
    }
+   const bool bRegionalSpecialPolicy=bRegionalBoss&&DivineBossId.IsNone()
+       &&DivineGod==MoonfallDivineAbilities::God::None&&!bSanctuaryPractice
+       &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+   if(bRegionalSpecialPolicy)
+    BossSpecialMove=MoonfallBossPhase::RegionalSpecial(BossSpecialMove,LastRegionalBossSpecial,BossPhase);
    // Later-phase bosses alternate fast opener and a readable delayed follow-up.
    const bool bComboFollowUp = bBoss && BossPhase >= 2 && Pattern == 1;
    CurrentWindup = Pattern == 0 ? 0.38f : (Pattern == 1 ? 0.85f : (Pattern == 2 ? 0.65f : 1.05f));
@@ -3380,6 +3391,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     CurrentWindup=MoonfallDivineAbilities::DomMeleeWarning(BossPhase,CurrentWindup);
     CurrentAttackMultiplier=MoonfallDivineAbilities::DomMeleeDamage(BossPhase,CurrentAttackMultiplier);
    }
+   // Only a committed regional special spends the rotation memory.
+   if(bRegionalSpecialPolicy&&!bDivineSignatureActive&&ActiveGuardianFootprint<0
+       &&!bRangedCombatRole&&BossSpecialMove>=1&&BossSpecialMove<=5)
+    LastRegionalBossSpecial=BossSpecialMove;
    // Snapshot weakness at commitment; do not change a published attack tell.
    CurrentAttackMultiplier*=MoonfallSpellBook::WeakenScale(ElementDebuffs,Now,bDebuffEligible);
    CommittedSwordAngle = bElite && !bBoss && !bSanctuaryPractice && !bCompanionAttackCommitted

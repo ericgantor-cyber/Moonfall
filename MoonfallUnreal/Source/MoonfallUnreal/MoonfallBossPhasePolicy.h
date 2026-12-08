@@ -41,6 +41,29 @@ inline int ChooseBasic(unsigned Choices,unsigned Roll,int Preferred=-1) {
 inline void CommitBasic(FBasicBag& Bag,int Pattern) {
  if(Pattern>=0&&Pattern<Bag.Count&&Pattern<4)Bag.Remaining&=~(1u<<Pattern);
 }
+// Regional signatures keep their authored profiles, but do not repeat the
+// last committed special. No extra attack, timer, or random draw.
+constexpr int RegionalSpecial(int Proposed,int Last,int Phase) {
+ if(Proposed<1||Proposed>5||Phase<2||Phase>3||Proposed!=Last)return Proposed;
+ if(Phase==2)return Proposed==1?2:Proposed==2?3:1;
+ return Proposed==5?1:Proposed+1;
+}
+constexpr float SpecialRecovery(int Move) {
+ switch(Move){
+ case 1:return .30f; // moon cleave
+ case 2:return 1.f;  // heavy slam
+ case 3:return .45f; // dash strike
+ case 4:return .60f; // spinning sweep
+ case 5:return 1.10f;// skyfall slam
+ default:return 0.f;
+ }
+}
+// Extend rather than stack the existing heavy-attack recovery.
+inline float RecoveryExtension(float Multiplier,bool HeavyEligible,int RegionalMove) {
+ const float Heavy=HeavyEligible&&std::isfinite(Multiplier)&&Multiplier>2.f?1.f:0.f;
+ return std::fmax(Heavy,SpecialRecovery(RegionalMove));
+}
+static_assert(RegionalSpecial(2,2,2)==3&&RegionalSpecial(5,5,3)==1);
 inline constexpr float TransitionSeconds=1.5f;
 inline float RecoveryDeadline(float Now,float Existing,float PostureUntil) {
  if(!std::isfinite(Now)||Now<0.f)return Existing;

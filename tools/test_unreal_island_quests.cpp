@@ -571,6 +571,27 @@ static void TestBossBasicVariety(){
     assert((BasicChoices(Phase,3,1)&2u)==0);
     assert((BasicChoices(Phase,4,1)&2u)==0);
     assert(BasicChoices(Phase,2,1)==0);
+    for(int P=1;P<=3;++P)
+      for(int Proposed=0;Proposed<=5;++Proposed)
+        for(int Last=0;Last<=5;++Last){
+          const int Move=RegionalSpecial(Proposed,Last,P);
+          if(P==1||Proposed==0||Proposed!=Last) assert(Move==Proposed);
+          else {assert(Move>=1&&Move<=(P==2?3:5));assert(Move!=Last);}
+        }
+    assert(RegionalSpecial(5,5,0)==5);
+    assert(RegionalSpecial(6,6,3)==6);
+    for(int Move=-1;Move<=6;++Move)
+      for(int Heavy=0;Heavy<=1;++Heavy)
+        for(float Multiplier:{.5f,1.f,2.f,2.1f,3.f}){
+          const float Existing=Heavy&&Multiplier>2.f?1.f:0.f;
+          const float Extra=RecoveryExtension(Multiplier,Heavy!=0,Move);
+          assert(Extra>=Existing&&Extra<=1.1f);
+          if(Move<=0||Move>5)assert(Extra==Existing);
+          assert(Extra==std::fmax(Existing,SpecialRecovery(Move)));
+        }
+    assert(RecoveryExtension(.5f,true,2)==1.f);
+    assert(RecoveryExtension(.5f,true,5)==1.10f);
+    assert(RecoveryExtension(std::numeric_limits<float>::quiet_NaN(),true,0)==0.f);
     std::printf("Boss basic attack variety: %u scenario checks passed (not native gameplay).\n",Cases);
 }
 // Check personality multipliers and resulting swept-step budgets.
