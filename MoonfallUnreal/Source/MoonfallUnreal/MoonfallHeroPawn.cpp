@@ -4198,10 +4198,15 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
      &&Outcome!=FName(TEXT("Cover"))&&Outcome!=FName(TEXT("Miss"))&&Outcome!=FName(TEXT("NoDamage")))return;
  UWorld* const FeedbackWorld=GetWorld();
  const float Now=FeedbackWorld->GetTimeSeconds();
+ const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"));
  const auto* Sound=EnemyImpactSounds.Find(Outcome);
  if(Sound&&IsValid(Sound->Get())&&IsValid(EnemyImpactAttenuation.Get())&&IsValid(EnemyImpactConcurrency.Get())
-     &&MoonfallAttackOutcome::MayPlayImpactSound(Now,LastEnemyImpactSoundAt)){
+     &&MoonfallAttackOutcome::MayPlayPrioritizedImpactSound(Now,LastEnemyImpactSoundAt,LastImportantEnemyImpactSoundAt,bImportant)){
+  // Reset both clocks if world time has restarted.
+  if(Now<LastEnemyImpactSoundAt||Now<LastImportantEnemyImpactSoundAt)
+   LastImportantEnemyImpactSoundAt=-100.f;
   LastEnemyImpactSoundAt=Now;
+  if(bImportant)LastImportantEnemyImpactSoundAt=Now;
   UGameplayStatics::PlaySoundAtLocation(this,Sound->Get(),Point,1.f,1.f,0.f,
       EnemyImpactAttenuation.Get(),EnemyImpactConcurrency.Get());
  }
