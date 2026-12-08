@@ -7236,6 +7236,8 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
  Pending.bBoss = bBossKill;
  Pending.RequestedAt = Now;
  Pending.RequestedOrigin = GetActorLocation();
+ // Even a skipped or overflowed take should retain the actual defeating weapon.
+ DefeatedEnemy->SetFinisherDefeatWeapon(Pending.WeaponStyle);
  if (IsFinisherPresentationBlocked() || GetNetMode()==NM_DedicatedServer
      ||!IsValid(FinisherSlashA)||!IsValid(FinisherSlashB)||!IsValid(FinisherFlash)
      ||(Pending.WeaponCode!=INDEX_NONE&&(Pending.WeaponCode!=GetEquipmentSlotCode(0)
@@ -7246,7 +7248,14 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
  }
  const float ActiveDuration=bReduceMotion?0.22f:NativeFinisherDuration;
  if (PendingFinishers.Num()>0||(Now>=NativeFinisherStartedAt&&Now-NativeFinisherStartedAt<ActiveDuration)) {
-  if(PendingFinishers.Num()<MaxPendingFinishers) PendingFinishers.Add(Pending);
+  // Estimate the earliest available presentation slot using the same motion
+  // clock as playback. Excess kills resolve immediately without losing rewards.
+  float Wait=FMath::Max(0.f,ActiveDuration-(Now-NativeFinisherStartedAt));
+  for(const FPendingFinisher& Queued:PendingFinishers){
+   if(!Queued.Enemy.IsValid()||!MoonfallOmniattack::CanQueueExecution(Now-Queued.RequestedAt+Wait))continue;
+   Wait+=MoonfallOmniattack::ExecutionMotion(Queued.Style,Queued.WeaponStyle,Queued.bBoss,bReduceMotion).Duration;
+  }
+  if(PendingFinishers.Num()<MaxPendingFinishers&&MoonfallOmniattack::CanQueueExecution(Wait)) PendingFinishers.Add(Pending);
   else if(IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Style);
   return Style;
  }
@@ -7382,6 +7391,10 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
  const float Now=GetWorld()->GetTimeSeconds();
  float Age=Now-NativeFinisherStartedAt;
  float Duration=bReduceMotion?0.22f:NativeFinisherDuration;
+ if(!FMath::IsFinite(Now)||!FMath::IsFinite(Age)||!FMath::IsFinite(Duration)||Duration<=0.f){
+  CancelExecutionPresentation();
+  return;
+ }
  const bool bMissingFinisherVisuals=!IsValid(FinisherSlashA)||!IsValid(FinisherSlashB)||!IsValid(FinisherFlash);
  const bool bBlocked=IsFinisherPresentationBlocked()||GetNetMode()==NM_DedicatedServer||bMissingFinisherVisuals;
  // Active visuals never follow a new weapon or trail behind a moving hero.
@@ -7435,7 +7448,8 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
   const FPendingFinisher Pending=PendingFinishers[0];
   PendingFinishers.RemoveAt(0);
   const FVector Position=GetActorLocation();
-  if(!Pending.Enemy.IsValid()||(Pending.WeaponCode!=INDEX_NONE&&(Pending.WeaponCode!=GetEquipmentSlotCode(0)
+  if(!Pending.Enemy.IsValid()||Pending.Enemy->IsActorBeingDestroyed()||Pending.Enemy->GetWorld()!=GetWorld()
+       ||(Pending.WeaponCode!=INDEX_NONE&&(Pending.WeaponCode!=GetEquipmentSlotCode(0)
        ||Pending.WeaponInstance!=WornRuneInstanceIds[0]))
        ||!MoonfallOmniattack::CanReplayExecution(Now-Pending.RequestedAt,
        FVector::DistSquared(Position,Pending.RequestedOrigin),FVector::DistSquared(Position,Pending.Target))){
