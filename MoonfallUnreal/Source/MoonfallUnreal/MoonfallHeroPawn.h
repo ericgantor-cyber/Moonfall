@@ -793,6 +793,13 @@ public:
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
  float EnemyAmbientImpactLifetime=.45f;
  void TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point);
+ // Optional native sword-contact banks; missing special assets fall back to Hit.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
+ TMap<FName,TObjectPtr<USoundBase>> PlayerMeleeImpactSounds;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX")
+ TMap<FName,TObjectPtr<UNiagaraSystem>> PlayerMeleeImpactEffects;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
+ float PlayerMeleeImpactLifetime=.75f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Accessibility") float CombatTextScale = 1.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Accessibility") float BossWarningScale = 1.f;
  const MoonfallPerformance::FSnapshot& GetPerformanceAudit() const { return PerformanceAudit.Snapshot; }
@@ -1585,6 +1592,8 @@ private:
  float LastEnemyImpactSoundAt=-100.f;
  float LastImportantEnemyImpactSoundAt=-100.f;
  bool bPublishingEnemyContactFeedback=false;
+ void TryPlayCombatImpactSound(USoundBase* Sound,const FVector& Point,bool bImportant,float Now);
+ void TryPlayPlayerMeleeFeedback(int32 Angle,const FVector& Point,float Damage,bool bCritical,bool bRiposte,bool bKill,bool bSecondary);
  bool bEquipmentCraftInProgress = false;
  bool bEquipBestInProgress = false;
  bool bTalentAllocationInProgress = false;
