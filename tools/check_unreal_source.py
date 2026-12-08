@@ -9320,5 +9320,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(final.index("IsActorBeingDestroyed()"), final.index("bWorldProgressLoadInProgress = false;"))
 
 
+    def test_core_memory_checkpoint_revalidates_after_relocation(self):
+        respawn = self.hero_cpp.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(respawn.index("GetActorRotation().ContainsNaN()"), respawn.index("RespawnGuard"))
+        fallback = respawn.split("bool bFoundSafeRespawn", 1)[1]
+        guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;"
+        self.assertLess(fallback.index(guard), fallback.index("RestoreSafeSpawnLocation()"))
+        after = fallback.split("bFoundSafeRespawn = RestoreSafeSpawnLocation();", 1)[1]
+        self.assertLess(after.index(guard), after.index("FallbackLocation=GetActorLocation()"))
+        self.assertLess(after.index("FallbackLocation.ContainsNaN()"), after.index("RespawnCheckpointLocation = FallbackLocation;"))
+        self.assertLess(after.index("RestoredLocation.ContainsNaN()"), after.index("Health = FMath::Max(1.f, MaxHealth);"))
+
+
 if __name__ == "__main__":
     unittest.main()
