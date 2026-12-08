@@ -1,5 +1,6 @@
 #include "MoonfallArena.h"
 #include "MoonfallEnemy.h"
+#include "MoonfallDivineAbilities.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallChronicle.h"
@@ -913,10 +914,13 @@ void AMoonfallArena::BeginPlay() {
    Person->SocialRole = FName(Resident.Role);
   }
  }
- const int32 Count = FMath::Clamp(EnemyCount,0,12);
+ const int32 Count = MoonfallDivineAbilities::ArenaRosterCount(EnemyCount,bDomEncounter,HasAuthority());
  for (int32 i=0;i<Count;++i) {
   float Angle = 2.f * PI * i / FMath::Max(1,Count);
-  FVector Position = GetActorLocation() + FVector(450.f*FMath::Cos(Angle),450.f*FMath::Sin(Angle),60.f);
+  FVector Position = bDomEncounter
+      ? GetActorTransform().TransformPosition(FVector(0.f,0.f,100.f))
+      : GetActorLocation() + FVector(450.f*FMath::Cos(Angle),450.f*FMath::Sin(Angle),60.f);
+  if(bDomEncounter&&Position.ContainsNaN())continue;
   // Defer BeginPlay until elite/boss properties are configured.
   const FTransform SpawnTransform(FRotator::ZeroRotator, Position);
   AMoonfallEnemy* Enemy = Cast<AMoonfallEnemy>(UGameplayStatics::BeginDeferredActorSpawnFromClass(
