@@ -9498,6 +9498,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(guide.index("Candidates.Sort("), guide.index("LineTraceSingleByChannel"))
         self.assertIn("!Candidate.Pocket.IsValid()", guide)
 
+    def test_runecrafting_candidate_navigation_reuses_learned_rank_snapshot(self):
+        known = self.hero_cpp.split("bool AMoonfallHeroPawn::IsRuneFormulaKnownAtRank(", 1)[1].split("int32 AMoonfallHeroPawn::GetRecoveredRuneFormulaCount(", 1)[0]
+        self.assertIn("Required<=0||Required>LearnedRankLimit", known)
+        self.assertIn("DungeonTreasureStates[Key]==-1", known)
+        self.assertNotIn("GetRunecraftingRecipeRankLimit()", known)
+        for start, end in (("StepRunePanelChoice", "StepRunePanelSocket"),
+                           ("StepRunePanelSocket", "ToggleRuneForgeMode"),
+                           ("SetRunePanelMode", "OpenRunePrerequisite"),
+                           ("OpenRunePrerequisite", "GetRunePanelActionBlocker")):
+            method = self.hero_cpp.split("AMoonfallHeroPawn::"+start+"(", 1)[1].split("AMoonfallHeroPawn::"+end+"(", 1)[0]
+            self.assertIn("[this,LearnedRankLimit](int Id){return IsRuneFormulaKnownAtRank(Id,LearnedRankLimit);}", method)
+            self.assertNotIn("[this](int Id){return IsRuneFormulaKnown(Id);}", method)
+        craft = self.hero_cpp.split("bool AMoonfallHeroPawn::CraftGeneratedRuneFormula(", 1)[1].split("bool AMoonfallHeroPawn::ChangeBagRune(", 1)[0]
+        self.assertIn("!IsRuneFormulaKnown(FormulaId)", craft)
+
 
 if __name__ == "__main__":
     unittest.main()
