@@ -8,6 +8,14 @@ namespace MoonfallCombatInputBuffer {
 inline constexpr float EarlyWindowSeconds = 0.18f;
 inline constexpr float LateGraceSeconds = 0.12f;
 
+// A reward window belongs to one actual dodge, not a future cooldown.
+inline bool PerfectDodgeRewardEligible(float Now,float Started,float Ends,float ImmuneUntil,float LastReward) noexcept {
+ return std::isfinite(Now)&&std::isfinite(Started)&&std::isfinite(Ends)&&std::isfinite(ImmuneUntil)&&std::isfinite(LastReward)
+     &&Started>=0.f&&Ends>Started&&double(Ends)-double(Started)<=0.141
+     &&Now>=Started&&Now<=Ends&&Now<ImmuneUntil
+     &&Ends<=ImmuneUntil&&double(Now)-double(LastReward)>=1.0;
+}
+
 struct FSingleSwing {
  float ExpiresAt = -1.f;
  float QueuedAt = -1.f;

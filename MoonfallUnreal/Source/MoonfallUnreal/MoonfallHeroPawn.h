@@ -1427,6 +1427,7 @@ private:
  UPROPERTY(EditAnywhere, Category="Moonfall|Combat", meta=(ClampMin="0.0", ClampMax="3.0")) float GuardBreakRecoverySeconds = 1.0f;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Movement", meta=(ClampMin="0.2", ClampMax="1.0")) float GuardMoveSpeedMultiplier = 0.65f;
  float DamageImmunityUntil = 0.f;
+ float PerfectDodgeWindowStartedAt = -1.f;
  float PerfectDodgeWindowUntil = -1.f;
  float LastPerfectDodgeRewardAt = -100.f;
  TWeakObjectPtr<AMoonfallEnemy> DodgeExecutionTarget;

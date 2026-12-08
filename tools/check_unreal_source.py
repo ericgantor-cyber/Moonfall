@@ -3706,11 +3706,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Health <= 0.f || bOptionsOpen || bInventoryOpen", reward)
         for guard in ("!FMath::IsFinite(Health)", "bAtlasOpen", "bTalentWebOpen", "bResidentContextOpen", "FocusedResident.IsValid()"):
             self.assertIn(guard, reward)
-        for field in ("Now", "PerfectDodgeWindowUntil", "LastPerfectDodgeRewardAt"):
-            self.assertIn(f"!FMath::IsFinite({field})", reward)
-        self.assertIn("Now > PerfectDodgeWindowUntil || Now - LastPerfectDodgeRewardAt < 1.f", reward)
+        self.assertIn("PerfectDodgeRewardEligible(Now,PerfectDodgeWindowStartedAt,", reward)
+        self.assertIn("PerfectDodgeWindowUntil,DamageImmunityUntil,LastPerfectDodgeRewardAt)", reward)
+        self.assertIn("PerfectDodgeWindowStartedAt = -1.f;", reward)
         self.assertLess(reward.index("bOptionsOpen || bInventoryOpen"), reward.index("LastPerfectDodgeRewardAt = Now;"))
-        self.assertLess(reward.index("!FMath::IsFinite(PerfectDodgeWindowUntil)"),
+        self.assertLess(reward.index("PerfectDodgeRewardEligible("),
                         reward.index("PerfectDodgeWindowUntil = -1.f;"))
 
     def test_defense_counter_preview_and_reentrancy_guards(self):
@@ -3950,7 +3950,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertEqual(self.hero_h.count("float DodgeStaminaCost = 25.f;"), 1)
         reward = self.hero_cpp.split("bool AMoonfallHeroPawn::TryRewardPerfectDodge() {", 1)[1].split(
             "bool AMoonfallHeroPawn::ApplyMoonfallDamageFrom", 1)[0]
-        self.assertIn("Now - LastPerfectDodgeRewardAt < 1.f", reward)
+        self.assertIn("PerfectDodgeWindowUntil,DamageImmunityUntil,LastPerfectDodgeRewardAt)", reward)
         self.assertIn("PerfectDodgeWindowUntil = -1.f;", reward)
         self.assertIn("Stamina = FMath::Clamp(Stamina + FMath::Clamp(PerfectDodgeStaminaReward, 0.f, 25.f), 0.f, MaxStamina);", reward)
         self.assertLess(reward.index("PerfectDodgeWindowUntil = -1.f;"),
@@ -4065,8 +4065,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         reward = self.hero_cpp.split(
             "bool AMoonfallHeroPawn::TryRewardPerfectDodge() {", 1)[1].split(
             "\n}", 1)[0]
-        self.assertIn("Now > PerfectDodgeWindowUntil", reward)
-        self.assertIn("Now - LastPerfectDodgeRewardAt < 1.f", reward)
+        self.assertIn("PerfectDodgeRewardEligible(Now,PerfectDodgeWindowStartedAt,", reward)
+        self.assertIn("PerfectDodgeWindowUntil,DamageImmunityUntil,LastPerfectDodgeRewardAt)", reward)
         self.assertIn("PerfectDodgeWindowUntil = -1.f", reward)
 
     def test_perfect_dodge_pressures_only_attacker_once(self):
@@ -4077,7 +4077,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "bool AMoonfallHeroPawn::TryRewardPerfectDodge()", 1)[0])
         reward = self.hero_cpp.split("bool AMoonfallHeroPawn::TryRewardPerfectDodge() {", 1)[1].split(
             "bool AMoonfallHeroPawn::ApplyMoonfallDamageFrom", 1)[0]
-        self.assertIn("Now - LastPerfectDodgeRewardAt < 1.f", reward)
+        self.assertIn("PerfectDodgeWindowUntil,DamageImmunityUntil,LastPerfectDodgeRewardAt)", reward)
         self.assertIn("return false;", reward)
         self.assertIn("return true;", reward)
         self.assertLess(reward.index("PerfectDodgeWindowUntil = -1.f;"), reward.index("return true;"))
