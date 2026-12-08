@@ -9136,5 +9136,23 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn(parameter, hidden)
 
 
+    def test_divine_preview_resource_failures_preserve_owned_meshes_and_budget(self):
+        feathers = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineFeathers(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("DivineWings->IsRegistered()&&DivineRightWing->IsRegistered()", feathers)
+        self.assertIn("if(!Feather->IsRegistered()){Feather->DestroyComponent();break;}", feathers)
+        ownership = feathers.index("Never replace an externally changed wing mesh")
+        self.assertLess(ownership, feathers.index("DivineWings->SetStaticMesh(DivineCoreWingL.Get())"))
+        self.assertIn("DivineWings->GetStaticMesh()!=DivineFullWingL.Get()", feathers)
+        self.assertIn("DivineRightWing->GetStaticMesh()!=DivineFullWingR.Get()", feathers)
+        for name in ("Trails", "Embers"):
+            component = "Divine" + name
+            method = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivine" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("DivineOrnament->IsRegistered()", method)
+            self.assertLess(method.index("if(b" + component + "CreationFailed)return;"), method.index("NewObject<"))
+            self.assertIn("b" + component + "CreationFailed=true;", method)
+            self.assertIn(component + "->DestroyComponent();", method)
+            self.assertIn("if(" + component + "->GetInstanceCount()!=Count){" + component + "->ClearInstances();return;}", method)
+
+
 if __name__ == "__main__":
     unittest.main()
