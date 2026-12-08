@@ -21,6 +21,18 @@ bool FMoonfallLootPickupOrderTest::RunTest(const FString& Parameters)
  TestTrue(TEXT("Tier breaks rarity tie"),QualityBefore({500,1},{3,20},{100,2},{3,10}));
  TestTrue(TEXT("Distance breaks equal quality tie"),QualityBefore({100,2},{3,20},{500,1},{3,20}));
  TestFalse(TEXT("Out of range never wins on quality"),QualityBefore({62501,1},{5,25},{100,2},{0,1}));
+ double DistanceSq=-1.0;
+ TestTrue(TEXT("Exact horizontal and vertical limit"),TryReachDistance(150,200,-150,DistanceSq));
+ TestEqual(TEXT("Squared range"),DistanceSq,62500.0);
+ TestFalse(TEXT("Diagonal outside circular reach"),TryReachDistance(200,200,0,DistanceSq));
+ TestFalse(TEXT("Different floor"),TryReachDistance(0,0,150.01,DistanceSq));
+ TestFalse(TEXT("Negative vertical overflow"),TryReachDistance(0,0,-150.01,DistanceSq));
+ TestFalse(TEXT("Nonfinite horizontal"),TryReachDistance(std::numeric_limits<double>::infinity(),0,0,DistanceSq));
+ TestFalse(TEXT("Nonfinite vertical"),TryReachDistance(0,0,std::numeric_limits<double>::quiet_NaN(),DistanceSq));
+ TestFalse(TEXT("Extreme finite coordinates"),TryReachDistance(std::numeric_limits<double>::max(),0,0,DistanceSq));
+ TestEqual(TEXT("Rejected positions preserve output"),DistanceSq,62500.0);
+ TestTrue(TEXT("Coincident loot"),TryReachDistance(0,0,0,DistanceSq));
+ TestEqual(TEXT("Zero distance"),DistanceSq,0.0);
  return true;
 }
 #endif
