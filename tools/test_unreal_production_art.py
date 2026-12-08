@@ -1223,7 +1223,8 @@ class ProductionArtTests(unittest.TestCase):
         for token in ("bReduceMotion", "NM_DedicatedServer", "Point.ContainsNaN()",
                       "School==3", "SpellImpactSystems.IsValidIndex(School)",
                       "ActiveSpellImpactFX.Num()>=Profile.MaxActive", "SpawnSystemAtLocation(",
-                      "ENCPoolMethod::None", "WeakFX", "DestroyComponent()", "2.f,false"):
+                      "ENCPoolMethod::None", "WeakFX", "DestroyComponent()", "CleanupDelay,false",
+                      "SafeImpactLifetime(LifetimeSeconds)", "AllowSharedImpactFX("):
             self.assertIn(token, fx)
         self.assertLess(fx.index("ActiveSpellImpactFX.Num()>=Profile.MaxActive"), fx.index("SpawnSystemAtLocation("))
         self.assertIn("SpellFXProfile(", fx)
