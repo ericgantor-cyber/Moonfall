@@ -21,6 +21,9 @@ public:
                  float Speed,bool bSpellcaster);
  UFUNCTION(BlueprintImplementableEvent,Category="Combat|Ranged")
  void OnProjectileImpact(FVector ImpactPoint,bool bParried,bool bPerfectDodge);
+ // Outcome is Hit, Parry, Dodge or NoDamage; actual damage excludes nested hits.
+ UFUNCTION(BlueprintImplementableEvent,Category="Combat|Ranged|Presentation")
+ void OnProjectileContactResolved(FName Outcome,float ActualDamage,FVector ImpactPoint);
  // Cosmetic events only: neither cover nor expiry can deal player damage.
  UFUNCTION(BlueprintImplementableEvent,Category="Combat|Ranged|Presentation")
  void OnProjectileBlocked(FVector ImpactPoint,FVector ImpactNormal);
