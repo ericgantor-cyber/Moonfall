@@ -403,6 +403,7 @@ void AMoonfallArena::UpdateCelestialGlobalLighting(double CelestialTime) {
  bCelestialLightApplied=true;
 }
 void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
+ if(GetWorld())GetWorldTimerManager().ClearTimer(DomSpawnRetryTimer);
  if(auto* Council=DivineCouncil.Get();IsValid(Council)&&!Council->IsActorBeingDestroyed())Council->Destroy();
  DivineCouncil.Reset();
  if(auto* Light=CelestialDirectionalLight.Get()){
@@ -976,8 +977,59 @@ void AMoonfallArena::BeginPlay() {
   }
  }
  if(!GetWorld()||IsActorBeingDestroyed())return;
+ SpawnArenaRoster();
+ if(!GetWorld()||IsActorBeingDestroyed())return;
+#if WITH_EDITOR
+ // Stable, bounded preview route; reject missing or obstructed terrain.
+ if(GetWorld()&&GetWorld()->GetNetMode()==NM_Standalone&&HasAuthority()
+    &&FParse::Param(FCommandLine::Get(),TEXT("MoonfallMasteryPreview"))){
+  const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();
+  if(IsValid(Mode)&&!Mode->IsA(AMoonfallNorthPreviewGameMode::StaticClass())){
+   namespace M=MoonfallSkillMastery;
+   FCollisionQueryParams OrbTrace(SCENE_QUERY_STAT(MoonfallMasteryRoute),false);
+   for(int32 I=0;I<M::WorldRouteCount;++I){
+    const auto P=M::RoutePlacement(I);
+    if(P.Region==6&&!bEnableStartingSanctuary)continue;
+    const FVector Origin=GetActorTransform().TransformPosition(FVector(P.X,P.Y,0.f));
+    // Never submit malformed or unreasonably distant coordinates to physics.
+    if(Origin.ContainsNaN()||Origin.SizeSquared()>=1.0e14)continue;
+    FHitResult Ground;
+    if(!GetWorld()->LineTraceSingleByChannel(Ground,Origin+FVector(0,0,250),
+        Origin-FVector(0,0,100),ECC_Visibility,OrbTrace))continue;
+    if(!Ground.IsValidBlockingHit()||Ground.GetActor()!=this||
+       Ground.ImpactPoint.ContainsNaN()||Ground.ImpactNormal.ContainsNaN()||
+       Ground.ImpactNormal.Z<0.7f)continue;
+    const FVector Location=Ground.ImpactPoint+FVector(0,0,100.f);
+    if(Location.ContainsNaN()||GetWorld()->OverlapBlockingTestByChannel(Location,
+        FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(40.f),OrbTrace))continue;
+    const FTransform Transform(FRotator::ZeroRotator,Location);
+    auto* Orb=GetWorld()->SpawnActorDeferred<AMoonfallMasteryOrb>(
+        AMoonfallMasteryOrb::StaticClass(),Transform,this,nullptr,
+        ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if(!IsValid(Orb))continue;
+    if(!Orb->InitializeRouteIdentity(P.Region,P.Index,P.Kind==M::Orb::Hidden)){
+     Orb->Destroy();continue;
+    }
+    Orb->FinishSpawning(Transform);
+   }
+  }
+ }
+#endif
+}
+
+void AMoonfallArena::SpawnArenaRoster(){
+ if(!GetWorld()||IsActorBeingDestroyed())return;
+ const bool bZEncounter = FeaturedDivineBossId == FName(TEXT("z_void_reaper"));
+ const bool bNyraEncounter = FeaturedDivineBossId == FName(TEXT("nyra_eclipse_queen"));
+ const bool bDomEncounter = FeaturedDivineBossId == FName(TEXT("heaven_hell_ascendant"));
+ const bool bSingleDivineEncounter=bZEncounter||bNyraEncounter||bDomEncounter;
+ if(bDomEncounter){
+  if(!MoonfallDivineAbilities::CanAttemptDomSpawn(EnemyCount,HasAuthority(),bDomSpawnCommitted,DomSpawnAttempts))return;
+  ++DomSpawnAttempts;
+ }
  const int32 Count = MoonfallDivineAbilities::ArenaRosterCount(EnemyCount,bDomEncounter,HasAuthority());
  for (int32 i=0;i<Count;++i) {
+  if(!GetWorld()||IsActorBeingDestroyed())return;
   float Angle = 2.f * PI * i / FMath::Max(1,Count);
   FVector Position = bDomEncounter
       ? GetActorTransform().TransformPosition(FVector(0.f,0.f,100.f))
@@ -1044,42 +1096,17 @@ void AMoonfallArena::BeginPlay() {
    Enemy->Health *= 4.f;
    Enemy->AttackCooldown *= 1.15f;
   }
+  // Commit once before BeginPlay callbacks; a later defeat or destruction must never respawn Dom.
+  if(bDomEncounter)bDomSpawnCommitted=true;
   UGameplayStatics::FinishSpawningActor(Enemy, SpawnTransform);
  }
-#if WITH_EDITOR
- // Stable, bounded preview route; reject missing or obstructed terrain.
- if(GetWorld()&&GetWorld()->GetNetMode()==NM_Standalone&&HasAuthority()
-    &&FParse::Param(FCommandLine::Get(),TEXT("MoonfallMasteryPreview"))){
-  const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();
-  if(IsValid(Mode)&&!Mode->IsA(AMoonfallNorthPreviewGameMode::StaticClass())){
-   namespace M=MoonfallSkillMastery;
-   FCollisionQueryParams OrbTrace(SCENE_QUERY_STAT(MoonfallMasteryRoute),false);
-   for(int32 I=0;I<M::WorldRouteCount;++I){
-    const auto P=M::RoutePlacement(I);
-    if(P.Region==6&&!bEnableStartingSanctuary)continue;
-    const FVector Origin=GetActorTransform().TransformPosition(FVector(P.X,P.Y,0.f));
-    // Never submit malformed or unreasonably distant coordinates to physics.
-    if(Origin.ContainsNaN()||Origin.SizeSquared()>=1.0e14)continue;
-    FHitResult Ground;
-    if(!GetWorld()->LineTraceSingleByChannel(Ground,Origin+FVector(0,0,250),
-        Origin-FVector(0,0,100),ECC_Visibility,OrbTrace))continue;
-    if(!Ground.IsValidBlockingHit()||Ground.GetActor()!=this||
-       Ground.ImpactPoint.ContainsNaN()||Ground.ImpactNormal.ContainsNaN()||
-       Ground.ImpactNormal.Z<0.7f)continue;
-    const FVector Location=Ground.ImpactPoint+FVector(0,0,100.f);
-    if(Location.ContainsNaN()||GetWorld()->OverlapBlockingTestByChannel(Location,
-        FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(40.f),OrbTrace))continue;
-    const FTransform Transform(FRotator::ZeroRotator,Location);
-    auto* Orb=GetWorld()->SpawnActorDeferred<AMoonfallMasteryOrb>(
-        AMoonfallMasteryOrb::StaticClass(),Transform,this,nullptr,
-        ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-    if(!IsValid(Orb))continue;
-    if(!Orb->InitializeRouteIdentity(P.Region,P.Index,P.Kind==M::Orb::Hidden)){
-     Orb->Destroy();continue;
-    }
-    Orb->FinishSpawning(Transform);
-   }
-  }
- }
-#endif
+ if(!bDomEncounter||!GetWorld()||IsActorBeingDestroyed())return;
+ if(MoonfallDivineAbilities::CanAttemptDomSpawn(EnemyCount,HasAuthority(),bDomSpawnCommitted,DomSpawnAttempts))
+  GetWorldTimerManager().SetTimer(DomSpawnRetryTimer,this,&AMoonfallArena::RetryDomSpawn,2.f,false);
+ else if(!bDomSpawnCommitted)
+  UE_LOG(LogTemp,Warning,TEXT("Dom arena: bounded spawn recovery exhausted"));
+}
+void AMoonfallArena::RetryDomSpawn(){
+ if(!GetWorld()||IsActorBeingDestroyed()||FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant")))return;
+ SpawnArenaRoster();
 }
