@@ -302,8 +302,9 @@ FString AMoonfallHeroPawn::GetRuneFormulaDiscoveryLabel(int32 Id) const{
  return FString::Printf(TEXT("Z%d D%d C%d | Recovered"),Key/70+1,(Key/14)%5+1,Key%14);
 }
 int32 AMoonfallHeroPawn::GetRunecraftingRecipeRankLimit() const{
- int32 Found=0;for(int32 State:DungeonTreasureStates)if(State==-1&&++Found>=9)break;
- return 1+Found;
+ return MoonfallGeneratedRecipes::DiscoveryRankLimit([this](int Key){
+  return DungeonTreasureStates.IsValidIndex(Key)&&DungeonTreasureStates[Key]==-1;
+ });
 }
 MoonfallRuneSockets::ForgeProgress AMoonfallHeroPawn::GetRunecraftingProgress() const{
  auto P=Jewelcrafting;P.RecipeRankLimit=GetRunecraftingRecipeRankLimit();return P;
@@ -6137,12 +6138,23 @@ bool AMoonfallHeroPawn::IsStrongholdTravelUnlocked(int32 Zone) const {
  return Zone>=0&&Zone<6&&IsCompanionPartyRestoreReady()&&GetDefeatedDungeonBossCount(Zone)==5
    &&HasDiscoveredShrine(FName(StrongholdShrineIds[Zone]));
 }
+bool AMoonfallHeroPawn::CanRequestStrongholdTravel(int32 Zone) const {
+ const auto* Movement=GetCharacterMovement();
+ return !(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsLocallyControlled()
+    ||GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this
+    ||!bAtlasOpen||bAtlasChronicleFocus||HasWaterProfessionsPage()||bQuestLogOpen||bOptionsOpen||bInventoryOpen||bTalentWebOpen||bResidentContextOpen
+    ||FocusedResident.IsValid()||bWaterSwimming||bPersistentSaveWritesBlocked
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bMerchantSaleInProgress
+    ||bRespawnInProgress||bCelestialWaitOpen||bCelestialWaitInProgress||bSpellBookOpen
+    ||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen||bCharacterProfessionsPageOpen||bRunePanelOpen
+    ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!IsValid(Movement)||!Movement->IsMovingOnGround()
+    ||IsRecentlyInCombatForAmbientAI()||!IsStrongholdTravelUnlocked(Zone));
+}
 bool AMoonfallHeroPawn::IsStrongholdTravelArmed() const {
- const double Now=FPlatformTime::Seconds();
- return bAtlasOpen&&!bAtlasChronicleFocus&&!bQuestLogOpen&&PendingStrongholdTravelZone==AtlasSelectedRegion&&IsStrongholdTravelUnlocked(AtlasSelectedRegion)
-   &&FMath::IsFinite(Now)&&FMath::IsFinite(StrongholdTravelConfirmAt)&&Now>=0.0
-   &&StrongholdTravelConfirmAt>0.0&&StrongholdTravelConfirmAt-Now<=0.351
-   &&Now<StrongholdTravelConfirmAt+12.0;
+ return CanRequestStrongholdTravel(AtlasSelectedRegion)&&MoonfallStrongholdTravel::Phase(
+    AtlasSelectedRegion,PendingStrongholdTravelZone,FPlatformTime::Seconds(),StrongholdTravelConfirmAt)
+    !=MoonfallStrongholdTravel::Confirmation::Unarmed;
 }
 void AMoonfallHeroPawn::ResetStrongholdTravelSelection(){
  PendingStrongholdTravelZone=INDEX_NONE;StrongholdTravelConfirmAt=0.0;
@@ -6157,8 +6169,11 @@ FString AMoonfallHeroPawn::GetStrongholdTravelLabel(int32 Zone) const {
  if(IsRecentlyInCombatForAmbientAI())return TEXT("IN COMBAT");
  if(bAtlasChronicleFocus)return TEXT("RETURN TO MAP TO TRAVEL");
  if(StrongholdTravelStatusZone==Zone&&!StrongholdTravelStatus.IsEmpty()&&FPlatformTime::Seconds()<StrongholdTravelStatusUntil)return StrongholdTravelStatus;
- if(IsStrongholdTravelArmed()){
-  const int32 Seconds=FMath::Clamp(FMath::CeilToInt(StrongholdTravelConfirmAt+12.0-FPlatformTime::Seconds()),1,13);
+ if(!CanRequestStrongholdTravel(Zone))return TEXT("TRAVEL UNAVAILABLE");
+ const double Now=FPlatformTime::Seconds();
+ if(MoonfallStrongholdTravel::Phase(Zone,PendingStrongholdTravelZone,Now,StrongholdTravelConfirmAt)
+    !=MoonfallStrongholdTravel::Confirmation::Unarmed){
+  const int32 Seconds=FMath::Clamp(FMath::CeilToInt(StrongholdTravelConfirmAt+MoonfallStrongholdTravel::ConfirmLifetime-Now),1,13);
   return FString::Printf(TEXT("CONFIRM TRAVEL [A] (%ds)"),Seconds);
  }
  return TEXT("FAST TRAVEL [A]");
@@ -6170,21 +6185,14 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
   PendingStrongholdTravelZone=INDEX_NONE; StrongholdTravelConfirmAt=0.0;
   StrongholdTravelStatus=Reason;StrongholdTravelStatusUntil=FPlatformTime::Seconds()+4.0;return false;
  };
- const auto* Movement=GetCharacterMovement();
- if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsLocallyControlled()
-    ||GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this
-    ||!bAtlasOpen||bAtlasChronicleFocus||HasWaterProfessionsPage()||bQuestLogOpen||bOptionsOpen||bInventoryOpen||bTalentWebOpen||bResidentContextOpen
-    ||FocusedResident.IsValid()||bWaterSwimming||bPersistentSaveWritesBlocked
-    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bMerchantSaleInProgress
-    ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
-    ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!IsValid(Movement)||!Movement->IsMovingOnGround()
-    ||IsRecentlyInCombatForAmbientAI()||!IsStrongholdTravelUnlocked(Zone))return Reject(TEXT("TRAVEL UNAVAILABLE"));
+ if(!CanRequestStrongholdTravel(Zone))return Reject(TEXT("TRAVEL UNAVAILABLE"));
  const double Now=FPlatformTime::Seconds();
- if(!FMath::IsFinite(Now)||Now<0.0||!FMath::IsFinite(Now+12.35)||Now+0.35<=Now)return Reject(TEXT("INVALID TRAVEL CLOCK"));
- if(!IsStrongholdTravelArmed()){
-  PendingStrongholdTravelZone=Zone;StrongholdTravelConfirmAt=Now+0.35;return true;
+ if(!MoonfallStrongholdTravel::CanArm(Now))return Reject(TEXT("INVALID TRAVEL CLOCK"));
+ const auto Phase=MoonfallStrongholdTravel::Phase(Zone,PendingStrongholdTravelZone,Now,StrongholdTravelConfirmAt);
+ if(Phase==MoonfallStrongholdTravel::Confirmation::Unarmed){
+  PendingStrongholdTravelZone=Zone;StrongholdTravelConfirmAt=Now+MoonfallStrongholdTravel::ArmDelay;return true;
  }
- if(Now<StrongholdTravelConfirmAt)return false;
+ if(Phase==MoonfallStrongholdTravel::Confirmation::Waiting)return false;
  PendingStrongholdTravelZone=INDEX_NONE;StrongholdTravelConfirmAt=0.0;
  const AMoonfallCheckpointShrine* Destination=nullptr;
  for(TActorIterator<AMoonfallCheckpointShrine> It(GetWorld());It;++It){
@@ -6232,9 +6240,11 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  if(GetWorld()->OverlapBlockingTestByChannel(Target,GetActorQuat(),ECC_Pawn,FCollisionShape::MakeCapsule(Radius,HalfHeight),Params)
     ||GetWorld()->OverlapBlockingTestByProfile(Target,GetActorQuat(),Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,HalfHeight),Params))return Reject(TEXT("LANDING BLOCKED"));
  if(!TeleportTo(Target,GetActorRotation(),false,false))return Reject(TEXT("LANDING BLOCKED"));
- if(!IsValid(this)||IsActorBeingDestroyed())return true;
- GetCharacterMovement()->StopMovementImmediately();
- ToggleAtlas();
+ // Teleport overlaps can synchronously destroy or replace the player or movement component.
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!FMath::IsFinite(Health)||Health<=0.f)return true;
+ if(auto* CurrentMovement=GetCharacterMovement();IsValid(CurrentMovement))CurrentMovement->StopMovementImmediately();
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&bAtlasOpen&&!bQuestLogOpen&&!bAtlasChronicleFocus)ToggleAtlas();
  return true;
 }
 void AMoonfallHeroPawn::ToggleAtlas() {
@@ -8171,7 +8181,17 @@ bool AMoonfallHeroPawn::TryFishingAction() {
  const float Now=GetWorld()->GetTimeSeconds();
  if (Fishing.Stage!=MoonfallFishing::EStage::Idle) {
   if (!IsFishingWaterValid(true)) { CancelFishingWithFeedback(); return false; }
-  if(Fishing.Hook(Now)) SyncFishingPresentation();
+  const auto PreviousStage=Fishing.Stage;
+  const bool bHooked=Fishing.Hook(Now);
+  if(Fishing.Stage==MoonfallFishing::EStage::Idle){
+   FishingWaterVolume.Reset();
+   FishingEndNotice=MoonfallFishing::EndNotice(PreviousStage,Fishing.Stage,true,Now);
+   bFishingCaught=false;
+   FishingNoticeUntil=FMath::IsFinite(Now)&&Now>=0.f?Now+4.f:0.f;
+   SyncFishingPresentation();
+   return false;
+  }
+  if(bHooked)SyncFishingPresentation();
   return true;
  }
  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
@@ -8445,7 +8465,8 @@ int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()
  if (!HasAuthority() || !bWorldProgressInitialized || bMerchantSaleInProgress
      || !GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bPersistentSaveWritesBlocked) return 0;
- if (bEquipmentCraftInProgress || bEquipBestInProgress || bWorldProgressLoadInProgress) return 0;
+ if (bEquipmentCraftInProgress || bEquipBestInProgress || bWorldProgressLoadInProgress
+     || !HasAlignedInventoryInstances() || GetWorld()->IsPaused() || bWorldProgressSaveInProgress) return 0;
  // Only a deliberate input while viewing inventory can change worn equipment.
  if (bTalentWebOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()
      || bCharacterStatsOpen || bSpellBookOpen || !FMath::IsFinite(Health)
@@ -8460,6 +8481,12 @@ int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()
  for (int32 Index = 0; Index < InventoryItemCodes.Num(); ++Index)
   Planner.Add(InventoryItemCodes[Index], Index);
  const auto Plan = Planner.Finish();
+ int64 PlannedInstances[MoonfallEquipmentLayout::SlotCount]{};
+ int64 InitialBindings[MoonfallEquipmentLayout::SlotCount]{};
+ for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
+  PlannedInstances[Slot]=GetBagItemInstanceId(Plan.Indices[Slot]);
+  InitialBindings[Slot]=WornRuneInstanceIds[Slot];
+ }
  // Blueprint equipment notifications may synchronously invoke Equip Best again.
  TGuardValue<bool> BatchGuard(bEquipBestInProgress, true);
  int32 UpgradesEquipped = 0;
@@ -8467,7 +8494,8 @@ int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()
   // A Blueprint callback may destroy this pawn or close the inventory.
   // Revalidate before reading combat state, equipment, or bag contents.
   if (!IsValid(this) || IsActorBeingDestroyed()) break;
-  if (!GetWorld() || !FMath::IsFinite(MaxHealth) || MaxHealth < 1.f) break;
+  if (!GetWorld() || !FMath::IsFinite(MaxHealth) || MaxHealth < 1.f
+      || GetWorld()->IsPaused() || !HasAlignedInventoryInstances() || bWorldProgressSaveInProgress) break;
   if (!bInventoryOpen || bOptionsOpen || bCharacterStatsOpen || bSpellBookOpen
       || bTalentWebOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()
       || !FMath::IsFinite(Health) || Health < 0.f || bPersistentSaveWritesBlocked
@@ -8475,16 +8503,16 @@ int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()
   // Recheck combat and exact ownership/index after any Blueprint callback.
   if (Slot != 0 && IsRecentlyInCombatForAmbientAI()) continue;
   // Do not overwrite an explicit gear change made by an earlier callback.
-  if (GetEquipmentSlotCode(Slot) != EquippedCodes[Slot]) continue;
+  if (GetEquipmentSlotCode(Slot) != EquippedCodes[Slot] || WornRuneInstanceIds[Slot]!=InitialBindings[Slot]) continue;
   const int32 PlannedIndex = Plan.Indices[Slot];
   if (PlannedIndex < 0 || Plan.Codes[Slot] <= 0) continue;
+  const int64 Instance=PlannedInstances[Slot];
+  if(Instance<=0)continue;
   int32 Index = PlannedIndex;
-  // A callback may shift bag entries. Recover only the originally planned
-  // exact item, never substitute a different item or re-equip retained gear.
-  if (!InventoryItemCodes.IsValidIndex(Index) || InventoryItemCodes[Index] != Plan.Codes[Slot])
-   Index = InventoryItemCodes.IndexOfByKey(Plan.Codes[Slot]);
+  // Recover the exact physical item, not another copy with different runes.
+  if(GetBagItemInstanceId(Index)!=Instance)Index=BagInstanceIds.Find(Instance);
   if (!InventoryItemCodes.IsValidIndex(Index)
-      || InventoryItemCodes[Index] != Plan.Codes[Slot]) continue;
+      || InventoryItemCodes[Index] != Plan.Codes[Slot] || GetBagItemInstanceId(Index)!=Instance) continue;
   if (EquipInventoryItem(Index)) ++UpgradesEquipped;
  }
  if (IsValid(this) && !IsActorBeingDestroyed()) OnBestLoadoutEquipped(UpgradesEquipped);
@@ -8497,6 +8525,7 @@ int32 AMoonfallHeroPawn::EquipBestExpandedLoadout()
  TGuardValue<bool> BatchGuard(bEquipBestInProgress,true);
  const auto CanContinue=[this](){
   return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()&&bInventoryOpen&&!bOptionsOpen
+   &&!GetWorld()->IsPaused()&&HasAlignedInventoryInstances()&&!bWorldProgressSaveInProgress
    &&!bCharacterStatsOpen&&!bSpellBookOpen&&!bTalentWebOpen&&!bAtlasOpen
    &&!bResidentContextOpen&&!FocusedResident.IsValid()&&FMath::IsFinite(Health)
    &&FMath::IsFinite(MaxHealth)&&MaxHealth>=1.f
@@ -8518,21 +8547,29 @@ int32 AMoonfallHeroPawn::EquipBestExpandedLoadout()
  MoonfallEquipmentLayout::FFullPlanner Fixed(Initial,IsRecentlyInCombatForAmbientAI(),MoonfallEquipmentLayout::ActiveSlotCount,true);
  for(int32 Index=0;Index<InventoryItemCodes.Num();++Index)Fixed.Add(InventoryItemCodes[Index],Index);
  const auto FixedPlan=Fixed.Finish();
+ int64 PlannedInstances[MoonfallEquipmentLayout::FullSlotCount]{};
+ int64 InitialBindings[MoonfallEquipmentLayout::FullSlotCount]{};
+ for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
+  PlannedInstances[Slot]=GetBagItemInstanceId(FixedPlan.Indices[Slot]);
+  InitialBindings[Slot]=WornRuneInstanceIds[Slot];
+ }
  int32 Applied=0;
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
   if(!CanContinue())break;
-  if(MoonfallEquipmentLayout::IsRingSlot(Slot)||GetRawEquipmentSlotCode(Slot)!=Initial[Slot])continue;
+  if(MoonfallEquipmentLayout::IsRingSlot(Slot)||GetRawEquipmentSlotCode(Slot)!=Initial[Slot]
+      ||WornRuneInstanceIds[Slot]!=InitialBindings[Slot])continue;
   if(Slot!=0&&IsRecentlyInCombatForAmbientAI())continue;
   const int32 PlannedIndex=FixedPlan.Indices[Slot];
   // A retained worn item has index -1. Never search the bag for a duplicate
   // and re-equip it; only recover indices originally assigned to bag candidates.
   if(PlannedIndex<0||FixedPlan.Codes[Slot]<=0)continue;
+  const int64 Instance=PlannedInstances[Slot];
+  if(Instance<=0)continue;
   int32 Index=PlannedIndex;
-  // Earlier equips can remove/insert inventory entries and shift later
-  // planner indices. Re-find the exact encoded item before skipping a valid upgrade.
-  if(!InventoryItemCodes.IsValidIndex(Index)||InventoryItemCodes[Index]!=FixedPlan.Codes[Slot])
-   Index=InventoryItemCodes.IndexOfByKey(FixedPlan.Codes[Slot]);
-  if(!InventoryItemCodes.IsValidIndex(Index)||InventoryItemCodes[Index]!=FixedPlan.Codes[Slot])continue;
+  // Preserve the exact planned physical copy and its attached runes.
+  if(GetBagItemInstanceId(Index)!=Instance)Index=BagInstanceIds.Find(Instance);
+  if(!InventoryItemCodes.IsValidIndex(Index)||InventoryItemCodes[Index]!=FixedPlan.Codes[Slot]
+      ||GetBagItemInstanceId(Index)!=Instance)continue;
   if(EquipInventoryItem(Index))++Applied;
  }
  // No Blueprint notifications occur while publishing ring references.
@@ -8771,7 +8808,8 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
  const bool bPreviewOnlyShrine = bPersistentSaveWritesBlocked && GetWorld()
      && IsValid(GetWorld()->GetAuthGameMode())
      && GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass());
- if (!GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)) return false;
+ if (!GetWorld() || GetWorld()->IsPaused() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
+     || UGameplayStatics::GetPlayerPawn(this,0)!=this) return false;
  if (!IsValid(Shrine) || Shrine->GetWorld() != GetWorld()
      || Shrine->ShrineId.IsNone() || Health <= 0.f || Shrine->IsActorBeingDestroyed()
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress
@@ -8807,6 +8845,8 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
  SpawnClearance.AddIgnoredActor(Shrine);
  if (GetWorld()->OverlapBlockingTestByChannel(NewRespawn, GetActorQuat(),
      ECC_Pawn, FCollisionShape::MakeCapsule(CapsuleRadius, CapsuleHalfHeight),
+     SpawnClearance) || GetWorld()->OverlapBlockingTestByProfile(NewRespawn, GetActorQuat(),
+     Capsule->GetCollisionProfileName(), FCollisionShape::MakeCapsule(CapsuleRadius, CapsuleHalfHeight),
      SpawnClearance)) return false;
  const FName PreviousShrineId = ActiveShrineId;
  const FVector PreviousCheckpoint = RespawnCheckpointLocation;
@@ -8838,7 +8878,9 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
 }
 void AMoonfallHeroPawn::RestAtDiscoveredPreviewShrine(AMoonfallCheckpointShrine* Shrine) {
  // The campaign never receives free shrine heals or preview-only save state.
- if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !IsValid(Shrine)
+ if (!HasAuthority() || !GetWorld() || GetWorld()->IsPaused() || IsActorBeingDestroyed() || !IsValid(Shrine)
+     || UGameplayStatics::GetPlayerPawn(this,0)!=this || bRespawnInProgress
+     || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || Shrine->IsActorBeingDestroyed() || Shrine->GetWorld() != GetWorld()
      || !IsValid(GetWorld()->GetAuthGameMode())
      || !GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass())

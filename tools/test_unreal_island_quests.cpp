@@ -2618,6 +2618,27 @@ int main() {
     assert(!Cast.Advance(59,true) && Cast.Stage==EStage::Idle);
     assert(Cast.Start(70,2));
     assert(!Cast.Advance(std::numeric_limits<double>::max(),true) && Cast.Stage==EStage::Idle);
+    // A late tick may preserve the full accessible window, but not resurrect a stale cast.
+    for(int Catches=0;Catches<=27;++Catches){
+        const double Window=BiteSeconds(Catches);
+        FSession TimingCast{};
+        assert(TimingCast.Start(100,2,Catches));
+        assert(!TimingCast.Advance(102.25,true)&&TimingCast.Stage==EStage::Bite);
+        assert(TimingCast.Deadline==102.25+Window);
+        assert(!TimingCast.Hook(TimingCast.Deadline)&&TimingCast.Stage==EStage::Idle);
+        assert(TimingCast.Start(200,2,Catches));
+        assert(!TimingCast.Hook(202+Window)&&TimingCast.Stage==EStage::Idle);
+        assert(TimingCast.Start(300,2,Catches));
+        assert(!TimingCast.Advance(302+Window,true)&&TimingCast.Stage==EStage::Idle);
+        assert(TimingCast.Start(400,2,Catches));
+        assert(TimingCast.Hook(402));
+        TimingCast.Deadline=402.1;
+        assert(!TimingCast.Advance(404,true)&&TimingCast.Stage==EStage::Idle);
+        assert(TimingCast.Start(500,2,Catches));
+        assert(TimingCast.Hook(502));
+        TimingCast.Deadline=600;
+        assert(!TimingCast.Advance(600,true)&&TimingCast.Stage==EStage::Idle);
+    }
     for(int I=0;I<MoonfallNorth::ZoneCount;++I) {
         assert(MoonfallRegionalFishing::Preferred(I,10)>=0);
         assert(MoonfallRegionalFishing::TrophyBonus(I,10,true)>=1);
@@ -2868,7 +2889,9 @@ int main() {
       assert(P.Valid&&P.ReadyMaterials==Ready&&P.SchoolStock==3&&P.NextSchoolSeconds==20.0);
       double Next=-1;
       for(int Type=0;Type<4;++Type)if(!(Ready&(1u<<Type))){Next=10.0+Type;break;}
-      assert(P.NextMaterialSeconds==Next);
+      assert(P.NextMaterialSeconds==Next&&P.CappedMaterials==0);
+      for(int Type=0;Type<4;++Type)
+       assert(P.MaterialSeconds[Type]==((Ready&(1u<<Type))?0.0:10.0+Type));
       assert(!R::Read(Collection,Banks,Province,0,100.0).Valid);
       const auto Renewed=R::Read(Collection,Banks,Province,1u<<Province,130.0);
       assert(Renewed.Valid&&Renewed.ReadyMaterials==15&&Renewed.SchoolStock==31);
@@ -2877,10 +2900,17 @@ int main() {
      Collection.Fish[0]=G::MaxSessionCatches-1;
      auto P=R::Read(Collection,Banks,0,1u,130);
      assert(P.Valid&&P.ReadyMaterials==14&&P.SchoolStock==1&&P.NextSchoolSeconds<0);
+     assert(P.CappedMaterials==1&&P.MaterialSeconds[0]==-1.0&&P.MaterialSeconds[1]==0.0);
      Collection.Fish[0]=G::MaxSessionCatches;
      assert(R::Read(Collection,Banks,0,1u,130).SchoolStock==0);
      Collection.ReadyAt[G::RegionalNode(0,1)]=std::numeric_limits<double>::quiet_NaN();
-     assert(R::Read(Collection,Banks,0,1u,130).ReadyMaterials==12);
+     const auto DamagedForecast=R::Read(Collection,Banks,0,1u,130);
+     assert(DamagedForecast.ReadyMaterials==12&&DamagedForecast.CappedMaterials==1);
+     assert(DamagedForecast.MaterialSeconds[1]==-1.0&&DamagedForecast.MaterialSeconds[2]==0.0);
+     Collection.ReadyAt[G::RegionalNode(0,2)]=130.001;
+     const auto AlmostReady=R::Read(Collection,Banks,0,1u,130);
+     assert(AlmostReady.MaterialSeconds[2]>0.0&&AlmostReady.MaterialSeconds[2]<0.01);
+     assert(AlmostReady.NextMaterialSeconds==AlmostReady.MaterialSeconds[2]&&AlmostReady.ReadyMaterials==8);
      assert(!R::Read(Collection,Banks,9,511,130).Valid);
      assert(!R::Read(Collection,Banks,0,1,std::numeric_limits<double>::infinity()).Valid);
      for(int H=360;H<=650;++H)for(int I=0;I<9;++I){

@@ -1565,8 +1565,8 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
     if(Goal>=0&&H>=360.f){
-     const FString Supply=Preview->GetRegionalResourceForecast(Goal);
-     if(!Supply.IsEmpty())DrawText(Supply,FLinearColor(.65f,.85f,.76f),L+12,T+H-58,nullptr,W<480?.48f:.64f);
+     const FString Supply=Preview->GetRegionalResourceForecast(Goal,W<620.f);
+     if(!Supply.IsEmpty())DrawText(Supply,FLinearColor(.65f,.85f,.76f),L+12,T+H-58,nullptr,W<620.f?.48f:.64f);
     }
     if(Goal>=0&&H>=320.f){
      const unsigned M=Preview->GetRegionalMilestoneBits(Goal);
@@ -1840,7 +1840,7 @@ void AMoonfallCombatHUD::DrawHUD()
       ChronicleDiscovered, ChronicleDefeated);
   const auto TravelButton=MoonfallStrongholdTravel::Button(Width,Height);
   if(TravelButton.W>0.f){
-   const bool bTravelAction=Hero->IsStrongholdTravelUnlocked(Selected)&&!Hero->bAtlasChronicleFocus;
+   const bool bTravelAction=Hero->CanRequestStrongholdTravel(Selected);
    const float TX=Left+TravelButton.X,TY=Top+TravelButton.Y;
    DrawRect(bTravelAction?FLinearColor(0.15f,0.32f,0.23f,0.95f):FLinearColor(0.16f,0.15f,0.13f,0.95f),TX,TY,TravelButton.W,TravelButton.H);
    if(bTravelAction)DrawHoverFrame(TX,TY,TravelButton.W,TravelButton.H);
@@ -2612,7 +2612,7 @@ void AMoonfallCombatHUD::DrawHUD()
         NextUnlock>Hero->GetRunecraftingRecipeRankLimit()?FString::Printf(TEXT("Find rank recipe | Dungeon treasure (%d/9)"),Hero->GetRunecraftingRecipeRankLimit()-1):
         FString::Printf(TEXT("Recipes %d/%d | R%d in %d crafts"),Unlocked,RuneCount-1,NextUnlock,Hero->GetCraftsUntilJewelcraftingRank(NextUnlock))):
         FString::Printf(TEXT("Recipes %d/%d unlocked"),Unlocked,RuneCount-1);
-    DrawText(Hero->bRuneFormulaMode?(Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+1?
+    DrawText(Hero->bRuneFormulaMode?(!Formula.Valid()?FString(TEXT("No learned recipe selected")):Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+1?
       FString::Printf(TEXT("Learned treasure | %s"),*Hero->GetRuneFormulaDiscoveryLabel(Hero->RuneFormulaId)):Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount?
       FString::Printf(TEXT("Formula #%d | SMART"),Hero->RuneFormulaId+1):
       FString::Printf(TEXT("Formula #%d | %s"),Hero->RuneFormulaId+1,

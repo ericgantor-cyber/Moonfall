@@ -87,17 +87,21 @@ public:
  int32 GetRegionalGathered() const { return Regions.Count(Regions.Harvested); }
  int32 GetRegionalCompleted() const { return Regions.Completed(); }
  int32 GetRegionalMilestones(int32 Id) const { return Regions.Milestones(Id); }
- FString GetRegionalResourceForecast(int32 Province) const {
+ FString GetRegionalResourceForecast(int32 Province,bool Compact=false) const {
   if(!GetWorld())return FString();
   const auto P=MoonfallRegionalResourceForecast::Read(Gathering,Schools,Province,Regions.Visited,GetWorld()->GetTimeSeconds());
   if(!P.Valid)return FString();
-  const TCHAR* Names[]={TEXT(" kelp"),TEXT(" pearl"),TEXT(" coral"),TEXT(" salt")};
+  const TCHAR* Names[]={TEXT("Kelp"),TEXT("Pearl"),TEXT("Coral"),TEXT("Salt")};
+  const TCHAR* ShortNames[]={TEXT("K"),TEXT("P"),TEXT("C"),TEXT("S")};
+  // Show only resources that can be gathered now, never cooldowns or storage guards.
   FString Line=TEXT("Ready:");
+  for(int I=0;I<4;++I){
+   if(!(P.ReadyMaterials&(1u<<I)))continue;
+   Line+=TEXT(" ");
+   Line+=Compact?ShortNames[I]:Names[I];
+  }
   if(P.ReadyMaterials==0)Line+=TEXT(" none");
-  else for(int I=0;I<4;++I)if(P.ReadyMaterials&(1u<<I))Line+=Names[I];
-  Line+=FString::Printf(TEXT(" | School stock %d"),P.SchoolStock);
-  if(P.NextMaterialSeconds>=0.0)Line+=FString::Printf(TEXT(" | Node %.0fs"),FMath::CeilToDouble(P.NextMaterialSeconds));
-  if(P.NextSchoolSeconds>=0.0)Line+=FString::Printf(TEXT(" | School %.0fs"),FMath::CeilToDouble(P.NextSchoolSeconds));
+  Line+=FString::Printf(Compact?TEXT(" | F%d"):TEXT(" | Fish stock %d"),P.SchoolStock);
   return Line;
  }
  unsigned GetRegionalMilestoneBits(int32 Id) const { return Regions.MilestoneBits(Id); }
@@ -197,9 +201,7 @@ public:
    if(CandidateKit>=0){
     if(!Notice.IsEmpty())Notice+=TEXT(" | ");
     const TCHAR* KitNames[]={TEXT("Herbalist kit"),TEXT("Mining kit"),TEXT("Universal kit")};
-    const double Recovery=Gathering.ReadyAt[Id]-Now;
-    Notice+=Kit>=0?FString::Printf(TEXT("%s used | renewal %.0fs"),KitNames[Kit],FMath::CeilToDouble(Recovery)):
-     FString::Printf(TEXT("Kit saved | renewal %.0fs"),FMath::CeilToDouble(Recovery));
+    Notice+=Kit>=0?FString::Printf(TEXT("%s used"),KitNames[Kit]):FString(TEXT("Kit saved"));
    }
    if(!Notice.IsEmpty()){LastGatheringAdvancement=Notice;LastGatheringAdvancementAt=GetWorld()->GetTimeSeconds();}
   }

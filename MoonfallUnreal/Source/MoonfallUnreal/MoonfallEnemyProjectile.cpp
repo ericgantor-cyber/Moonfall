@@ -2,6 +2,9 @@
 #include "MoonfallEnemy.h"
 #include "MoonfallHeroPawn.h"
 #include "Components/SphereComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/Controller.h"
+#include "Kismet/GameplayStatics.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Components/PointLightComponent.h"
@@ -69,6 +72,7 @@ void AMoonfallEnemyProjectile::Initialize(AMoonfallEnemy* InSourceEnemy,AMoonfal
  if(!HasAuthority()||IsActorBeingDestroyed()||bResolved||SourceEnemy.IsValid()||HasActorBegunPlay()||!GetWorld()
     ||!IsValid(Collision)||!IsValid(ProjectileMovement)||!IsValid(Visual)||!IsValid(ArcaneGlow)
     ||!IsValid(TargetHero)||TargetHero->IsActorBeingDestroyed()||!TargetHero->IsPlayerControlled()||TargetHero->GetWorld()!=GetWorld()
+    ||!IsValid(TargetHero->GetController())||UGameplayStatics::GetPlayerPawn(this,0)!=TargetHero
     ||!FMath::IsFinite(TargetHero->Health)||TargetHero->Health<=0.f
     ||!IsValid(InSourceEnemy)||InSourceEnemy->GetWorld()!=GetWorld()||InSourceEnemy->IsActorBeingDestroyed()
     ||!FMath::IsFinite(InSourceEnemy->Health)||InSourceEnemy->Health<=0.f||!InSourceEnemy->HasLiveEncounterParent()
@@ -81,6 +85,8 @@ void AMoonfallEnemyProjectile::Initialize(AMoonfallEnemy* InSourceEnemy,AMoonfal
  if(SafeDirection.ContainsNaN()||SafeDirection.IsNearlyZero()){Destroy();return;}
  SourceEnemy=InSourceEnemy;
  IntendedHero=TargetHero;
+ IntendedController=TargetHero->GetController();
+ FlightDirection=SafeDirection;
  SetOwner(InSourceEnemy);
  if(!IsValid(this)||IsActorBeingDestroyed()||bResolved)return;
  if(!IsValid(Collision)||!SourceEnemy.IsValid()||!IntendedHero.IsValid()){Destroy();return;}
@@ -103,7 +109,9 @@ void AMoonfallEnemyProjectile::HandleBeginOverlap(UPrimitiveComponent* Overlappe
 {
  if(bResolved||!HasAuthority()||IsActorBeingDestroyed()||
     !IsValid(Collision)||OverlappedComponent!=Collision||!IsValid(OtherActor))return;
- ResolveHeroImpact(OtherActor);
+ // Only the body capsule represents a player hit, not attached weapon meshes.
+ if(auto* Hero=IntendedHero.Get();OtherActor==Hero&&OtherComponent==Hero->GetCapsuleComponent())
+  ResolveHeroImpact(OtherActor);
 }
 
 void AMoonfallEnemyProjectile::HandleComponentHit(UPrimitiveComponent* HitComponent,
@@ -115,7 +123,8 @@ void AMoonfallEnemyProjectile::HandleComponentHit(UPrimitiveComponent* HitCompon
  // Only the intended player can take damage. A blocking hit must retire
  // the projectile even when that player is no longer a valid target.
  if(IsValid(OtherActor)&&OtherActor==IntendedHero.Get()){
-  ResolveHeroImpact(OtherActor);
+  if(auto* Hero=IntendedHero.Get();OtherComponent==Hero->GetCapsuleComponent())
+   ResolveHeroImpact(OtherActor);
   if(!IsValid(this)||IsActorBeingDestroyed()||bResolved)return;
  }
  bResolved=true;
@@ -128,6 +137,8 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  AMoonfallHeroPawn* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
  if(Hero!=IntendedHero.Get())return;
  if(!IsValid(Hero)||Hero->GetWorld()!=GetWorld()||!Hero->IsPlayerControlled()||Hero->IsActorBeingDestroyed()
+    ||!IntendedController.IsValid()||Hero->GetController()!=IntendedController.Get()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||GetWorld()->IsPaused()
     ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f){
   // Only retire a shot on its intended target, never on unrelated pawns.
   bResolved=true;
@@ -142,7 +153,8 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
   return;
  }
  const FVector ImpactPoint=GetActorLocation();
- if(ImpactPoint.ContainsNaN()||!FMath::IsFinite(Damage)||Damage<=0.f){Destroy();return;}
+ if(ImpactPoint.ContainsNaN()||FlightDirection.ContainsNaN()||FlightDirection.IsNearlyZero()
+    ||!FMath::IsFinite(Damage)||Damage<=0.f){Destroy();return;}
  // Damage and presentation events may synchronously destroy or detach actors.
  // Reacquire the weak source before each notification, not just once per hit.
  const TWeakObjectPtr<UWorld> ImpactWorld=GetWorld();
@@ -159,6 +171,8 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
       &&GetWorld()==ImpactWorld.Get()&&IntendedHero.Get()==Hero
       &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()
       &&Hero->GetWorld()==ImpactWorld.Get()&&Hero->IsPlayerControlled()
+      &&IntendedController.IsValid()&&Hero->GetController()==IntendedController.Get()
+      &&UGameplayStatics::GetPlayerPawn(this,0)==Hero&&!ImpactWorld->IsPaused()
       &&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f;
  };
  const bool bDodged=Hero->TryRewardPerfectDodge();
@@ -172,7 +186,11 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
   if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
   return;
  }
- const bool bParried=Hero->ApplyMoonfallDamageFrom(Damage,ImpactPoint);
+ // Guard facing is measured against the incoming flight direction, not
+ // a contact point that may be inside or beyond the player's body capsule.
+ const FVector DamageSource=Hero->GetActorLocation()-FlightDirection*100.f;
+ if(DamageSource.ContainsNaN()){Destroy();return;}
+ const bool bParried=Hero->ApplyMoonfallDamageFrom(Damage,DamageSource);
  if(auto* Source=LiveSource()){
   if(bParried)Source->NotifyRangedProjectileCountered(false);
   else Source->OnEnemyAttack();

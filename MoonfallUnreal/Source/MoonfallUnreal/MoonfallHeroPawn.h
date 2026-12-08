@@ -1021,6 +1021,7 @@ public:
  void ToggleAtlasChronicleFocus();
  void StepAtlasChronicle(int32 Direction);
  bool IsStrongholdTravelUnlocked(int32 Zone) const;
+ bool CanRequestStrongholdTravel(int32 Zone) const;
  bool IsStrongholdTravelArmed() const;
  bool RequestStrongholdTravel();
  int32 PendingStrongholdTravelZone=INDEX_NONE;
