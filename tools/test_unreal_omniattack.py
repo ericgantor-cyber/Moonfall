@@ -211,6 +211,26 @@ int main() {
    if(seen!=15)return 28;
   }
  }
+ // Crowd fallback never overrides known prior-target geometry. All legal
+ // bitmasks, including invalid high bits, retain four-angle variety.
+ for(unsigned prior=0;prior<32;++prior)for(unsigned crowdMask=0;crowdMask<32;++crowdMask){
+  const unsigned expected=(prior&15u)?prior&15u:crowdMask&15u;
+  if(ContextReachMask(prior,crowdMask)!=expected)return 57;
+  FFlow flow;
+  int last=-1;
+  for(int cycle=0;cycle<4;++cycle){
+   unsigned seen=0;
+   for(int step=0;step<4;++step){
+    unsigned allowed=flow.Remaining?flow.Remaining:15u;
+    if(allowed==15u&&last>=0)allowed&=~(1u<<last);
+    if(allowed&expected)allowed&=expected;
+    const int angle=Next(flow,cycle+step,-1,-1,ContextReachMask(prior,crowdMask));
+    if(angle==last||!(allowed&(1u<<angle))||(seen&(1u<<angle)))return 58;
+    seen|=1u<<angle;last=angle;
+   }
+   if(seen!=15u)return 59;
+  }
+ }
  // Context priority remains subordinate to guard avoidance and flow variety.
  using MoonfallOmniattack::PreferredAngle;
  if(PreferredAngle(74,100,false,false)!=-1 || PreferredAngle(75,100,false,false)!=2 ||
@@ -293,6 +313,9 @@ int main() {
         self.assertEqual(melee.count("OverlapMultiByObjectType("), 1)
         self.assertLess(melee.index("if (Stamina < Cost) return;"),
                         melee.index("OverlapMultiByObjectType("))
+        self.assertIn("CrowdReachable|=MoonfallOmniattack::ReachMask(", melee)
+        self.assertIn("ContextReachMask(ReachableAngles,CrowdReachable)", melee)
+        self.assertIn("if(ReachableAngles==0&&CrowdReachable!=15u)", melee)
         self.assertLess(melee.index("PreferAngle=MoonfallOmniattack::CrowdPreference(Crowd);"),
                         melee.index("MoonfallOmniattack::Next("))
         for token in ("Tier>0.f&&!bWaterSwimming&&!bCounterReady&&PreferAngle<0",
