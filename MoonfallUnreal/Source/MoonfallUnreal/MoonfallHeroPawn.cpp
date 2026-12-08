@@ -302,8 +302,9 @@ FString AMoonfallHeroPawn::GetRuneFormulaDiscoveryLabel(int32 Id) const{
  return FString::Printf(TEXT("Z%d D%d C%d | Recovered"),Key/70+1,(Key/14)%5+1,Key%14);
 }
 int32 AMoonfallHeroPawn::GetRunecraftingRecipeRankLimit() const{
- int32 Found=0;for(int32 State:DungeonTreasureStates)if(State==-1&&++Found>=9)break;
- return 1+Found;
+ return MoonfallGeneratedRecipes::DiscoveryRankLimit([this](int Key){
+  return DungeonTreasureStates.IsValidIndex(Key)&&DungeonTreasureStates[Key]==-1;
+ });
 }
 MoonfallRuneSockets::ForgeProgress AMoonfallHeroPawn::GetRunecraftingProgress() const{
  auto P=Jewelcrafting;P.RecipeRankLimit=GetRunecraftingRecipeRankLimit();return P;
