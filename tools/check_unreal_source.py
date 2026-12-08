@@ -4494,6 +4494,27 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for body in (cancel,update):
             self.assertLess(body.index("ActiveExecutionVictim.Reset();"),body.index("Enemy->ReleaseFinisherDefeat();"))
 
+    def test_execution_weapon_impact_profiles_are_bounded_and_contact_anchored(self):
+        policy = (ROOT / "MoonfallOmniattack.h").read_text(encoding="utf-8")
+        profile = policy.split("inline constexpr FExecutionImpactProfile ExecutionImpactProfile(",1)[1].split("\n}",1)[0]
+        for weapon in range(1,8):
+            self.assertIn("Weapon=="+str(weapon)+"?FExecutionImpactProfile",profile)
+        self.assertIn("ExecutionImpactProfile(Weapon).Pitch",policy)
+        self.assertIn("Contact*Contact*(3.f-2.f*Contact)",policy)
+        update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(",1)[1].split("AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner",1)[0]
+        self.assertIn("ExecutionImpactProfile(NativeFinisherWeapon)",update)
+        self.assertIn("ExecutionTrailContact(Age,Motion.Duration*Motion.Impact,Motion.Duration)",update)
+        self.assertIn("FMath::Lerp(SweepCenter,ContactCenter,ContactBlend*0.75f)",update)
+        self.assertIn("BladeLength * ImpactProfile.Secondary * Envelope",update)
+        self.assertIn("0.055f*ImpactProfile.Thickness",update)
+        self.assertIn("FLinearColor(ImpactProfile.R,ImpactProfile.G,ImpactProfile.B)",update)
+        self.assertIn("FMath::Min(2900.f,",update)
+        self.assertIn("FinisherFlash->SetVisibility(Contact>0.f)",update)
+        self.assertNotIn("SetActorLocation(",update)
+        constructor = self.hero_cpp.split("FinisherSlashA = CreateDefaultSubobject",1)[1].split("void AMoonfallHeroPawn::CacheStartingSanctuaryAnchor",1)[0]
+        for token in ("Slash->SetGenerateOverlapEvents(false)","Slash->SetCanEverAffectNavigation(false)","Slash->SetAbsolute(true,true,true)","FinisherFlash->SetAbsolute(true,true,true)"):
+            self.assertIn(token,constructor)
+
     def test_execution_impact_clock_is_shared(self):
         start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
