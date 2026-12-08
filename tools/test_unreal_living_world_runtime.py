@@ -737,7 +737,7 @@ int main(){
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         body=npc.split("bool AMoonfallWorldNPC::CanHeroInteract(",1)[1].split("\n}",1)[0]
         before_trace=body.split("LineTraceSingleByChannel(",1)[0]
-        for guard in ("Hero->GetWorld()!=GetWorld()", "IsActorBeingDestroyed()",
+        for guard in ("Hero->GetWorld()!=GetWorld()", "GetWorld()->IsPaused()", "IsActorBeingDestroyed()",
                       "Hero->IsActorBeingDestroyed()", "!FMath::IsFinite(Hero->Health)",
                       "Hero->Health <= 0.f", "Hero->bAtlasOpen", "Hero->bTalentWebOpen",
                       "!FMath::IsFinite(InteractRange)"):
@@ -3265,6 +3265,18 @@ int main(){
         self.assertIn("35+Remaining*35/180",body)
         self.assertNotIn("RememberResidentDanger(",body)
         self.assertIn("Society->GetSharedDanger(ResidentId,AuthoredHomeLocation,Region)",npc)
+
+    def test_social_contact_cache_preserves_pulse_budget(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.h").read_text()
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        self.assertIn("ObstructedContacts[4]",npc)
+        self.assertIn("Resident->GetWorld()==World",helper)
+        self.assertIn("!World->IsPaused()",helper)
+        self.assertIn("for(const auto& Entry:Speaker->ObstructedContacts)",helper)
+        self.assertIn("ObstructionSlot(Times,Same,ContactNow)",helper)
+        self.assertIn("Entry.Listener==Listener->ResidentId)Entry={}",helper)
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
 
     def test_faction_news_respects_mutual_trust_and_existing_budget(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
