@@ -2230,8 +2230,13 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
      && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen
      && GetCharacterMovement() && !GetCharacterMovement()->IsSwimming()
      && FMath::IsFinite(NextDodgeAt) && FMath::IsFinite(DamageImmunityUntil)
+     && FMath::IsFinite(DodgeCooldown) && DodgeCooldown>0.f
+     && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina>0.f
+     && FMath::IsFinite(DodgeStaminaCost) && DodgeStaminaCost>=0.f && Stamina>=DodgeStaminaCost
+     && FMath::IsFinite(DodgeLaunchSpeed) && DodgeLaunchSpeed>0.f
      && !BufferedDodgeDirection.ContainsNaN() && !BufferedDodgeDirection.IsNearlyZero();
   if (DodgeBuffer.Consume(DodgeNow, FMath::Max(NextDodgeAt, DamageImmunityUntil), bCanDodge)) {
+   SwordBuffer.Clear(); // A committed defensive replay owns this dispatch.
    TGuardValue<bool> DispatchGuard(bDispatchingBufferedDodge, true);
    Dodge();
   }
@@ -2247,7 +2252,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
     && FMath::IsFinite(Health) && !bOptionsOpen && !bInventoryOpen
     && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen
     && !FocusedResident.IsValid() && !bGuarding && !bRightHandSpellReadied
-    && !bResolvingCombatAction && BufferedSwordWeaponCode==GetEquipmentSlotCode(0)
+    && !bResolvingCombatAction && !DodgeBuffer.HasPending()
+    && BufferedSwordWeaponCode==GetEquipmentSlotCode(0)
     && BufferedSwordWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset())
     && !IsActorBeingDestroyed() && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
     && !bEquipmentCraftInProgress && !bTalentAllocationInProgress
@@ -4160,6 +4166,8 @@ void AMoonfallHeroPawn::RightHandAction()
  // Spells retain their existing immediate cast path and never queue a sword.
  if (!bRightHandSpellReadied && !bGuarding) {
   const float CombatNow = GetWorld()->GetTimeSeconds();
+  // Do not replace an accepted defensive input with a sword press.
+  if(DodgeBuffer.ValidAt(CombatNow)){SwordBuffer.Clear();return;}
   if (SwordBuffer.Queue(CombatNow, NextMeleeAttackAt)) {
    BufferedSwordWeaponCode=GetEquipmentSlotCode(0);
    BufferedSwordWeaponStyle=static_cast<int32>(GetEquippedWeaponMoveset());
@@ -4643,6 +4651,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  const float Now = GetWorld()->GetTimeSeconds();
  if (!FMath::IsFinite(Now) || !FMath::IsFinite(NextMeleeAttackAt)
      || Now < NextMeleeAttackAt) return;
+ if(DodgeBuffer.ValidAt(Now))return; // Direct melee honors the same defense priority.
  const float Cost = FMath::Clamp(MeleeStaminaCost, 0.f, 50.f);
  if (Stamina < Cost) return;
  const FVector Facing = GetActorForwardVector().GetSafeNormal2D();
