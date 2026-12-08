@@ -845,16 +845,10 @@ void AMoonfallHeroPawn::RefreshEquipmentTier()
  // Apply only to opted-in custom armor when loadout changes.
  if(HasCustomPlayerPhysique())RefreshPlayerPhysique();
  EquipmentTier = 0;
- if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount){
-  // Validate and copy the expanded loadout once, not once per slot.
-  TArray<int32> Codes;
-  GetValidatedEquipmentCodes(Codes);
-  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
-   EquipmentTier=FMath::Max(EquipmentTier,ValidEquippedTier(Codes[Slot],Slot));
-  return;
- }
- for (int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
-  EquipmentTier = FMath::Max(EquipmentTier, GetValidatedEquippedTier(Slot));
+ RefreshValidatedEquipmentSnapshot();
+ const TArray<int32>& Codes=CachedValidatedEquipmentCodes;
+ for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
+  EquipmentTier=FMath::Max(EquipmentTier,ValidEquippedTier(Codes[Slot],Slot));
 }
 
 int32 AMoonfallHeroPawn::GetItemPower(int32 ItemCode) const
@@ -871,14 +865,10 @@ int32 AMoonfallHeroPawn::GetItemPower(int32 ItemCode) const
 int32 AMoonfallHeroPawn::GetEquipmentPower() const
 {
  int32 Total=0;
- if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount){
-  TArray<int32> Codes;GetValidatedEquipmentCodes(Codes);
-  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
-   Total+=GetItemPower(Codes[Slot]);
-  return Total;
- }
+ RefreshValidatedEquipmentSnapshot();
+ const TArray<int32>& Codes=CachedValidatedEquipmentCodes;
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
-  Total+=GetItemPower(GetEquipmentSlotCode(Slot));
+  Total+=GetItemPower(Codes[Slot]);
  return Total;
 }
 
@@ -1133,9 +1123,10 @@ void AMoonfallHeroPawn::GetWaterTraversalBonuses(float& OutBreath, float& OutSwi
 
 float AMoonfallHeroPawn::GetHasteBonus() const
 {
+ const int32 SetPieces=GetSetPieceCount(3);
  const float TraitHaste = ValidEquippedTraitRarity(GetEquipmentSlotCode(2), 2, 3) * 0.006f;
- return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(TraitHaste + GetExtraAffixBonus(3) + MoonfallAttributes::TwoPieceSetBonus(3,GetSetPieceCount(3))
-   + MoonfallAttributes::FourPieceSetBps(3,GetSetPieceCount(3))*0.0001f
+ return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(TraitHaste + GetExtraAffixBonus(3) + MoonfallAttributes::TwoPieceSetBonus(3,SetPieces)
+   + MoonfallAttributes::FourPieceSetBps(3,SetPieces)*0.0001f
    + MoonfallAttributes::LegendaryHasteBonus(HasLegendaryPerk(2))
    + GetNativeRingBonuses().HasteBps * 0.0001f + GetEquippedRuneBonuses().HasteBps*0.0001f,
    0.f, 0.20f));
@@ -1144,8 +1135,9 @@ float AMoonfallHeroPawn::GetHasteBonus() const
 float AMoonfallHeroPawn::GetMasteryBonus() const
 {
  int32 ExtraTierTotal=0,PrimaryTierTotal=0;
+ RefreshValidatedEquipmentSnapshot();
+ const TArray<int32>& Codes=CachedValidatedEquipmentCodes;
  if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount){
-  TArray<int32> Codes;GetValidatedEquipmentCodes(Codes);
   for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
    if(MoonfallEquipmentLayout::IsRingSlot(Slot))continue;
    const int32 Tier=MoonfallEquipmentLayout::DecodeFullItem(Codes[Slot]).Tier;
@@ -1154,21 +1146,23 @@ float AMoonfallHeroPawn::GetMasteryBonus() const
   }
  }else{
   for(int32 Slot=MoonfallEquipmentLayout::LegacySlotCount;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
-   ExtraTierTotal+=GetValidatedEquippedTier(Slot);
-  PrimaryTierTotal=GetValidatedEquippedTier(0)+GetValidatedEquippedTier(1)+GetValidatedEquippedTier(2);
+   ExtraTierTotal+=ValidEquippedTier(Codes[Slot],Slot);
+  PrimaryTierTotal=ValidEquippedTier(Codes[0],0)+ValidEquippedTier(Codes[1],1)+ValidEquippedTier(Codes[2],2);
  }
+ const int32 SetPieces=GetSetPieceCount(1);
  const float GearMastery=MoonfallAttributes::GearMasteryRating(PrimaryTierTotal+ExtraTierTotal);
- return MoonfallAttributes::SecondaryRating(GearMastery + MoonfallAttributes::ThreePieceSetBonus(1,GetSetPieceCount(1))
-   + MoonfallAttributes::FourPieceSetBps(1,GetSetPieceCount(1))*0.0001f
+ return MoonfallAttributes::SecondaryRating(GearMastery + MoonfallAttributes::ThreePieceSetBonus(1,SetPieces)
+   + MoonfallAttributes::FourPieceSetBps(1,SetPieces)*0.0001f
    + GetNativeRingBonuses().MasteryBps * 0.0001f,
    0.f, 0.16f);
 }
 
 float AMoonfallHeroPawn::GetVersatilityBonus() const
 {
+ const int32 SetPieces=GetSetPieceCount(2);
  const float TraitVersatility = ValidEquippedTraitRarity(GetEquipmentSlotCode(1), 1, 2) * 0.005f;
- return MoonfallAttributes::SecondaryRating(TraitVersatility + GetExtraAffixBonus(2) + MoonfallAttributes::TwoPieceSetBonus(2,GetSetPieceCount(2))
-   + MoonfallAttributes::FourPieceSetBps(2,GetSetPieceCount(2))*0.0001f
+ return MoonfallAttributes::SecondaryRating(TraitVersatility + GetExtraAffixBonus(2) + MoonfallAttributes::TwoPieceSetBonus(2,SetPieces)
+   + MoonfallAttributes::FourPieceSetBps(2,SetPieces)*0.0001f
    + GetNativeRingBonuses().VersatilityBps * 0.0001f,
    0.f, 0.12f);
 }
