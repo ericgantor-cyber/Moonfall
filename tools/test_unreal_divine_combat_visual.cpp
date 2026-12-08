@@ -421,6 +421,13 @@ int main(){
  for(bool Authority:{false,true})for(bool Committed:{false,true})
   assert(CanAttemptDomSpawn(Requested,Authority,Committed,Attempts)==
    (Requested>0&&Authority&&!Committed&&Attempts>=0&&Attempts<6));
+ for(int I=0;I<5;++I)for(bool Confirmed:{false,true}){
+  const auto S=static_cast<DuelStatus>(I);
+  const auto N=DuelAfterRemoval(S,Confirmed);
+  assert(N==(S==DuelStatus::Active?(Confirmed?DuelStatus::Defeated:DuelStatus::Unavailable):S));
+  assert(DuelAfterRemoval(N,false)==N);
+  assert(DuelStatusLabel(S)[0]!='\0');
+ }
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
