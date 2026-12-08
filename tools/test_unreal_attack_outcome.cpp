@@ -32,6 +32,16 @@ static_assert(UnreachedOutcome(false,false)==EResult::Miss);
 static_assert(UnreachedOutcome(true,false)==EResult::Miss);
 
 int main(){
+ assert(MayPlayExecutionImpactSound(.08f,0.f));
+ assert(!MayPlayExecutionImpactSound(.03f,0.f));
+ assert(MayPlayExecutionImpactSound(0.f,10.f));
+ assert(!MayPlayExecutionImpactSound(-1.f,0.f));
+ assert(!MayPlayExecutionImpactSound(std::numeric_limits<float>::quiet_NaN(),0.f));
+ assert(ValidImpactAudio(.75f,1.f));
+ assert(!ValidImpactAudio(0.f,1.f));
+ assert(!ValidImpactAudio(1.f,0.f));
+ assert(!ValidImpactAudio(std::numeric_limits<float>::infinity(),1.f));
+ assert(!ValidImpactAudio(1.f,std::numeric_limits<float>::quiet_NaN()));
  assert(MayPlayImpactSound(0.f,-100.f));
  assert(!MayPlayImpactSound(.05f,0.f));
  assert(MayPlayImpactSound(ImpactSoundGap,0.f));
