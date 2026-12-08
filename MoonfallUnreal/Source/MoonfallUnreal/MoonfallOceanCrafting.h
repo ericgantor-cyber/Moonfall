@@ -137,6 +137,156 @@ namespace MoonfallOceanCrafting
         }
         return N;
     }
+    // Count learned ordinary formulas exactly using bounded compositions
+    // and inclusion-exclusion, with no per-recipe catalog traversal.
+    constexpr int CompositionCount(int Budget){
+        return Budget<0?0:int((1LL+Budget)*(2+Budget)*(3+Budget)*(4+Budget)/24);
+    }
+    constexpr int BoundedDigitCount(const int (&Cap)[4],int Budget){
+        if(Budget<0)return 0;
+        int Total=0;
+        for(unsigned Mask=0;Mask<16;++Mask){
+            int Left=Budget,Sign=1;
+            for(int I=0;I<4;++I)if(Mask&(1u<<I)){Left-=Cap[I]+1;Sign=-Sign;}
+            Total+=Sign*CompositionCount(Left);
+        }
+        return Total;
+    }
+    constexpr int CountDigitPrefix(const int (&Width)[4],int Last,int Budget){
+        int Digits[4]{};
+        for(int I=0;I<4;++I){Digits[I]=Last%Width[I];Last/=Width[I];}
+        int Count=0;
+        for(int Pivot=3;Pivot>=0;--Pivot){
+            if(Digits[Pivot]>0){
+                int Cap[4]{};
+                for(int I=0;I<=Pivot;++I)Cap[I]=I==Pivot?Digits[I]-1:Width[I]-1;
+                Count+=BoundedDigitCount(Cap,Budget);
+            }
+            Budget-=Digits[Pivot];
+        }
+        return Count+int(Budget>=0);
+    }
+    // Prefix length is exclusive, so the selected formula's 1-based
+    // position is its prefix count through Variant+1.
+    constexpr int LearnedFamilyPrefix(int Family,int Rank,unsigned Mask,int Length){
+        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||Length<0||Length>FormulasPerProfession)return 0;
+        const int Ordinary=FormulasPerProfession-TreasureSources;
+        int Count=0,Remaining=Length<Ordinary?Length:Ordinary;
+        if(Rank==10)Count=Remaining;
+        else{
+            const int Radix=LegacyRadix(Family);
+            for(int Box=-1;Box<4&&Remaining>0;++Box){
+                const int Size=Box<0?LegacyFamilyCount(Family):BoxSize(Radix,Box);
+                const int BoxLength=Size<Remaining?Size:Remaining;
+                int Width[4]{};
+                for(int I=0;I<4;++I)Width[I]=BoxWidth(Radix,Box,I);
+                Count+=CountDigitPrefix(Width,BoxLength-1,Rank*8-2-(Box>=0?Radix:0));
+                Remaining-=BoxLength;
+            }
+        }
+        const unsigned Learned=LearnedTreasureMask(Family,Rank,Mask);
+        for(int Source=0;Source<TreasureSources&&Ordinary+Source<Length;++Source)Count+=int((Learned&(1u<<Source))!=0);
+        return Count;
+    }
+    // Full ordinary totals are invariant; compute them once at compile time.
+    struct FOrdinaryCatalogTotals {
+        int Counts[FamilyCount][11]{};
+        constexpr FOrdinaryCatalogTotals(){
+            for(int F=0;F<FamilyCount;++F)for(int Rank=1;Rank<=10;++Rank)
+                Counts[F][Rank]=LearnedFamilyPrefix(F,Rank,0u,FormulasPerProfession);
+        }
+    };
+    inline constexpr FOrdinaryCatalogTotals OrdinaryCatalogTotals{};
+    constexpr int LearnedFamilyCount(int Family,int Rank,unsigned Mask){
+        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return 0;
+        int Count=OrdinaryCatalogTotals.Counts[Family][Rank];
+        const unsigned Learned=LearnedTreasureMask(Family,Rank,Mask);
+        for(int I=0;I<TreasureSources;++I)Count+=int((Learned&(1u<<I))!=0);
+        return Count;
+    }
+    constexpr int LearnedTierCount(int Family,int Rank,unsigned Mask){
+        if(Rank<1||Rank>10)return 0;
+        return LearnedFamilyCount(Family,Rank,Mask)-LearnedFamilyCount(Family,Rank-1,Mask);
+    }
+    constexpr int OrdinaryCatalogGain(int BeforeRank,int AfterRank){
+        if(BeforeRank<1||AfterRank<BeforeRank||AfterRank>10)return 0;
+        int Gain=0;
+        for(int F=0;F<FamilyCount;++F)
+            Gain+=OrdinaryCatalogTotals.Counts[F][AfterRank]-OrdinaryCatalogTotals.Counts[F][BeforeRank];
+        return Gain;
+    }
+    static_assert(OrdinaryCatalogGain(1,10)==FamilyCount*(FormulasPerProfession-TreasureSources-210));
+    static_assert(OrdinaryCatalogGain(10,10)==0);
+    constexpr int LearnedFormulaPosition(int Recipe,int Rank,unsigned Mask){
+        if(!Generated(Recipe)||Rank<1||Rank>10||FormulaRank(Recipe)>Rank||!FormulaKnown(Recipe,Mask))return 0;
+        return LearnedFamilyPrefix(FormulaFamily(Recipe),Rank,Mask,FormulaVariant(Recipe)+1);
+    }
+    // Invert the monotonic learned-prefix count on explicit navigation.
+    // At most 20 binary-search iterations for a 666,666-entry family.
+    constexpr int LearnedFormulaAt(int Family,int Rank,unsigned Mask,int Position){
+        if(Position<1||Position>LearnedFamilyCount(Family,Rank,Mask))return -1;
+        int Low=0,High=FormulasPerProfession-1;
+        while(Low<High){
+            const int Mid=Low+(High-Low)/2;
+            if(LearnedFamilyPrefix(Family,Rank,Mask,Mid+1)>=Position)High=Mid;
+            else Low=Mid+1;
+        }
+        return FormulaId(Family,Low);
+    }
+    // A rank-specific view is the difference between two cumulative prefixes.
+    // Rank 1 has no preceding tier. No extra catalog or mutable index.
+    constexpr int LearnedTierPrefix(int Family,int Rank,unsigned Mask,int Length){
+        if(Rank<1||Rank>10)return 0;
+        return LearnedFamilyPrefix(Family,Rank,Mask,Length)-LearnedFamilyPrefix(Family,Rank-1,Mask,Length);
+    }
+    constexpr int LearnedTierPosition(int Recipe,int Rank,unsigned Mask){
+        if(!Generated(Recipe)||Rank<1||Rank>10||FormulaRank(Recipe)!=Rank||!FormulaKnown(Recipe,Mask))return 0;
+        return LearnedTierPrefix(FormulaFamily(Recipe),Rank,Mask,FormulaVariant(Recipe)+1);
+    }
+    constexpr int LearnedTierAt(int Family,int Rank,unsigned Mask,int Position){
+        if(Position<1||Position>LearnedTierCount(Family,Rank,Mask))return -1;
+        int Low=0,High=FormulasPerProfession-1;
+        while(Low<High){
+            const int Mid=Low+(High-Low)/2;
+            if(LearnedTierPrefix(Family,Rank,Mask,Mid+1)>=Position)High=Mid;
+            else Low=Mid+1;
+        }
+        return FormulaId(Family,Low);
+    }
+    // Preserve the reader's place when changing tiers. Clamp only if
+    // the destination tier has fewer learned formulas.
+    constexpr int BrowseTierPosition(int Recipe,int LearnedRank,unsigned Mask){
+        if(!Generated(Recipe)||LearnedRank<2||LearnedRank>10)return -1;
+        const int Current=FormulaRank(Recipe),Family=FormulaFamily(Recipe);
+        if(Current>LearnedRank||!FormulaKnown(Recipe,Mask))return -1;
+        const int Tier=Current%LearnedRank+1;
+        const int Position=LearnedTierPosition(Recipe,Current,Mask);
+        const int Count=LearnedTierCount(Family,Tier,Mask);
+        return LearnedTierAt(Family,Tier,Mask,Position>Count?Count:Position);
+    }
+    static_assert(LearnedTierPosition(FormulaId(0,0),1,0u)==1);
+    static_assert(LearnedTierAt(0,1,0u,211)==-1);
+    // Retain the same material variant if learned in the next profession.
+    // Otherwise preserve the learned ordinal, clamped to that family's size.
+    constexpr int BrowseLearnedProfession(int Recipe,int Rank,unsigned Mask){
+        if(!Generated(Recipe)||Rank<1||Rank>10)return -1;
+        const int Family=(FormulaFamily(Recipe)+1)%FamilyCount;
+        const int Next=FormulaId(Family,FormulaVariant(Recipe));
+        if(LearnedFormulaPosition(Next,Rank,Mask)>0)return Next;
+        const int Position=LearnedFormulaPosition(Recipe,Rank,Mask);
+        const int Count=LearnedFamilyCount(Family,Rank,Mask);
+        if(Count<=0)return -1;
+        return LearnedFormulaAt(Family,Rank,Mask,Position<1?1:Position>Count?Count:Position);
+    }
+    static_assert(LearnedFormulaAt(0,1,0u,1)==FormulaId(0,0));
+    static_assert(LearnedFormulaAt(0,1,0u,211)==-1);
+    static_assert(LearnedFormulaAt(6,10,1023u,FormulasPerProfession)==TreasureFormula(6,9));
+    static_assert(LearnedFormulaPosition(FormulaId(0,0),1,0u)==1);
+    static_assert(LearnedFormulaPosition(TreasureFormula(0,9),10,0u)==0);
+    static_assert(LearnedFormulaPosition(TreasureFormula(0,9),10,1023u)==FormulasPerProfession);
+    static_assert(LearnedFamilyCount(0,1,0u)==210);
+    static_assert(LearnedFamilyCount(6,10,0u)==FormulasPerProfession-TreasureSources);
+    static_assert(LearnedFamilyCount(6,10,1023u)==FormulasPerProfession);
     static_assert(LearnedTreasureCount(10,1023u)==70);
     static_assert(LearnedTreasureCount(1,0u)==0);
     // Exact bounded ordinary-recipe search. Each mixed-radix box is clipped
@@ -381,6 +531,15 @@ namespace MoonfallOceanCrafting
         int Bait=0;
         int CookingCrafts=0,AlchemyCrafts=0,SmithingCrafts=0;
         int Provisions=0;
+        // Use the same counter limits for real crafts and supply advice.
+        bool CanRecordCrafts(int Recipe,int Count)const{
+            if(!ValidRecipe(Recipe)||Count<1||Count>MaxBatchCrafts)return false;
+            if(TonicYield(Recipe)>0)return AlchemyCrafts>=0&&AlchemyCrafts<=MaxCraftCount-Count;
+            if(ArmorPiece(Recipe)>=0||TackleRecipe(Recipe))return SmithingCrafts>=0&&SmithingCrafts<=MaxCraftCount-Count;
+            if(MealYield(Recipe)>0)return CookingCrafts>=0&&CookingCrafts<=MaxCraftCount-Count&&
+                Provisions>=0&&Provisions<=ProvisionCapacity&&Provisions<=MaxMealYield*CookingCrafts;
+            return true;
+        }
         int FieldCharges[3]{};
         int FieldStock(int Type)const{return Type>=0&&Type<3?FieldCharges[Type]:0;}
         int AvailableFieldKit(int Material)const{
@@ -483,7 +642,7 @@ namespace MoonfallOceanCrafting
         bool Craft(int Recipe,const MoonfallOceanGathering::FCollection& C,
                    MoonfallAquaticRewards::FSessionGear& Gear) {
             const unsigned Mask=MaterialMask(Recipe);
-            if(!Mask||AvailableMaterials(C)<0) return false;
+            if(!Mask||AvailableMaterials(C)<0||!CanRecordCrafts(Recipe,1)) return false;
             for(int I=0;I<4;++I) if((Mask&(1u<<I))&&(!HasMaterial(I,C)||RemainingMaterial(I,C)<MaterialCost(Recipe,I))) return false;
             int FishId=-1;
             if(NeedsFish(Recipe)) {
@@ -524,8 +683,22 @@ namespace MoonfallOceanCrafting
             return true;
         }
     };
+    // Commit landed stock, trophy records and bait together. The caller
+    // commits staged school depletion only after this succeeds.
+    inline bool LandFish(FWorkshop& Workshop,MoonfallOceanGathering::FCollection& Collection,
+        int Event,int Roll,int Preferred,bool Trophy,int Legendary,bool ConsumeBait){
+        if(Workshop.Bait<0||Workshop.Bait>BaitCapacity||Workshop.RemainingFish(Collection)<0)return false;
+        auto NextWorkshop=Workshop;
+        auto NextCollection=Collection;
+        if(!NextCollection.Catch(Event,Roll,Preferred,Trophy,Legendary))return false;
+        if(ConsumeBait&&!NextWorkshop.UseBait())return false;
+        Workshop=NextWorkshop;
+        Collection=NextCollection;
+        return true;
+    }
     struct FQuote {
         bool Valid=false,RankLocked=false,HuntLocked=false,MissingFish=false,MissingGear=false,MaxRarity=false,OutputFull=false,DiscoveryLocked=false;
+        bool TrainingUnavailable=false;
         unsigned MissingMaterials=0;
         int Recipe=-1,Rank=1,Required=1,Available=0,OutputPerCraft=0;
         bool Ready()const{return Valid&&Available>0;}
@@ -840,6 +1013,7 @@ namespace MoonfallOceanCrafting
         if(!Mask||Rank<1||Rank>10||W.AvailableMaterials(C)<0
            ||(NeedsFish(Recipe)&&W.RemainingFish(C)<0))return Q;
         Q.Valid=true;Q.Recipe=Recipe;Q.Rank=Rank;
+        Q.TrainingUnavailable=!W.CanRecordCrafts(Recipe,1);
         const int Piece=ArmorPiece(Recipe),Rarity=Piece>=0?Gear.Rarity(Piece):-1;
         Q.Required=RequiredRank(Recipe,Rarity);Q.RankLocked=Rank<Q.Required;
         Q.DiscoveryLocked=!FormulaKnown(Recipe,Discoveries);
@@ -937,13 +1111,14 @@ namespace MoonfallOceanCrafting
         const auto Consider=[&](int R){
             if(!Generated(R)||!FormulaKnown(R,Discoveries)||FormulaRank(R)>Rank)return;
             const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
-            if(!Q.Valid||Q.Ready()||Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked||Q.OutputFull)return;
+            if(!Q.Valid||Q.Ready()||Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked||Q.OutputFull||Q.TrainingUnavailable)return;
             for(int I=0;I<SeenCount;++I)if(Seen[I]==R)return;
             if(SeenCount>=10*MaxBatchCrafts+TreasureSources)return;
             Seen[SeenCount++]=R;
             const int Limit=Training?EmptyStorageBatchLimit(R):1;
             for(int Quantity=1;Quantity<=Limit;++Quantity){
                 if(Training&&Quantity>TrainingTarget)break;
+                if(!W.CanRecordCrafts(R,Quantity))break;
                 if(BatchRecipe(R)&&MissingBatchSpace(W,R,Quantity,Gear)!=0)break;
                 const auto Need=BatchRequirements(W,R,Quantity,C);
                 if(!Need.Valid||Need.FishMissing>FishSupply)break;

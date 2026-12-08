@@ -178,19 +178,25 @@ public:
   if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!Gathering.CanCatch()||SchoolId<-1||SchoolId>=MoonfallFishing::SchoolCount) return false;
   const int32 Event=GetOceanActivity();
   if(Event<0||Event>2)return false;
-  const bool bSchool=SchoolId>=0 && Schools[SchoolBank(Province)].Take(SchoolId,GetWorld()->GetTimeSeconds(),GetFishingSchoolRecovery());
-  const bool bBait=Workshop.Bait>0 && Workshop.Bait<=MoonfallOceanCrafting::BaitCapacity;
+  const double Now=GetWorld()->GetTimeSeconds();
+  if(!FMath::IsFinite(Now)||Now<0.0||Province<-1||Province>=MoonfallNorth::ZoneCount)return false;
+  const int32 Bank=SchoolBank(Province);
+  auto NextSchool=Schools[Bank];
+  const bool bSchool=SchoolId>=0&&NextSchool.Take(SchoolId,Now,GetFishingSchoolRecovery());
+  const bool bBait=Workshop.Bait>0&&Workshop.Bait<=MoonfallOceanCrafting::BaitCapacity;
   const int32 Rank=MoonfallFishing::Rank(GetEffectiveProfessionActions(0));
   const int32 Bonus=MoonfallRegionalFishing::TrophyBonus(Province,Rank,bSchool)+(bSchool&&Regions.Complete(Province)?2:0);
   const bool bTrophy=FMath::RandRange(0,99)<MoonfallFishing::TrophyChance(GetEffectiveProfessionActions(0),bSchool,Event,bBait)+Bonus+MoonfallProfessionProgress::TrophyMasteryBonus(Rank);
   const int32 Legendary=bSchool?MoonfallFishing::LegendarySpecies(GetEffectiveProfessionActions(0),SchoolId,Event,FMath::RandRange(0,99),bBait):-1;
   const int32 BeforeCatch=GetProfessionActions(0);
-  const bool bCaught=Gathering.Catch(Event,FMath::RandRange(0,99),bSchool?MoonfallFishing::SchoolSpecies(SchoolId):MoonfallRegionalFishing::Preferred(Province,Rank),bTrophy,Legendary);
-  if(bCaught&&bBait){
-   const int32 SmithRank=GetProfessionRank(5);
-   if(GetBaitPreservationPercent()==0||!MoonfallProfessionProgress::PreserveBait(SmithRank,FMath::RandRange(0,99)))Workshop.UseBait();
-  }
+  const int32 CatchRoll=FMath::RandRange(0,99);
+  const bool bConsumeBait=bBait&&(GetBaitPreservationPercent()==0||
+   !MoonfallProfessionProgress::PreserveBait(GetProfessionRank(5),FMath::RandRange(0,99)));
+  const bool bCaught=MoonfallOceanCrafting::LandFish(Workshop,Gathering,Event,CatchRoll,
+   bSchool?MoonfallFishing::SchoolSpecies(SchoolId):MoonfallRegionalFishing::Preferred(Province,Rank),
+   bTrophy,Legendary,bConsumeBait);
   if(bCaught){
+   if(bSchool)Schools[Bank]=NextSchool;
    Regions.Fish(Province);
    const FString Notice=GatheringAdvancement(0,BeforeCatch);
    if(!Notice.IsEmpty()){LastGatheringAdvancement=Notice;LastGatheringAdvancementAt=GetWorld()->GetTimeSeconds();}
@@ -275,6 +281,7 @@ public:
   const int NewRank=MoonfallProfessionProgress::RecipeRankLimit(MoonfallProfessionProgress::CountBits(After));
   LastRecipeDiscoveryRank=NewRank>OldRank?NewRank:0;
   LastRecipeDiscoveryCount=0;
+  LastOrdinaryRecipeGain=MoonfallOceanCrafting::OrdinaryCatalogGain(OldRank,NewRank);
   LastDiscoveryProfessionRankGains=0;
   LastDiscoveryAdvancedTracks=0;
   LastDiscoveryMasteries=0;
@@ -299,7 +306,7 @@ public:
     MoonfallProfessionProgress::RecipeRankLimit(GetDiscoveredProfessionRecipes()),GetFormulaDiscoveryMask()):0u;
  }
  unsigned LastLearnedTreasure[MoonfallOceanCrafting::FamilyCount]{};
- int32 LastRecipeDiscoveryRank=0,LastRecipeDiscoveryCount=0;
+ int32 LastRecipeDiscoveryRank=0,LastRecipeDiscoveryCount=0,LastOrdinaryRecipeGain=0;
  int32 LastDiscoveryProfessionRankGains=0,LastDiscoveryAdvancedTracks=0,LastDiscoveryMasteries=0;
  float LastRecipeDiscoveryAt=-1000.f;
  FString GetFormulaDiscoveryLabel(int32 Recipe) const {
@@ -528,6 +535,7 @@ public:
   if(Q.HuntLocked)return TEXT("Requires veteran hunt rank");
   if(Q.MissingGear)return TEXT("Recover Tidebound gear first");
   if(Q.MaxRarity)return TEXT("Maximum rarity reached");
+  if(Q.TrainingUnavailable)return TEXT("Profession counter limit or invalid stock");
   if(Q.MissingMaterials||Q.MissingFish){
    const TCHAR* Names[]={TEXT("kelp"),TEXT("pearls"),TEXT("coral"),TEXT("salt")};
    FString Need=TEXT("Need:");
@@ -543,6 +551,7 @@ public:
   using namespace MoonfallOceanCrafting;
   if(Q.Recipe!=Recipe||!Q.Valid||!BatchRecipe(Recipe)||Count<1||Count>MaxBatchCrafts)return TEXT("Invalid batch");
   if(Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked)return GetOceanRecipeBlocker(Recipe,Q);
+  if(!Workshop.CanRecordCrafts(Recipe,Count))return TEXT("Profession counter limit or invalid stock");
   const int Limit=EmptyStorageBatchLimit(Recipe);
   if(Count>Limit)return FString::Printf(TEXT("Max x%d even with empty storage"),Limit);
   const auto Need=GetOceanBatchRequirements(Recipe,Count);

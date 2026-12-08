@@ -11973,7 +11973,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
     }
    }
    else if(Choice==6){
-    const int32 Next=BrowseNextLearnedTier(OceanGeneratedRecipe,LearnedRank,DiscoveryMask);
+    const int32 Next=BrowseTierPosition(OceanGeneratedRecipe,LearnedRank,DiscoveryMask);
     if(Next<0){
      ResidentFeedbackMessage=TEXT("No other learned recipe rank for this profession.");
      ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;
@@ -11981,8 +11981,9 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
     OceanGeneratedRecipe=Next;
    }
    else if(Choice==7){
-    const int32 Next=BrowseProfession(OceanGeneratedRecipe);
-    OceanGeneratedRecipe=Learned(Next)?Next:FormulaId(FormulaFamily(Next),0);
+    const int32 Next=BrowseLearnedProfession(OceanGeneratedRecipe,LearnedRank,DiscoveryMask);
+    if(Next<0||!Learned(Next))return false;
+    OceanGeneratedRecipe=Next;
    }
    else if(Choice==8)OceanRecipePage=-1;
    else return false;
