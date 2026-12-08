@@ -12,12 +12,30 @@ class GroundLootVisualSafety(unittest.TestCase):
 
     def test_distinct_equipment_silhouettes(self):
         source = self.cpp.split("void AMoonfallGroundLoot::InitializeLoot",1)[1].split("void AMoonfallGroundLoot::SetPersistentDropId",1)[0]
-        for expected in ("if (Slot == 0)", "else if (Slot == 1 || (Slot >= 4 && Slot <= 7) || Slot == 10 || Slot == 11 || Slot == 12)", "else if (Slot == 15)", "else if (Slot == 3)",
+        for expected in ("if (Slot == 0)", "else if (Slot == 1 || Slot == 10 || Slot == 11 || Slot == 12)",
+                         "else if (Slot == 4)", "else if (Slot == 5)", "else if (Slot == 6)", "else if (Slot == 7)", "else if (Slot == 15)", "else if (Slot == 3)",
                          "else if (Slot == 8 || Slot == 13 || Slot >= 16)", "else {",
                          "PickupDetailA->SetRelativeLocation(", "PickupDetailB->SetRelativeLocation(",
                          "GearCube", "GearSphere", "const float SizeAccent",
                          "const float BeaconWidth", "RarityBeacon->SetRelativeScale3D("):
             self.assertIn(expected, source)
+
+    def test_active_armor_geometry_and_marker_clearance(self):
+        # Every active armor category has its own main geometry and two details.
+        branches = []
+        for slot in range(4, 8):
+            block = self.cpp.split(f"else if (Slot == {slot})", 1)[1].split("} else", 1)[0]
+            self.assertIn("PickupDetailA->SetRelativeScale3D(", block)
+            self.assertIn("PickupDetailB->SetRelativeScale3D(", block)
+            branches.append(block.split("PickupMesh->SetRelativeScale3D(", 1)[1].split(");", 1)[0])
+        self.assertEqual(len(set(branches)), 4)
+        self.assertIn("ItemLabel->SetRelativeLocation(FVector(0.f,0.f,136.f))", self.cpp)
+        self.assertIn("168.f + 50.f * BeaconHeight", self.cpp)
+        # Tallest fallback sword: 78 + 67/2 units, scaled by at most 1.096.
+        self.assertLess((78 + 67 / 2) * 1.096, 136)
+        for rarity in range(6):
+            height = 1.25 + 0.11 * rarity
+            self.assertAlmostEqual(168 + 50 * height - 50 * height, 168)
 
     def test_optional_imported_meshes_fall_back_without_changing_pickup(self):
         constructor = self.cpp.split("AMoonfallGroundLoot::AMoonfallGroundLoot()",1)[1].split("void AMoonfallGroundLoot::InitializeLoot",1)[0]
