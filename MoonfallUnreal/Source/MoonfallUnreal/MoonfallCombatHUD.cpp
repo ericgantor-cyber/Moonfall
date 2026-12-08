@@ -5024,7 +5024,7 @@ void AMoonfallCombatHUD::DrawHUD()
   // window. Never displace an active attack warning or add another HUD panel.
   if(bDivine&&HudViewport.Width>=760.f&&FMath::IsFinite(WarningRemaining)
       &&WarningRemaining<=0.f&&Boss->IsDivinePhaseTransition(WorldTime)){
-   const FText Recognition=Boss->GetDivinePhaseRecognitionLine();
+   const FText Recognition=Boss->GetDivinePhaseLoreForHero(Hero);
    if(!Recognition.IsEmpty())
     HudText(Recognition.ToString(),FLinearColor(0.95f,0.91f,0.84f),
         X+6.f,Y+55.f,nullptr,0.84f);
