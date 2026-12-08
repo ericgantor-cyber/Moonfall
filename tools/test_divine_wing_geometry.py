@@ -142,6 +142,20 @@ class DivineAssetPreflightTests(unittest.TestCase):
         self.assertFalse(gods["Dom"]["forms"][4]["wing_glow_prerequisites"])
         self.assertEqual(sum(x["ready_count"] for x in gods.values()), 59)
 
+    def test_material_catalog_order_does_not_change_native_phases(self):
+        p = self.preflight
+        aura = p.load_generator("create_divine_aura_previews")
+        flame = p.load_generator("create_divine_flame_previews")
+        aura.PROFILES = tuple(reversed(aura.PROFILES))
+        p.validate_catalog(wing, aura, flame)
+        paths = [path for path, _ in p.catalog()]
+        nyra = p.summarize_gods({"ready": paths, "missing": [], "invalid": []})["Nyra"]
+        self.assertEqual(nyra["forms"][3]["name"], "NyraEclipse")
+        self.assertEqual(nyra["forms"][4]["name"], "NyraEternal")
+        aura.PROFILES = aura.PROFILES[:-1] + aura.PROFILES[:1]
+        with self.assertRaises(RuntimeError):
+            p.validate_catalog(wing, aura, flame)
+
     def test_per_god_report_rejects_duplicate_or_unknown_status(self):
         p = self.preflight
         paths = [path for path, _ in p.catalog()]
