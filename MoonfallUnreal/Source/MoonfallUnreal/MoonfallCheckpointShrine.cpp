@@ -2,6 +2,8 @@
 #include "MoonfallHeroPawn.h"
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Misc/GuardValue.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -211,8 +213,11 @@ void AMoonfallCheckpointShrine::CheckHeroAtSpawn(AMoonfallHeroPawn* Hero)
 
 void AMoonfallCheckpointShrine::TryDiscoverOrQueueRetry(AMoonfallHeroPawn* Hero)
 {
+ if(bResolvingDiscovery)return;
+ TGuardValue<bool> DiscoveryGuard(bResolvingDiscovery,true);
  if (!GetWorld() || IsActorBeingDestroyed() || !IsValid(Hero)
-     || Hero->IsActorBeingDestroyed() || ShrineId.IsNone() || Hero->GetWorld() != GetWorld()) return;
+     || Hero->IsActorBeingDestroyed() || ShrineId.IsNone() || Hero->GetWorld() != GetWorld()
+     || !HasAuthority() || !Hero->HasAuthority() || UGameplayStatics::GetPlayerPawn(this,0)!=Hero) return;
  if (!FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()) return;
  if (Hero->HasDiscoveredShrine(ShrineId))
@@ -242,6 +247,10 @@ void AMoonfallCheckpointShrine::TryDiscoverOrQueueRetry(AMoonfallHeroPawn* Hero)
  if (!FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f || Location.ContainsNaN()
      || GetActorLocation().ContainsNaN()
      || FVector::DistSquared(Location, GetActorLocation()) > FMath::Square(220.f)) return;
+ if (PendingDiscoveryHero.Get()!=Hero) {
+  GetWorldTimerManager().ClearTimer(DiscoveryRetryTimer);
+  PendingDiscoveryHero.Reset();
+ }
  if (!GetWorldTimerManager().IsTimerActive(DiscoveryRetryTimer))
  {
   DiscoveryRetryAttempts = 0;
@@ -256,6 +265,7 @@ void AMoonfallCheckpointShrine::RetryPendingDiscovery()
  AMoonfallHeroPawn* Hero = PendingDiscoveryHero.Get();
  if (!GetWorld() || IsActorBeingDestroyed()) return;
  if (!IsValid(Hero) || Hero->IsActorBeingDestroyed() || ShrineId.IsNone() || Hero->GetWorld() != GetWorld()
+     || !HasAuthority() || !Hero->HasAuthority() || UGameplayStatics::GetPlayerPawn(this,0)!=Hero
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()
      || FVector::DistSquared(Hero->GetActorLocation(), GetActorLocation()) > FMath::Square(220.f)
@@ -283,7 +293,10 @@ void AMoonfallCheckpointShrine::OnDiscoveryOverlap(
  UPrimitiveComponent* OtherComp, int32 OtherBodyIndex,
  bool bFromSweep, const FHitResult& SweepResult)
 {
- TryDiscoverOrQueueRetry(Cast<AMoonfallHeroPawn>(OtherActor));
+ auto* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
+ // Secondary mesh/weapon overlaps are not separate player visits.
+ if(!IsValid(Hero)||OtherComp!=Hero->GetCapsuleComponent())return;
+ TryDiscoverOrQueueRetry(Hero);
 }
 
 void AMoonfallCheckpointShrine::OnDiscoveryEndOverlap(
@@ -292,6 +305,8 @@ void AMoonfallCheckpointShrine::OnDiscoveryEndOverlap(
 {
  if (OtherActor == PendingDiscoveryHero.Get())
  {
+  auto* Hero=PendingDiscoveryHero.Get();
+  if(!IsValid(Hero)||OtherComp!=Hero->GetCapsuleComponent())return;
   GetWorldTimerManager().ClearTimer(DiscoveryRetryTimer);
   PendingDiscoveryHero.Reset();
  }
