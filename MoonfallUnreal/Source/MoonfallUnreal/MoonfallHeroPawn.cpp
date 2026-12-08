@@ -1865,6 +1865,7 @@ void AMoonfallHeroPawn::RefreshSwimPose()
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
  if(MasterMenuFocusOwner!=INDEX_NONE){
   int32 W=0,H=0;
   if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
@@ -1879,7 +1880,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
     &&!bEquipmentCraftInProgress&&!bMerchantSaleInProgress&&!bEquipBestInProgress&&!bTalentAllocationInProgress){
   const float Before=MaxHealth;RefreshRuneHealthCapacity();
   if(Before!=MaxHealth)OnHealthChanged(Health,MaxHealth);
-  if(IsActorBeingDestroyed())return;
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
  }
  if(auto* Pointer=BackpackPointerOwner.Get()){
   int32 PointerW=0,PointerH=0;
@@ -1897,6 +1898,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   {
    NextEquipmentVisualRefreshAt = VisualNow + 0.25;
    RefreshEquipmentVisuals();
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   }
  }
  if(InventorySearchOverlay.IsValid()&&(!CanOpenInventorySearch()||InventorySearchController.Get()!=Controller))CloseInventorySearch();
@@ -2262,6 +2264,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   if (SwordBuffer.Consume(CombatNow, NextMeleeAttackAt, bCanDispatchBufferedMelee))
    MeleeAttack();
  }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
  // Keep one save slot forever; only alive characters overwrite the checkpoint.
  if (Health > 0.f) {
   RevealAtlasAtWorldLocation();
@@ -2284,11 +2287,14 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  } else {
   // Give players unlimited time to select equipment while defeated.
   if (!bInventoryOpen) {
-   DefeatElapsedSeconds += SafeTimerDelta;
+   if(!FMath::IsFinite(DefeatElapsedSeconds)||DefeatElapsedSeconds<0.f)DefeatElapsedSeconds=0.f;
+   DefeatElapsedSeconds=FMath::Min(3.f,DefeatElapsedSeconds+SafeTimerDelta);
    if (DefeatElapsedSeconds >= 3.f) RespawnAtCheckpoint();
   }
  }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
  UpdateNativeFinisher(DeltaSeconds);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
  // Expire the visible combo stage even if the player stops attacking.
  // Also discard defeated or destroyed targets to avoid a stale combo HUD.
  if (HitComboStage > 0 && GetWorld()) {
