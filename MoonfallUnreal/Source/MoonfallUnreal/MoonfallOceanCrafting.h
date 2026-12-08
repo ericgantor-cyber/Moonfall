@@ -137,47 +137,72 @@ namespace MoonfallOceanCrafting
     }
     static_assert(LearnedTreasureCount(10,1023u)==70);
     static_assert(LearnedTreasureCount(1,0u)==0);
-    // Five bounded candidate boxes; choose the cheapest available vector at a rank.
+    // Exact bounded ordinary-recipe search. Each mixed-radix box is clipped
+    // to the published catalog (and excludes the discovery-only treasure tail).
+    // Partition its valid ordinal prefix into at most five rectangular ranges,
+    // then minimize missing ingredients, total cost and stable recipe ID.
+    // No catalog scan, heap allocation or hidden treasure recipe selection.
     constexpr int AffordableRankFormula(int Family,int Rank,const int (&Stock)[4],const int* Owned=nullptr){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return -1;
+        for(int I=0;I<4;++I)
+            if(Stock[I]<0||(Owned&&(Owned[I]<0||Owned[I]>Stock[I])))return -1;
         const int Radix=LegacyRadix(Family),Mandatory=MandatoryMaterial(Family);
         const int Required=Rank==1?1:8*(Rank-1);
+        const int MaxCost=Rank==10?4*(ExpandedRadix-1)+1:Rank*8-1;
         int Best=-1,BestCost=1000,BestMissing=1000,Offset=0;
         for(int Box=-1;Box<4;++Box){
-            const int Minimum=1+(Box>=0?Radix:0);
-            const int Target=Minimum>Required?Minimum:Required;
-            const int ActualRank=Target>=72?10:1+Target/8;
-            int Left=Target-Minimum,Variant=0,Place=1;
-            int Base[4]{},Cap[4]{},Digits[4]{};
-            bool Fits=ActualRank==Rank;
+            const int Size=Box<0?LegacyFamilyCount(Family):BoxSize(Radix,Box);
+            const int Start=Offset;
+            Offset+=Size;
+            const int Remaining=FormulasPerProfession-TreasureSources-Start;
+            if(Remaining<=0)break;
+            const int Limit=(Size<Remaining?Size:Remaining)-1;
+            int Width[4]{},Base[4]{},MaxDigit[4]{},Rest=Limit;
             for(int I=0;I<4;++I){
+                Width[I]=BoxWidth(Radix,Box,I);
                 Base[I]=int(I==Mandatory)+(I==Box?Radix:0);
-                if(Stock[I]<Base[I]||(Owned&&(Owned[I]<0||Owned[I]>Stock[I]))){Fits=false;break;}
-                const int Width=BoxWidth(Radix,Box,I);
-                Cap[I]=Stock[I]-Base[I]<Width-1?Stock[I]-Base[I]:Width-1;
+                MaxDigit[I]=Rest%Width[I];Rest/=Width[I];
             }
-            // Spend owned stock before adding new gathering requirements.
-            if(Fits&&Owned)for(int I=0;I<4;++I){
-                const int Free=Owned[I]>Base[I]?Owned[I]-Base[I]:0;
-                const int Available=Free<Cap[I]?Free:Cap[I];
-                Digits[I]=Left<Available?Left:Available;
-                Left-=Digits[I];
+            // High digits equal the limit until the first smaller digit.
+            // Pivot -1 represents the single vector exactly at the limit.
+            for(int Pivot=3;Pivot>=-1;--Pivot){
+                int Digits[4]{},Cap[4]{},Minimum=0;
+                bool Fits=true;
+                for(int I=0;I<4;++I){
+                    Digits[I]=I>Pivot?MaxDigit[I]:0;
+                    const int Upper=I>Pivot?MaxDigit[I]:I==Pivot?MaxDigit[I]-1:Width[I]-1;
+                    const int Available=Stock[I]-Base[I];
+                    Cap[I]=Available<Upper?Available:Upper;
+                    if(Cap[I]<Digits[I]){Fits=false;break;}
+                    Minimum+=Base[I]+Digits[I];
+                }
+                if(!Fits)continue;
+                const int Target=Minimum>Required?Minimum:Required;
+                if(Target>MaxCost)continue;
+                int Left=Target-Minimum;
+                if(Owned)for(int I=0;I<4;++I){
+                    const int Free=Owned[I]>Base[I]+Digits[I]?Owned[I]-Base[I]-Digits[I]:0;
+                    const int Space=Cap[I]-Digits[I];
+                    const int Available=Free<Space?Free:Space;
+                    const int Add=Left<Available?Left:Available;
+                    Digits[I]+=Add;Left-=Add;
+                }
+                int Missing=0,Variant=0,Place=1;
+                for(int I=0;I<4;++I){
+                    const int Available=Cap[I]-Digits[I];
+                    const int Add=Left<Available?Left:Available;
+                    Digits[I]+=Add;Left-=Add;
+                    Variant+=Digits[I]*Place;Place*=Width[I];
+                    if(Owned&&Base[I]+Digits[I]>Owned[I])Missing+=Base[I]+Digits[I]-Owned[I];
+                }
+                if(Left!=0)continue;
+                const int Id=FormulaId(Family,Start+Variant);
+                if(Id<0)continue;
+                if(Missing<BestMissing||(Missing==BestMissing&&(Target<BestCost||
+                    (Target==BestCost&&(Best<0||Id<Best))))){
+                    Best=Id;BestCost=Target;BestMissing=Missing;
+                }
             }
-            int Missing=0;
-            if(Fits)for(int I=0;I<4;++I){
-                const int Available=Cap[I]-Digits[I];
-                const int Extra=Left<Available?Left:Available;
-                Digits[I]+=Extra;Left-=Extra;
-                Variant+=Digits[I]*Place;Place*=BoxWidth(Radix,Box,I);
-                if(Owned&&Base[I]+Digits[I]>Owned[I])Missing+=Base[I]+Digits[I]-Owned[I];
-            }
-            const int Ordinal=Box<0?Variant:LegacyFamilyCount(Family)+Offset+Variant;
-            const int Id=FormulaId(Family,Ordinal);
-            if(Fits&&Left==0&&Id>=0&&(Box>=0||Variant<LegacyFamilyCount(Family))
-                &&(Missing<BestMissing||(Missing==BestMissing&&(Target<BestCost||(Target==BestCost&&(Best<0||Id<Best)))))){
-                Best=Id;BestCost=Target;BestMissing=Missing;
-            }
-            if(Box>=0)Offset+=BoxSize(Radix,Box);
         }
         return Best;
     }
