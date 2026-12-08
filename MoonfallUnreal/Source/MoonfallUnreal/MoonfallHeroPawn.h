@@ -151,6 +151,10 @@ struct FMoonfallWeaponMontageSet
  TArray<TObjectPtr<UAnimMontage>> AngleMontages;
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
  TArray<TObjectPtr<UAnimMontage>> FinisherAngleMontages;
+ // Five confirmed execution slots (cross, counter, sweep, spin, overhead).
+ // Unlike angle montages, these only play after a verified defeat.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<UAnimMontage>> ExecutionMontages;
  // Optional: six schools each for left, right and dual casts. Null slots
  // retain the existing hero presentation and never affect combat timing.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
@@ -868,6 +872,7 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat", meta=(ClampMin="60.0", ClampMax="350.0")) float MeleeAttackRange = 225.f;
   UFUNCTION(BlueprintCallable, Category="Moonfall|Finishers") int32 RegisterFinisherKill(bool bShatterKill, bool bBossKill, FVector DefeatedLocation, AMoonfallEnemy* DefeatedEnemy);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnFinisherChain(int32 ChainStep, bool bShatterKill, bool bBossKill);
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnContextualExecution(int32 Style, int32 WeaponStyle, FVector TargetLocation, float PresentationSeconds);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Progression") void AwardExperience(int32 Amount);
  // Read-only preview progression, distinct from the equipment Mastery stat.
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetSkillMasteryXP(int32 SkillIndex) const;
@@ -1327,6 +1332,11 @@ private:
  // Scoped primary contact only: incidental or secondary kills cannot inherit the style.
  TWeakObjectPtr<AMoonfallEnemy> ContextualFinisherTarget;
  int32 ContextualFinisherStyle = 0;
+ int32 ContextualFinisherWeapon = INDEX_NONE;
+ int32 NativeFinisherWeapon = INDEX_NONE;
+ float NativeFinisherDuration = 0.78f;
+ TWeakObjectPtr<UAnimMontage> ActiveExecutionMontage;
+ bool IsFinisherPresentationBlocked() const;
  float LastFinisherKillAt = -100.f;
  float NativeFinisherStartedAt = -100.f;
  FVector NativeFinisherTarget = FVector::ZeroVector;
@@ -1340,12 +1350,16 @@ private:
   FVector Target = FVector::ZeroVector;
   TWeakObjectPtr<AMoonfallEnemy> Enemy;
   int32 Style = 1;
+  int32 ChainStep = 1;
+  int32 WeaponStyle = INDEX_NONE;
+  float RequestedAt = -1.f;
+  FVector RequestedOrigin = FVector::ZeroVector;
   bool bShatter = false;
   bool bBoss = false;
  };
  TArray<FPendingFinisher> PendingFinishers;
  static constexpr int32 MaxPendingFinishers = 8;
- void StartFinisherPresentation(int32 ChainStep, bool bShatterKill, bool bBossKill, const FVector& DefeatedLocation, AMoonfallEnemy* DefeatedEnemy);
+ void StartFinisherPresentation(const FPendingFinisher& Pending);
  UPROPERTY(VisibleAnywhere, Category="Moonfall|Finishers") UStaticMeshComponent* FinisherSlashA = nullptr;
  UPROPERTY(VisibleAnywhere, Category="Moonfall|Finishers") UStaticMeshComponent* FinisherSlashB = nullptr;
  UPROPERTY(VisibleAnywhere, Category="Moonfall|Finishers") UPointLightComponent* FinisherFlash = nullptr;
