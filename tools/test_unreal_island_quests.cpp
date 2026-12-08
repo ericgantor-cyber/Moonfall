@@ -2777,6 +2777,36 @@ int main() {
       Offset=MoonfallProfessionUI::Step(Offset,Rows,-1);
      assert(Offset==0);
     }
+    {
+     namespace N=MoonfallNorth;
+     namespace A=MoonfallRegionalAtlas;
+     for(unsigned Mask=0;Mask<512;++Mask)for(int Start=0;Start<N::ZoneCount;++Start){
+      int Distance[N::ZoneCount]{};
+      for(int I=0;I<N::ZoneCount;++I)Distance[I]=100;
+      if(Mask&(1u<<Start))Distance[Start]=0;
+      for(int Pass=0;Pass<N::ZoneCount;++Pass)
+       for(int From=0;From<N::ZoneCount;++From)for(int To=0;To<N::ZoneCount;++To)
+        if((Mask&(1u<<From))&&(Mask&(1u<<To))&&N::Linked(From,To)&&Distance[From]+1<Distance[To])
+         Distance[To]=Distance[From]+1;
+      for(int Goal=0;Goal<N::ZoneCount;++Goal){
+       const auto R=A::KnownRoute(Start,Goal,Mask);
+       assert(R.Length==(Distance[Goal]==100?0:Distance[Goal]+1));
+       if(R.Length==0)continue;
+       assert(R.Stops[0]==Start&&R.Stops[R.Length-1]==Goal);
+       unsigned Used=0;
+       for(int I=0;I<R.Length;++I){
+        const int P=R.Stops[I];assert(N::ValidZone(P));
+        assert((Mask&(1u<<P))&&!(Used&(1u<<P)));Used|=1u<<P;
+        if(I>0)assert(N::Linked(R.Stops[I-1],P)&&A::RouteEdge(R,R.Stops[I-1],P));
+       }
+      }
+     }
+     assert(A::KnownRoute(-1,0,511).Length==0);
+     assert(A::KnownRoute(0,9,511).Length==0);
+     for(int H=320;H<=650;++H)for(int I=0;I<N::ZoneCount;++I){
+      const auto R=A::Node(I,300,float(H));assert(R.Y+R.H<float(H)-40.f);
+     }
+    }
     assert(MoonfallRegionalAtlas::Node(0,std::numeric_limits<float>::quiet_NaN(),600).W==0);
     return 0;
 }
