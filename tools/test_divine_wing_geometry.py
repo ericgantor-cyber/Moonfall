@@ -110,5 +110,46 @@ class DivineAssetPreflightTests(unittest.TestCase):
         self.assertEqual(len(report["ready"]), 61)
 
 
+    def test_per_god_report_preserves_safe_wing_fallback_and_phase_dependencies(self):
+        p = self.preflight
+        all_paths = [path for path, _ in p.catalog()]
+        report = {"ready": all_paths.copy(), "missing": [], "invalid": []}
+        gods = p.summarize_gods(report)
+        self.assertEqual(set(gods), {"Z", "Nyra", "Morvella", "Dom"})
+        for detail in gods.values():
+            self.assertEqual(detail["ready_count"], 16)
+            self.assertEqual(detail["wing_mode"], "split")
+            self.assertTrue(detail["feather_prerequisites"])
+            self.assertTrue(detail["crown_asset_ready"])
+            self.assertEqual(list(detail["forms"]), [1, 2, 3, 4])
+        missing = [p.ORNAMENTS + "/" + p.WINGS[0] + "_R",
+                   p.ORNAMENTS + "/" + p.CROWNS[1],
+                   p.AURA + "/M_MF_AuraPreview_" + p.FORMS[8]]
+        invalid = [p.ORNAMENTS + "/" + p.WINGS[3],
+                   p.ORNAMENTS + "/" + p.WINGS[3] + "_L"]
+        report = {"ready": [x for x in all_paths if x not in missing + invalid],
+                  "missing": missing, "invalid": invalid}
+        gods = p.summarize_gods(report)
+        self.assertEqual(gods["Z"]["wing_mode"], "bilateral")
+        self.assertFalse(gods["Z"]["feather_prerequisites"])
+        self.assertTrue(gods["Z"]["forms"][1]["wing_glow_prerequisites"])
+        self.assertFalse(gods["Nyra"]["forms"][1]["crown_aura_prerequisites"])
+        self.assertTrue(gods["Nyra"]["forms"][1]["aura_asset_ready"])
+        self.assertFalse(gods["Morvella"]["forms"][1]["wing_glow_prerequisites"])
+        self.assertTrue(gods["Morvella"]["forms"][2]["wing_glow_prerequisites"])
+        self.assertTrue(gods["Morvella"]["forms"][1]["crown_flame_prerequisites"])
+        self.assertEqual(gods["Dom"]["wing_mode"], "unavailable")
+        self.assertFalse(gods["Dom"]["forms"][4]["wing_glow_prerequisites"])
+        self.assertEqual(sum(x["ready_count"] for x in gods.values()), 59)
+
+    def test_per_god_report_rejects_duplicate_or_unknown_status(self):
+        p = self.preflight
+        paths = [path for path, _ in p.catalog()]
+        with self.assertRaises(ValueError):
+            p.summarize_gods({"ready": paths, "missing": paths[:1], "invalid": []})
+        with self.assertRaises(ValueError):
+            p.summarize_gods({"ready": paths[:-1], "missing": ["unknown"], "invalid": []})
+
+
 if __name__ == "__main__":
     unittest.main()
