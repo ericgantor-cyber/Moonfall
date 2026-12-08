@@ -2186,6 +2186,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    AutoLootElapsed = FMath::Fmod(AutoLootElapsed, 0.35f);
    TGuardValue<bool> AutoLootGuard(bAutoLootDispatch,true);
    PickupNearestGroundLoot();
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   }
  } else AutoLootElapsed = 0.f;
  // Only track pointer motion while dragging the inventory scrollbar.
@@ -8039,8 +8040,21 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
       && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()) {
    TArray<AActor*> Chests;
    GetCapsuleComponent()->GetOverlappingActors(Chests, AMoonfallGrottoTreasure::StaticClass());
+   TArray<TWeakObjectPtr<AMoonfallGrottoTreasure>, TInlineAllocator<8>> ChestCandidates;
    for (AActor* Actor : Chests)
-    if (auto* Chest = Cast<AMoonfallGrottoTreasure>(Actor); IsValid(Chest)) Chest->TryClaim(this,!bAutoLootDispatch);
+    if (auto* Chest = Cast<AMoonfallGrottoTreasure>(Actor); IsValid(Chest)) ChestCandidates.Add(Chest);
+   const TWeakObjectPtr<UWorld> ClaimWorld=GetWorld();
+   for (const auto& Candidate : ChestCandidates) {
+    if (!IsValid(this)||IsActorBeingDestroyed()||!ClaimWorld.IsValid()||GetWorld()!=ClaimWorld.Get()
+        ||!HasAuthority()||!bPersistentSaveWritesBlocked||!FMath::IsFinite(Health)||Health<=0.f
+        ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||FocusedResident.IsValid()
+        ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen
+        ||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
+        ||bCharacterProfessionsPageOpen||bSpellBookOpen||bQuestLogOpen
+        ||(bAutoLootDispatch&&!bWaterSwimming)) break;
+    if (auto* Chest=Candidate.Get(); IsValid(Chest)&&!Chest->IsActorBeingDestroyed())
+     Chest->TryClaim(this,!bAutoLootDispatch);
+   }
   }
   return;
  }
@@ -8084,6 +8098,10 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
  for (const FPickupCandidate& Candidate : NearbyLoot) {
   if (!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=PickupWorld
       ||!GetWorld()||GetWorld()->IsPaused()||!FMath::IsFinite(Health)||Health<=0.f
+      ||!HasAuthority()||bPersistentSaveWritesBlocked||bWorldProgressSaveInProgress||bWorldProgressLoadInProgress
+      ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()
+      ||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
+      ||bCharacterProfessionsPageOpen||bSpellBookOpen||bQuestLogOpen
       ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!HasBagRoom())break;
   // Rejected or blocked loot stays in the world; auto-equip is never triggered.
   if (AMoonfallGroundLoot* Loot=Candidate.Loot.Get();IsValid(Loot)) Loot->TryCollect();
