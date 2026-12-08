@@ -120,6 +120,21 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertIn("CandidateImprovement(ItemCode,",body)
         hud = (SOURCE.parent / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         self.assertIn("PickupAge<=6.f",hud)
-        self.assertIn("Collected: %s %s T%d%s",hud)
+        self.assertIn("Collected: %s %s%s T%d%s",hud)
+
+    def test_loot_notice_preserves_item_identity_and_validates_latest_gear(self):
+        hud = (SOURCE.parent / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        start = hud.index("const TCHAR* LootTraits[]")
+        notice = hud[start:hud.index('if (!bCompactScreen) HudText(TEXT("ESC', start)]
+        for token in ("EncodeFullItem(", "Hero->LastLootSlot,Hero->LastLootAffix,Hero->LastLootRarity,Hero->LastLootTier",
+                      "LatestGear.IsValid()", "LatestGear.Slot<MoonfallEquipmentLayout::ActiveSlotCount",
+                      "LootTraits[Collected.Trait]", "LootTraits[LatestGear.Trait]",
+                      "Potential upgrade", "Latest gear: %s %s%s T%d",
+                      "Pickup+=FString::Printf", "Recipe #%d"):
+            self.assertIn(token, notice)
+        self.assertLess(notice.index("Collected: %s %s%s T%d%s"), notice.index("Pickup+=FString::Printf"))
+        self.assertNotIn("Last drop:", notice)
+        self.assertNotIn("Upgrade +%d", notice)
+        self.assertNotIn("Hero->InventoryItemCodes.Num() > 0", notice)
 if __name__ == "__main__":
     unittest.main()
