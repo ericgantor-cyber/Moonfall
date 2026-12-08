@@ -4368,6 +4368,26 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Epoch!=ExecutionPresentationEpoch", start)
         self.assertIn("Epoch==ExecutionPresentationEpoch", start)
 
+    def test_execution_audio_is_one_shot_and_optional(self):
+        cue = self.hero_cpp.split("void AMoonfallHeroPawn::PlayExecutionImpactCue()", 1)[1].split(
+            "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
+        update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split(
+            "AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner", 1)[0]
+        self.assertLess(cue.index("bExecutionImpactPlayed=true;"), cue.index("UGameplayStatics::PlaySoundAtLocation"))
+        self.assertIn("if(bExecutionImpactPlayed)return;", cue)
+        self.assertIn("GetNetMode()==NM_DedicatedServer", cue)
+        self.assertIn("FinisherImpactVolume<=0.f", cue)
+        self.assertIn("BossFinisherImpactSound.Get()", cue)
+        self.assertIn("ShatterFinisherImpactSound.Get()", cue)
+        self.assertIn("Set->ExecutionImpactSounds.IsValidIndex(Slot)", cue)
+        self.assertIn("FinisherImpactSounds.IsValidIndex(Slot)", cue)
+        self.assertIn("if(IsValid(Sound))", cue)
+        self.assertIn("ExecutionSoundPitch(NativeFinisherWeapon,bNativeFinisherBoss)", cue)
+        self.assertIn("ExecutionCueDue(Age,Duration,AudioMotion.Impact,bExecutionImpactPlayed)", update)
+        self.assertLess(update.index("PlayExecutionImpactCue();"), update.index("Age>=Duration||bReduceMotion"))
+        self.assertIn("bExecutionImpactPlayed=true;", update)
+        self.assertIn("bExecutionImpactPlayed=false;", self.hero_cpp)
+
     def test_execution_impact_clock_is_shared(self):
         start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
