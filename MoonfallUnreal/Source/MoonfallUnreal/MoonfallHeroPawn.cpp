@@ -4213,10 +4213,10 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||FeedbackWorld->IsPaused()
      ||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||bReduceMotion)return;
  if(const auto* Effect=EnemyImpactEffects.Find(Outcome);Effect&&IsValid(Effect->Get()))
-  TryPlayBoundedSpellFX(Effect->Get(),Point,1.f);
+  TryPlayBoundedSpellFX(Effect->Get(),Point,1.f,!bImportant);
 }
 
-bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier)
+bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier,bool bAmbientContact)
 {
  if(!IsValid(System)||!bEnableAuthoredSpellVFX||bReduceMotion||IsActorBeingDestroyed()
      ||bClearingSpellFX||bSpawningSpellFX||!GetWorld()||GetNetMode()==NM_DedicatedServer||Point.ContainsNaN()
@@ -4232,6 +4232,10 @@ bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVect
  const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
  const auto Profile=MoonfallImpactFeedback::SpellFXProfile(Settings?Settings->GetVisualEffectQuality():2);
  if (ActiveSpellImpactFX.Num()>=Profile.MaxActive) return false;
+ int32 AmbientCount=0;
+ for(const auto& Entry:ActiveSpellImpactFX)
+  if(Entry.bAmbientContact)++AmbientCount;
+ if(!MoonfallImpactFeedback::AllowSharedImpactFX(Profile,ActiveSpellImpactFX.Num(),AmbientCount,bAmbientContact))return false;
  UNiagaraComponent* FX=UNiagaraFunctionLibrary::SpawnSystemAtLocation(
      this,System,Point,FRotator::ZeroRotator,FVector(FMath::Clamp(Multiplier,0.5f,2.f)),
      true,true,ENCPoolMethod::None,true);
@@ -4246,6 +4250,7 @@ bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVect
  // can be pruned without leaving orphaned timers until their deadline.
  FActiveSpellFX Entry;
  Entry.Component=FX;
+ Entry.bAmbientContact=bAmbientContact;
  const TWeakObjectPtr<UNiagaraComponent> WeakFX(FX);
  GetWorld()->GetTimerManager().SetTimer(Entry.Cleanup,FTimerDelegate::CreateLambda([WeakFX](){
   if (UNiagaraComponent* Component=WeakFX.Get()) Component->DestroyComponent();
