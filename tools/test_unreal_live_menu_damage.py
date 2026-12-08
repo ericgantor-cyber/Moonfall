@@ -129,7 +129,7 @@ for menu in ("bTalentWebOpen", "bOptionsOpen", "bInventoryOpen",
              "FocusedResident.IsValid()"):
     assert f"Hero->{menu}" not in guard, menu
 # Real attack dispatch remains in the same enemy Tick after the guard.
-assert tick.index("// A corrupt nonfinite windup") < tick.index("Hero->ApplyMoonfallDamageFrom(")
+assert tick.index("// A corrupt nonfinite windup") < tick.index("Hero->ApplyMoonfallDamageFromMeasured(")
 assert "CancelDivineSignature();" in guard
 assert "WindupEndsAt = -1.f;" in guard
 
