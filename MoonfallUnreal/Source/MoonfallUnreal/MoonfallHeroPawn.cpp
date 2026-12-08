@@ -7206,6 +7206,7 @@ void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pendin
  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction,true);
  const uint32 Epoch=++ExecutionPresentationEpoch;
  AMoonfallEnemy* DefeatedEnemy=Pending.Enemy.Get();
+ if(IsValid(DefeatedEnemy)) DefeatedEnemy->SetFinisherDefeatWeapon(Pending.WeaponStyle);
  if(IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Pending.Style);
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||IsFinisherPresentationBlocked())return;
  NativeFinisherStartedAt=GetWorld()->GetTimeSeconds();
@@ -7375,10 +7376,11 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
    SlashRotation + FRotator(Style == 3 ? -55.f : 48.f, 0.f, 0.f));
  FinisherSlashB->SetWorldScale3D(FVector(BladeLength * 0.65f * Envelope, 0.045f, 0.023f));
  FinisherSlashB->SetHiddenInGame(bReduceMotion || Style == 2);
- FinisherFlash->SetWorldLocation(Center);
+ // Center the impact light on the defeated target, not the traveling blade trail.
+ FinisherFlash->SetWorldLocation(NativeFinisherTarget+FVector::UpVector*65.f);
  FinisherFlash->SetLightColor(bNativeFinisherShatter ? FLinearColor(1.f, 0.25f, 0.8f)
    : FLinearColor(0.2f, 0.78f, 1.f));
- const float Contact=FMath::Max(0.f,1.f-FMath::Abs(T-Motion.Impact)/0.20f);
+ const float Contact=MoonfallOmniattack::ExecutionContact(Age,Motion.Duration*Motion.Impact,Motion.Duration*0.20f);
  FinisherFlash->SetIntensity((bNativeFinisherBoss?2600.f:1800.f)*Contact);
  FinisherFlash->SetVisibility(true);
 }
