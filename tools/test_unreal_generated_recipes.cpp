@@ -189,6 +189,47 @@ int main(){
   // Fishing supply recommendations respect explored banks and live cooldowns.
   {
    MoonfallFishing::FSchoolStock SupplyBanks[10]{};
+   const auto Multi=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,(1u<<3)|(1u<<4),40,4,1u|(1u<<4));
+   assert(Multi.Count==2&&Multi.Ready==40&&Multi.ExtraStops==0);
+   assert(Multi.Provinces[0]==-1&&Multi.Provinces[1]==3);
+   const auto Partial=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,0u,40,3,1u<<4);
+   assert(Partial.Count==1&&Partial.Ready==32&&Partial.ExtraStops==1);
+   const auto Shared=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,1u<<3,32,3,1u);
+   assert(Shared.Count==1&&Shared.Provinces[0]==-1&&Shared.ExtraStops==0);
+   const auto All=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,511u,321,3,1u);
+   assert(All.Count==10&&All.Ready==320&&All.ExtraStops==9);
+   const auto PreferredStop=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,511u,5,3,0u);
+   assert(PreferredStop.Count==1&&PreferredStop.Provinces[0]==3);
+   // Independent exhaustive objective check over four discovered banks.
+   for(unsigned Pattern=0;Pattern<256;++Pattern){
+    MoonfallFishing::FSchoolStock Banks[10]{};
+    int Stock[4]{};
+    for(int Slot=0;Slot<4;++Slot){
+     for(int I=0;I<MoonfallFishing::SchoolCount;++I){Banks[Slot].Used[I]=4;Banks[Slot].RecoverAt[I]=50;}
+     Stock[Slot]=int((Pattern>>(2*Slot))&3u);
+     Banks[Slot].Used[0]=4-Stock[Slot];
+    }
+    for(unsigned Route=0;Route<16;++Route)for(int Need=1;Need<=12;++Need){
+     int BestReady=-1,BestExtra=5,BestCount=5;
+     for(unsigned Mask=0;Mask<16;++Mask){
+      int Ready=0,Extra=0,Count=0;
+      for(int Slot=0;Slot<4;++Slot)if(Mask&(1u<<Slot)){Ready+=Stock[Slot];++Count;Extra+=int(!(Route&(1u<<Slot)));}
+      Ready=std::min(Ready,Need);
+      if(Ready>BestReady||(Ready==BestReady&&(Extra<BestExtra||(Extra==BestExtra&&Count<BestCount)))){
+       BestReady=Ready;BestExtra=Extra;BestCount=Count;
+      }
+     }
+     const auto P=MoonfallFishing::PlanFishingItinerary(Banks,0,7u,Need,2,Route);
+     assert(P.Ready==BestReady&&P.ExtraStops==BestExtra&&P.Count==BestCount);
+     int Sum=0;unsigned Seen=0;
+     for(int I=0;I<P.Count;++I){
+      const int Slot=P.Provinces[I]+1;
+      assert(Slot>=0&&Slot<4&&!(Seen&(1u<<Slot))&&P.Units[I]>0&&P.Units[I]<=Stock[Slot]);
+      Seen|=1u<<Slot;Sum+=P.Units[I];
+     }
+     assert(Sum==P.Ready);
+    }
+   }
    const auto Preferred=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2,3);
    assert(Preferred.Province==3&&Preferred.Ready==32);
    assert(MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,0u,2,3).Province==-1);
@@ -196,6 +237,23 @@ int main(){
     SupplyBanks[0].Used[I]=MoonfallFishing::SchoolCapacity;SupplyBanks[0].RecoverAt[I]=30;
     SupplyBanks[4].Used[I]=MoonfallFishing::SchoolCapacity;SupplyBanks[4].RecoverAt[I]=10;
    }
+   MoonfallFishing::FSchoolStock DeadlineBanks[10]{};
+   for(int I=0;I<MoonfallFishing::SchoolCount;++I){
+    DeadlineBanks[0].Used[I]=4;DeadlineBanks[0].RecoverAt[I]=40;
+    DeadlineBanks[4].Used[I]=4;DeadlineBanks[4].RecoverAt[I]=20;
+   }
+   DeadlineBanks[0].RecoverAt[0]=5;
+   assert(MoonfallFishing::SchoolSupplyDeadline(DeadlineBanks[0],0,5)==40);
+   assert(MoonfallFishing::SchoolSupplyDeadline(DeadlineBanks[4],0,5)==20);
+   assert(MoonfallFishing::SchoolSupplyDeadline(DeadlineBanks[4],0,33)<0);
+   const auto Global=MoonfallFishing::ForecastFishingRenewal(DeadlineBanks,0,1u<<3,33);
+   assert(Global.Ready==0&&Global.Future==33&&Global.NextSeconds==5&&Global.CompleteSeconds==20);
+   const auto Restricted=MoonfallFishing::ForecastFishingRenewal(DeadlineBanks,0,0u,33);
+   assert(Restricted.Future==32&&Restricted.CompleteSeconds<0);
+   const auto Ready=MoonfallFishing::ForecastFishingRenewal(SupplyBanks,30,1u<<3,40);
+   assert(Ready.Ready==40&&Ready.Future==0&&Ready.CompleteSeconds==0);
+   const auto Full=MoonfallFishing::RecommendFishingSupply(DeadlineBanks,0,1u<<3,5,-1);
+   assert(Full.Province==3&&Full.CompleteSeconds==20);
    const auto Wait=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2);
    assert(Wait.Province==3&&Wait.Ready==0&&Wait.NextSeconds==10);
    assert(MoonfallFishing::RecommendFishingSupply(SupplyBanks,10,1u<<3,2).Ready==32);
@@ -259,6 +317,37 @@ int main(){
    const int Suggested=O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u);
    assert(Suggested>=0&&O::FormulaKnown(Suggested,0u)&&O::FormulaFamily(Suggested)==0);
    assert(!O::Quote(GatherWorkshop,Suggested,1,1,GatherStock,GatherGear,0u).Ready());
+   // Recipes needing fish can wait on a school even when all materials are ready.
+   assert(O::NeedsFish(Suggested));
+   MoonfallFishing::FSchoolStock RecipeBanks[10]{};
+   for(int I=0;I<MoonfallFishing::SchoolCount;++I){
+    RecipeBanks[0].Used[I]=MoonfallFishing::SchoolCapacity;
+    RecipeBanks[0].RecoverAt[I]=25;
+   }
+   assert(O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u,&RecipeBanks)==-1);
+   const auto FishWait=O::RecommendRenewingFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u,&RecipeBanks);
+   assert(FishWait.Recipe>=0&&FishWait.WaitSeconds==25);
+   // Training can choose the earliest deadline satisfying an entire batch.
+   for(int Slot=0;Slot<10;++Slot)for(int I=0;I<MoonfallFishing::SchoolCount;++I){
+    RecipeBanks[Slot].Used[I]=MoonfallFishing::SchoolCapacity;
+    RecipeBanks[Slot].RecoverAt[I]=40;
+   }
+   RecipeBanks[0].RecoverAt[0]=10;
+   RecipeBanks[4].RecoverAt[0]=20;
+   const auto FirstFish=O::RecommendRenewingFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,511u,0u,&RecipeBanks);
+   assert(FirstFish.WaitSeconds==10&&FirstFish.Quantity==1);
+   const auto TrainingBatch=O::RecommendRenewingFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,511u,0u,&RecipeBanks,5);
+   assert(TrainingBatch.WaitSeconds==20&&TrainingBatch.Quantity==5);
+   for(int Slot=1;Slot<10;++Slot)RecipeBanks[Slot]=MoonfallFishing::FSchoolStock{};
+   for(int I=0;I<MoonfallFishing::SchoolCount;++I)RecipeBanks[0].RecoverAt[I]=25;
+
+   assert(O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,1u<<3,0u,&RecipeBanks)>=0);
+   // A training-aware recommendation remains learned and within output capacity.
+   const int Training=O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,511u,0u,&RecipeBanks,3);
+   assert(Training>=0&&O::FormulaKnown(Training,0u)&&O::FormulaFamily(Training)==0);
+   assert(O::MissingBatchSpace(GatherWorkshop,Training,1,GatherGear)==0);
+   const int NoTraining=O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,511u,0u,&RecipeBanks,0);
+   assert(NoTraining==O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,511u,0u,&RecipeBanks));
    for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id)GatherStock.ReadyAt[Id]=30;
    assert(O::RecommendGatherableFormula(0,1,1,GatherWorkshop,GatherStock,GatherGear,0,0u,0u)==-1);
    GatherWorkshop.Provisions=O::ProvisionCapacity;

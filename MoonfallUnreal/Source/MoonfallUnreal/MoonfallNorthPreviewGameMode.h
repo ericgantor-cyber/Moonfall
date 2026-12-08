@@ -449,17 +449,24 @@ public:
   const int Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
   return GetOceanTrainingTarget(Recipe)>0&&NextRequirement(Track,GetProfessionActions(Track),GetDiscoveredProfessionRecipes())==NextRankNeed::Both;
  }
- int32 RecommendOceanFormula(int32 Recipe) const {
+ int32 RecommendOceanFormula(int32 Recipe,int32* PlannedQuantity=nullptr) const {
+  if(PlannedQuantity)*PlannedQuantity=0;
   using namespace MoonfallOceanCrafting;
   if(!Generated(Recipe))return -1;
   const int Family=FormulaFamily(Recipe),Rank=GetProfessionRank(ProfessionTrack(Recipe));
   const int Immediate=RecommendFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,GetFormulaDiscoveryMask(),GetOceanTrainingTarget(Recipe));
-  if(Immediate>=0||!GetWorld())return Immediate;
+  if(Immediate>=0){
+   if(PlannedQuantity)*PlannedQuantity=GetOceanRecommendedQuantity(Immediate,GetOceanRecipeQuote(Immediate));
+   return Immediate;
+  }
+  if(!GetWorld())return -1;
   const double Now=GetWorld()->GetTimeSeconds();
   const unsigned Discovered=GetFormulaDiscoveryMask();
-  const int Gatherable=RecommendGatherableFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,Now,Regions.Visited,Discovered);
+  const int Gatherable=RecommendGatherableFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,Now,Regions.Visited,Discovered,&Schools,GetOceanTrainingTarget(Recipe),PlannedQuantity);
   if(Gatherable>=0)return Gatherable;
-  return RecommendRenewingFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,Now,Regions.Visited,Discovered).Recipe;
+  const auto Renewal=RecommendRenewingFormula(Family,Rank,Guardians.Rank(),Workshop,Gathering,GrottoGear,Now,Regions.Visited,Discovered,&Schools,GetOceanTrainingTarget(Recipe));
+  if(PlannedQuantity)*PlannedQuantity=Renewal.Quantity;
+  return Renewal.Recipe;
  }
  MoonfallOceanCrafting::FQuote GetOceanRecipeQuote(int32 Recipe) const {
   const int32 Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
@@ -496,19 +503,41 @@ public:
  }
  FString GetOceanGatheringAdvice(const MoonfallOceanCrafting::FBatchRequirements& Need,int32 Preferred=-2) const {
   if(!GetWorld())return FString();
+  const auto Route=MoonfallOceanCrafting::PlanSupplyItinerary(Need,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited,Preferred);
+  unsigned RouteMask=0u;
+  for(int I=0;I<Route.Count;++I){
+   const int Province=Route.Stops[I].Province;
+   if(Province>=-1&&Province<9)RouteMask|=1u<<(Province+1);
+  }
   FString FishNote;
   if(Need.Valid&&Need.FishMissing>0){
-   if(!Gathering.CanCatch())FishNote=TEXT(" | Catch limit or invalid stock");
+   if(!Gathering.CanCatch()||Need.FishMissing>MoonfallOceanGathering::MaxSessionCatches-Gathering.Catches())FishNote=TEXT(" | Catch limit or invalid stock");
    else{
     const auto Fish=MoonfallFishing::RecommendFishingSupply(Schools,GetWorld()->GetTimeSeconds(),Regions.Visited,Need.FishMissing,Preferred);
-    if(Fish.Province!=-2){
+    const auto Trip=MoonfallFishing::PlanFishingItinerary(Schools,GetWorld()->GetTimeSeconds(),Regions.Visited,Need.FishMissing,Preferred,RouteMask);
+    const auto Name=[](int Province){
+     return MoonfallNorth::ValidZone(Province)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Province].Name)):FString(TEXT("Island"));
+    };
+    if(Trip.Count>0){
+     const FString First=Name(Trip.Provinces[0]);
+     FishNote=FString::Printf(TEXT(" | Fish: %s (%d)"),*First,Trip.Units[0]);
+     if(Trip.Count>1){
+      const FString Second=Name(Trip.Provinces[1]);
+      FishNote+=FString::Printf(TEXT(" > %s (%d)%s"),*Second,Trip.Units[1],Trip.Count>2?TEXT(" + more"):TEXT(""));
+     }
+     FishNote+=FString::Printf(TEXT(" | %d/%d school stock, %d extra stops"),Trip.Ready,Need.FishMissing,Trip.ExtraStops);
+    }else if(Fish.Province!=-2){
      const FString Place=MoonfallNorth::ValidZone(Fish.Province)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Fish.Province].Name)):FString(TEXT("Island"));
      FishNote=Fish.Ready>0?FString::Printf(TEXT(" | Fish: %s (%d school stock)"),*Place,Fish.Ready):
       FString::Printf(TEXT(" | Fish: %s %.0fs"),*Place,FMath::CeilToDouble(Fish.NextSeconds));
     }else FishNote=TEXT(" | Go fishing");
+    const auto Forecast=MoonfallFishing::ForecastFishingRenewal(Schools,GetWorld()->GetTimeSeconds(),Regions.Visited,Need.FishMissing);
+    if(Forecast.Ready<Need.FishMissing){
+     if(Forecast.CompleteSeconds>0.0)FishNote+=FString::Printf(TEXT(" | school stock in %.0fs"),FMath::CeilToDouble(Forecast.CompleteSeconds));
+     else if(Forecast.Future>0)FishNote+=FString::Printf(TEXT(" | +%d school stock, next %.0fs"),Forecast.Future,FMath::CeilToDouble(Forecast.NextSeconds));
+    }
    }
   }
-  const auto Route=MoonfallOceanCrafting::PlanSupplyItinerary(Need,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited,Preferred);
   const auto Renewal=MoonfallOceanCrafting::ForecastSupplyRenewal(Need,Route,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited);
   const FString RenewalNote=Renewal.CompleteSeconds>=0.0?FString::Printf(TEXT(" | remaining ready in %.0fs"),FMath::CeilToDouble(Renewal.CompleteSeconds)):
    Renewal.NextSeconds>=0.0?FString::Printf(TEXT(" | +%d renew, next %.0fs"),Renewal.FutureUnits,FMath::CeilToDouble(Renewal.NextSeconds)):FString();
@@ -530,7 +559,7 @@ public:
   }
   const auto Regional=MoonfallOceanCrafting::GatherNextRegional(Need,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited,Preferred);
   const auto& Advice=Regional.Advice;
-  if(Advice.Material<0)return FishNote;
+  if(Advice.Material<0)return RenewalNote+FishNote;
   const TCHAR* Names[]={TEXT("kelp"),TEXT("pearls"),TEXT("coral"),TEXT("salt")};
   const FString Place=MoonfallNorth::ValidZone(Regional.Province)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Regional.Province].Name)):FString(TEXT("Island"));
   return Advice.ReadyNodes>0?FString::Printf(TEXT(" | %s: %s ready"),*Place,Names[Advice.Material])+FishNote:
