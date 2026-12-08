@@ -9344,5 +9344,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn(guard, defeat.split("RespawnAtCheckpoint();", 1)[1].split("UpdateNativeFinisher", 1)[0])
 
 
+    def test_core_equipment_tier_reads_cached_snapshot_without_array_copy(self):
+        getter = self.hero_cpp.split("int32 AMoonfallHeroPawn::GetValidatedEquippedTier(int32 Slot) const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", getter)
+        self.assertIn("ValidEquippedTier(CachedValidatedEquipmentCodes[Slot],Slot)", getter)
+        self.assertNotIn("TArray<int32>", getter)
+        refresh = self.hero_cpp.split("void AMoonfallHeroPawn::RefreshValidatedEquipmentSnapshot() const", 1)[1].split("\n}", 1)[0]
+        for key in ("CachedValidatedInventoryRevision==EquipmentInventoryRevision",
+                    "CachedValidatedBagCount==InventoryItemCodes.Num()",
+                    "CachedValidatedLoadoutFingerprint==Fingerprint",
+                    "*Owned>=*Required"):
+            self.assertIn(key, refresh)
+        self.assertIn("CachedValidatedEquipmentCodes.Init(0,MoonfallEquipmentLayout::FullSlotCount)", refresh)
+        wrapper = self.hero_cpp.split("void AMoonfallHeroPawn::GetValidatedEquipmentCodes(TArray<int32>& OutCodes) const", 1)[1].split("\n}", 1)[0]
+        self.assertLess(wrapper.index("RefreshValidatedEquipmentSnapshot();"), wrapper.index("OutCodes=CachedValidatedEquipmentCodes;"))
+
+
 if __name__ == "__main__":
     unittest.main()
