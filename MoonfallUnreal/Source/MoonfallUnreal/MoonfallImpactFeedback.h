@@ -27,6 +27,20 @@ struct FResult {
 inline float Clamp(float Value, float Low, float High) {
  return Value < Low ? Low : Value > High ? High : Value;
 }
+// Closed-form cascade: the recoil decays at 12/s and the camera follows
+// base zoom plus recoil at 10/s. Integrating both together avoids changing
+// the feel with frame rate, even when the recoil target moves within a frame.
+struct FCameraFrame { float Offset,Distance; };
+inline FCameraFrame AdvanceCamera(float Offset,float CurrentDistance,float BaseDistance,float Delta){
+ const float Base=std::isfinite(BaseDistance)?Clamp(BaseDistance,250.f,850.f):450.f;
+ const float Current=std::isfinite(CurrentDistance)?Clamp(CurrentDistance,250.f,874.f):Base;
+ const float SafeOffset=std::isfinite(Offset)?Clamp(Offset,0.f,MaxImpulse):0.f;
+ const double T=std::isfinite(Delta)?Clamp(Delta,0.f,0.1f):0.f;
+ const double Follow=std::exp(-10.0*T),Decay=std::exp(-12.0*T);
+ const double Distance=Base+(double(Current)-Base)*Follow
+     +5.0*SafeOffset*(Follow-Decay);
+ return {Clamp(float(SafeOffset*Decay),0.f,MaxImpulse),Clamp(float(Distance),250.f,874.f)};
+}
 inline FResult ConfirmedHit(float CurrentOffset, float LastHitAt,
  float Now, float DealtDamage, int ComboStage, bool bBoss, bool bLethal,
  bool bReduceMotion, bool bBlockedByMenu) {
@@ -34,7 +48,7 @@ inline FResult ConfirmedHit(float CurrentOffset, float LastHitAt,
      ? Clamp(CurrentOffset, 0.f, MaxImpulse) : 0.f;
  const float SafeLast = std::isfinite(LastHitAt) ? LastHitAt : -100.f;
  if (bReduceMotion) return {0.f, SafeLast, false};
- if (bBlockedByMenu || !std::isfinite(Now) || !std::isfinite(DealtDamage)
+ if (bBlockedByMenu || !std::isfinite(Now) || Now < 0.f || !std::isfinite(DealtDamage)
      || DealtDamage <= 0.f || ComboStage < 1)
   return {SafeOffset, SafeLast, false};
  // Rapid dual casts must not accumulate an unbounded impulse. A world
