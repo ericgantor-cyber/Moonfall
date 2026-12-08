@@ -9226,5 +9226,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(melee.index("DodgeBuffer.ValidAt(Now)"), melee.index("Stamina = FMath::Clamp(Stamina - Cost"))
 
 
+    def test_aaa_combat_input_does_not_cross_controller_or_checkpoint_ownership(self):
+        for method, boundary in (("PossessedBy", "Super::PossessedBy(NewController)"),
+                                 ("UnPossessed", "Super::UnPossessed()")):
+            body = self.hero_cpp.split("void AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for reset in ("SwordBuffer.Clear();", "DodgeBuffer.Clear();",
+                          "BufferedDodgeDirection = FVector::ZeroVector;"):
+                self.assertLess(body.index(reset), body.index(boundary))
+        self.assertIn("virtual void UnPossessed() override;", self.hero_h)
+        restore = self.hero_cpp.split("bWorldProgressLoadInProgress = true;\n // A synchronous checkpoint restore", 1)[1].split("TeleportTo(SavedCheckpoint", 1)[0]
+        for reset in ("SwordBuffer.Clear();", "DodgeBuffer.Clear();",
+                      "BufferedDodgeDirection = FVector::ZeroVector;"):
+            self.assertIn(reset, restore)
+
+
 if __name__ == "__main__":
     unittest.main()
