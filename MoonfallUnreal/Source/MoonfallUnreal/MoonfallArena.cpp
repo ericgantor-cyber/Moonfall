@@ -404,6 +404,8 @@ void AMoonfallArena::UpdateCelestialGlobalLighting(double CelestialTime) {
 }
 void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
  if(GetWorld())GetWorldTimerManager().ClearTimer(DomSpawnRetryTimer);
+ if(auto* Boss=ActiveDom.Get();IsValid(Boss))Boss->OnDestroyed.RemoveDynamic(this,&AMoonfallArena::OnDomDestroyed);
+ ActiveDom.Reset();DomIdentitySign=nullptr;
  if(auto* Council=DivineCouncil.Get();IsValid(Council)&&!Council->IsActorBeingDestroyed())Council->Destroy();
  DivineCouncil.Reset();
  if(auto* Light=CelestialDirectionalLight.Get()){
@@ -880,6 +882,7 @@ void AMoonfallArena::BeginPlay() {
     Sign->SetGenerateOverlapEvents(false);
     Sign->SetCanEverAffectNavigation(false);
     Sign->SetText(FText::FromString(TEXT("GATE OF DAMNATION\nDOM THE HELL KING")));
+    DomIdentitySign=Sign;
     Sign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
     Sign->SetWorldSize(44.f);
     Sign->SetTextRenderColor(FColor(255,215,165));
@@ -1024,8 +1027,12 @@ void AMoonfallArena::SpawnArenaRoster(){
  const bool bDomEncounter = FeaturedDivineBossId == FName(TEXT("heaven_hell_ascendant"));
  const bool bSingleDivineEncounter=bZEncounter||bNyraEncounter||bDomEncounter;
  if(bDomEncounter){
-  if(!MoonfallDivineAbilities::CanAttemptDomSpawn(EnemyCount,HasAuthority(),bDomSpawnCommitted,DomSpawnAttempts))return;
+  if(!MoonfallDivineAbilities::CanAttemptDomSpawn(EnemyCount,HasAuthority(),bDomSpawnCommitted,DomSpawnAttempts)){
+   if(!bDomSpawnCommitted&&HasAuthority()&&EnemyCount<=0)SetDomStatus(MoonfallDivineAbilities::DuelStatus::Disabled);
+   return;
+  }
   ++DomSpawnAttempts;
+  SetDomStatus(MoonfallDivineAbilities::DuelStatus::AwaitingPlacement);
  }
  const int32 Count = MoonfallDivineAbilities::ArenaRosterCount(EnemyCount,bDomEncounter,HasAuthority());
  for (int32 i=0;i<Count;++i) {
@@ -1097,16 +1104,51 @@ void AMoonfallArena::SpawnArenaRoster(){
    Enemy->AttackCooldown *= 1.15f;
   }
   // Commit once before BeginPlay callbacks; a later defeat or destruction must never respawn Dom.
-  if(bDomEncounter)bDomSpawnCommitted=true;
+  if(bDomEncounter){
+   bDomSpawnCommitted=true;
+   Enemy->SetOwner(this);
+   ActiveDom=Enemy;
+   Enemy->OnDestroyed.AddUniqueDynamic(this,&AMoonfallArena::OnDomDestroyed);
+   SetDomStatus(MoonfallDivineAbilities::DuelStatus::Active);
+  }
   UGameplayStatics::FinishSpawningActor(Enemy, SpawnTransform);
+  if(bDomEncounter&&IsValid(this)&&!IsActorBeingDestroyed()&&(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed())){
+   ActiveDom.Reset();
+   SetDomStatus(MoonfallDivineAbilities::DuelAfterRemoval(DomStatus,false));
+  }
  }
  if(!bDomEncounter||!GetWorld()||IsActorBeingDestroyed())return;
  if(MoonfallDivineAbilities::CanAttemptDomSpawn(EnemyCount,HasAuthority(),bDomSpawnCommitted,DomSpawnAttempts))
   GetWorldTimerManager().SetTimer(DomSpawnRetryTimer,this,&AMoonfallArena::RetryDomSpawn,2.f,false);
- else if(!bDomSpawnCommitted)
+ else if(!bDomSpawnCommitted){
+  SetDomStatus(MoonfallDivineAbilities::DuelStatus::Unavailable);
   UE_LOG(LogTemp,Warning,TEXT("Dom arena: bounded spawn recovery exhausted"));
+ }
 }
 void AMoonfallArena::RetryDomSpawn(){
- if(!GetWorld()||IsActorBeingDestroyed()||FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant")))return;
+ if(!GetWorld()||IsActorBeingDestroyed())return;
+ if(FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant"))){SetDomStatus(MoonfallDivineAbilities::DuelStatus::Disabled);return;}
  SpawnArenaRoster();
+}
+
+FText AMoonfallArena::GetDomEncounterStatus() const{
+ return FText::FromString(UTF8_TO_TCHAR(MoonfallDivineAbilities::DuelStatusLabel(DomStatus)));
+}
+void AMoonfallArena::SetDomStatus(MoonfallDivineAbilities::DuelStatus Next){
+ DomStatus=Next;
+ if(IsValid(DomIdentitySign)){
+  const FText Text=FText::FromString(FString(TEXT("GATE OF DAMNATION\nDOM THE HELL KING\n"))+GetDomEncounterStatus().ToString());
+  if(!DomIdentitySign->Text.EqualTo(Text))DomIdentitySign->SetText(Text);
+ }
+}
+void AMoonfallArena::NotifyDomDefeated(const AMoonfallEnemy* Enemy){
+ if(!HasAuthority()||IsActorBeingDestroyed()||!IsValid(Enemy)||Enemy!=ActiveDom.Get()||Enemy->GetOwner()!=this
+    ||Enemy->GetWorld()!=GetWorld()||!Enemy->ActorHasTag(FName(TEXT("MoonfallDomEncounter")))
+    ||!Enemy->IsConfirmedDivineDefeat())return;
+ SetDomStatus(MoonfallDivineAbilities::DuelAfterRemoval(DomStatus,true));
+}
+void AMoonfallArena::OnDomDestroyed(AActor* DestroyedActor){
+ if(!HasAuthority()||IsActorBeingDestroyed()||!DestroyedActor||DestroyedActor!=ActiveDom.Get(true))return;
+ ActiveDom.Reset();
+ SetDomStatus(MoonfallDivineAbilities::DuelAfterRemoval(DomStatus,false));
 }
