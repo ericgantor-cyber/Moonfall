@@ -2211,8 +2211,10 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  // Dialogue focus and modal state must agree. A stale focused resident
  // otherwise blocks movement/attacks and keeps enemy AI paused indefinitely.
  // This is a cheap pointer check, with no per-frame actor search or trace.
- if (!bResidentContextOpen && FocusedResident.IsValid())
+ if (!bResidentContextOpen && FocusedResident.IsValid()) {
   CloseResidentContext();
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+ }
  // A streaming/despawned resident must not leave player cursor or input locked.
  if (bResidentContextOpen) {
   const AMoonfallWorldNPC* Resident = FocusedResident.Get();
@@ -2220,11 +2222,14 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   // on actual choices, avoiding a world trace on every player frame.
   const float Range = IsValid(Resident) && FMath::IsFinite(Resident->InteractRange)
       ? FMath::Clamp(Resident->InteractRange, 50.f, 400.f) : 0.f;
-  if (!IsValid(Resident) || Health <= 0.f || bOptionsOpen || bInventoryOpen ||
+  if (!IsValid(Resident) || Resident->IsActorBeingDestroyed() || Resident->GetWorld()!=GetWorld()
+      || !FMath::IsFinite(Health) || Health <= 0.f || bOptionsOpen || bInventoryOpen ||
       Range <= 0.f || GetActorLocation().ContainsNaN() ||
       Resident->GetActorLocation().ContainsNaN() ||
-      FVector::DistSquared(GetActorLocation(), Resident->GetActorLocation()) > FMath::Square(Range))
+      FVector::DistSquared(GetActorLocation(), Resident->GetActorLocation()) > FMath::Square(Range)) {
    CloseResidentContext();
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+  }
  }
  if(PendingVaultCode!=0&&!IsVaultConfirmationCurrent())ClearMerchantConfirmation();
  if(PendingBagUpgradeCapacity!=0&&!IsBagUpgradeConfirmationCurrent())ClearMerchantConfirmation();
@@ -2252,6 +2257,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    SwordBuffer.Clear(); // A committed defensive replay owns this dispatch.
    TGuardValue<bool> DispatchGuard(bDispatchingBufferedDodge, true);
    Dodge();
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   }
   // Consume also clears expired or invalid input without dispatching.
   if (!DodgeBuffer.HasPending()) BufferedDodgeDirection = FVector::ZeroVector;
@@ -2352,7 +2358,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
      ? (FMath::IsFinite(CombatManaRegenMultiplier)
          ? FMath::Clamp(CombatManaRegenMultiplier, 0.f, 1.f) : 0.5f) : 1.f;
  if (FMath::IsFinite(Health) && Health > 0.f && FMath::IsFinite(Mana) && FMath::IsFinite(MaxMana) && MaxMana > 0.f
-     && FMath::IsFinite(ManaRegenPerSecond) && ManaRegenPerSecond > 0.f && Mana >= 0.f && Mana < MaxMana) {
+     && FMath::IsFinite(ManaRegenPerSecond) && ManaRegenPerSecond > 0.f && Mana >= 0.f && Mana < MaxMana
+     && SafeRecoveryDelta>0.f) {
   const int32 OwnedAccessoryCode = GetEquipmentSlotCode(2);
   Mana = FMath::Min(MaxMana, Mana + FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()) * MenuRecoveryBoost * CombatManaFactor
       * (1.f + MoonfallAttributes::AccessoryTierManaBonus(ValidEquippedTier(OwnedAccessoryCode, 2))
@@ -2371,7 +2378,10 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   const float BeforeRegen = Health;
   Health = FMath::Min(MaxHealth, Health + FMath::Clamp(MenuHealthRegenPerSecond, 0.f, 20.f)
       * SafeRecoveryDelta);
-  if (Health > BeforeRegen) OnHealthChanged(Health, MaxHealth);
+  if (Health > BeforeRegen) {
+   OnHealthChanged(Health, MaxHealth);
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+  }
  }
  // Sprint drains only while moving, and never drains while a menu is open.
  const float StaminaDelta = SafeRecoveryDelta;
@@ -2455,7 +2465,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  // Stamina powers dodges independently of spell mana and regenerates after exertion.
  if (FMath::IsFinite(Health) && Health > 0.f && !bSprinting && !bGuarding && GetWorld() && GetWorld()->GetTimeSeconds() >= StaminaRegenStartsAt
      && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina > 0.f
-     && FMath::IsFinite(StaminaRegenPerSecond) && StaminaRegenPerSecond > 0.f) {
+     && FMath::IsFinite(StaminaRegenPerSecond) && StaminaRegenPerSecond > 0.f
+     && Stamina<MaxStamina && StaminaDelta>0.f) {
   Stamina = FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost
     * (1.f + MoonfallAttributes::ResolveStaminaBonus(GetResolve()))
     * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Survival)), 0.f, MaxStamina);
