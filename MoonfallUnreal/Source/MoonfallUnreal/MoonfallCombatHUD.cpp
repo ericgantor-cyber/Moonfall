@@ -5436,7 +5436,12 @@ void AMoonfallCombatHUD::DrawHUD()
  if (!bCompactScreen) {
   const TCHAR* RarityNames[] = { TEXT("COMMON"), TEXT("UNCOMMON"), TEXT("RARE"),
     TEXT("EPIC"), TEXT("EMERALD"), TEXT("LEGENDARY") };
-  const int32 Rarity = FMath::Clamp(Hero->LastLootRarity, 0, 5);
+  const TCHAR* LootTraits[] = {TEXT(""),TEXT("Force "),TEXT("Ward "),TEXT("Focus ")};
+  // A starter inventory is not evidence that a drop has been generated.
+  // Validate the recorded identity rather than clamping invalid metadata.
+  const int32 LatestGearCode=MoonfallEquipmentLayout::EncodeFullItem(
+      Hero->LastLootSlot,Hero->LastLootAffix,Hero->LastLootRarity,Hero->LastLootTier);
+  const auto LatestGear=MoonfallEquipmentLayout::DecodeFullItem(LatestGearCode);
   HudText(FString::Printf(TEXT("Gear W:%d A:%d C:%d"),
    Hero->GetValidatedEquippedTier(0), Hero->GetValidatedEquippedTier(1),
     Hero->GetValidatedEquippedTier(2)),
@@ -5459,14 +5464,22 @@ void AMoonfallCombatHUD::DrawHUD()
   const float PickupAge=WorldTime-Hero->LastCollectedEquipmentAt;
   if(!bRecipeNotice&&!bGatheringNotice&&Collected.IsValid()&&Collected.Slot<MoonfallEquipmentLayout::ActiveSlotCount
       &&FMath::IsFinite(PickupAge)&&PickupAge>=0.f&&PickupAge<=6.f){
-   const FString Gain=Hero->LastCollectedEquipmentGain>0?FString::Printf(TEXT(" | Upgrade +%d"),Hero->LastCollectedEquipmentGain):FString();
-   const FString Pickup=Hero->LastCollectedRuneFormula>=0?FString::Printf(TEXT("Collected %s | Recipe #%d"),InventorySlotNames[Collected.Slot],Hero->LastCollectedRuneFormula+1):
-     FString::Printf(TEXT("Collected: %s %s T%d%s"),RarityNames[Collected.Rarity],InventorySlotNames[Collected.Slot],Collected.Tier,*Gain);
+   const TCHAR* SlotLabel=MoonfallEquipmentLayout::IsRingSlot(Collected.Slot)?TEXT("Ring"):InventorySlotNames[Collected.Slot];
+   // This is the advisor result at pickup, not a change to equipped stats.
+   const TCHAR* Gain=Hero->LastCollectedEquipmentGain>0?TEXT(" | Potential upgrade"):TEXT("");
+   FString Pickup=FString::Printf(TEXT("Collected: %s %s%s T%d%s"),
+       RarityNames[Collected.Rarity],LootTraits[Collected.Trait],SlotLabel,Collected.Tier,Gain);
+   if(Hero->LastCollectedRuneFormula>=0)
+    Pickup+=FString::Printf(TEXT(" | Recipe #%d"),Hero->LastCollectedRuneFormula+1);
    HudText(Pickup,
        FLinearColor(0.95f,0.84f,0.47f),24.f,HudViewport.Height-55.f,nullptr,0.8f);
-  }else if (!bRecipeNotice&&!bGatheringNotice&&Hero->InventoryItemCodes.Num() > 0) {
-   HudText(FString::Printf(TEXT("Last drop: %s Tier %d (%+d vs equipped)"),
-    RarityNames[Rarity], Hero->LastLootTier, Hero->LastLootUpgrade),
+  }else if (!bRecipeNotice&&!bGatheringNotice&&LatestGear.IsValid()
+      &&LatestGear.Slot<MoonfallEquipmentLayout::ActiveSlotCount) {
+   const TCHAR* SlotLabel=MoonfallEquipmentLayout::IsRingSlot(LatestGear.Slot)?TEXT("Ring"):InventorySlotNames[LatestGear.Slot];
+   // Latest gear can come from crafting as well as drops. The comparison is
+   // a historical tier delta, not live equipment power or an equip action.
+   HudText(FString::Printf(TEXT("Latest gear: %s %s%s T%d"),
+    RarityNames[LatestGear.Rarity],LootTraits[LatestGear.Trait],SlotLabel,LatestGear.Tier),
     FLinearColor(0.95f,0.84f,0.47f), 24.f, HudViewport.Height - 55.f, nullptr, 0.8f);
   }
  }
