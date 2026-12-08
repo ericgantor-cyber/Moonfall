@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallArena.h"
 #include "Engine/Texture2D.h"
 #include "Misc/PackageName.h"
 #include "MoonfallBossPhasePolicy.h"
@@ -1433,6 +1434,8 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   if (Health <= 0.0f) {
    // Record the actual resolved defeat before optional presentation callbacks.
    if(IsConfirmedDivineDefeat()){
+    if(auto* Arena=Cast<AMoonfallArena>(GetOwner());IsValid(Arena)&&!Arena->IsActorBeingDestroyed())
+     Arena->NotifyDomDefeated(this);
     if(auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));IsValid(Hero))
      Hero->RecordDivineDefeat(this);
    }
