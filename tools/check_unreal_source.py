@@ -4445,6 +4445,29 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("!FMath::IsFinite(Age)||!FMath::IsFinite(Duration)||Duration<=0.f", update)
         self.assertIn("Pending.Enemy->GetWorld()!=GetWorld()", update)
 
+    def test_execution_transitions_preserve_live_combat_and_spell_presentation(self):
+        guard = self.hero_cpp.split("void AMoonfallHeroPawn::BeginGuard()",1)[1].split("void AMoonfallHeroPawn::EndGuard()",1)[0]
+        self.assertLess(guard.index("!FMath::IsFinite(NextParryAt)"), guard.index("CancelExecutionPresentation();"))
+        self.assertLess(guard.index("CancelExecutionPresentation();"), guard.index("bGuarding = true;"))
+        self.assertIn("GetController()!=GuardController.Get()", guard)
+        jump = self.hero_cpp.split("void AMoonfallHeroPawn::TryJump()",1)[1].split("void AMoonfallHeroPawn::MoveForward(",1)[0]
+        self.assertLess(jump.index("if(CanJump())"), jump.index("CancelExecutionPresentation();"))
+        self.assertLess(jump.index("CancelExecutionPresentation();"), jump.index("Jump();"))
+        self.assertIn("GetController()!=JumpController.Get()", jump)
+        for method,boundary in (("PossessedBy","Super::PossessedBy(NewController)"),("UnPossessed","Super::UnPossessed()")):
+            body = self.hero_cpp.split("void AMoonfallHeroPawn::"+method+"(",1)[1].split("\n}",1)[0]
+            self.assertLess(body.index("CancelExecutionPresentation();"), body.index(boundary))
+        travel = self.hero_cpp.split("bool AMoonfallHeroPawn::TeleportTo(",1)[1].split("\n}",1)[0]
+        self.assertLess(travel.index("if(bIsATest)return Super::TeleportTo"), travel.index("CancelExecutionPresentation();"))
+        self.assertLess(travel.index("CancelExecutionPresentation();"), travel.rindex("return Super::TeleportTo"))
+        cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(",1)[1].split("void AMoonfallHeroPawn::CastLeft()",1)[0]
+        for token in ("WornRuneInstanceIds[0]==CastWeaponInstance","GetWorld()==CastWorld.Get()","!GetWorld()->IsPaused()","!IsFinisherPresentationBlocked()"):
+            self.assertIn(token,cast)
+        self.assertIn("ActiveExecutionMontage.IsValid()||PendingFinishers.Num()>0",cast)
+        self.assertIn("&& !ExecutionOwnsPresentation() && HitComboStage",cast)
+        self.assertIn("&&CastPresentationLive()&&!ExecutionOwnsPresentation()",cast)
+        self.assertIn("if(AuthoredCastBurst.IsValid()&&!CastBurstSocket.IsNone()&&CastPresentationLive()",cast)
+
     def test_execution_impact_clock_is_shared(self):
         start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
