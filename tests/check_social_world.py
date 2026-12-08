@@ -111,7 +111,11 @@ class TestSocialWorld(unittest.TestCase):
   self.assertNotIn("PC->bShowMouseCursor = false;",close)
   self.assertIn("if (bResidentContextOpen) {",self.hero)
   self.assertIn("const AMoonfallWorldNPC* Resident = FocusedResident.Get();",self.hero)
-  self.assertIn("if (!IsValid(Resident) || Health <= 0.f || bOptionsOpen || bInventoryOpen ||",self.hero)
+  tick=self.hero.split("// A streaming/despawned resident",1)[1].split("if(PendingVaultCode",1)[0]
+  for guard in ("!IsValid(Resident)", "Resident->IsActorBeingDestroyed()", "Resident->GetWorld()!=GetWorld()",
+                "!FMath::IsFinite(Health)", "Health <= 0.f", "bOptionsOpen", "bInventoryOpen"):
+   self.assertLess(tick.index(guard),tick.index("CloseResidentContext();"))
+  self.assertIn("if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;",tick)
   self.assertIn("FVector::DistSquared(GetActorLocation(), Resident->GetActorLocation()) > FMath::Square(Range)",self.hero)
   self.assertIn("!bResidentContextOpen && FMath::IsFinite(Value)",self.hero)
   self._assert_spell_cast_modal_guard()
