@@ -4481,7 +4481,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Anim->Montage_Stop(0.08f,Montage)", update)
         self.assertIn("NativeFinisherStartedAt=-100.f;", update)
         self.assertIn("TArray<TObjectPtr<UAnimMontage>> ExecutionMontages;", self.hero_h)
-        self.assertIn("Set->ExecutionMontages.IsValidIndex(NativeFinisherStyle-1)", self.hero_cpp)
+        self.assertIn("const int32 Slot=NativeFinisherStyle-1;", self.hero_cpp)
+        self.assertIn("Set->ExecutionMontages.IsValidIndex(Slot)", self.hero_cpp)
         self.assertIn("OnContextualExecution(NativeFinisherStyle,NativeFinisherWeapon", self.hero_cpp)
 
     def test_finisher_direction_is_locked_to_killed_target(self):
