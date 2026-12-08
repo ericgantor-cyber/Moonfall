@@ -228,6 +228,9 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossWarningEndTime = -1.f;
  UFUNCTION(BlueprintImplementableEvent, Category="Combat") void OnHitFeedback(float Damage, float RemainingHealth);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat") void OnEnemyAttack();
+ // Cosmetic contact outcome, independent of attack commitment and damage.
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Presentation")
+ void OnEnemyContactResolved(FName Outcome,FName AttackKind,float ActualDamage,FVector ImpactPoint);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Ranged")
  void OnRangedAttackTelegraphed(FVector AimPoint,float WarningSeconds,bool bSpellcaster);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Ranged")
