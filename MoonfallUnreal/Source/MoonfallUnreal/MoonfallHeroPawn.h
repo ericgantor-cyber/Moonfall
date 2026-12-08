@@ -1324,6 +1324,9 @@ private:
  float RacePowerActiveUntil = 0.f;
  UPROPERTY(VisibleAnywhere) USpringArmComponent* CameraBoom;
  UPROPERTY(VisibleAnywhere) UCameraComponent* FollowCamera;
+ // Scoped primary contact only: incidental or secondary kills cannot inherit the style.
+ TWeakObjectPtr<AMoonfallEnemy> ContextualFinisherTarget;
+ int32 ContextualFinisherStyle = 0;
  float LastFinisherKillAt = -100.f;
  float NativeFinisherStartedAt = -100.f;
  FVector NativeFinisherTarget = FVector::ZeroVector;
