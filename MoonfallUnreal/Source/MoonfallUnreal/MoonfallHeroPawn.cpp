@@ -10089,7 +10089,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
      || bWorldProgressSaveInProgress || bRespawnInProgress || bResolvingCombatAction
      || bEquipmentCraftInProgress || bTalentAllocationInProgress || bEquipBestInProgress
      || bMerchantSaleInProgress) return;
- if (!FMath::IsFinite(GetWorld()->GetTimeSeconds())) return;
+ if (!FMath::IsFinite(GetWorld()->GetTimeSeconds()) || GetActorRotation().ContainsNaN()) return;
  // Keep synchronous health, UI and shrine notifications from recursively respawning.
  TGuardValue<bool> RespawnGuard(bRespawnInProgress,true);
  SwordBuffer.Clear();
@@ -10126,13 +10126,17 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
       && !RespawnCheckpointLocation.ContainsNaN()
       && RespawnCheckpointLocation.SizeSquared() < 1.0e14f
       && TeleportTo(RespawnCheckpointLocation, GetActorRotation(), false, false);
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   if (!bFoundSafeRespawn) {
    bFoundSafeRespawn = RestoreSafeSpawnLocation();
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
    if (bFoundSafeRespawn) {
+    const FVector FallbackLocation=GetActorLocation();
+    if(FallbackLocation.ContainsNaN()||FallbackLocation.SizeSquared()>=1.0e14f)return;
     // A memory-only checkpoint can become blocked when world geometry changes.
     // Remember the collision-checked fallback, otherwise a subsequent autosave
     // could re-persist the blocked position despite a successful rescue.
-    RespawnCheckpointLocation = GetActorLocation();
+    RespawnCheckpointLocation = FallbackLocation;
     bHasRespawnCheckpointLocation = true;
    }
   }
@@ -10143,6 +10147,10 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
    UE_LOG(LogTemp, Warning, TEXT("Moonfall has no collision-safe shrine, PlayerStart or initial spawn; staying defeated."));
    return;
   }
+  const FVector RestoredLocation=GetActorLocation();
+  if(RestoredLocation.ContainsNaN()||RestoredLocation.SizeSquared()>=1.0e14f
+     || !FMath::IsFinite(MaxHealth)||MaxHealth<=0.f || !FMath::IsFinite(MaxMana)||MaxMana<0.f
+     || !FMath::IsFinite(MaxStamina)||MaxStamina<0.f)return;
   Health = FMath::Max(1.f, MaxHealth);
   Mana = FMath::Max(0.f, MaxMana);
   Stamina = FMath::Max(0.f, MaxStamina);
