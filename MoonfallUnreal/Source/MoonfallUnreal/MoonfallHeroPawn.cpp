@@ -1944,11 +1944,17 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  float WaterEyeDepth = 0.f;
  bool bValidWaterSurface = false;
  FVector WaterRelativePosition = FVector::ZeroVector;
+ FVector WaterEyePosition = FVector::ZeroVector;
+ FBox WaterVolumeBounds(ForceInit);
+ TWeakObjectPtr<APhysicsVolume> SampledWaterVolume;
  if (bWaterSwimming) {
-  const APhysicsVolume* Volume = GetPhysicsVolume();
+  APhysicsVolume* Volume = GetPhysicsVolume();
   if (IsValid(Volume) && Volume->bWaterVolume) {
-   const FBox Bounds = Volume->GetComponentsBoundingBox(true);
-   const FVector Eye = GetPawnViewLocation();
+   SampledWaterVolume=Volume;
+   WaterVolumeBounds=Volume->GetComponentsBoundingBox(true);
+   WaterEyePosition=GetPawnViewLocation();
+   const FBox& Bounds=WaterVolumeBounds;
+   const FVector& Eye=WaterEyePosition;
    // Authored water physics volumes must use their upper boundary as the surface.
    bValidWaterSurface = Bounds.IsValid && !Eye.ContainsNaN()
        && FMath::IsFinite(Bounds.Max.Z);
@@ -1968,7 +1974,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  }
  bInsideAirPocket = false;
  if (bWaterSwimming && bWaterSubmerged && GetCapsuleComponent()) {
-  const FVector Eye=GetPawnViewLocation();
+  const FVector& Eye=WaterEyePosition;
   if (!Eye.ContainsNaN()) {
    // Fast path: reuse cached capsule overlaps.
    TArray<AActor*> Pockets;
@@ -2030,11 +2036,12 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  }else if(bAscensionPoseApplied)RefreshMoralityAdornments();
  if (bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged) {
   OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);
-  if (IsActorBeingDestroyed()) return;
+  if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;
  }
  // Discover wrecks only while actually swimming through their open interiors.
  if (bWaterSwimming && bValidWaterSurface && bPersistentSaveWritesBlocked
      && IsLocallyControlled() && GetWorld()
+     && SampledWaterVolume.IsValid() && GetPhysicsVolume()==SampledWaterVolume.Get()
      && UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")) {
   if (auto* Preview = GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()) {
    const int32 Province=ResolveFishingProvince(GetPhysicsVolume());
@@ -2049,8 +2056,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    }
    const FVector CaveCenters[] = {FVector(-3800,2200,-255),FVector(3800,-2200,-255)};
    const auto* Volume=GetPhysicsVolume();
-   if (IsValid(Volume)) {
-    const FVector Extent=Volume->GetComponentsBoundingBox(true).GetExtent();
+   if (IsValid(Volume) && Volume==SampledWaterVolume.Get() && WaterVolumeBounds.IsValid) {
+    const FVector Extent=WaterVolumeBounds.GetExtent();
     if (Extent.X>=6000.0 && Extent.Y>=4500.0) {
      for (int32 I=0; I<2; ++I) {
       const FVector Offset=WaterRelativePosition-CaveCenters[I];
@@ -2065,7 +2072,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  }
  const bool bNeedsBreath = bWaterSubmerged && !bInsideAirPocket;
  // Swim through native collision, never teleport or bypass the movement component.
- const bool bCanSteerWater=bWaterSwimming && bValidWaterSurface && CanSteerSwimming();
+ const bool bCanSteerWater=bWaterSwimming && bValidWaterSurface && SampledWaterVolume.IsValid()
+     && GetPhysicsVolume()==SampledWaterVolume.Get() && CanSteerSwimming();
  WaterVerticalIntent=MoonfallWaterRules::ResolveVerticalIntent(WaterVerticalIntent,bCanSteerWater,WaterEyeDepth);
  if (WaterVerticalIntent != 0)
   AddMovementInput(FVector::UpVector, float(WaterVerticalIntent));
