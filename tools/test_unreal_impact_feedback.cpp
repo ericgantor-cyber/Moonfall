@@ -15,6 +15,20 @@ int main() {
   const auto P=I::SpellFXProfile(Q);
   assert(P.MaxActive>=2&&P.MaxActive<=4&&P.Segments>=8&&P.Segments<=20);
   assert(P.FallbackGap>=0.10f&&P.Thickness<=2.f);
+  for(int Active=-1;Active<=5;++Active)
+   for(int Ambient=-1;Ambient<=5;++Ambient)
+    for(bool Low:{false,true}){
+     const bool Valid=Active>=0&&Ambient>=0&&Ambient<=Active&&Active<P.MaxActive;
+     const bool Expected=Valid&&(!Low||(Ambient==0&&Active+1<P.MaxActive));
+     assert(I::AllowSharedImpactFX(P,Active,Ambient,Low)==Expected);
+    }
+  // An ambient storm cannot fill the pool. Important contacts and player
+  // spells still have access to the remaining slots at every quality.
+  assert(I::AllowSharedImpactFX(P,0,0,true));
+  assert(!I::AllowSharedImpactFX(P,1,1,true));
+  assert(I::AllowSharedImpactFX(P,1,1,false));
+  assert(!I::AllowSharedImpactFX(P,P.MaxActive-1,0,true));
+  assert(I::AllowSharedImpactFX(P,P.MaxActive-1,0,false));
   assert(I::AllowFallbackFX(1.f,-100.f,P));
   assert(!I::AllowFallbackFX(1.01f,1.f,P));
   assert(I::AllowFallbackFX(1.2f,1.f,P));
