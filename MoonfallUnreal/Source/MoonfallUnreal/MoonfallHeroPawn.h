@@ -158,6 +158,9 @@ struct FMoonfallWeaponMontageSet
  // Alternate five slots for a different take on each confirmed execution.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
  TArray<TObjectPtr<UAnimMontage>> AlternateExecutionMontages;
+ // Optional authored contact sounds indexed by the same five execution styles.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<USoundBase>> ExecutionImpactSounds;
  // Optional: six schools each for left, right and dual casts. Null slots
  // retain the existing hero presentation and never affect combat timing.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
@@ -822,6 +825,10 @@ public:
  void TalentPointerClick();
  // Every takedown plays native five-style choreography; authored montages layer over it.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Finishers") TArray<TObjectPtr<UAnimMontage>> FinisherMontages;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TArray<TObjectPtr<USoundBase>> FinisherImpactSounds;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TObjectPtr<USoundBase> BossFinisherImpactSound=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TObjectPtr<USoundBase> ShatterFinisherImpactSound=nullptr;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Finishers|Audio", meta=(ClampMin="0.0",ClampMax="1.0")) float FinisherImpactVolume=0.75f;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Finishers", meta=(ClampMin="0.5", ClampMax="10.0")) float FinisherChainWindowSeconds = 4.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Finishers") int32 FinisherChainCount = 0;
  // Total kills in the current uninterrupted chain, independent of the capped
@@ -1340,6 +1347,8 @@ private:
  int32 ContextualFinisherWeapon = INDEX_NONE;
  int32 NativeFinisherWeapon = INDEX_NONE;
  float NativeFinisherDuration = 0.78f;
+ bool bExecutionImpactPlayed = true;
+ void PlayExecutionImpactCue();
  TWeakObjectPtr<UAnimMontage> ActiveExecutionMontage;
  uint32 ExecutionPresentationEpoch = 0;
  bool ExecutionAlternateNext[40] = {};
