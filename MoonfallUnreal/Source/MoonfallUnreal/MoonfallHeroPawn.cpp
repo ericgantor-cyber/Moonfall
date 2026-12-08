@@ -2361,14 +2361,14 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   LastOffensiveImpactAt = -100.f;
  }
  const float SafeCameraDelta = FMath::IsFinite(DeltaSeconds) ? FMath::Clamp(DeltaSeconds, 0.f, 0.1f) : 0.f;
- ImpactCameraOffset = FMath::Clamp(FMath::FInterpTo(FMath::Clamp(ImpactCameraOffset, 0.f, 24.f), 0.f, SafeCameraDelta, 12.f), 0.f, 24.f);
- if (IsValid(CameraBoom)) {
-  const float SafeDistance = FMath::IsFinite(CameraDistance) ? FMath::Clamp(CameraDistance, 250.f, 850.f) : 450.f;
-  const float TargetCameraDistance = FMath::Clamp(SafeDistance + (bReduceMotion ? 0.f : ImpactCameraOffset), 250.f, 874.f);
-  const float CurrentCameraDistance = FMath::IsFinite(CameraBoom->TargetArmLength)
-      ? FMath::Clamp(CameraBoom->TargetArmLength, 250.f, 874.f) : SafeDistance;
-  CameraBoom->TargetArmLength = FMath::FInterpTo(CurrentCameraDistance, TargetCameraDistance, SafeCameraDelta, 10.f);
- }
+ const float SafeDistance = FMath::IsFinite(CameraDistance) ? FMath::Clamp(CameraDistance, 250.f, 850.f) : 450.f;
+ const bool bHasCamera=IsValid(CameraBoom);
+ const float CurrentCameraDistance = bHasCamera && FMath::IsFinite(CameraBoom->TargetArmLength)
+     ? FMath::Clamp(CameraBoom->TargetArmLength, 250.f, 874.f) : SafeDistance;
+ const auto CameraFrame=MoonfallImpactFeedback::AdvanceCamera(
+     FMath::Clamp(ImpactCameraOffset, 0.f, 24.f),CurrentCameraDistance,SafeDistance,SafeCameraDelta);
+ ImpactCameraOffset=CameraFrame.Offset;
+ if(bHasCamera)CameraBoom->TargetArmLength=CameraFrame.Distance;
  // Mana regenerates during gameplay and while a menu is open.
  const float SafeRecoveryDelta = FMath::IsFinite(DeltaSeconds) ? FMath::Clamp(DeltaSeconds, 0.f, 0.1f) : 0.f;
  const float MenuRecoveryBoost = (bOptionsOpen || bInventoryOpen || bAtlasOpen) && FMath::IsFinite(MenuRecoveryMultiplier)
@@ -3616,6 +3616,7 @@ void AMoonfallHeroPawn::ApplyConfirmedHitFeedback(float Now, float Damage, bool 
      bOptionsOpen || bInventoryOpen || bAtlasOpen || bTalentWebOpen
          || bResidentContextOpen || FocusedResident.IsValid() || bSpellBookOpen
          || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+         || bCharacterProfessionsPageOpen || bQuestLogOpen
          || !FMath::IsFinite(Health) || Health <= 0.f);
  ImpactCameraOffset = Feedback.Offset;
  LastOffensiveImpactAt = Feedback.LastAt;
