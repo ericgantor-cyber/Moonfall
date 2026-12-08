@@ -685,13 +685,15 @@ public:
  int32 GetDivineFamilyRecord(int32 Index) const;
  int32 GetDivineFamilyMemory(int32 Index) const;
  UFUNCTION(BlueprintPure,Category="Moonfall|Divine") int32 GetDivineTestimonyMask() const {return DivineTestimonyMask;}
- bool SetDivineFamilyRecord(const class AMoonfallDivineCouncil* Council,int32 Index,int32 Record,int32 Memory);
+ int32 GetDivineCouncilCursor() const {return DivineCouncilCursor;}
 private:
  UPROPERTY(Transient) int32 DivineDefeatHistory=0;
  UPROPERTY(Transient) TArray<int32> DivineFamilyRecords;
  UPROPERTY(Transient) TArray<int32> DivineFamilyMemories;
  UPROPERTY(Transient) int32 DivineTestimonyMask=0;
+ UPROPERTY(Transient) int32 DivineCouncilCursor=0;
  friend class AMoonfallDivineCouncil;
+ bool SetDivineFamilyRecord(const AMoonfallDivineCouncil* Council,int32 Index,int32 Record,int32 Memory,int32 ExpectedCursor,int32 NextCursor);
  bool RecordDivineTestimony(const AMoonfallDivineCouncil* Council,int32 Speaker);
 public:
  // Permanent WoW-style zone/campaign completion counters (not discovery).
