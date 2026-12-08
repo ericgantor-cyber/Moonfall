@@ -4839,7 +4839,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_guard_only_catches_front_facing_enemy_strikes(self):
         self.assertIn("ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation)", self.hero_h)
-        self.assertIn("Hero->ApplyMoonfallDamageFrom(", self.enemy_cpp)
+        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(", self.enemy_cpp)
         self.assertIn("GetActorLocation());", self.enemy_cpp)
         self.assertIn("const FVector GuardForward = GetActorForwardVector().GetSafeNormal2D();", self.hero_cpp)
         self.assertIn("const FVector ToSource = (IncomingDamageSource - GetActorLocation()).GetSafeNormal2D();", self.hero_cpp)
@@ -5424,7 +5424,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('"VOID JUDGMENT"', profiles)
         self.assertIn('"ECLIPSE PULSE"', profiles)
         self.assertIn("if (!bDivineSignatureActive && bComboFollowUp", enemy)
-        self.assertIn("Hero->ApplyMoonfallDamageFrom(", enemy)
+        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(", enemy)
         self.assertIn("Hero->TryRewardPerfectDodge()", enemy)
 
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
