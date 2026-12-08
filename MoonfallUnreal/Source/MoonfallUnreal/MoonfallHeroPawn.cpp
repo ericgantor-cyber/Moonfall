@@ -5060,6 +5060,8 @@ void AMoonfallHeroPawn::MeleeAttack()
   TGuardValue<TWeakObjectPtr<AMoonfallEnemy>> TargetGuard(ContextualFinisherTarget,PrimaryReactionTarget);
   TGuardValue<int32> StyleGuard(ContextualFinisherStyle,Execution.Style);
   TGuardValue<int32> WeaponGuard(ContextualFinisherWeapon,Execution.Style>0?WeaponStyleIndex:INDEX_NONE);
+  TGuardValue<int32> CodeGuard(ContextualFinisherWeaponCode,SwingWeaponCode);
+  TGuardValue<int64> InstanceGuard(ContextualFinisherWeaponInstance,SwingWeaponInstance);
   // Preserve the shared damage cap, ward, posture, boss phases and reward pipeline.
   const float ExecutionDamage=Damage*Execution.DamageScale;
   Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(
@@ -7227,7 +7229,8 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
  Pending.Style = Style;
  Pending.ChainStep = ChainStep;
  Pending.WeaponStyle = bContextual?ContextualFinisherWeapon:INDEX_NONE;
- Pending.WeaponCode = bContextual?GetEquipmentSlotCode(0):INDEX_NONE;
+ Pending.WeaponCode = bContextual?ContextualFinisherWeaponCode:INDEX_NONE;
+ Pending.WeaponInstance = bContextual?ContextualFinisherWeaponInstance:0;
  Pending.Enemy = DefeatedEnemy;
  Pending.bShatter = bShatterKill;
  Pending.bBoss = bBossKill;
@@ -7235,6 +7238,8 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
  Pending.RequestedOrigin = GetActorLocation();
  if (IsFinisherPresentationBlocked() || GetNetMode()==NM_DedicatedServer
      ||!IsValid(FinisherSlashA)||!IsValid(FinisherSlashB)||!IsValid(FinisherFlash)
+     ||(Pending.WeaponCode!=INDEX_NONE&&(Pending.WeaponCode!=GetEquipmentSlotCode(0)
+        ||Pending.WeaponInstance!=WornRuneInstanceIds[0]))
      || !MoonfallOmniattack::CanReplayExecution(0.f,0.0,FVector::DistSquared(Pending.Target,Pending.RequestedOrigin))) {
   if (IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Style);
   return Style;
@@ -7254,10 +7259,18 @@ void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pendin
  if(!GetWorld())return;
  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction,true);
  const uint32 Epoch=++ExecutionPresentationEpoch;
+ const TWeakObjectPtr<UWorld> PresentationWorld=GetWorld();
+ const auto ContextLive=[this,Epoch,PresentationWorld,&Pending](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&PresentationWorld.IsValid()
+      &&GetWorld()==PresentationWorld.Get()&&!GetWorld()->IsPaused()
+      &&Epoch==ExecutionPresentationEpoch&&!IsFinisherPresentationBlocked()
+      &&(Pending.WeaponCode==INDEX_NONE||(Pending.WeaponCode==GetEquipmentSlotCode(0)
+         &&Pending.WeaponInstance==WornRuneInstanceIds[0]));
+ };
  AMoonfallEnemy* DefeatedEnemy=Pending.Enemy.Get();
  if(IsValid(DefeatedEnemy)) DefeatedEnemy->SetFinisherDefeatWeapon(Pending.WeaponStyle);
  if(IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Pending.Style);
- if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||IsFinisherPresentationBlocked())return;
+ if(!ContextLive())return;
  NativeFinisherStartedAt=GetWorld()->GetTimeSeconds();
  NativeFinisherOrigin=GetActorLocation();
  NativeFinisherTarget=Pending.Target;
@@ -7266,6 +7279,7 @@ void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pendin
  NativeFinisherStyle=FMath::Clamp(Pending.Style,1,5);
  NativeFinisherWeapon=Pending.WeaponStyle;
  NativeFinisherWeaponCode=Pending.WeaponCode;
+ NativeFinisherWeaponInstance=Pending.WeaponInstance;
  bNativeFinisherShatter=Pending.bShatter;
  bNativeFinisherBoss=Pending.bBoss;
  const auto Motion=MoonfallOmniattack::ExecutionMotion(NativeFinisherStyle,NativeFinisherWeapon,bNativeFinisherBoss,bReduceMotion);
@@ -7279,6 +7293,7 @@ void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pendin
    static_assert(UE_ARRAY_COUNT(ExecutionAlternateNext)==MoonfallOmniattack::ExecutionVariantCount,"Execution slot count");
    // Do not animate a weapon the hero has since put away.
    if(VariantSlot>=0&&NativeFinisherWeaponCode==GetEquipmentSlotCode(0)
+       &&NativeFinisherWeaponInstance==WornRuneInstanceIds[0]
        &&NativeFinisherWeapon==static_cast<int32>(GetEquippedWeaponMoveset())){
     if(const auto* Set=WeaponMontageSets.Find(static_cast<EMoonfallWeaponMoveset>(NativeFinisherWeapon))){
      const int32 Slot=NativeFinisherStyle-1;
@@ -7294,15 +7309,15 @@ void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pendin
    if(IsValid(Montage)){
     ActiveExecutionMontage=Montage;
     const float Played=Anim->Montage_Play(Montage,1.f);
-    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Epoch!=ExecutionPresentationEpoch)return;
+    if(!ContextLive())return;
     if(Played<=0.f)ActiveExecutionMontage.Reset();
     else if(VariantSlot>=0)ExecutionAlternateNext[VariantSlot]=!ExecutionAlternateNext[VariantSlot];
    }
   }
  }
- if(Epoch!=ExecutionPresentationEpoch||IsFinisherPresentationBlocked())return;
+ if(Epoch!=ExecutionPresentationEpoch||!ContextLive())return;
  OnFinisherChain(Pending.ChainStep,Pending.bShatter,Pending.bBoss);
- if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()&&Epoch==ExecutionPresentationEpoch&&!IsFinisherPresentationBlocked())
+ if(ContextLive())
   OnContextualExecution(NativeFinisherStyle,NativeFinisherWeapon,NativeFinisherTarget,NativeFinisherDuration);
 }
 
@@ -7317,7 +7332,8 @@ void AMoonfallHeroPawn::PlayExecutionImpactCue()
  if(!IsValid(Sound)&&bNativeFinisherShatter)Sound=ShatterFinisherImpactSound.Get();
  const int32 Slot=NativeFinisherStyle-1;
  if(!IsValid(Sound)&&NativeFinisherWeapon>=0&&NativeFinisherWeapon<MoonfallOmniattack::WeaponStyleCount
-     &&NativeFinisherWeaponCode==GetEquipmentSlotCode(0)){
+     &&NativeFinisherWeaponCode==GetEquipmentSlotCode(0)
+     &&NativeFinisherWeaponInstance==WornRuneInstanceIds[0]){
   if(const auto* Set=WeaponMontageSets.Find(static_cast<EMoonfallWeaponMoveset>(NativeFinisherWeapon)))
    if(Set->ExecutionImpactSounds.Num()<=5&&Set->ExecutionImpactSounds.IsValidIndex(Slot))
     Sound=Set->ExecutionImpactSounds[Slot].Get();
@@ -7360,7 +7376,8 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
  const bool bBlocked=IsFinisherPresentationBlocked()||GetNetMode()==NM_DedicatedServer||bMissingFinisherVisuals;
  // Active visuals never follow a new weapon or trail behind a moving hero.
  if(Age>=0.f&&Age<Duration&&(!MoonfallOmniattack::ExecutionTravelSafe(FVector::DistSquared(GetActorLocation(),NativeFinisherOrigin))
-     ||(NativeFinisherWeaponCode!=INDEX_NONE&&NativeFinisherWeaponCode!=GetEquipmentSlotCode(0)))){
+     ||(NativeFinisherWeaponCode!=INDEX_NONE&&(NativeFinisherWeaponCode!=GetEquipmentSlotCode(0)
+        ||NativeFinisherWeaponInstance!=WornRuneInstanceIds[0])))){
   CancelExecutionPresentation();
   return;
  }
@@ -7392,10 +7409,15 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
   const FPendingFinisher Pending=PendingFinishers[0];
   PendingFinishers.RemoveAt(0);
   const FVector Position=GetActorLocation();
-  if(!Pending.Enemy.IsValid()||(Pending.WeaponCode!=INDEX_NONE&&Pending.WeaponCode!=GetEquipmentSlotCode(0))
+  if(!Pending.Enemy.IsValid()||(Pending.WeaponCode!=INDEX_NONE&&(Pending.WeaponCode!=GetEquipmentSlotCode(0)
+       ||Pending.WeaponInstance!=WornRuneInstanceIds[0]))
        ||!MoonfallOmniattack::CanReplayExecution(Now-Pending.RequestedAt,
        FVector::DistSquared(Position,Pending.RequestedOrigin),FVector::DistSquared(Position,Pending.Target))){
+   const uint32 SkippedEpoch=ExecutionPresentationEpoch;
+   const TWeakObjectPtr<UWorld> SkippedWorld=GetWorld();
    if(auto* WaitingEnemy=Pending.Enemy.Get())WaitingEnemy->BeginFinisherDefeat(Pending.Style);
+   if(!IsValid(this)||IsActorBeingDestroyed()||!SkippedWorld.IsValid()||GetWorld()!=SkippedWorld.Get()
+       ||SkippedEpoch!=ExecutionPresentationEpoch||IsFinisherPresentationBlocked())return;
    continue;
   }
   StartFinisherPresentation(Pending);
