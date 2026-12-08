@@ -1,0 +1,183 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineCombatVisual.h"
+#include <cassert>
+#include <limits>
+int main(){
+ using namespace MoonfallDivineAbilities;
+ using MoonfallDivineCombatVisual::Sample;
+ int Count=0;
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  for(int I=0;I<(G==God::Dom?12:8);++I){
+   const auto M=Moves(G)[I];
+   ++Count;
+   for(int J=0;J<=1000;++J){
+    const float R=M.Windup*(1.f-float(J)/1000.f);
+    const auto P=Sample(G,M,R,M.Windup,false);
+    for(float Weight:{P.Charge,P.Brace,P.Reach,P.Sweep,P.Lift})
+     assert(Weight>=0.f&&Weight<=1.f);
+    if(J==0||J==1000)assert(P.Charge==0.f);
+    const auto Static=Sample(G,M,R,M.Windup,true);
+    assert(Static.Charge==0.f&&Static.Brace==0.f&&Static.Reach==0.f&&Static.Sweep==0.f&&Static.Lift==0.f);
+   }
+   assert(Sample(G,M,-1.f,M.Windup,false).Charge==0.f);
+   assert(Sample(G,M,std::numeric_limits<float>::quiet_NaN(),M.Windup,false).Charge==0.f);
+   assert(Sample(G,M,M.Windup*0.5f,M.Windup,false).Charge>0.f);
+  }
+ }
+ using O=MoonfallDivineCombatVisual::Outcome;
+ using MoonfallDivineCombatVisual::SampleRecovery;
+ for(O Outcome:{O::ResolvedInside,O::ResolvedOutside,O::Interrupted}){
+  const float Duration=Outcome==O::Interrupted?0.25f:0.45f;
+  for(int I=0;I<=1000;++I){
+   const float Elapsed=Duration*float(I)/1000.f;
+   const auto P=SampleRecovery(Outcome,Elapsed,false);
+   for(float Weight:{P.Release,P.Settle,P.Recoil})assert(Weight>=0.f&&Weight<=1.f);
+   if(Outcome==O::Interrupted)assert(P.Release==0.f&&P.Settle==0.f);
+   else assert(P.Recoil==0.f);
+   const auto Static=SampleRecovery(Outcome,Elapsed,true);
+   assert(Static.Release==0.f&&Static.Settle==0.f&&Static.Recoil==0.f);
+  }
+  const auto End=SampleRecovery(Outcome,Duration,false);
+  assert(End.Release==0.f&&End.Settle==0.f&&End.Recoil==0.f);
+  const auto Bad=SampleRecovery(Outcome,std::numeric_limits<float>::quiet_NaN(),false);
+  assert(Bad.Release==0.f&&Bad.Settle==0.f&&Bad.Recoil==0.f);
+ }
+ assert(SampleRecovery(O::ResolvedInside,0.f,false).Release==1.f);
+ assert(SampleRecovery(O::Interrupted,0.f,false).Recoil==1.f);
+ assert(SampleRecovery(O::ResolvedOutside,0.2f,false).Settle>0.f);
+ assert(SampleRecovery(O::None,0.f,false).Release==0.f);
+ // Every canonical move supports distinct, bounded recovery, including
+ // neutral invalid/reduced-motion states and exact endpoint expiry.
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  for(int I=0;I<(G==God::Dom?12:8);++I){
+   const auto M=Moves(G)[I];
+   for(O Outcome:{O::ResolvedInside,O::ResolvedOutside,O::Interrupted}){
+    const float Duration=Outcome==O::Interrupted?0.25f:0.45f;
+    for(int J=0;J<=1000;++J){
+     const float T=Duration*float(J)/1000.f;
+     const auto P=SampleRecovery(G,M,Outcome,T,false);
+     for(float W:{P.Release,P.Settle,P.Recoil})assert(W>=0.f&&W<=1.f);
+     const auto Static=SampleRecovery(G,M,Outcome,T,true);
+     assert(Static.Release==0.f&&Static.Settle==0.f&&Static.Recoil==0.f);
+    }
+    const auto End=SampleRecovery(G,M,Outcome,Duration,false);
+    assert(End.Release==0.f&&End.Settle==0.f&&End.Recoil==0.f);
+   }
+   auto Modified=M;
+   Modified.CasterCentered=!M.CasterCentered;
+   Modified.Inner=M.Inner>0.f?0.f:100.f;
+   const auto A=Sample(G,M,M.Windup*0.5f,M.Windup,false);
+   const auto B=Sample(G,Modified,M.Windup*0.5f,M.Windup,false);
+   assert(A.Reach==B.Reach&&A.Sweep==B.Sweep);
+   assert(SampleRecovery(G,M,O::ResolvedInside,0.f,false).Release==
+          SampleRecovery(G,Modified,O::ResolvedInside,0.f,false).Release);
+   const auto Inside=SampleRecovery(G,M,O::ResolvedInside,0.2f,false);
+   const auto Outside=SampleRecovery(G,M,O::ResolvedOutside,0.2f,false);
+   assert(Inside.Settle>Outside.Settle);
+  }
+ }
+ assert(SampleRecovery(God::Nyra,ZMoves[0],O::Interrupted,0.f,false).Recoil==0.f);
+ assert(SampleRecovery(God::None,ZMoves[0],O::Interrupted,0.f,false).Recoil==0.f);
+ assert(SampleRecovery(God::Z,Invalid,O::Interrupted,0.f,false).Recoil==0.f);
+ assert(SampleRecovery(God::Z,ZMoves[0],O::Interrupted,0.f,false).Recoil!=
+        SampleRecovery(God::Nyra,NyraMoves[0],O::Interrupted,0.f,false).Recoil);
+ // The wing layer is bounded, neutral when disabled, and accepts only
+ // mutually exclusive finite animation weights for every catalog move.
+ using MoonfallDivineCombatVisual::SampleWings;
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  for(int I=0;I<(G==God::Dom?12:8);++I){
+   const auto M=Moves(G)[I];
+   for(int J=0;J<=1000;++J){
+    const float T=float(J)/1000.f;
+    const auto A=Sample(G,M,M.Windup*(1.f-T),M.Windup,false);
+    const auto W=SampleWings(G,A,{},false);
+    assert(W.Fold>=-29.f&&W.Fold<=29.f&&W.Span>=0.89f&&W.Span<=1.23f&&W.Energy>=0.f&&W.Energy<=1.f);
+    const auto Static=SampleWings(G,A,{},true);
+    assert(Static.Fold==0.f&&Static.Span==1.f&&Static.Energy==0.f);
+    for(O Outcome:{O::ResolvedInside,O::ResolvedOutside,O::Interrupted}){
+     const auto R=SampleRecovery(G,M,Outcome,T*(Outcome==O::Interrupted?0.25f:0.45f),false);
+     const auto V=SampleWings(G,{},R,false);
+     assert(V.Fold>=-29.f&&V.Fold<=29.f&&V.Span>=0.89f&&V.Span<=1.23f&&V.Energy>=0.f&&V.Energy<=1.f);
+     if(J==1000)assert(V.Fold==0.f&&V.Span==1.f&&V.Energy==0.f);
+    }
+   }
+  }
+ }
+ const auto InvalidWing=SampleWings(God::Z,{std::numeric_limits<float>::quiet_NaN(),0,0,0,0},{},false);
+ assert(InvalidWing.Fold==0.f&&InvalidWing.Span==1.f&&InvalidWing.Energy==0.f);
+ const auto Overlap=SampleWings(God::Z,{1,1,1,1,1},{1,0,0},false);
+ assert(Overlap.Fold==0.f&&Overlap.Span==1.f&&Overlap.Energy==0.f);
+ const auto UnknownWing=SampleWings(God::None,{1,1,1,1,1},{},false);
+ assert(UnknownWing.Fold==0.f&&UnknownWing.Span==1.f&&UnknownWing.Energy==0.f);
+ // All crown profiles stay within the authored scale budget and restore
+ // neutral exactly when the pose ends or reduced motion is requested.
+ using MoonfallDivineCombatVisual::SampleCrown;
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  for(int I=0;I<(G==God::Dom?12:8);++I){
+   const auto M=Moves(G)[I];
+   for(int J=0;J<=1000;++J){
+    const float T=float(J)/1000.f;
+    const auto A=Sample(G,M,M.Windup*(1.f-T),M.Windup,false);
+    const auto C=SampleCrown(G,A,{},false);
+    assert(C.Scale>=0.92f&&C.Scale<=1.13f&&C.Energy>=0.f&&C.Energy<=1.f);
+    const auto Static=SampleCrown(G,A,{},true);
+    assert(Static.Scale==1.f&&Static.Energy==0.f);
+    if(J==0||J==1000)assert(C.Scale==1.f&&C.Energy==0.f);
+    for(O Outcome:{O::ResolvedInside,O::ResolvedOutside,O::Interrupted}){
+     const auto R=SampleRecovery(G,M,Outcome,T*(Outcome==O::Interrupted?0.25f:0.45f),false);
+     const auto V=SampleCrown(G,{},R,false);
+     assert(V.Scale>=0.92f&&V.Scale<=1.13f&&V.Energy>=0.f&&V.Energy<=1.f);
+     if(J==1000)assert(V.Scale==1.f&&V.Energy==0.f);
+    }
+   }
+  }
+ }
+ const auto InvalidCrown=SampleCrown(God::Z,{std::numeric_limits<float>::quiet_NaN(),0,0,0,0},{},false);
+ assert(InvalidCrown.Scale==1.f&&InvalidCrown.Energy==0.f);
+ const auto OverlapCrown=SampleCrown(God::Z,{1,1,1,1,1},{1,0,0},false);
+ assert(OverlapCrown.Scale==1.f&&OverlapCrown.Energy==0.f);
+ const auto UnknownCrown=SampleCrown(God::None,{1,1,1,1,1},{},false);
+ assert(UnknownCrown.Scale==1.f&&UnknownCrown.Energy==0.f);
+ assert(SampleCrown(God::Dom,{1,1,1,1,1},{},false).Scale>
+        SampleCrown(God::Z,{1,1,1,1,1},{},false).Scale);
+ using MoonfallDivineCombatVisual::SampleParticles;
+ auto CheckParticle=[](const auto& P){
+  assert(P.TrailLength>=0.84f&&P.TrailLength<=1.46f);
+  assert(P.TrailSize>=0.79f&&P.TrailSize<=1.26f);
+  assert(P.EmberRadius>=0.89f&&P.EmberRadius<=1.21f);
+  assert(P.EmberRise>=0.89f&&P.EmberRise<=1.46f);
+  assert(P.EmberSize>=0.84f&&P.EmberSize<=1.21f);
+ };
+ auto Neutral=[](const auto& P){
+  assert(P.TrailLength==1.f&&P.TrailSize==1.f&&P.EmberRadius==1.f&&P.EmberRise==1.f&&P.EmberSize==1.f);
+ };
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  for(int I=0;I<(G==God::Dom?12:8);++I){
+   const auto M=Moves(G)[I];
+   for(int J=0;J<=1000;++J){
+    const float T=float(J)/1000.f;
+    const auto A=Sample(G,M,M.Windup*(1.f-T),M.Windup,false);
+    CheckParticle(SampleParticles(G,A,{},0.f,false));
+    Neutral(SampleParticles(G,A,{},0.f,true));
+    for(O Outcome:{O::ResolvedInside,O::ResolvedOutside,O::Interrupted}){
+     const auto R=SampleRecovery(G,M,Outcome,T*(Outcome==O::Interrupted?0.25f:0.45f),false);
+     CheckParticle(SampleParticles(G,{},R,0.f,false));
+     if(J==1000)Neutral(SampleParticles(G,{},R,0.f,false));
+    }
+    CheckParticle(SampleParticles(G,{},{},T,false));
+   }
+  }
+ }
+ Neutral(SampleParticles(God::None,{},{},1.f,false));
+ Neutral(SampleParticles(God::Z,{1,1,1,1,1},{1,0,0},0.f,false));
+ Neutral(SampleParticles(God::Z,{1,1,1,1,1},{},1.f,false));
+ Neutral(SampleParticles(God::Z,{},{},std::numeric_limits<float>::quiet_NaN(),false));
+ Neutral(SampleParticles(God::Z,{},{},0.f,false));
+ assert(SampleParticles(God::Dom,{},{},1.f,false).TrailLength>
+        SampleParticles(God::Morvella,{},{},1.f,false).TrailLength);
+ assert(Count==36);
+ assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
+ assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
+ assert(Sample(God::Z,Invalid,0.5f,1.f,false).Charge==0.f);
+ assert(Sample(God::Z,ZMoves[0],0.5f,0.f,false).Charge==0.f);
+ assert(Sample(God::Z,ZMoves[0],2.f,1.f,false).Charge==0.f);
+}

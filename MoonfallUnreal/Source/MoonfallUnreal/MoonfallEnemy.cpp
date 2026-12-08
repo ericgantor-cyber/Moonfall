@@ -13,8 +13,11 @@
 #include "MoonfallAquaticTactics.h"
 #include "MoonfallAquaticArt.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallAttackTellVisual.h"
+#include "MoonfallDivineTransitionVisual.h"
+#include "MoonfallDivineCombatVisual.h"
 #include "MoonfallEliteTactics.h"
 #include "MoonfallPackTactics.h"
 #include "MoonfallOmniattack.h"
@@ -50,16 +53,24 @@ AMoonfallEnemy::AMoonfallEnemy() {
   AttackTellMarker->SetupAttachment(Body);
   static ConstructorHelpers::FObjectFinder<UStaticMesh> TellCube(TEXT("/Engine/BasicShapes/Cube.Cube"));
   if (TellCube.Succeeded()) AttackTellMarker->SetStaticMesh(TellCube.Object);
+  // Explicitly select a tintable engine material for the independent cue mesh.
+  // Keep the mesh default as a fallback when this asset is unavailable.
+  static ConstructorHelpers::FObjectFinder<UMaterialInterface> TellMaterial(
+      TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+  if (TellMaterial.Succeeded()) AttackTellMarker->SetMaterial(0,TellMaterial.Object);
   AttackTellMarker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   AttackTellMarker->SetCollisionResponseToAllChannels(ECR_Ignore);
   AttackTellMarker->SetGenerateOverlapEvents(false);
   AttackTellMarker->SetCastShadow(false);
+  AttackTellMarker->SetCanEverAffectNavigation(false);
+  // Allocate a separate cue material lazily, only when this enemy needs it.
   AttackTellMarker->SetVisibility(false);
   PrimaryActorTick.bCanEverTick = true;
   PrimaryActorTick.TickInterval = 0.1f;
 }
 int32 AMoonfallEnemy::GetDirectionalWindup(float Now, const FVector& HeroPosition) const {
- if (!bElite || bBoss || bCompanionAttackCommitted || IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f
+ if (GetActiveDefenseCue(Now)!=static_cast<int32>(MoonfallAttackTellVisual::EDefenseCue::Blue)
+     || !bElite || bBoss || bCompanionAttackCommitted || IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f
      || !FMath::IsFinite(Now) || !FMath::IsFinite(WindupEndsAt) || WindupEndsAt <= Now
      || !FMath::IsFinite(AttackRange) || AttackRange <= 0.f
      || !FMath::IsFinite(CurrentAttackRangeMultiplier) || CurrentAttackRangeMultiplier <= 0.f
@@ -79,13 +90,44 @@ MoonfallSpellBook::FStatusSnapshot AMoonfallEnemy::GetElementalStatus(float Now)
     MoonfallPackTactics::WardActive(Now,SupportWardUntil),SupportWardUntil);
 }
 
+int32 AMoonfallEnemy::GetActiveDefenseCue(float Now) const {
+ if(IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+     ||!FMath::IsFinite(Now)||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
+     ||!FMath::IsFinite(CurrentWindup)||CurrentWindup<=0.f
+     ||!FMath::IsFinite(CurrentAttackMultiplier)||CurrentAttackMultiplier<=0.f
+     ||!FMath::IsFinite(CurrentAttackRangeMultiplier)||CurrentAttackRangeMultiplier<=0.f)
+  return 0;
+ const bool bRegionalCue=bBoss&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
+     && !bDivineSignatureActive && ActiveGuardianFootprint<0;
+ // Classify only actual committed damage rules, not heavy-attack animation size.
+ const bool bAquatic=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+ const bool bPractice=ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
+ const bool bRanged=!bBoss&&!bPractice
+     &&(ActorHasTag(FName(TEXT("MoonfallEnemyRole_Ranged")))
+         ||ActorHasTag(FName(TEXT("MoonfallEnemyRole_Caster"))));
+ const auto Defense=MoonfallAttackTellVisual::DefenseCue(
+     (bAquatic&&MoonfallAquatic::Move(AquaticProfileId,AquaticCommittedMove).bUnblockable)
+         ||(bRegionalCue&&bDungeonBossAttackDodgeOnly),
+     bAquatic||(!bBoss&&!bPractice&&!bRanged&&bElite
+         &&MoonfallOmniattack::ValidAngle(CommittedSwordAngle))
+         ||(bRegionalCue&&!bComboSecondHitActive&&(BossSpecialMove==1||BossSpecialMove==4)),
+     bSupportCastCommitted||bCompanionAttackCommitted);
+ return static_cast<int32>(Defense);
+}
+
 void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  if (!IsValid(AttackTellMarker)) return;
- const bool bWindup = bEnableProceduralAttackTell && !bBoss
+ // Regional melee bosses share the visual cue; divine and guardian
+ // footprint attacks retain their dedicated geometry presentation.
+ const bool bRegionalCue=bBoss&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
+     && !bDivineSignatureActive && ActiveGuardianFootprint<0;
+ const bool bAquaticCue=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+ const bool bWindup = (!bBoss||bRegionalCue||bAquaticCue) && !IsActorBeingDestroyed()
   && FMath::IsFinite(Now) && FMath::IsFinite(Health) && Health > 0.f
   && FMath::IsFinite(WindupEndsAt) && WindupEndsAt > Now
   && FMath::IsFinite(CurrentWindup) && CurrentWindup > 0.f
-  && FMath::IsFinite(CurrentAttackMultiplier) && FMath::IsFinite(CurrentAttackRangeMultiplier);
+  && FMath::IsFinite(CurrentAttackMultiplier) && CurrentAttackMultiplier>0.f
+  && FMath::IsFinite(CurrentAttackRangeMultiplier) && CurrentAttackRangeMultiplier>0.f;
  if (!bWindup) {
   if (AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
   return;
@@ -96,9 +138,33 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  const float Progress = MoonfallAttackTellVisual::Progress(
   WindupEndsAt - Now, CurrentWindup, bReduceMotion);
  const float Growth = MoonfallAttackTellVisual::Growth(Progress);
- const FVector Scale(Profile.Width * Growth, Profile.Depth * Growth, Profile.Height * Growth);
+ const auto Defense=static_cast<MoonfallAttackTellVisual::EDefenseCue>(GetActiveDefenseCue(Now));
+ const bool bRedDodge=Defense==MoonfallAttackTellVisual::EDefenseCue::Red;
+ const bool bBlueParry=Defense==MoonfallAttackTellVisual::EDefenseCue::Blue;
+ // Special defense cues are core combat feedback, independent of the
+ // legacy procedural tell preference. Neutral attacks keep that preference.
+ if(!bRedDodge&&!bBlueParry&&!bEnableProceduralAttackTell){
+  if(AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
+  return;
+ }
+ // Follow the committed move silhouette for either defense color; HUD bar count remains redundant feedback.
+ const auto CueProfile=MoonfallAttackTellVisual::DefenseProfile(Profile,Defense);
+ const FVector Scale(CueProfile.Width*Growth,CueProfile.Depth*Growth,CueProfile.Height*Growth);
+ // Allocate only on warning startup, never on the class default object.
+ // Reuse this component-local material on subsequent attacks.
+ UMaterialInstanceDynamic* CueMaterial=Cast<UMaterialInstanceDynamic>(AttackTellMarker->GetMaterial(0));
+ if(!IsValid(CueMaterial)&&!AttackTellMarker->IsVisible())
+  CueMaterial=AttackTellMarker->CreateDynamicMaterialInstance(0);
+ if (IsValid(CueMaterial)) {
+  const FName ColorParameter(TEXT("Color"));
+  FLinearColor ExistingColor;
+  const FLinearColor Cue=bRedDodge?FLinearColor(1.f,0.35f,0.30f)
+      :bBlueParry?FLinearColor(0.35f,0.75f,1.f):FLinearColor::White;
+  if(CueMaterial->GetVectorParameterValue(FMaterialParameterInfo(ColorParameter),ExistingColor)
+      && !ExistingColor.Equals(Cue)) CueMaterial->SetVectorParameterValue(ColorParameter,Cue);
+ }
  const FVector Location(0.f, 0.f, 107.f + (bReduceMotion ? 0.f : 14.f * Progress));
- const FRotator Rotation(0.f, bReduceMotion ? 0.f : Profile.YawDegrees * Progress, 0.f);
+ const FRotator Rotation(0.f, bReduceMotion ? 0.f : CueProfile.YawDegrees * Progress, 0.f);
  if (!AttackTellMarker->GetRelativeScale3D().Equals(Scale, KINDA_SMALL_NUMBER))
   AttackTellMarker->SetRelativeScale3D(Scale);
  if (!AttackTellMarker->GetRelativeLocation().Equals(Location, KINDA_SMALL_NUMBER))
@@ -109,7 +175,7 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
 }
 FString AMoonfallEnemy::GetRaceName() const { return FString(MoonfallRaces::Name(RaceId)); }
 float AMoonfallEnemy::GetAquaticWarningRemaining(float Now) const {
- if (!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))) || Health <= 0.f
+ if (IsActorBeingDestroyed() || !ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))) || Health <= 0.f
      || !FMath::IsFinite(Health) || !FMath::IsFinite(Now) || !FMath::IsFinite(WindupEndsAt)) return 0.f;
  return FMath::Max(0.f, WindupEndsAt - Now);
 }
@@ -318,6 +384,7 @@ void AMoonfallEnemy::BeginPlay() {
  Posture = 0.f;
  BasePostureAtSpawn = MaxPosture;
  InitializeDivineOrnament();
+ InitializeDivineWings();
 }
 
 void AMoonfallEnemy::InitializeDivineOrnament()
@@ -329,6 +396,9 @@ void AMoonfallEnemy::InitializeDivineOrnament()
  if(DivineBossId==FName(TEXT("z_void_reaper")))Name=TEXT("SM_MF_Z_VoidDiadem");
  else if(DivineBossId==FName(TEXT("nyra_eclipse_queen")))Name=TEXT("SM_MF_Nyra_EclipseHalo");
  else if(DivineBossId==FName(TEXT("death_goddess_crimson_reaper")))Name=TEXT("SM_MF_Morvella_GraveCrown");
+ // Dom uses only his own approved crown, once supplied; no borrowed mesh.
+ else if(DivineBossId==FName(TEXT("heaven_hell_ascendant")) &&
+         ActorHasTag(FName(TEXT("MoonfallDivineAuraPreview"))))Name=TEXT("SM_MF_Dom_HellCrown");
  if(!Name)return;
  const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/Ornaments/"))+Name;
  if(!FPackageName::DoesPackageExist(Package))return;
@@ -347,18 +417,595 @@ void AMoonfallEnemy::InitializeDivineOrnament()
  DivineOrnament->SetCastShadow(false);
  AddInstanceComponent(DivineOrnament);
  DivineOrnament->RegisterComponent();
+ if(!DivineOrnament->IsRegistered()){
+  DivineOrnament->DestroyComponent();DivineOrnament=nullptr;return;
+ }
  RefreshDivineOrnament();
 }
 
-void AMoonfallEnemy::RefreshDivineOrnament()
+void AMoonfallEnemy::InitializeDivineWings()
 {
- if(!IsValid(DivineOrnament))return;
+ if(!bBoss||!IsValid(Body)||IsValid(DivineWings)||GetNetMode()==NM_DedicatedServer||
+    GetClass()!=AMoonfallEnemy::StaticClass()||
+    !ActorHasTag(FName(TEXT("MoonfallDivineWingPreview"))))return;
+ const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ static const TCHAR* const Names[]={TEXT("SM_MF_Z_Wings"),TEXT("SM_MF_Nyra_Wings"),
+  TEXT("SM_MF_Morvella_Wings"),TEXT("SM_MF_Dom_Wings")};
+ const int32 Index=static_cast<int32>(God)-1;
+ if(Index<0||Index>=4)return;
+ const FString Name=Names[Index];
+ const auto LoadWing=[](const FString& AssetName)->UStaticMesh*
+ {
+  const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/Ornaments/"))+AssetName;
+  return FPackageName::DoesPackageExist(Package)
+   ?LoadObject<UStaticMesh>(nullptr,*(Package+TEXT(".")+AssetName)):nullptr;
+ };
+ const auto Attach=[this](UStaticMesh* Mesh,FName ComponentName)->UStaticMeshComponent*
+ {
+  if(!IsValid(Mesh))return nullptr;
+  UStaticMeshComponent* Wing=NewObject<UStaticMeshComponent>(this,ComponentName);
+  if(!IsValid(Wing))return nullptr;
+  Wing->SetupAttachment(Body);
+  Wing->SetAbsolute(false,false,true);
+  Wing->SetRelativeLocation(FVector(-35.f,0.f,55.f));
+  Wing->SetStaticMesh(Mesh);
+  Wing->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Wing->SetCollisionResponseToAllChannels(ECR_Ignore);
+  Wing->SetGenerateOverlapEvents(false);
+  Wing->SetCanEverAffectNavigation(false);
+  Wing->SetCastShadow(false);
+  Wing->SetVisibility(false);
+  AddInstanceComponent(Wing);
+  Wing->RegisterComponent();
+  if(!Wing->IsRegistered()){Wing->DestroyComponent();return nullptr;}
+  return Wing;
+ };
+ UStaticMesh* Left=LoadWing(Name+TEXT("_L"));
+ UStaticMesh* Right=LoadWing(Name+TEXT("_R"));
+ if(IsValid(Left)&&IsValid(Right))
+ {
+  DivineWings=Attach(Left,TEXT("DivineWingLeft"));
+  DivineRightWing=Attach(Right,TEXT("DivineWingRight"));
+  if(IsValid(DivineWings)&&IsValid(DivineRightWing))return;
+  if(IsValid(DivineWings))DivineWings->DestroyComponent();
+  if(IsValid(DivineRightWing))DivineRightWing->DestroyComponent();
+  DivineWings=nullptr;DivineRightWing=nullptr;
+ }
+ DivineWings=Attach(LoadWing(Name),TEXT("DivineWingPreview"));
+}
+
+void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float DeltaSeconds)
+{
+ const bool bShow=bActive&&IsValid(DivineWings)&&IsValid(DivineRightWing)&&
+    DivineWings->IsRegistered()&&DivineRightWing->IsRegistered()&&
+    DivineWings->IsVisible()&&DivineRightWing->IsVisible()&&
+    ActorHasTag(FName(TEXT("MoonfallDivineFeatherPreview")));
+ const auto RestoreFullWings=[this]()
+ {
+  if(IsValid(DivineFeatherL))DivineFeatherL->SetVisibility(false);
+  if(IsValid(DivineFeatherR))DivineFeatherR->SetVisibility(false);
+  if(IsValid(DivineWings)&&IsValid(DivineFullWingL)&&DivineWings->GetStaticMesh()==DivineCoreWingL.Get())
+   DivineWings->SetStaticMesh(DivineFullWingL.Get());
+  if(IsValid(DivineRightWing)&&IsValid(DivineFullWingR)&&DivineRightWing->GetStaticMesh()==DivineCoreWingR.Get())
+   DivineRightWing->SetStaticMesh(DivineFullWingR.Get());
+ };
+ if(!bShow)
+ {
+  RestoreFullWings();
+  if(IsValid(DivineFeatherL))DivineFeatherL->SetVisibility(false);
+  if(IsValid(DivineFeatherR))DivineFeatherR->SetVisibility(false);
+  DivineFeatherAngle=0.f;DivineFeatherVelocity=0.f;
+  return;
+ }
+ if(!IsValid(DivineFeatherL)||!IsValid(DivineFeatherR))
+ {
+  RestoreFullWings();
+  if(bDivineFeatherLoadAttempted)return;
+  bDivineFeatherLoadAttempted=true;
+  const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+  static const TCHAR* const Names[]={TEXT("SM_MF_Z_Wings"),TEXT("SM_MF_Nyra_Wings"),
+   TEXT("SM_MF_Morvella_Wings"),TEXT("SM_MF_Dom_Wings")};
+  const int32 Index=static_cast<int32>(God)-1;
+  if(Index<0||Index>=4)return;
+  UStaticMesh* Meshes[2]={nullptr,nullptr};
+  UStaticMesh* Cores[2]={nullptr,nullptr};
+  UStaticMesh* Full[2]={DivineWings->GetStaticMesh(),DivineRightWing->GetStaticMesh()};
+  if(!IsValid(Full[0])||!IsValid(Full[1]))return;
+  for(int32 Side=0;Side<2;++Side)
+  {
+   const FString Name=FString(Names[Index])+(Side==0?TEXT("_FeatherL"):TEXT("_FeatherR"));
+   const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/Ornaments/"))+Name;
+   if(!FPackageName::DoesPackageExist(Package))return;
+   Meshes[Side]=LoadObject<UStaticMesh>(nullptr,*(Package+TEXT(".")+Name));
+   const FString CoreName=FString(Names[Index])+(Side==0?TEXT("_CoreL"):TEXT("_CoreR"));
+   const FString CorePackage=FString(TEXT("/Game/MoonfallProduction/DivineBosses/Ornaments/"))+CoreName;
+   if(!FPackageName::DoesPackageExist(CorePackage))return;
+   Cores[Side]=LoadObject<UStaticMesh>(nullptr,*(CorePackage+TEXT(".")+CoreName));
+   if(!IsValid(Meshes[Side])||!IsValid(Cores[Side]))return;
+   if(Meshes[Side]->GetStaticMaterials().Num()!=1||Cores[Side]->GetStaticMaterials().Num()!=1||Full[Side]->GetStaticMaterials().Num()!=1)return;
+  }
+  for(int32 Side=0;Side<2;++Side)
+  {
+   UStaticMeshComponent* Feather=NewObject<UStaticMeshComponent>(this,Side==0?FName(TEXT("DivineFeatherLeft")):FName(TEXT("DivineFeatherRight")));
+   if(!IsValid(Feather))break;
+   Feather->SetupAttachment(Side==0?DivineWings.Get():DivineRightWing.Get());
+   Feather->SetRelativeLocation(FVector(0.f,Side==0?-8.f:8.f,28.f));
+   Feather->SetStaticMesh(Meshes[Side]);
+   Feather->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Feather->SetGenerateOverlapEvents(false);
+   Feather->SetCanEverAffectNavigation(false);
+   Feather->SetCastShadow(false);
+   Feather->SetVisibility(false);
+   AddInstanceComponent(Feather);
+   Feather->RegisterComponent();
+   if(!Feather->IsRegistered()){Feather->DestroyComponent();break;}
+   if(Side==0)DivineFeatherL=Feather;else DivineFeatherR=Feather;
+  }
+  if(!IsValid(DivineFeatherL)||!IsValid(DivineFeatherR))
+  {
+   if(IsValid(DivineFeatherL))DivineFeatherL->DestroyComponent();
+   if(IsValid(DivineFeatherR))DivineFeatherR->DestroyComponent();
+   DivineFeatherL=nullptr;DivineFeatherR=nullptr;return;
+  }
+  DivineFullWingL=Full[0];DivineFullWingR=Full[1];
+  DivineCoreWingL=Cores[0];DivineCoreWingR=Cores[1];
+ }
+ // Never replace an externally changed wing mesh with our preview core.
+ if((DivineWings->GetStaticMesh()!=DivineFullWingL.Get()&&DivineWings->GetStaticMesh()!=DivineCoreWingL.Get())||
+    (DivineRightWing->GetStaticMesh()!=DivineFullWingR.Get()&&DivineRightWing->GetStaticMesh()!=DivineCoreWingR.Get()))
+ {RestoreFullWings();return;}
+ if(!IsValid(DivineCoreWingL)||!IsValid(DivineCoreWingR)||
+    !DivineFeatherL->IsRegistered()||!DivineFeatherR->IsRegistered()||
+    !IsValid(DivineFeatherL->GetStaticMesh())||!IsValid(DivineFeatherR->GetStaticMesh()))
+ {RestoreFullWings();return;}
+ // Both cores and both feathers must be ready before replacing either full wing.
+ if(DivineWings->GetStaticMesh()!=DivineCoreWingL.Get())DivineWings->SetStaticMesh(DivineCoreWingL.Get());
+ if(DivineRightWing->GetStaticMesh()!=DivineCoreWingR.Get())DivineRightWing->SetStaticMesh(DivineCoreWingR.Get());
+ if(DivineWings->GetStaticMesh()!=DivineCoreWingL.Get()||DivineRightWing->GetStaticMesh()!=DivineCoreWingR.Get())
+ {RestoreFullWings();return;}
+ const FVector Velocity=GetVelocity();
+ const FVector LocalVelocity=Velocity.ContainsNaN()?FVector::ZeroVector:GetActorQuat().UnrotateVector(Velocity);
+ const float Target=bReduceMotion||LocalVelocity.ContainsNaN()?0.f:
+   FMath::Clamp(float(LocalVelocity.X)/60.f,-10.f,10.f);
+ // Fixed small substeps keep this cosmetic damped spring stable at low FPS.
+ float Remaining=FMath::IsFinite(DeltaSeconds)?FMath::Clamp(DeltaSeconds,0.f,0.1f):0.f;
+ if(bReduceMotion||!FMath::IsFinite(DivineFeatherAngle)||!FMath::IsFinite(DivineFeatherVelocity))
+ {DivineFeatherAngle=0.f;DivineFeatherVelocity=0.f;Remaining=0.f;}
+ for(int32 I=0;I<6&&Remaining>0.f;++I)
+ {
+  const float Dt=FMath::Min(Remaining,1.f/60.f);
+  DivineFeatherVelocity=FMath::Clamp(DivineFeatherVelocity+(100.f*(Target-DivineFeatherAngle)-16.f*DivineFeatherVelocity)*Dt,-90.f,90.f);
+  DivineFeatherAngle=FMath::Clamp(DivineFeatherAngle+DivineFeatherVelocity*Dt,-12.f,12.f);
+  Remaining-=Dt;
+ }
+ for(int32 Side=0;Side<2;++Side)
+ {
+  UStaticMeshComponent* Feather=Side==0?DivineFeatherL.Get():DivineFeatherR.Get();
+  Feather->SetRelativeRotation(FRotator(0.f,0.f,(Side==0?-1.f:1.f)*DivineFeatherAngle));
+  if(Feather->GetNumMaterials()==1)
+  {
+   UMaterialInterface* DesiredMaterial=IsValid(DivineWingGlow)?DivineWingGlow.Get():
+      IsValid(Feather->GetStaticMesh())?Feather->GetStaticMesh()->GetMaterial(0):nullptr;
+   if(Feather->GetMaterial(0)!=DesiredMaterial)Feather->SetMaterial(0,DesiredMaterial);
+  }
+  // The core omits this vane, so keep it visible at rest and in reduced motion.
+  Feather->SetVisibility(true);
+ }
+}
+
+void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds,bool bReduceMotion,const FMoonfallDivinePoseSnapshot* RenderSnapshot)
+{
+ // A split pair is atomic: never display half a pair if registration is lost.
+ if(!IsValid(DivineWings)||!DivineWings->IsRegistered()||
+    (DivineRightWing!=nullptr&&(!IsValid(DivineRightWing)||!DivineRightWing->IsRegistered())))
+ {
+  if(IsValid(DivineWings))DivineWings->SetVisibility(false);
+  DisplayedDivineWingPhase=0;
+  if(IsValid(DivineRightWing))DivineRightWing->SetVisibility(false);
+  RefreshDivineFeathers(false,true,0.f);
+  return;
+ }
+ const bool bVisible=bEncounterActive&&bBoss&&FMath::IsFinite(Health)&&Health>0.f&&
+    !IsActorBeingDestroyed()&&ActorHasTag(FName(TEXT("MoonfallDivineWingPreview")));
+ if(DivineWings->IsVisible()!=bVisible)DivineWings->SetVisibility(bVisible);
+ if(IsValid(DivineRightWing)&&DivineRightWing->IsVisible()!=bVisible)DivineRightWing->SetVisibility(bVisible);
+ if(!bVisible){
+  DisplayedDivineWingPhase=0;
+  if(IsValid(DivineWingGlow)){
+   DivineWingGlow->SetScalarParameterValue(FName(TEXT("SignatureActive")),0.f);
+   DivineWingGlow->SetScalarParameterValue(FName(TEXT("TransitionActive")),0.f);
+  }
+  RefreshDivineFeathers(false,true,0.f);return;
+ }
+ const int32 Phase=FMath::Clamp(BossPhase,1,4);
+ const float Size=1.f+0.12f*float(Phase-1);
+ const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
+ const bool bValidClock=FMath::IsFinite(Now)&&Now>=0.f;
+ const bool bTransition=bValidClock&&IsDivinePhaseTransition(Now);
+ const bool bCast=bValidClock&&!bTransition&&bDivineSignatureActive&&
+    FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now;
+ // Bilateral static mesh: a span compression preview, not articulated
+ // bones or physical feather movement. Never modify the root or hitbox.
+ const auto TransitionGod=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ const auto Choreography=MoonfallDivineTransitionVisual::Sample(static_cast<int>(TransitionGod),
+    bTransition?BossPhaseMessageUntil-Now:0.f,MoonfallBossPhase::TransitionSeconds,bReduceMotion);
+ // Existing wing preview remains compatible; the combat pose opt-in adds
+ // committed-move choreography without introducing any skeletal dependency.
+ const bool bCombatChoreography=ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview")));
+ const auto CombatSnapshot=bCombatChoreography&&!bTransition&&!bReduceMotion&&RenderSnapshot
+    ?*RenderSnapshot:FMoonfallDivinePoseSnapshot{};
+ const auto& A=CombatSnapshot.Combat;
+ const auto& R=CombatSnapshot.Recovery;
+ const auto CombatWings=MoonfallDivineCombatVisual::SampleWings(TransitionGod,
+    {A.Charge,A.Brace,A.Reach,A.Sweep,A.Lift},{R.Release,R.Settle,R.Recoil},bReduceMotion);
+ const bool bRecovering=CombatSnapshot.Stage==EMoonfallDivinePoseStage::Recovery;
+ const float Span=bTransition?Choreography.Span:
+    bCombatChoreography?CombatWings.Span:(!bReduceMotion&&bCast?1.08f:1.f);
+ const bool bArticulated=IsValid(DivineRightWing);
+ // Separate preview instances only; never mutate an authored shared material.
+ if(ActorHasTag(FName(TEXT("MoonfallDivineWingGlowPreview"))))
+ {
+  if(DivineWingGlowPhase!=Phase)
+  {
+   // Do not carry a previous form's material into a missing preview asset.
+   if(IsValid(DivineWingGlow))
+   {
+    if(DivineWings->GetMaterial(0)==DivineWingGlow.Get())DivineWings->SetMaterial(0,nullptr);
+    if(bArticulated&&DivineRightWing->GetMaterial(0)==DivineWingGlow.Get())DivineRightWing->SetMaterial(0,nullptr);
+   }
+   DivineWingGlow=nullptr;
+   const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+   static const TCHAR* const Profiles[][4]={
+    {TEXT("ZVoid"),TEXT("ZAstral"),TEXT("ZSovereign"),TEXT("ZEternal")},
+    {TEXT("NyraLunar"),TEXT("NyraAscendant"),TEXT("NyraEclipse"),TEXT("NyraEternal")},
+    {TEXT("MorvellaCrimson"),TEXT("MorvellaSoul"),TEXT("MorvellaAscendant"),TEXT("MorvellaFinal")},
+    {TEXT("DomHeaven"),TEXT("DomInfernal"),TEXT("DomAbyss"),TEXT("DomHellvoid")}
+   };
+   const int32 Index=static_cast<int32>(God)-1;
+   if(Index>=0&&Index<4&&DivineWings->GetNumMaterials()==1&&
+       (!bArticulated||DivineRightWing->GetNumMaterials()==1))
+   {
+    const FString Name=FString(TEXT("M_MF_AuraPreview_"))+Profiles[Index][Phase-1];
+    const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/AuraPreview/"))+Name;
+    if(FPackageName::DoesPackageExist(Package))
+    {
+     if(UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,*(Package+TEXT(".")+Name)))
+     {
+      if(UMaterialInstanceDynamic* Glow=UMaterialInstanceDynamic::Create(Material,DivineWings))
+      {
+       DivineWingGlow=Glow;
+       DivineWings->SetMaterial(0,Glow);
+       if(bArticulated)DivineRightWing->SetMaterial(0,Glow);
+      }
+     }
+    }
+   }
+   DivineWingGlowPhase=Phase;
+  }
+  if(IsValid(DivineWingGlow))
+  {
+   const float Strength=0.15f+0.12f*float(Phase-1);
+   DivineWingGlow->SetScalarParameterValue(FName(TEXT("AuraStrength")),Strength);
+   DivineWingGlow->SetScalarParameterValue(FName(TEXT("SignatureActive")),
+      bCombatChoreography?CombatWings.Energy:(!bReduceMotion&&bCast?1.f:0.f));
+   DivineWingGlow->SetScalarParameterValue(FName(TEXT("TransitionActive")),Choreography.Energy);
+  }
+ }
+ else
+ {
+  // Removing the opt-in tag restores the mesh's own material.
+  if(IsValid(DivineWingGlow))
+  {
+   if(DivineWings->GetMaterial(0)==DivineWingGlow.Get())DivineWings->SetMaterial(0,nullptr);
+   if(bArticulated&&DivineRightWing->GetMaterial(0)==DivineWingGlow.Get())DivineRightWing->SetMaterial(0,nullptr);
+  }
+  DivineWingGlow=nullptr;
+  DivineWingGlowPhase=0;
+ }
+
+ const FVector Target(Size,Size*(bArticulated&&!bCombatChoreography?1.f:Span),Size);
+ const float Step=FMath::IsFinite(DeltaSeconds)?FMath::Clamp(DeltaSeconds,0.f,0.1f):0.f;
+ const FVector Current=DivineWings->GetRelativeScale3D();
+ const FVector Desired=(bReduceMotion||DisplayedDivineWingPhase==0||Current.ContainsNaN())
+    ?Target:FMath::VInterpTo(Current,Target,Step,5.f);
+ if(!Current.Equals(Desired,0.001f))DivineWings->SetRelativeScale3D(Desired);
+ if(bArticulated)
+ {
+  const float Fold=bTransition?Choreography.Fold:
+     bCombatChoreography?CombatWings.Fold:(!bReduceMotion&&bCast?-12.f:0.f);
+  // Bounded cosmetic secondary motion; no physics bodies, additional tick
+  // or changes to collision. Sample velocity in the actor's local frame.
+  const FVector Velocity=GetVelocity();
+  const FVector Local=Velocity.ContainsNaN()?FVector::ZeroVector:
+     GetActorQuat().UnrotateVector(Velocity);
+  const bool bMotion=!bReduceMotion&&bValidClock&&!bTransition&&!bCast&&!bRecovering;
+  const float Travel=bMotion&&!Local.ContainsNaN()
+    ?FMath::Clamp(float(Local.X)/600.f,-1.f,1.f):0.f;
+  const float SideTravel=bMotion&&!Local.ContainsNaN()
+    ?FMath::Clamp(float(Local.Y)/600.f,-1.f,1.f):0.f;
+  const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+  static constexpr float Amplitudes[]={2.5f,3.5f,1.8f,4.f};
+  const int32 Index=static_cast<int32>(God)-1;
+  const float Amplitude=Index>=0&&Index<4?Amplitudes[Index]:0.f;
+  // Slow movement with per-actor phase offset; wrap time to avoid loss of precision.
+  const float Wave=bMotion?FMath::Sin(FMath::Fmod(Now,20.f)*PI*0.6f+
+    float(GetUniqueID()%16u)*0.392699f)*Amplitude:0.f;
+  for(int32 Side=0;Side<2;++Side)
+  {
+   UStaticMeshComponent* Wing=Side==0?DivineWings.Get():DivineRightWing.Get();
+   const float Sign=Side==0?-1.f:1.f;
+   const FRotator Goal(Travel*4.f,Sign*Fold+SideTravel*5.f,
+      Sign*(Wave+Travel*3.f));
+   const FRotator Rotation=Wing->GetRelativeRotation();
+   const bool bSnap=bReduceMotion||DisplayedDivineWingPhase==0||Rotation.ContainsNaN();
+   const FRotator Next=bSnap?Goal:FMath::RInterpTo(Rotation,Goal,Step,5.f);
+   if(!Rotation.Equals(Next,0.01f))Wing->SetRelativeRotation(Next);
+   if(Side==1)
+   {
+    const FVector Old=Wing->GetRelativeScale3D();
+    const FVector New=(bSnap||Old.ContainsNaN())?Target:FMath::VInterpTo(Old,Target,Step,5.f);
+    if(!Old.Equals(New,0.001f))Wing->SetRelativeScale3D(New);
+   }
+  }
+ }
+ DisplayedDivineWingPhase=Phase;
+ RefreshDivineFeathers(true,bReduceMotion,Step);
+}
+
+void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion,const MoonfallDivineCombatVisual::ParticlePose* Choreography)
+{
+ const auto Motion=Choreography?*Choreography:MoonfallDivineCombatVisual::ParticlePose{};
+ const bool bShow=bActive&&!bReduceMotion&&bBoss&&IsValid(DivineWings)&&
+    DivineWings->IsRegistered()&&DivineWings->IsVisible()&&IsValid(DivineOrnament)&&
+    DivineOrnament->IsRegistered()&&DivineOrnament->IsVisible()&&FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed()&&
+    GetNetMode()!=NM_DedicatedServer&&
+    ActorHasTag(FName(TEXT("MoonfallDivineTrailPreview")));
+ const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
+ if(!bShow||bDivineTrailsCreationFailed||!FMath::IsFinite(Now)||Now<0.f)
+ {
+  if(IsValid(DivineTrails))DivineTrails->SetVisibility(false);
+  return;
+ }
+ UMaterialInterface* Material=DivineOrnament->GetMaterial(0);
+ if(!IsValid(Material))
+ {
+  if(IsValid(DivineTrails))DivineTrails->SetVisibility(false);
+  return;
+ }
+ if(!IsValid(DivineTrails))
+ {
+  if(bDivineTrailsCreationFailed)return;
+  if(!IsValid(AttackTellMarker)||!IsValid(AttackTellMarker->GetStaticMesh()))return;
+  DivineTrails=NewObject<UInstancedStaticMeshComponent>(this,TEXT("DivineWingEnergy"));
+  if(!IsValid(DivineTrails)){bDivineTrailsCreationFailed=true;return;}
+  DivineTrails->SetupAttachment(Body);
+  DivineTrails->SetAbsolute(true,true,true);
+  DivineTrails->SetStaticMesh(AttackTellMarker->GetStaticMesh());
+  DivineTrails->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  DivineTrails->SetCollisionResponseToAllChannels(ECR_Ignore);
+  DivineTrails->SetGenerateOverlapEvents(false);
+  DivineTrails->SetCanEverAffectNavigation(false);
+  DivineTrails->SetCastShadow(false);
+  DivineTrails->SetVisibility(false);
+  AddInstanceComponent(DivineTrails);
+  DivineTrails->RegisterComponent();
+  if(!DivineTrails->IsRegistered()){
+   bDivineTrailsCreationFailed=true;
+   DivineTrails->DestroyComponent();DivineTrails=nullptr;return;
+  }
+ }
+ if(!DivineTrails->IsRegistered()){DivineTrails->SetVisibility(false);return;}
+ if(DivineTrails->GetMaterial(0)!=Material)DivineTrails->SetMaterial(0,Material);
+ const int32 Phase=FMath::Clamp(BossPhase,1,4);
+ const int32 PerSide=Phase+2;
+ const int32 Count=2*PerSide;
+ // Approximate the wing silhouette in local space; never infer a hitbox.
+ const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ static constexpr float Spans[]={190.f,175.f,165.f,220.f};
+ const int32 Index=static_cast<int32>(God)-1;
+ if(Index<0||Index>=4){DivineTrails->SetVisibility(false);return;}
+ if(DivineTrails->GetInstanceCount()!=Count)
+ {
+  DivineTrails->SetVisibility(false);
+  DivineTrails->ClearInstances();
+  for(int32 I=0;I<Count;++I)DivineTrails->AddInstance(FTransform::Identity);
+  if(DivineTrails->GetInstanceCount()!=Count){
+   DivineTrails->ClearInstances();bDivineTrailsCreationFailed=true;return;
+  }
+ }
+ const float Clock=FMath::Fmod(Now,20.f);
+ for(int32 I=0;I<Count;++I)
+ {
+  const bool bRight=I>=PerSide;
+  const float Sign=bRight?1.f:-1.f;
+  const float Progress=FMath::Fmod(Clock*0.4f+float(I%PerSide)/float(PerSide),1.f);
+  const UStaticMeshComponent* Wing=bRight&&IsValid(DivineRightWing)?DivineRightWing.Get():DivineWings.Get();
+  const FTransform& WingTransform=Wing->GetComponentTransform();
+  if(WingTransform.ContainsNaN()){DivineTrails->SetVisibility(false);return;}
+  const FVector Position=WingTransform.TransformPosition(FVector(-30.f-40.f*Progress,
+    Sign*Spans[Index]*(0.35f+0.55f*Progress)*Motion.TrailLength,35.f+25.f*Progress));
+  if(Position.ContainsNaN()){DivineTrails->SetVisibility(false);return;}
+  const float Size=0.035f*(1.f-0.65f*Progress)*Motion.TrailSize;
+  const FTransform Pose(WingTransform.GetRotation(),Position,FVector(Size*3.f,Size,Size));
+  if(!DivineTrails->UpdateInstanceTransform(I,Pose,true,I==Count-1,true))
+  {DivineTrails->SetVisibility(false);return;}
+ }
+ DivineTrails->SetVisibility(true);
+}
+
+void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion,const MoonfallDivineCombatVisual::ParticlePose* Choreography)
+{
+ const auto Motion=Choreography?*Choreography:MoonfallDivineCombatVisual::ParticlePose{};
+ const bool bShow=bActive&&!bReduceMotion&&bBoss&&IsValid(DivineOrnament)&&
+    DivineOrnament->IsRegistered()&&DivineOrnament->IsVisible()&&FMath::IsFinite(Health)&&Health>0.f&&
+    !IsActorBeingDestroyed()&&GetNetMode()!=NM_DedicatedServer&&
+    ActorHasTag(FName(TEXT("MoonfallDivineEmberPreview")));
+ const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
+ if(!bShow||bDivineEmbersCreationFailed||!FMath::IsFinite(Now)||Now<0.f)
+ {
+  if(IsValid(DivineEmbers))DivineEmbers->SetVisibility(false);
+  return;
+ }
+ UMaterialInterface* Material=DivineOrnament->GetMaterial(0);
+ if(!IsValid(Material))
+ {
+  if(IsValid(DivineEmbers))DivineEmbers->SetVisibility(false);
+  return;
+ }
+ if(!IsValid(DivineEmbers))
+ {
+  if(bDivineEmbersCreationFailed)return;
+  if(!IsValid(AttackTellMarker)||!IsValid(AttackTellMarker->GetStaticMesh()))return;
+  DivineEmbers=NewObject<UInstancedStaticMeshComponent>(this,TEXT("DivineCrownEmbers"));
+  if(!IsValid(DivineEmbers)){bDivineEmbersCreationFailed=true;return;}
+  DivineEmbers->SetupAttachment(DivineOrnament);
+  DivineEmbers->SetStaticMesh(AttackTellMarker->GetStaticMesh());
+  DivineEmbers->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  DivineEmbers->SetCollisionResponseToAllChannels(ECR_Ignore);
+  DivineEmbers->SetGenerateOverlapEvents(false);
+  DivineEmbers->SetCanEverAffectNavigation(false);
+  DivineEmbers->SetCastShadow(false);
+  DivineEmbers->SetMaterial(0,Material);
+  DivineEmbers->SetVisibility(false);
+  AddInstanceComponent(DivineEmbers);
+  DivineEmbers->RegisterComponent();
+  if(!DivineEmbers->IsRegistered()){
+   bDivineEmbersCreationFailed=true;
+   DivineEmbers->DestroyComponent();DivineEmbers=nullptr;return;
+  }
+ }
+ if(!DivineEmbers->IsRegistered()){DivineEmbers->SetVisibility(false);return;}
+ if(DivineEmbers->GetMaterial(0)!=Material)DivineEmbers->SetMaterial(0,Material);
+ const int32 Phase=FMath::Clamp(BossPhase,1,4);
+ const int32 Count=4+2*Phase;
+ if(DivineEmbers->GetInstanceCount()!=Count)
+ {
+  DivineEmbers->SetVisibility(false);
+  DivineEmbers->ClearInstances();
+  for(int32 I=0;I<Count;++I)DivineEmbers->AddInstance(FTransform::Identity);
+  if(DivineEmbers->GetInstanceCount()!=Count){
+   DivineEmbers->ClearInstances();bDivineEmbersCreationFailed=true;return;
+  }
+ }
+ const float Clock=FMath::Fmod(Now,120.f);
+ for(int32 I=0;I<Count;++I)
+ {
+  const float Angle=2.f*PI*float(I)/float(Count)+Clock*(18.f*PI/120.f);
+  const float Rise=FMath::Fmod(Clock*0.5f+float(I)/float(Count),1.f);
+  const float Radius=(28.f+8.f*Rise)*Motion.EmberRadius;
+  const FVector Position(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,10.f+Rise*45.f*Motion.EmberRise);
+  const float Size=(0.025f+0.015f*(1.f-Rise))*Motion.EmberSize;
+  const FTransform Pose(FRotator(0.f,Angle*180.f/PI,0.f),Position,FVector(Size,Size,Size*2.f));
+  if(!DivineEmbers->UpdateInstanceTransform(I,Pose,false,I==Count-1,true))
+  {DivineEmbers->SetVisibility(false);return;}
+ }
+ DivineEmbers->SetVisibility(true);
+}
+
+void AMoonfallEnemy::RefreshDivineOrnament(const FMoonfallDivinePoseSnapshot* RenderSnapshot)
+{
+ if(!IsValid(DivineOrnament)||!DivineOrnament->IsRegistered())return;
  const bool bVisible=bBoss&&FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed();
  if(DivineOrnament->IsVisible()!=bVisible)DivineOrnament->SetVisibility(bVisible);
- if(!bVisible||DisplayedDivineOrnamentPhase==BossPhase)return;
+ if(!bVisible){
+  if(IsValid(DivineCrownGlow)&&DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get())
+   for(const FName Control:{FName(TEXT("SignatureActive")),FName(TEXT("TransitionActive")),FName(TEXT("FlameMotion"))})
+    DivineCrownGlow->SetScalarParameterValue(Control,0.f);
+  return;
+ }
+ const bool bAuraEnabled=ActorHasTag(FName(TEXT("MoonfallDivineAuraPreview")));
+ const bool bFlameEnabled=bAuraEnabled&&ActorHasTag(FName(TEXT("MoonfallDivineFlamePreview")));
+ if(!bAuraEnabled&&IsValid(DivineCrownGlow))
+ {
+  if(DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get())DivineOrnament->SetMaterial(0,nullptr);
+  DivineCrownGlow=nullptr;
+ }
+
+ // Refresh only the installed private preview material; never authored shared assets.
+ const float PoseNow=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
+ const bool bClock=FMath::IsFinite(PoseNow)&&PoseNow>=0.f;
+ const AMoonfallHeroPawn* PoseViewer=CachedHero.Get();
+ const bool bStaticPose=!RenderSnapshot||!bClock||!IsValid(PoseViewer)||!PoseViewer->IsPlayerControlled()||
+    PoseViewer->IsActorBeingDestroyed()||PoseViewer->bReduceMotion||
+    !FMath::IsFinite(PoseViewer->Health)||PoseViewer->Health<=0.f;
+ const bool bTransition=bClock&&IsDivinePhaseTransition(PoseNow);
+ const bool bCast=!bStaticPose&&!bTransition&&bDivineSignatureActive&&
+    FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>PoseNow;
+ const auto PoseGod=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ const auto CrownPose=MoonfallDivineTransitionVisual::Sample(static_cast<int>(PoseGod),
+    bTransition?BossPhaseMessageUntil-PoseNow:0.f,MoonfallBossPhase::TransitionSeconds,bStaticPose);
+ const bool bCombatChoreography=bAuraEnabled&&ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview")));
+ const auto Snapshot=bCombatChoreography&&!bTransition&&!bStaticPose&&RenderSnapshot?*RenderSnapshot:FMoonfallDivinePoseSnapshot{};
+ const auto& A=Snapshot.Combat;
+ const auto& R=Snapshot.Recovery;
+ const auto CombatCrown=MoonfallDivineCombatVisual::SampleCrown(PoseGod,
+    {A.Charge,A.Brace,A.Reach,A.Sweep,A.Lift},{R.Release,R.Settle,R.Recoil},bStaticPose);
+ const float Scale=bTransition?CrownPose.CrownScale:CombatCrown.Scale;
+ const float Signature=bCombatChoreography?CombatCrown.Energy:(bCast?1.f:0.f);
+ const float FlameMotion=bFlameEnabled&&!bStaticPose?1.f:0.f;
+ const auto ApplyCrownSignals=[&](UMaterialInstanceDynamic* Aura){
+  Aura->SetScalarParameterValue(FName(TEXT("TransitionActive")),CrownPose.Energy);
+  Aura->SetScalarParameterValue(FName(TEXT("SignatureActive")),Signature);
+  Aura->SetScalarParameterValue(FName(TEXT("FlameMotion")),FlameMotion);
+ };
+ if(bAuraEnabled)
+ {
+  const FVector CrownScale((1.f+0.15f*float(FMath::Clamp(BossPhase,1,4)-1))*Scale);
+  if(!DivineOrnament->GetRelativeScale3D().Equals(CrownScale,0.001f))DivineOrnament->SetRelativeScale3D(CrownScale);
+  if(IsValid(DivineCrownGlow)&&DivineOrnament->GetNumMaterials()==1&&
+     DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get())ApplyCrownSignals(DivineCrownGlow.Get());
+ }
+ if(DisplayedDivineOrnamentPhase==BossPhase&&bLastCrownAuraEnabled==bAuraEnabled&&bLastCrownFlameEnabled==bFlameEnabled)return;
+ if(IsValid(DivineCrownGlow))
+ {
+  if(DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get())DivineOrnament->SetMaterial(0,nullptr);
+  DivineCrownGlow=nullptr;
+ }
+ bLastCrownAuraEnabled=bAuraEnabled;bLastCrownFlameEnabled=bFlameEnabled;
  // Discrete, non-flashing phase silhouette. Only the ornament scales.
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
- DivineOrnament->SetRelativeScale3D(FVector(1.f+0.15f*float(Phase-1)));
+ DivineOrnament->SetRelativeScale3D(FVector((1.f+0.15f*float(Phase-1))*(bAuraEnabled?Scale:1.f)));
+ // Only the native, separately generated ornament is eligible. Never
+ // replace a body material or a Blueprint-owned ornament. Preview assets
+ // are opt-in via a tag; missing materials retain the authored finish.
+ if(ActorHasTag(FName(TEXT("MoonfallDivineAuraPreview"))) &&
+    DivineOrnament->GetNumMaterials()==1)
+ {
+  const TCHAR* Profile=nullptr;
+  static const TCHAR* const Profiles[][4]={
+   {TEXT("ZVoid"),TEXT("ZAstral"),TEXT("ZSovereign"),TEXT("ZEternal")},
+   {TEXT("NyraLunar"),TEXT("NyraAscendant"),TEXT("NyraEclipse"),TEXT("NyraEternal")},
+   {TEXT("MorvellaCrimson"),TEXT("MorvellaSoul"),TEXT("MorvellaAscendant"),TEXT("MorvellaFinal")},
+   {TEXT("DomHeaven"),TEXT("DomInfernal"),TEXT("DomAbyss"),TEXT("DomHellvoid")}
+  };
+  const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+  const int32 Index=static_cast<int32>(God)-1;
+  if(Index>=0&&Index<UE_ARRAY_COUNT(Profiles))Profile=Profiles[Index][Phase-1];
+  if(Profile)
+  {
+   const FString Directory=TEXT("/Game/MoonfallProduction/DivineBosses/AuraPreview/");
+   FString Name=FString(TEXT("M_MF_AuraPreview_"))+Profile;
+   if(ActorHasTag(FName(TEXT("MoonfallDivineFlamePreview"))))
+   {
+    const FString FlameName=FString(TEXT("M_MF_FlamePreview_"))+Profile;
+    if(FPackageName::DoesPackageExist(Directory+FlameName))Name=FlameName;
+   }
+   const FString Package=Directory+Name;
+   if(FPackageName::DoesPackageExist(Package))
+   {
+    if(UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,*(Package+TEXT(".")+Name)))
+    {
+     if(UMaterialInstanceDynamic* Aura=UMaterialInstanceDynamic::Create(Material,DivineOrnament))
+     {
+      Aura->SetScalarParameterValue(FName(TEXT("AuraStrength")),0.25f+0.15f*float(Phase-1));
+      ApplyCrownSignals(Aura);
+      DivineCrownGlow=Aura;
+      DivineOrnament->SetMaterial(0,Aura);
+     }
+    }
+   }
+  }
+ }
  DisplayedDivineOrnamentPhase=BossPhase;
 }
 
@@ -430,6 +1077,26 @@ void AMoonfallEnemy::ShowDivineFootprint()
  DivineFootprintMesh->SetVisibility(DivineFootprintMesh->GetInstanceCount()>0);
 }
 
+void AMoonfallEnemy::ClearDivineRecoveryPose()
+{
+ LastDivineVisualMove=NAME_None;
+ LastDivineVisualOutcome=EMoonfallDivineVisualOutcome::None;
+ LastDivineVisualAt=-1.f;
+}
+
+void AMoonfallEnemy::RecordDivineRecoveryPose(FName Move, EMoonfallDivineVisualOutcome Outcome)
+{
+ ClearDivineRecoveryPose();
+ if(Move.IsNone()||!GetWorld()||GetNetMode()==NM_DedicatedServer||
+    !FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed()||
+    !ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview"))))return;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.f||IsDivinePhaseTransition(Now))return;
+ LastDivineVisualMove=Move;
+ LastDivineVisualOutcome=Outcome;
+ LastDivineVisualAt=Now;
+}
+
 void AMoonfallEnemy::CancelDivineSignature() {
  ClearDivineFootprint();
  if (!bDivineSignatureActive) return;
@@ -439,6 +1106,7 @@ void AMoonfallEnemy::CancelDivineSignature() {
  bDivineSignatureActive = false;
  CommittedDivineIndex=-1;
  ActiveDivineMoveId = NAME_None;
+ RecordDivineRecoveryPose(InterruptedMove,EMoonfallDivineVisualOutcome::Interrupted);
  OnDivineAttackInterrupted(InterruptedMove);
 }
 
@@ -679,6 +1347,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     if(IsValid(AttackTellMarker)&&AttackTellMarker->IsVisible())AttackTellMarker->SetVisibility(false);
     // Publish the cancelled attack and recovery before any Blueprint event.
     NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil);
+    ClearDivineRecoveryPose();
     BossPhaseMessageUntil = Now + MoonfallBossPhase::TransitionSeconds;
     CancelDivineSignature();
     if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
@@ -738,6 +1407,20 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   }
   if (Health <= 0.0f) {
+   RefreshDivineWings(false);
+   RefreshDivineEmbers(false,true);
+   RefreshDivineTrails(false,true);
+   if(IsValid(DivineOrnament))DivineOrnament->SetVisibility(false);
+   // Clear optional divine effects before death callbacks and animation.
+   if (bBoss && GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig) &&
+       MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))!=MoonfallDivineAbilities::God::None)
+   {
+    for (const FName Control : {FName(TEXT("Divine.AuraStrength")),
+         FName(TEXT("Divine.SignatureActive")), FName(TEXT("Divine.TransitionActive")),
+       FName(TEXT("Divine.WingEnergy")), FName(TEXT("Divine.CrownEnergy"))})
+     if (CharacterRig->MaterialScalars.Contains(Control))
+      CharacterRig->SetRigMaterialScalar(Control,0.f);
+   }
    ElementPeriodic={};
    ElementPeriodicSource.Reset();
    // Defeat cancels pending divine warnings before notifying VFX and death
@@ -858,14 +1541,37 @@ bool AMoonfallEnemy::HasLiveEncounterParent() const {
 void AMoonfallEnemy::Tick(float DeltaSeconds) {
  Super::Tick(DeltaSeconds);
  if (!GetWorld()) return;
- RefreshDivineOrnament();
+ // The existing rig adapter suppresses unchanged values. Clear stale
+ // presentation before any early exit that skips the normal visual pass.
+ const auto ClearDivinePresentation = [this]()
+ {
+  ClearDivineRecoveryPose();
+  RefreshDivineOrnament(); // Null snapshot forces static presentation.
+  RefreshDivineWings(false);
+  RefreshDivineEmbers(false,true);
+  RefreshDivineTrails(false,true);
+  if(IsValid(DivineCrownGlow))
+  {
+   for(const FName Control:{FName(TEXT("SignatureActive")),FName(TEXT("TransitionActive")),FName(TEXT("FlameMotion"))})
+    DivineCrownGlow->SetScalarParameterValue(Control,0.f);
+  }
+  if (!bBoss || GetNetMode()==NM_DedicatedServer || !IsValid(CharacterRig) ||
+      MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))==MoonfallDivineAbilities::God::None) return;
+  for (const FName Control : {FName(TEXT("Divine.AuraStrength")),
+       FName(TEXT("Divine.SignatureActive")), FName(TEXT("Divine.TransitionActive")),
+       FName(TEXT("Divine.WingEnergy")), FName(TEXT("Divine.CrownEnergy"))})
+   if (CharacterRig->MaterialScalars.Contains(Control))
+    CharacterRig->SetRigMaterialScalar(Control,0.f);
+ };
  if(!bDivineSignatureActive||!FMath::IsFinite(Health)||Health<=0.f)ClearDivineFootprint();
  if(HasAuthority()&&!HasLiveEncounterParent()){Destroy();return;}
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed()) {
+  if (!IsActorBeingDestroyed()) ClearDivinePresentation();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
   return;
  }
  if (Health <= 0.f) {
+  ClearDivinePresentation();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
   TickDefeatAnimation(DeltaSeconds);
@@ -873,7 +1579,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  }
  const float Now = GetWorld()->GetTimeSeconds();
  // Finite, capped simulation time prevents a hung frame from teleporting enemies.
- if (!FMath::IsFinite(Now)) return;
+ if (!FMath::IsFinite(Now)) { ClearDivinePresentation(); return; }
  const float SafeAIDelta = FMath::IsFinite(DeltaSeconds) ? FMath::Clamp(DeltaSeconds, 0.f, 0.1f) : 0.f;
  // The hostile world stays live while any player menu is open: talents,
  // inventory, spellbook, atlas, options and NPC dialogue are NOT safe zones.
@@ -902,12 +1608,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->IsActorBeingDestroyed() || bTargetChanged
      || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()) {
+  ClearDivinePresentation();
   ElementPeriodic={};
   ElementPeriodicSource.Reset();
   LearnedDefense = {};
   AdaptiveSweepReadyUntil = -1.f;
   NextAdaptiveSweepAllowedAt = 0.f;
   CancelDivineSignature();
+  // Target loss/switch must not replay the previous target's interruption.
+  ClearDivineRecoveryPose();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
   WindupEndsAt = -1.f;
@@ -923,6 +1632,28 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, Now + 0.35f);
   return;
  }
+ // Capture once after target validation; all ornament effects use the same pose.
+ FMoonfallDivinePoseSnapshot RenderSnapshot;
+ if(bBoss&&!Hero->bReduceMotion&&ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview"))))
+  RenderSnapshot=GetDivinePoseSnapshot(false);
+ RefreshDivineOrnament(&RenderSnapshot);
+ RefreshDivineWings(true,SafeAIDelta,Hero->bReduceMotion,&RenderSnapshot);
+ MoonfallDivineCombatVisual::ParticlePose ParticleMotion;
+ if(bBoss&&!Hero->bReduceMotion&&ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview")))&&
+    (ActorHasTag(FName(TEXT("MoonfallDivineTrailPreview")))||ActorHasTag(FName(TEXT("MoonfallDivineEmberPreview")))))
+ {
+  const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+  const bool bTransition=IsDivinePhaseTransition(Now);
+  const auto Snapshot=bTransition?FMoonfallDivinePoseSnapshot{}:RenderSnapshot;
+  const auto& A=Snapshot.Combat;
+  const auto& R=Snapshot.Recovery;
+  const float Energy=bTransition?MoonfallDivineTransitionVisual::Sample(static_cast<int>(God),
+     BossPhaseMessageUntil-Now,MoonfallBossPhase::TransitionSeconds,false).Energy:0.f;
+  ParticleMotion=MoonfallDivineCombatVisual::SampleParticles(God,
+     {A.Charge,A.Brace,A.Reach,A.Sweep,A.Lift},{R.Release,R.Settle,R.Recoil},Energy,false);
+ }
+ RefreshDivineEmbers(true,Hero->bReduceMotion,&ParticleMotion);
+ RefreshDivineTrails(true,Hero->bReduceMotion,&ParticleMotion);
  // Periodic effects may kill through the shared defeat pipeline, but do
  // not stagger, consume wards or build posture and on-hit resources.
  if(HasAuthority()&&(ElementPeriodic.Burn.Remaining>0||ElementPeriodic.Poison.Remaining>0||ElementPeriodic.Frost.Remaining>0)){
@@ -971,13 +1702,55 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Optional authored boss material communicates the current phase without
   // playing a montage, changing attack timing, or replacing any base art.
   // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
-  const int32 VisualPhaseCount=MoonfallDivineAbilities::FormCount(
-    MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString())));
+  const auto VisualGod=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+  const int32 VisualPhaseCount=MoonfallDivineAbilities::FormCount(VisualGod);
   if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=VisualPhaseCount)
   {
    static const FName PhaseControl(TEXT("Combat.BossPhase"));
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
     CharacterRig->SetRigMaterialScalar(PhaseControl, float(BossPhase-1)/float(VisualPhaseCount-1));
+  }
+  // All catalog gods retain original meshes and materials. Catalog identity
+  // is presentation-only: it never enables Dom's live combat scheduler.
+  if (bBoss && bVisualEligible && FMath::IsFinite(Now) &&
+      VisualGod!=MoonfallDivineAbilities::God::None)
+  {
+   static const FName AuraControl(TEXT("Divine.AuraStrength"));
+   static const FName CastControl(TEXT("Divine.SignatureActive"));
+   static const FName FormControl(TEXT("Divine.TransitionActive"));
+   const bool bLiving=FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed();
+   const float PhaseWeight=VisualPhaseCount>1
+     ?float(FMath::Clamp(BossPhase,1,VisualPhaseCount)-1)/float(VisualPhaseCount-1):0.f;
+   const bool bTransition=bLiving&&IsDivinePhaseTransition(Now);
+   const bool bCast=bLiving&&!bTransition&&bDivineSignatureActive&&
+      FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now;
+   // Reduced motion suppresses transient aura emphasis, never attack tells.
+   const float Aura=bLiving?FMath::Clamp(0.25f+0.45f*PhaseWeight+
+      ((!Hero->bReduceMotion&&(bCast||bTransition))?0.15f:0.f),0.f,0.85f):0.f;
+   if(CharacterRig->MaterialScalars.Contains(AuraControl))
+    CharacterRig->SetRigMaterialScalar(AuraControl,Aura);
+   if(CharacterRig->MaterialScalars.Contains(CastControl))
+    CharacterRig->SetRigMaterialScalar(CastControl,bCast?1.f:0.f);
+   if(CharacterRig->MaterialScalars.Contains(FormControl))
+    CharacterRig->SetRigMaterialScalar(FormControl,bTransition?1.f:0.f);
+   // Optional authored wing/crown material slots only; no mesh creation
+   // or replacement. Each form has a steady, bounded energy level.
+   static const FName WingControl(TEXT("Divine.WingEnergy"));
+   static const FName CrownControl(TEXT("Divine.CrownEnergy"));
+   static constexpr float WingLevels[][4]={
+    {0.15f,0.35f,0.65f,0.90f},
+    {0.25f,0.50f,0.70f,0.95f},
+    {0.10f,0.30f,0.60f,0.85f},
+    {0.55f,0.65f,0.75f,1.00f}
+   };
+   const int32 GodIndex=static_cast<int32>(VisualGod)-1;
+   const int32 FormIndex=FMath::Clamp(BossPhase,1,4)-1;
+   const float Wings=bLiving&&GodIndex>=0&&GodIndex<4?WingLevels[GodIndex][FormIndex]:0.f;
+   const float Crown=bLiving?FMath::Clamp(0.35f+0.45f*PhaseWeight,0.f,1.f):0.f;
+   if(CharacterRig->MaterialScalars.Contains(WingControl))
+    CharacterRig->SetRigMaterialScalar(WingControl,Wings);
+   if(CharacterRig->MaterialScalars.Contains(CrownControl))
+    CharacterRig->SetRigMaterialScalar(CrownControl,Crown);
   }
   // Authored wear/damage appearance is independent of boss phase and combat.
   // Quantize to ten steps to avoid tiny changes from frequent health updates.
@@ -1128,6 +1901,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (!bClear) {
     WindupEndsAt = -1.f;
     LockedAttackDirection=FVector::ZeroVector;
+    RefreshAttackTellMarker(Now, Hero->bReduceMotion);
     // Losing sight cannot erase a genuine recovery or fabricate a new one.
     if(!MoonfallAquaticTactics::ResolvedRecovery(Now,NextAttackAt,AquaticResolvedRecoveryUntil)){
      AquaticResolvedRecoveryUntil=-1.f;
@@ -1422,6 +2196,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   CommittedSwordAngle = -1;
   WindupEndsAt = -1.f;
   BossWarningEndTime = -1.f;
+  // Clear the presentation before damage, projectile or support callbacks.
+  RefreshAttackTellMarker(Now, Hero->bReduceMotion);
   // Heavy elite crushes demand recovery, leaving a counterattack window.
   // Preserve longer stagger recovery and cap invalid cooldown tuning.
   const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
@@ -1569,6 +2345,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    bDivineSignatureActive = false;
    ActiveDivineMoveId = NAME_None;
    ClearDivineFootprint();
+   RecordDivineRecoveryPose(ResolvedMove,bWithinDivineMarker?EMoonfallDivineVisualOutcome::ResolvedInside:EMoonfallDivineVisualOutcome::ResolvedOutside);
    OnDivineAttackResolved(ResolvedMove, ResolvedCenter, bWithinDivineMarker);
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
       ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
@@ -1670,6 +2447,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     DungeonBossAttackWarningDuration = FMath::Clamp(CurrentWindup, 0.1f, 5.f);
     bDungeonBossAttackDodgeOnly = false;
    }
+   RefreshAttackTellMarker(Now, Hero->bReduceMotion);
   } else {
    bComboSecondHitActive = false;
   }
@@ -1688,21 +2466,23 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     AddActorWorldOffset(DashVector * Step, true, &DashHit);
    }
   }
-  // Boss warnings are intentionally cheap: one short-lived debug ring per AI tick,
-  // no spawned particles, persistent actors, dynamic materials or extra tick loops.
+  // Debug geometry reuses the existing AI tick. No extra actors or tick loops.
   const AMoonfallHeroPawn* Viewer = bBoss ? Hero : nullptr;
   const float WarningScale = IsValid(Viewer) ? Viewer->BossWarningScale : 1.f;
-  const bool bBossCrush = bBoss && CurrentAttackMultiplier > 2.f;
-  const FColor TellColor = bBossCrush ? (BossPhase >= 3 ? FColor::Magenta : FColor::Purple)
-    : (CurrentAttackMultiplier > 2.f ? FColor::Purple
-    : (CurrentAttackMultiplier > 1.5f ? FColor::Orange : FColor::Red));
+  // Debug geometry must not advertise a different defense from the live cue.
+  // Damage intensity is not a dodge-only rule.
+  const auto DebugDefense=static_cast<MoonfallAttackTellVisual::EDefenseCue>(GetActiveDefenseCue(Now));
+  const FColor TellColor=DebugDefense==MoonfallAttackTellVisual::EDefenseCue::Red
+      ?FColor(255,89,77):DebugDefense==MoonfallAttackTellVisual::EDefenseCue::Blue
+      ?FColor(89,191,255):FColor::White;
   if (ActiveGuardianFootprint >= 0) {
    const auto Shape = static_cast<MoonfallGuardianFootprint::Shape>(ActiveGuardianFootprint);
    const float Reach = AttackRange * CurrentAttackRangeMultiplier;
    const FVector Origin = GuardianOrigin - FVector(0.f,0.f,55.f);
    const FVector Target = GuardianTarget - FVector(0.f,0.f,55.f);
-   const FColor ShapeColor = Shape == MoonfallGuardianFootprint::Shape::VenomPool ? FColor::Green
-     : (Shape == MoonfallGuardianFootprint::Shape::EclipseCross ? FColor::Purple : FColor::Orange);
+   // Elemental identity stays in the attack name and footprint shape;
+   // neutral guardian geometry must not imply a special defense rule.
+   const FColor ShapeColor = FColor::White;
    auto Circle = [&](const FVector& Center,float Radius) {
     DrawDebugCircle(GetWorld(), Center, Radius, 32, ShapeColor, false, 0.12f, 0, 3.f,
       FVector(1.f,0.f,0.f), FVector(0.f,1.f,0.f), false);
@@ -1729,7 +2509,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     bBoss ? 24 : 16, TellColor, false, 0.12f, 0, bBoss ? 1.f + WarningScale : 1.f);
   if(bRangedCombatRole&&!LockedRangedAimPoint.ContainsNaN()){
    const FVector Muzzle=GetActorLocation()+GetActorForwardVector()*90.f+FVector(0.f,0.f,65.f);
-   const FColor RangedColor=bCasterCombatRole?FColor::Cyan:FColor::Orange;
+   // Projectile geometry is neutral unless its damage rule declares a defense cue.
+   const FColor RangedColor=FColor::White;
    DrawDebugLine(GetWorld(),Muzzle,LockedRangedAimPoint,RangedColor,false,0.12f,0,3.f);
    DrawDebugSphere(GetWorld(),LockedRangedAimPoint,bCasterCombatRole?24.f:15.f,12,
      RangedColor,false,0.12f,0,2.f);
@@ -1741,8 +2522,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     AttackRange * CurrentAttackRangeMultiplier, 24, TellColor, false, 0.12f, 0, 3.f * WarningScale,
     FVector(1.f,0.f,0.f), FVector(0.f,1.f,0.f), false);
   if (bDivineSignatureActive) {
-   const FColor DivineColor=DivineBossId==FName(TEXT("z_void_reaper"))?FColor::Purple:
-     DivineBossId==FName(TEXT("nyra_eclipse_queen"))?FColor::Cyan:FColor::Red;
+   // Divine footprint geometry describes space, not a dodge-only rule.
+   const FColor DivineColor=FColor::White;
    const FVector Marker=DivineSignatureCenter-FVector(0.f,0.f,55.f);
    if(DivineSignatureShape==MoonfallDivineAbilities::Shape::Radial){
     DrawDebugCircle(GetWorld(),Marker,DivineSignatureRadius,48,DivineColor,
@@ -1771,7 +2552,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(Label)DrawDebugString(GetWorld(),DivineSignatureCenter+FVector(0.f,0.f,120.f),
       UTF8_TO_TCHAR(Label),nullptr,FColor::White,0.12f,false);
   }
-  DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f,0.f,160.f), BossSpecialMove == 5 ? TEXT("SKYFALL SLAM") : (BossSpecialMove == 4 ? TEXT("SPINNING SWEEP") : (BossSpecialMove == 3 ? TEXT("DASH STRIKE") : (bComboSecondHitActive ? TEXT("COMBO FOLLOW-UP") : (BossSpecialMove == 2 ? TEXT("ECLIPSE SLAM") : (BossSpecialMove == 1 ? TEXT("MOON CLEAVE") : (CurrentAttackMultiplier > 2.f ? (bBoss ? TEXT("BOSS CRUSH") : TEXT("ELITE CRUSH")) : (CurrentAttackMultiplier > 1.5f ? TEXT("HEAVY") : (CurrentAttackRangeMultiplier > 1.f ? TEXT("SWEEP") : TEXT("STRIKE"))))))))), nullptr, FColor::Red, 0.12f, false);
+  DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f,0.f,160.f), BossSpecialMove == 5 ? TEXT("SKYFALL SLAM") : (BossSpecialMove == 4 ? TEXT("SPINNING SWEEP") : (BossSpecialMove == 3 ? TEXT("DASH STRIKE") : (bComboSecondHitActive ? TEXT("COMBO FOLLOW-UP") : (BossSpecialMove == 2 ? TEXT("ECLIPSE SLAM") : (BossSpecialMove == 1 ? TEXT("MOON CLEAVE") : (CurrentAttackMultiplier > 2.f ? (bBoss ? TEXT("BOSS CRUSH") : TEXT("ELITE CRUSH")) : (CurrentAttackMultiplier > 1.5f ? TEXT("HEAVY") : (CurrentAttackRangeMultiplier > 1.f ? TEXT("SWEEP") : TEXT("STRIKE"))))))))), nullptr, TellColor, 0.12f, false);
   return;
  }
  // Ordinary enemies investigate a recently seen hero rather than tracking
@@ -2338,6 +3119,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    // Each phase uses its shared, progressively tighter divine attack cycle.
    // No new actors, timers, animation allocations or pathfinding queries.
+   ClearDivineRecoveryPose();
    bDivineSignatureActive = false;
    DivineSignatureInnerRadius = 0.f;
    if(bBoss&&DivineGod!=MoonfallDivineAbilities::God::None&&AttackSequence%DivineSignatureInterval==0){
@@ -2469,6 +3251,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     bDungeonBossAttackDodgeOnly = BossSpecialMove == 2
       || BossSpecialMove == 3 || BossSpecialMove == 5;
    }
+   // Publish the visual cue on the commitment tick, after defense flags
+   // are initialized and before any Blueprint callback can interrupt it.
+   RefreshAttackTellMarker(Now, Hero->bReduceMotion);
    if (ActiveGuardianFootprint >= 0) {
     OnDungeonBossAttackTelegraphed(FName(TEXT("Guardian")),
       FName(UTF8_TO_TCHAR(MoonfallGuardianFootprint::Name(
@@ -2508,6 +3293,123 @@ FName AMoonfallEnemy::GetActiveDivineMove(float Now) const
     ||!FMath::IsFinite(Now)||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
     ||IsActorBeingDestroyed())return NAME_None;
  return ActiveDivineMoveId;
+}
+
+FMoonfallDivineBodyPose AMoonfallEnemy::GetDivineBodyPose(bool bReduceMotion) const
+{
+ FMoonfallDivineBodyPose Result;
+ if(!IsInGameThread())return Result;
+ const UWorld* World=GetWorld();
+ if(!World||GetNetMode()==NM_DedicatedServer||bReduceMotion||IsActorBeingDestroyed()||
+    !ActorHasTag(FName(TEXT("MoonfallDivineBodyPosePreview"))))return Result;
+ const float Now=World->GetTimeSeconds();
+ if(!IsDivinePhaseTransition(Now))return Result;
+ const AMoonfallHeroPawn* Viewer=CachedHero.Get();
+ if(!IsValid(Viewer)||!Viewer->IsPlayerControlled()||Viewer->IsActorBeingDestroyed()||
+    Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
+ const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ const auto Pose=MoonfallDivineTransitionVisual::SampleBody(static_cast<int>(God),
+   BossPhaseMessageUntil-Now,MoonfallBossPhase::TransitionSeconds,false);
+ Result.Brace=Pose.Brace;
+ Result.Lift=Pose.Lift;
+ Result.Reach=Pose.Reach;
+ Result.HeadTilt=Pose.HeadTilt;
+ return Result;
+}
+
+FMoonfallDivineCombatPose AMoonfallEnemy::GetDivineCombatPose(bool bReduceMotion) const
+{
+ FMoonfallDivineCombatPose Result;
+ if(!IsInGameThread())return Result;
+ const UWorld* World=GetWorld();
+ if(!World||GetNetMode()==NM_DedicatedServer||bReduceMotion||
+    !ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview"))))return Result;
+ const float Now=World->GetTimeSeconds();
+ if(IsDivinePhaseTransition(Now))return Result;
+ const FName MoveId=GetActiveDivineMove(Now);
+ if(MoveId.IsNone()||!FMath::IsFinite(CurrentWindup)||CurrentWindup<=0.f)return Result;
+ const AMoonfallHeroPawn* Viewer=CachedHero.Get();
+ if(!IsValid(Viewer)||!Viewer->IsPlayerControlled()||Viewer->IsActorBeingDestroyed()||
+    Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
+ const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ const auto Move=MoonfallDivineAbilities::Find(TCHAR_TO_UTF8(*MoveId.ToString()));
+ if(!Move.Id||Move.Geometry!=DivineSignatureShape||!MoonfallDivineCombatVisual::OwnedMove(God,Move)||
+    WindupEndsAt-Now>CurrentWindup)return Result;
+ const auto Pose=MoonfallDivineCombatVisual::Sample(God,Move,WindupEndsAt-Now,CurrentWindup,false);
+ Result.MoveId=MoveId;
+ Result.Charge=Pose.Charge;
+ Result.Brace=Pose.Brace;
+ Result.Reach=Pose.Reach;
+ Result.Sweep=Pose.Sweep;
+ Result.Lift=Pose.Lift;
+ return Result;
+}
+
+FMoonfallDivineRecoveryPose AMoonfallEnemy::GetDivineRecoveryPose(bool bReduceMotion) const
+{
+ FMoonfallDivineRecoveryPose Result;
+ if(!IsInGameThread())return Result;
+ const UWorld* World=GetWorld();
+ if(!World||!bBoss||GetNetMode()==NM_DedicatedServer||bReduceMotion||
+    !FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed()||
+    LastDivineVisualMove.IsNone()||!FMath::IsFinite(LastDivineVisualAt)||LastDivineVisualAt<0.f||
+    !ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview"))))return Result;
+ const float Now=World->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||IsDivinePhaseTransition(Now)||bDivineSignatureActive||
+    !FMath::IsFinite(WindupEndsAt)||WindupEndsAt>Now)return Result;
+ const AMoonfallHeroPawn* Viewer=CachedHero.Get();
+ if(!IsValid(Viewer)||!Viewer->IsPlayerControlled()||Viewer->IsActorBeingDestroyed()||
+    Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
+ using O=MoonfallDivineCombatVisual::Outcome;
+ O Outcome=O::None;
+ switch(LastDivineVisualOutcome){
+  case EMoonfallDivineVisualOutcome::ResolvedInside: Outcome=O::ResolvedInside;break;
+  case EMoonfallDivineVisualOutcome::ResolvedOutside: Outcome=O::ResolvedOutside;break;
+  case EMoonfallDivineVisualOutcome::Interrupted: Outcome=O::Interrupted;break;
+  default:return Result;
+ }
+ const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ const auto Move=MoonfallDivineAbilities::Find(TCHAR_TO_UTF8(*LastDivineVisualMove.ToString()));
+ const auto Pose=MoonfallDivineCombatVisual::SampleRecovery(God,Move,Outcome,Now-LastDivineVisualAt,false);
+ if(Pose.Release<=0.f&&Pose.Settle<=0.f&&Pose.Recoil<=0.f)return Result;
+ Result.MoveId=LastDivineVisualMove;
+ Result.Outcome=LastDivineVisualOutcome;
+ Result.Release=Pose.Release;Result.Settle=Pose.Settle;Result.Recoil=Pose.Recoil;
+ return Result;
+}
+
+FMoonfallDivinePoseSnapshot AMoonfallEnemy::GetDivinePoseSnapshot(bool bReduceMotion) const
+{
+ FMoonfallDivinePoseSnapshot Result;
+ if(!IsInGameThread())return Result;
+ const UWorld* World=GetWorld();
+ if(!World||!bBoss||bReduceMotion||GetNetMode()==NM_DedicatedServer||
+    IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f)return Result;
+ const AMoonfallHeroPawn* Viewer=CachedHero.Get();
+ if(!IsValid(Viewer)||!Viewer->IsPlayerControlled()||Viewer->IsActorBeingDestroyed()||
+    Viewer->bReduceMotion||!FMath::IsFinite(Viewer->Health)||Viewer->Health<=0.f)return Result;
+ const float Now=World->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.f)return Result;
+ const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ if(God==MoonfallDivineAbilities::God::None)return Result;
+ // Never fall through to a lower-priority layer during a transformation,
+ // including when its optional preview tag is absent.
+ if(IsDivinePhaseTransition(Now)){
+  if(ActorHasTag(FName(TEXT("MoonfallDivineBodyPosePreview")))&&
+     BossPhaseMessageUntil-Now<=MoonfallBossPhase::TransitionSeconds){
+   Result.Stage=EMoonfallDivinePoseStage::Transformation;
+   Result.Body=GetDivineBodyPose(false);
+  }
+  return Result;
+ }
+ Result.Combat=GetDivineCombatPose(false);
+ if(!Result.Combat.MoveId.IsNone()){
+  Result.Stage=EMoonfallDivinePoseStage::Anticipation;
+  return Result;
+ }
+ Result.Recovery=GetDivineRecoveryPose(false);
+ if(!Result.Recovery.MoveId.IsNone())Result.Stage=EMoonfallDivinePoseStage::Recovery;
+ return Result;
 }
 
 bool AMoonfallEnemy::IsDivinePhaseTransition(float Now) const

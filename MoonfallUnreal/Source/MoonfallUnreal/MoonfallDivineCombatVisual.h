@@ -1,0 +1,133 @@
+#pragma once
+#include "MoonfallDivineAbilities.h"
+#include <cmath>
+namespace MoonfallDivineCombatVisual {
+using namespace MoonfallDivineAbilities;
+struct Pose { float Charge=0.f, Brace=0.f, Reach=0.f, Sweep=0.f, Lift=0.f; };
+inline float Smooth(float X) {
+ const float T=X<0.f?0.f:X>1.f?1.f:X;
+ return T*T*(3.f-2.f*T);
+}
+enum class Outcome { None, ResolvedInside, ResolvedOutside, Interrupted };
+struct RecoveryPose { float Release=0.f, Settle=0.f, Recoil=0.f; };
+inline RecoveryPose SampleRecovery(Outcome O,float Elapsed,bool ReduceMotion){
+ if(ReduceMotion||!std::isfinite(Elapsed)||Elapsed<0.f)return {};
+ if(O==Outcome::Interrupted){
+  if(Elapsed>=0.25f)return {};
+  return {0.f,0.f,1.f-Smooth(Elapsed/0.25f)};
+ }
+ if(O!=Outcome::ResolvedInside&&O!=Outcome::ResolvedOutside)return {};
+ if(Elapsed>=0.45f)return {};
+ const float T=Elapsed/0.45f;
+ return {1.f-Smooth(T/0.35f),Smooth(T/0.35f)*(1.f-Smooth((T-0.35f)/0.65f)),0.f};
+}
+// Only catalog-owned moves can drive a divine pose. Canonical geometry and
+// centering remain authoritative even if a caller supplies a modified move.
+inline const Move* OwnedMove(God G,Move M){
+ const auto* Pool=Moves(G);
+ if(!Pool||!M.Id)return nullptr;
+ for(int I=0;I<(G==God::Dom?12:8);++I)
+  if(std::string_view(M.Id)==Pool[I].Id&&M.Geometry==Pool[I].Geometry)return &Pool[I];
+ return nullptr;
+}
+inline RecoveryPose SampleRecovery(God G,Move M,Outcome O,float Elapsed,bool ReduceMotion){
+ const auto* Canonical=OwnedMove(G,M);
+ if(!Canonical)return {};
+ auto P=SampleRecovery(O,Elapsed,ReduceMotion);
+ const int Index=static_cast<int>(G)-1;
+ // Distinct follow-through silhouettes; all weights stay normalized.
+ // "Outside" means outside the footprint, not a confirmed hit or miss.
+ constexpr float Release[]={0.95f,0.80f,1.f,0.90f};
+ constexpr float Settle[]={0.75f,1.f,0.85f,0.95f};
+ constexpr float Recoil[]={0.80f,0.65f,0.95f,1.f};
+ P.Release*=Release[Index]*(Canonical->CasterCentered?1.f:0.85f);
+ P.Settle*=Settle[Index]*(O==Outcome::ResolvedOutside?0.85f:1.f);
+ P.Recoil*=Recoil[Index];
+ return P;
+}
+inline Pose Sample(God G,Move M,float Remaining,float Duration,bool ReduceMotion) {
+ const auto* Canonical=OwnedMove(G,M);
+ if(ReduceMotion||!Canonical||!std::isfinite(Remaining)||!std::isfinite(Duration)
+     ||Duration<=0.f||Remaining<=0.f||Remaining>Duration)return {};
+ M=*Canonical;
+ const float T=1.f-Remaining/Duration;
+ // Anticipation only. Impact and recovery remain owned by combat animation.
+ const float Envelope=Smooth(T/0.30f)*(1.f-Smooth((T-0.85f)/0.15f));
+ const int Index=static_cast<int>(G)-1;
+ constexpr float Braces[]={0.8f,0.45f,0.95f,1.f};
+ constexpr float Lifts[]={0.50f,0.90f,0.35f,0.85f};
+ float Reach=M.CasterCentered?0.35f:0.9f;
+ float Sweep=0.2f;
+ switch(M.Geometry){
+  case Shape::Lane: Reach=1.f;Sweep=0.35f;break;
+  case Shape::Cross: Sweep=0.95f;break;
+  case Shape::TwinLanes: Sweep=0.8f;break;
+  case Shape::Prison: Reach=0.85f;Sweep=0.55f;break;
+  case Shape::TripleBurst: Reach=1.f;Sweep=0.65f;break;
+  case Shape::Fork: Reach=0.95f;Sweep=1.f;break;
+  case Shape::Radial: Sweep=M.Inner>0.f?0.75f:0.45f;break;
+ }
+ return {Envelope,Braces[Index]*Envelope,Reach*Envelope,Sweep*Envelope,Lifts[Index]*Envelope};
+}
+
+// Secondary ornament motion: bounded offsets only, never a combat transform.
+inline bool ValidOrnamentLayers(Pose A,RecoveryPose R){
+ for(float V:{A.Charge,A.Brace,A.Reach,A.Sweep,A.Lift,R.Release,R.Settle,R.Recoil})
+  if(!std::isfinite(V)||V<0.f||V>1.f)return false;
+ const bool Anticipating=A.Charge>0.f||A.Brace>0.f||A.Reach>0.f||A.Sweep>0.f||A.Lift>0.f;
+ const bool Recovering=R.Release>0.f||R.Settle>0.f||R.Recoil>0.f;
+ return !(Anticipating&&Recovering);
+}
+struct WingPose { float Fold=0.f, Span=1.f, Energy=0.f; };
+inline WingPose SampleWings(God G,Pose A,RecoveryPose R,bool ReduceMotion){
+ if(ReduceMotion||!Moves(G)||!ValidOrnamentLayers(A,R))return {};
+ const bool Anticipating=A.Charge>0.f||A.Brace>0.f||A.Reach>0.f||A.Sweep>0.f||A.Lift>0.f;
+ const int I=static_cast<int>(G)-1;
+ constexpr float Fold[]={19.f,14.f,25.f,29.f};
+ constexpr float Open[]={13.f,19.f,12.f,22.f};
+ constexpr float Recoil[]={9.f,7.f,14.f,17.f};
+ const float Energy=Anticipating?A.Charge:0.7f*R.Release+0.2f*R.Settle;
+ return {Fold[I]*A.Brace-Open[I]*(0.65f*A.Lift+0.35f*A.Sweep+R.Release)
+           +Recoil[I]*R.Recoil,
+         1.f-0.10f*A.Brace+0.12f*A.Lift+0.10f*R.Release-0.08f*R.Recoil,
+         Energy>1.f?1.f:Energy};
+}
+
+
+// Crown expansion and continuous emission follow the same exclusive layers.
+// FlameMotion remains an independent accessibility gate in the renderer.
+struct CrownPose { float Scale=1.f, Energy=0.f; };
+inline CrownPose SampleCrown(God G,Pose A,RecoveryPose R,bool ReduceMotion){
+ if(ReduceMotion||!Moves(G)||!ValidOrnamentLayers(A,R))return {};
+ const int I=static_cast<int>(G)-1;
+ constexpr float Expansion[]={0.07f,0.09f,0.06f,0.12f};
+ constexpr float Compression[]={0.04f,0.03f,0.06f,0.07f};
+ constexpr float Release[]={0.75f,0.85f,0.70f,0.90f};
+ const float Energy=A.Charge+Release[I]*R.Release+0.1f*R.Settle;
+ return {1.f+Expansion[I]*(0.6f*A.Charge+0.4f*A.Lift+R.Release)
+           -Compression[I]*R.Recoil,Energy>1.f?1.f:Energy};
+}
+
+
+// Keep the particle count constant during combat; modulate only the
+// existing cosmetic instances. No phase-dependent clock speed changes,
+// which would otherwise cause particles to jump when energy changes.
+struct ParticlePose { float TrailLength=1.f, TrailSize=1.f, EmberRadius=1.f, EmberRise=1.f, EmberSize=1.f; };
+inline ParticlePose SampleParticles(God G,Pose A,RecoveryPose R,float TransitionEnergy,bool ReduceMotion){
+ if(ReduceMotion||!Moves(G)||!ValidOrnamentLayers(A,R)||
+    !std::isfinite(TransitionEnergy)||TransitionEnergy<0.f||TransitionEnergy>1.f)return {};
+ if(TransitionEnergy>0.f&&(A.Charge>0.f||A.Brace>0.f||A.Reach>0.f||A.Sweep>0.f||A.Lift>0.f||
+    R.Release>0.f||R.Settle>0.f||R.Recoil>0.f))return {};
+ const int I=static_cast<int>(G)-1;
+ constexpr float Reach[]={0.30f,0.38f,0.24f,0.45f};
+ constexpr float Rise[]={0.25f,0.40f,0.22f,0.45f};
+ const float Drive=0.5f*A.Charge+0.5f*A.Sweep+R.Release+TransitionEnergy;
+ const float Lift=A.Lift+R.Release+TransitionEnergy;
+ return {1.f+Reach[I]*Drive-0.15f*R.Recoil,
+         1.f+0.25f*Drive-0.2f*R.Recoil,
+         1.f+0.20f*Drive-0.10f*R.Recoil,
+         1.f+Rise[I]*Lift-0.10f*R.Recoil,
+         1.f+0.20f*Drive-0.15f*R.Recoil};
+}
+
+}

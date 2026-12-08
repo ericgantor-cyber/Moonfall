@@ -9,10 +9,71 @@
 
 class UTexture2D;
 class UStaticMeshComponent;
+class UStaticMesh;
 class UInstancedStaticMeshComponent;
 class UMoonfallActorRigComponent;
 class AMoonfallHeroPawn;
 class AMoonfallWorldNPC;
+class UMaterialInstanceDynamic;
+namespace MoonfallDivineCombatVisual { struct ParticlePose; }
+
+// Read-only, normalized additive weights for authored animation graphs.
+USTRUCT(BlueprintType)
+struct MOONFALLUNREAL_API FMoonfallDivineBodyPose
+{
+ GENERATED_BODY()
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Brace = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Lift = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Reach = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float HeadTilt = 0.f;
+};
+
+USTRUCT(BlueprintType)
+struct MOONFALLUNREAL_API FMoonfallDivineCombatPose
+{
+ GENERATED_BODY()
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") FName MoveId = NAME_None;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Charge = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Brace = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Reach = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Sweep = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Lift = 0.f;
+};
+
+UENUM(BlueprintType)
+enum class EMoonfallDivineVisualOutcome : uint8
+{
+ None, ResolvedInside, ResolvedOutside, Interrupted
+};
+
+USTRUCT(BlueprintType)
+struct MOONFALLUNREAL_API FMoonfallDivineRecoveryPose
+{
+ GENERATED_BODY()
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") FName MoveId = NAME_None;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") EMoonfallDivineVisualOutcome Outcome = EMoonfallDivineVisualOutcome::None;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Release = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Settle = 0.f;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Recoil = 0.f;
+};
+
+// One mutually exclusive animation layer for game-thread graph snapshots.
+UENUM(BlueprintType)
+enum class EMoonfallDivinePoseStage : uint8
+{
+ Neutral, Transformation, Anticipation, Recovery
+};
+
+USTRUCT(BlueprintType)
+struct MOONFALLUNREAL_API FMoonfallDivinePoseSnapshot
+{
+ GENERATED_BODY()
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") EMoonfallDivinePoseStage Stage = EMoonfallDivinePoseStage::Neutral;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") FMoonfallDivineBodyPose Body;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") FMoonfallDivineCombatPose Combat;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") FMoonfallDivineRecoveryPose Recovery;
+};
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallEnemy : public AActor
 {
@@ -49,6 +110,9 @@ public:
  bool bEnableProceduralAttackTell = true;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Presentation")
  UStaticMeshComponent* AttackTellMarker = nullptr;
+ // Read-only cue for authored weapon/body VFX: 0 neutral, 1 blue, 2 red.
+ UFUNCTION(BlueprintPure, Category="Combat|Presentation")
+ int32 GetActiveDefenseCue(float Now) const;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat") bool bElite = false;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat") bool bBoss = false;
  // Short-lived guard memory; only elite non-boss enemies use it.
@@ -139,6 +203,12 @@ public:
  // Read-only committed signature; never predict a move from the current phase.
  UFUNCTION(BlueprintPure, Category="Boss|Divine") FName GetActiveDivineMove(float Now) const;
  UFUNCTION(BlueprintPure, Category="Boss|Divine") bool IsDivinePhaseTransition(float Now) const;
+ // Sample on the game thread; blend authored additive poses only.
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivineBodyPose GetDivineBodyPose(bool bReduceMotion) const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivineCombatPose GetDivineCombatPose(bool bReduceMotion) const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivineRecoveryPose GetDivineRecoveryPose(bool bReduceMotion) const;
+ // Preferred single game-thread query; copy to the animation instance before worker-thread evaluation.
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivinePoseSnapshot GetDivinePoseSnapshot(bool bReduceMotion) const;
  // Optional Blueprint animation/VFX callbacks. No artwork or animation asset generated.
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackTelegraphed(FName MoveId, FVector TargetCenter, float Radius, float WarningSeconds);
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackResolved(FName MoveId, FVector TargetCenter, bool bHeroInsideMarker);
@@ -298,14 +368,45 @@ private:
  void ClearDivineFootprint();
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineFootprintMesh;
  void InitializeDivineOrnament();
- void RefreshDivineOrnament();
+ void RefreshDivineOrnament(const FMoonfallDivinePoseSnapshot* RenderSnapshot=nullptr);
+ void RefreshDivineEmbers(bool bActive,bool bReduceMotion,const MoonfallDivineCombatVisual::ParticlePose* Choreography=nullptr);
+ void RefreshDivineTrails(bool bActive,bool bReduceMotion,const MoonfallDivineCombatVisual::ParticlePose* Choreography=nullptr);
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineTrails;
+ bool bDivineTrailsCreationFailed=false;
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineEmbers;
+ bool bDivineEmbersCreationFailed=false;
+ void InitializeDivineWings();
+ void RefreshDivineFeathers(bool bActive,bool bReduceMotion,float DeltaSeconds);
+ UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineFeatherL;
+ UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineFeatherR;
+ UPROPERTY(Transient) TObjectPtr<UStaticMesh> DivineFullWingL;
+ UPROPERTY(Transient) TObjectPtr<UStaticMesh> DivineFullWingR;
+ UPROPERTY(Transient) TObjectPtr<UStaticMesh> DivineCoreWingL;
+ UPROPERTY(Transient) TObjectPtr<UStaticMesh> DivineCoreWingR;
+ bool bDivineFeatherLoadAttempted=false;
+ float DivineFeatherAngle=0.f;
+ float DivineFeatherVelocity=0.f;
+ void RefreshDivineWings(bool bEncounterActive,float DeltaSeconds=0.f,bool bReduceMotion=true,const FMoonfallDivinePoseSnapshot* RenderSnapshot=nullptr);
+ UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineWings;
+ UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineRightWing;
+ int32 DisplayedDivineWingPhase = 0;
+ UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DivineWingGlow;
+ int32 DivineWingGlowPhase = 0;
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineOrnament;
  int32 DisplayedDivineOrnamentPhase = 0;
+ UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DivineCrownGlow;
+ bool bLastCrownAuraEnabled=false;
+ bool bLastCrownFlameEnabled=false;
  // Ranged cast sight is cached and throttled, not traced on every AI tick.
  float NextDivineCastSightAt = 0.f;
  bool bDivineCastLineClear = false;
  bool bDivineSignatureActive = false;
  FName ActiveDivineMoveId = NAME_None;
+ FName LastDivineVisualMove = NAME_None;
+ EMoonfallDivineVisualOutcome LastDivineVisualOutcome = EMoonfallDivineVisualOutcome::None;
+ float LastDivineVisualAt = -1.f;
+ void ClearDivineRecoveryPose();
+ void RecordDivineRecoveryPose(FName Move, EMoonfallDivineVisualOutcome Outcome);
  int32 DivineSignatureCastCount = 0;
  MoonfallDivineAbilities::Rotation DivineRotation;
  int32 CommittedDivineIndex=-1;

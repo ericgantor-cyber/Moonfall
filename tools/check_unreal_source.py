@@ -1986,6 +1986,59 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for start in range(len(modes)):
             self.assertEqual((start + 1 + 2) % len(modes), start)
 
+    def test_desktop_tsr_configuration_and_temporal_quality(self):
+        import configparser
+        config = ROOT.parents[1] / "Config"
+        engine = configparser.ConfigParser(interpolation=None)
+        engine.read_string((config / "DefaultEngine.ini").read_text(encoding="utf-8"))
+        renderer = engine["/Script/Engine.RendererSettings"]
+        self.assertEqual(renderer.getint("r.AntiAliasingMethod"), 4)
+        self.assertEqual(renderer.getint("r.DynamicRes.OperationMode"), 0)
+        windows = engine["/Script/WindowsTargetPlatform.WindowsTargetSettings"]
+        self.assertEqual(windows["DefaultGraphicsRHI"], "DefaultGraphicsRHI_DX12")
+        self.assertEqual(windows["+D3D11TargetedShaderFormats"], "PCD3D_SM5")
+        self.assertEqual(windows["+D3D12TargetedShaderFormats"], "PCD3D_SM6")
+        quality = configparser.ConfigParser(interpolation=None)
+        quality.read_string((config / "DefaultScalability.ini").read_text(encoding="utf-8"))
+        for tier in range(4):
+            aa = quality[f"AntiAliasingQuality@{tier}"]
+            self.assertEqual(aa.getint("r.TSR.History.ScreenPercentage"), 200 if tier == 3 else 100)
+            self.assertEqual(aa.getint("r.TSR.ShadingRejection.Flickering"), int(tier >= 2))
+
+    def test_rendering_presets_preserve_readability_and_placed_foliage(self):
+        import configparser
+        cfg = configparser.ConfigParser(interpolation=None)
+        cfg.read_string((ROOT.parents[1] / "Config" / "DefaultScalability.ini").read_text(encoding="utf-8"))
+        for tier in range(4):
+            post = cfg[f"PostProcessQuality@{tier}"]
+            for setting in ("r.MotionBlurQuality", "r.DepthOfFieldQuality", "r.SceneColorFringeQuality", "r.LensFlareQuality"):
+                self.assertEqual(post.getint(setting), 0)
+            foliage = cfg[f"FoliageQuality@{tier}"]
+            self.assertEqual(foliage.getfloat("foliage.DensityScale"), 1.0)
+            self.assertGreater(foliage.getfloat("grass.DensityScale"), 0.0)
+            self.assertLessEqual(foliage.getfloat("grass.DensityScale"), 1.0)
+            textures = cfg[f"TextureQuality@{tier}"]
+            self.assertEqual(textures.getint("r.Streaming.LimitPoolSizeToVRAM"), 1)
+        for group, setting in (
+            ("ReflectionQuality", "r.SSR.Quality"),
+            ("ShadowQuality", "r.Shadow.MaxResolution"),
+            ("EffectsQuality", "r.TranslucencyLightingVolumeDim"),
+            ("GlobalIlluminationQuality", "r.AOQuality"),
+            ("TextureQuality", "r.Streaming.PoolSize"),
+        ):
+            values = [cfg[f"{group}@{tier}"].getint(setting) for tier in range(4)]
+            self.assertEqual(values, sorted(values))
+
+    def test_custom_quality_navigation_and_render_scale_preservation(self):
+        cycle = self.hero_cpp.split("void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[1].split("\n}", 1)[0]
+        adjust = self.hero_cpp.split("void AMoonfallHeroPawn::AdjustOption(int32 Direction)", 1)[1].split("\n}", 1)[0]
+        self.assertIn("CurrentQuality<0||CurrentQuality>3 ? 0", cycle)
+        self.assertIn("CurrentQuality<0 ? (Direction<0?3:0)", adjust)
+        for body, change in ((cycle, "SetOverallScalabilityLevel(Next);"), (adjust, "SetOverallScalabilityLevel(NextQuality);")):
+            self.assertLess(body.index(change), body.index("GetResolutionScaleInformationEx(AppliedScale"))
+            self.assertLess(body.index("GetResolutionScaleInformationEx(AppliedScale"), body.index("SetResolutionScaleValueEx(FMath::Clamp(Scale,MinScale,MaxScale))"))
+        self.assertIn('Quality>=0&&Quality<4 ? QualityName[Quality] : FString(TEXT("Custom"))', self.hud)
+
     def test_graphics_option_boundaries_skip_reconfiguration_and_audit_reset(self):
         adjust = self.hero_cpp.split("void AMoonfallHeroPawn::AdjustOption(int32 Direction)", 1)[1].split("\n}", 1)[0]
         self.assertIn("(Direction != -1 && Direction != 1)", adjust)
@@ -3287,7 +3340,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_ai_batch_clamps_chase_and_dash_simulation_steps(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
-        self.assertIn("if (!FMath::IsFinite(Now)) return;", tick)
+        self.assertIn("if (!FMath::IsFinite(Now)) { ClearDivinePresentation(); return; }", tick)
         self.assertIn("const float SafeAIDelta = FMath::IsFinite(DeltaSeconds) ? FMath::Clamp(DeltaSeconds, 0.f, 0.1f) : 0.f;", tick)
         self.assertIn("FMath::Min(960.f * SafeAIDelta, Remaining)", tick)
         self.assertIn("FMath::IsFinite(ChaseSpeed) ? ChaseSpeed : 0.f", tick)
@@ -6843,8 +6896,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds()", hud)
         self.assertIn("FMath::IsFinite(WarningRemaining) && WarningRemaining > 0.f", hud)
         self.assertIn('TEXT("%s  |  %.1fs  |  %s")', hud)
-        self.assertIn("RED - DODGE ONLY", hud)
-        self.assertIn("BLUE - PARRY / DODGE", hud)
+        self.assertIn("FLinearColor(1.f,0.35f,0.30f)", hud)
+        self.assertIn("FLinearColor(0.35f,0.75f,1.f)", hud)
+        self.assertNotIn("RED - DODGE ONLY", hud)
+        self.assertNotIn("BLUE - PARRY / DODGE", hud)
         self.assertIn("GUARD / PARRY / DODGE", hud)
         self.assertIn("Boss->DungeonBossAttackLabel.ToString()", hud)
         self.assertIn("Boss->DungeonBossAttackWarningDuration", hud)
@@ -6904,12 +6959,24 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bDungeonBossAttackDodgeOnly = false;", enemy)
         self.assertIn("Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation())", enemy)
         self.assertIn("Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation())", enemy)
-        self.assertIn("const bool bRedDodge = bRegionalBoss && Boss->bDungeonBossAttackDodgeOnly;", hud)
+        self.assertIn("bRegionalCue&&bDungeonBossAttackDodgeOnly", enemy)
+        self.assertIn("AquaticTarget->GetActiveDefenseCue(WorldTime)", hud)
+        self.assertIn("Boss->GetActiveDefenseCue(WorldTime)", hud)
+        self.assertIn("WindupEndsAt<=Now", enemy)
+        cue = enemy.split("int32 AMoonfallEnemy::GetActiveDefenseCue(float Now) const", 1)[1].split("void AMoonfallEnemy::RefreshAttackTellMarker", 1)[0]
+        self.assertIn("!bBoss&&!bPractice&&!bRanged&&bElite", cue)
+        self.assertIn("bRegionalCue&&!bComboSecondHitActive", cue)
+        self.assertIn("bSupportCastCommitted||bCompanionAttackCommitted", cue)
+        self.assertIn("MoonfallAttackTellVisual::DefenseCue(", enemy)
+        self.assertIn("const bool bRedDodge = Defense==MoonfallAttackTellVisual::EDefenseCue::Red;", hud)
         self.assertIn("const bool bBlueParry =", hud)
         for cue in ("RED - DODGE ONLY", "BLUE - PARRY / DODGE",
-                    "GUARD / PARRY / DODGE", "IMPACT SOON"):
-            self.assertIn(cue, hud)
-        self.assertIn("if (Seconds <= 0.3f)", hud)
+                    "IMPACT SOON", "IMPACT IMMINENT"):
+            self.assertNotIn(cue, hud)
+        self.assertIn("if(bRedDodge) HudRect(CueColor,X-13.f,Y+51.f,5.f,22.f);", hud)
+        self.assertIn("if(bRedDodge || bBlueParry) HudRect", hud)
+        self.assertIn("GUARD / PARRY / DODGE", hud)
+        self.assertNotIn("if (Seconds <= 0.3f)", hud)
         self.assertIn("Hero->bReduceMotion", hud)
         self.assertIn("Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds()", hud)
 
@@ -8940,6 +9007,163 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn(result, preview)
         self.assertIn("static_assert(!MoonfallEquipmentLayout::bV19EditorPreview||WITH_EDITOR", self.hero_cpp)
         self.assertIn("EquipmentSaveVersion==17||(WITH_EDITOR&&MoonfallEquipmentLayout::bV19EditorPreview&&EquipmentSaveVersion==19)", self.hero_cpp)
+
+
+    def test_divine_animation_snapshot_exclusive_layers_and_viewer_guards(self):
+        self.assertIn("enum class EMoonfallDivinePoseStage", self.enemy_h)
+        self.assertIn("FMoonfallDivinePoseSnapshot GetDivinePoseSnapshot", self.enemy_h)
+        snapshot = self.enemy_cpp.split("AMoonfallEnemy::GetDivinePoseSnapshot(", 1)[1].split("\n}", 1)[0]
+        for guard in ("bReduceMotion", "NM_DedicatedServer", "Health<=0.f",
+                      "Viewer->IsPlayerControlled()", "Viewer->IsActorBeingDestroyed()",
+                      "Viewer->bReduceMotion", "God::None"):
+            self.assertIn(guard, snapshot)
+        phase = snapshot.index("if(IsDivinePhaseTransition(Now))")
+        combat = snapshot.index("Result.Combat=GetDivineCombatPose(false)")
+        recovery = snapshot.index("Result.Recovery=GetDivineRecoveryPose(false)")
+        self.assertLess(phase, combat)
+        self.assertLess(combat, recovery)
+        self.assertIn("return Result;", snapshot[phase:combat])
+        self.assertIn("return Result;", snapshot[combat:recovery])
+        for name in ("GetDivineBodyPose", "GetDivineCombatPose", "GetDivineRecoveryPose"):
+            method = self.enemy_cpp.split("AMoonfallEnemy::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("Viewer->IsPlayerControlled()", method)
+            self.assertIn("Viewer->IsActorBeingDestroyed()", method)
+        attack = self.enemy_cpp.split("AMoonfallEnemy::GetDivineCombatPose(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(attack.index("OwnedMove(God,Move)"), attack.index("Result.MoveId=MoveId"))
+        self.assertLess(attack.index("WindupEndsAt-Now>CurrentWindup"), attack.index("Result.MoveId=MoveId"))
+        reset = self.enemy_cpp.split("const bool bTargetChanged =", 1)[1].split("WindupEndsAt = -1.f;", 1)[0]
+        self.assertLess(reset.index("CancelDivineSignature();"), reset.index("ClearDivineRecoveryPose();"))
+
+
+    def test_divine_native_animation_instance_is_opt_in_and_fail_closed(self):
+        header = (ROOT / "MoonfallDivineAnimInstance.h").read_text(encoding="utf-8")
+        cpp = (ROOT / "MoonfallDivineAnimInstance.cpp").read_text(encoding="utf-8")
+        rig = (ROOT / "MoonfallActorRigComponent.cpp").read_text(encoding="utf-8")
+        self.assertIn("public UAnimInstance", header)
+        self.assertIn("FMoonfallDivinePoseSnapshot DivinePose;", header)
+        update = cpp.split("::NativeUpdateAnimation(", 1)[1].split("\n}", 1)[0]
+        clear = update.index("DivinePose = FMoonfallDivinePoseSnapshot{};")
+        sample = update.index("DivinePose = Enemy->GetDivinePoseSnapshot(false);")
+        self.assertLess(update.index("IsInGameThread()"), clear)
+        self.assertLess(clear, sample)
+        for guard in ("Mesh->GetAnimInstance() != this", "IsCurrentRigMesh(Mesh)",
+                      "IsActorBeingDestroyed()", "FMath::IsFinite(DeltaSeconds)"):
+            self.assertLess(update.index(guard), sample)
+        for mutation in ("SetSkeletalMesh", "SetAnimationMode", "SetAnimInstanceClass",
+                         "PlayRigCue", "Montage_Play", "RefreshRig", "SetActorLocation"):
+            self.assertNotIn(mutation, cpp)
+        identity = rig.split("::IsCurrentRigMesh(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("GetCurrentRig() == Mesh", identity)
+        for name in ("GetDivineBodyPose", "GetDivineCombatPose", "GetDivineRecoveryPose",
+                     "GetDivinePoseSnapshot"):
+            method = self.enemy_cpp.split("AMoonfallEnemy::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertLess(method.index("IsInGameThread()"), method.index("GetWorld()"))
+        for name in ("NativeInitializeAnimation", "NativeUninitializeAnimation"):
+            lifecycle = cpp.split("::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("DivinePose = FMoonfallDivinePoseSnapshot{};", lifecycle)
+
+
+    def test_divine_wing_combat_choreography_respects_priority_and_opt_in(self):
+        wing = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineWings(", 1)[1].split(
+            "void AMoonfallEnemy::RefreshDivineTrails(", 1)[0]
+        self.assertIn('TEXT("MoonfallDivineWingPreview")', wing)
+        self.assertIn('TEXT("MoonfallDivineCombatPosePreview")', wing)
+        self.assertIn("bCombatChoreography&&!bTransition", wing)
+        self.assertIn("*RenderSnapshot:FMoonfallDivinePoseSnapshot{}", wing)
+        self.assertNotIn("GetDivinePoseSnapshot(", wing)
+        self.assertIn("bTransition?Choreography.Span:", wing)
+        self.assertIn("bTransition?Choreography.Fold:", wing)
+        self.assertIn("bCombatChoreography?CombatWings.Energy:", wing)
+        self.assertIn("!bCast&&!bRecovering", wing)
+        self.assertIn("RefreshDivineFeathers(true,bReduceMotion,Step)", wing)
+        self.assertNotIn("SetActorLocation", wing)
+        self.assertNotIn("SetActorRotation", wing)
+
+
+    def test_divine_crown_combat_choreography_is_private_and_accessible(self):
+        crown = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineOrnament(", 1)[1].split("\n}", 1)[0]
+        for guard in ("PoseViewer->IsPlayerControlled()", "PoseViewer->IsActorBeingDestroyed()",
+                      "PoseViewer->bReduceMotion", "bCombatChoreography&&!bTransition"):
+            self.assertIn(guard, crown)
+        self.assertIn("*RenderSnapshot:FMoonfallDivinePoseSnapshot{}", crown)
+        self.assertIn("bStaticPose=!RenderSnapshot", crown)
+        self.assertNotIn("GetDivinePoseSnapshot(", crown)
+        self.assertIn("bTransition?CrownPose.CrownScale:CombatCrown.Scale", crown)
+        self.assertIn("bFlameEnabled&&!bStaticPose?1.f:0.f", crown)
+        self.assertIn("DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get())ApplyCrownSignals", crown)
+        self.assertIn("ApplyCrownSignals(Aura);", crown)
+        self.assertNotIn("SetActorScale3D", crown)
+        self.assertNotIn("SetActorLocation", crown)
+
+
+    def test_divine_particle_choreography_shares_one_sample_and_preserves_budget(self):
+        tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
+        sample = tick.split("FMoonfallDivinePoseSnapshot RenderSnapshot;", 1)[1].split(
+            "// Periodic effects", 1)[0]
+        self.assertEqual(sample.count("GetDivinePoseSnapshot(false)"), 1)
+        self.assertIn("bTransition?FMoonfallDivinePoseSnapshot{}:RenderSnapshot", sample)
+        self.assertIn("RefreshDivineOrnament(&RenderSnapshot)", sample)
+        self.assertIn("RefreshDivineWings(true,SafeAIDelta,Hero->bReduceMotion,&RenderSnapshot)", sample)
+        self.assertLess(tick.index("const bool bTargetChanged"), tick.index("RenderSnapshot=GetDivinePoseSnapshot(false)"))
+        self.assertIn("RefreshDivineOrnament(); // Null snapshot forces static presentation.", tick)
+        self.assertIn("!Hero->bReduceMotion", sample)
+        self.assertIn("RefreshDivineEmbers(true,Hero->bReduceMotion,&ParticleMotion)", sample)
+        self.assertIn("RefreshDivineTrails(true,Hero->bReduceMotion,&ParticleMotion)", sample)
+        for name in ("Trails", "Embers"):
+            method = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivine" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("!bReduceMotion", method)
+            self.assertIn("->IsRegistered()", method)
+            self.assertIn("GetInstanceCount()!=Count", method)
+            self.assertIn("ECollisionEnabled::NoCollision", method)
+            self.assertNotIn("SetActorLocation", method)
+            self.assertNotIn("GetDivinePoseSnapshot", method)
+
+
+    def test_divine_ornament_registration_and_hidden_glow_cleanup(self):
+        for method, component in (("InitializeDivineOrnament", "DivineOrnament"), ("InitializeDivineWings", "Wing")):
+            source = self.enemy_cpp.split("void AMoonfallEnemy::" + method + "(", 1)[1].split("\n}", 1)[0]
+            self.assertLess(source.index(component + "->RegisterComponent()"), source.index(component + "->IsRegistered()"))
+            self.assertIn(component + "->DestroyComponent()", source)
+        wings = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineWings(", 1)[1].split("\n}", 1)[0]
+        hidden = wings.split("if(!bVisible){", 1)[1].split("RefreshDivineFeathers(false,true,0.f);return;", 1)[0]
+        for parameter in ("SignatureActive", "TransitionActive"):
+            self.assertIn('FName(TEXT("' + parameter + '")),0.f', hidden)
+        crown = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineOrnament(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("!DivineOrnament->IsRegistered()", crown)
+        hidden = crown.split("if(!bVisible){", 1)[1].split("return;", 1)[0]
+        self.assertIn("DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get()", hidden)
+        for parameter in ("SignatureActive", "TransitionActive", "FlameMotion"):
+            self.assertIn(parameter, hidden)
+
+
+    def test_divine_preview_resource_failures_preserve_owned_meshes_and_budget(self):
+        feathers = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineFeathers(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("DivineWings->IsRegistered()&&DivineRightWing->IsRegistered()", feathers)
+        self.assertIn("if(!Feather->IsRegistered()){Feather->DestroyComponent();break;}", feathers)
+        ownership = feathers.index("Never replace an externally changed wing mesh")
+        self.assertLess(ownership, feathers.index("DivineWings->SetStaticMesh(DivineCoreWingL.Get())"))
+        self.assertIn("DivineWings->GetStaticMesh()!=DivineFullWingL.Get()", feathers)
+        self.assertIn("DivineRightWing->GetStaticMesh()!=DivineFullWingR.Get()", feathers)
+        for name in ("Trails", "Embers"):
+            component = "Divine" + name
+            method = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivine" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("DivineOrnament->IsRegistered()", method)
+            self.assertLess(method.index("if(b" + component + "CreationFailed)return;"), method.index("NewObject<"))
+            self.assertIn("b" + component + "CreationFailed=true;", method)
+            self.assertIn(component + "->DestroyComponent();", method)
+            self.assertIn("if(" + component + "->GetInstanceCount()!=Count){", method)
+            self.assertIn(component + "->ClearInstances();b" + component + "CreationFailed=true;return;", method)
+            self.assertIn("if(!bShow||b" + component + "CreationFailed||", method)
+
+
+    def test_divine_split_wing_registration_failure_hides_both_sides(self):
+        wings = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineWings(", 1)[1].split("\n}", 1)[0]
+        guard = wings.split("const bool bVisible=", 1)[0]
+        self.assertIn("DivineRightWing!=nullptr&&(!IsValid(DivineRightWing)||!DivineRightWing->IsRegistered())", guard)
+        self.assertIn("DivineWings->SetVisibility(false)", guard)
+        self.assertIn("DivineRightWing->SetVisibility(false)", guard)
+        self.assertIn("DisplayedDivineWingPhase=0", guard)
+        self.assertIn("RefreshDivineFeathers(false,true,0.f)", guard)
 
 
 if __name__ == "__main__":

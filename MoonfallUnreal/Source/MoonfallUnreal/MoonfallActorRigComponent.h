@@ -117,6 +117,9 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig")
  void RefreshRig();
 
+ // Read-only identity check for an authored animation instance; no rediscovery.
+ bool IsCurrentRigMesh(const USkeletalMeshComponent* Mesh) const;
+
  // These helpers expose available cues to Blueprint UI/AI without Tick.
  UFUNCTION(BlueprintPure, Category="Moonfall|Rig")
  bool HasRigCue(FName CueId) const;

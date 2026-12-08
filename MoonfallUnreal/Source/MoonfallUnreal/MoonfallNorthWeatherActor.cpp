@@ -39,6 +39,7 @@ AMoonfallNorthWeatherActor::AMoonfallNorthWeatherActor() {
  WeatherParticles->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  WeatherParticles->SetGenerateOverlapEvents(false);
  WeatherParticles->SetCastShadow(false);
+ WeatherParticles->SetCanEverAffectNavigation(false);
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
  if(Cube.Succeeded()) WeatherParticles->SetStaticMesh(Cube.Object);
 }
@@ -205,6 +206,8 @@ void AMoonfallNorthWeatherActor::RefreshWeatherParticles() {
  const bool bInitialBuild =
    WeatherParticles->GetInstanceCount()!=Count;
  if(bInitialBuild) WeatherParticles->ClearInstances();
+ TArray<FTransform> Transforms;
+ Transforms.Reserve(Count);
  for(int32 Slot=0;Slot<Count;++Slot) {
   const auto P=MoonfallNorth::PrecipitationAt(ProvinceIndex,Slot,ParticleStep);
   const FVector Center(static_cast<float>(P.Xcm),static_cast<float>(P.Ycm),
@@ -213,12 +216,10 @@ void AMoonfallNorthWeatherActor::RefreshWeatherParticles() {
     static_cast<float>(P.HalfDepthCm)/50.f,
     static_cast<float>(P.HalfHeightCm)/50.f);
   const FTransform InstanceTransform(FRotator::ZeroRotator,Center,Scale);
-  if(bInitialBuild) {
-   WeatherParticles->AddInstance(InstanceTransform);
-  } else {
-   // Update transforms in place; only the final instance dirties rendering.
-   WeatherParticles->UpdateInstanceTransform(Slot,InstanceTransform,
-     false,Slot==Count-1,true);
-  }
+  Transforms.Add(InstanceTransform);
  }
+ // Submit the bounded local-space instances as one update, avoiding
+ // per-instance render updates and navigation bookkeeping.
+ if(bInitialBuild) WeatherParticles->AddInstances(Transforms,false,false,false);
+ else WeatherParticles->BatchUpdateInstancesTransforms(0,Transforms,false,true,true);
 }

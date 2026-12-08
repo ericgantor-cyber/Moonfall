@@ -20,6 +20,7 @@
 #include "MoonfallWaterRules.h"
 #include "MoonfallAquaticProfiles.h"
 #include "MoonfallAquaticAlertPolicy.h"
+#include "MoonfallAttackTellVisual.h"
 #include "MoonfallOceanCycle.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "MoonfallNorthContinentLayout.h"
@@ -2349,7 +2350,7 @@ void AMoonfallCombatHUD::DrawHUD()
      : Res == FIntPoint(2560,1440) ? TEXT("1440p")
      : Res == FIntPoint(3840,2160) ? TEXT("4K UHD")
      : FString::Printf(TEXT("%dx%d"), Res.X, Res.Y);
-   const int32 Quality = FMath::Clamp(Settings->GetOverallScalabilityLevel(), 0, 3);
+   const int32 Quality = Settings->GetOverallScalabilityLevel();
    const FString QualityName[] = {TEXT("Low"), TEXT("Med"), TEXT("High"), TEXT("Epic")};
    const FString FrameStatus = Hero->FrameGenerationPreference == 0 ? TEXT("Off")
      : Hero->FrameGenerationPreference == 1 ? TEXT("Auto") : TEXT("On");
@@ -2359,7 +2360,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const FString CompactNames[] = {TEXT("Res"), TEXT("Scale"), TEXT("Quality"),
      TEXT("Frame"), TEXT("Motion"), TEXT("Text"), TEXT("Alerts"), TEXT("Mode"), TEXT("FPS cap")};
    const FString Values[] = {ResLabel, FString::Printf(TEXT("%.0f%%"), ScalePct),
-     QualityName[Quality], FrameStatus, Hero->bReduceMotion ? TEXT("On") : TEXT("Off"),
+     Quality>=0&&Quality<4 ? QualityName[Quality] : FString(TEXT("Custom")), FrameStatus, Hero->bReduceMotion ? TEXT("On") : TEXT("Off"),
      FString::Printf(TEXT("%.0f%%"), Hero->CombatTextScale * 100.f),
      FString::Printf(TEXT("%.0f%%"), Hero->BossWarningScale * 100.f),
      Settings->GetFullscreenMode() == EWindowMode::Windowed ? TEXT("Windowed") : Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen ? TEXT("Borderless") : TEXT("Fullscreen"),
@@ -4783,21 +4784,25 @@ void AMoonfallCombatHUD::DrawHUD()
   // Reserve the maximum breathing-panel height, even before the guide is shown.
   const float Y=MoonfallAquaticAlert::PanelTop(HudViewport.Height);
   const float Remaining=AquaticAlert.Remaining;
-  const bool bUrgent=MoonfallAquaticAlert::Urgent(Remaining);
-  const FLinearColor Ink=bUrgent?FLinearColor(1.f,0.40f,0.32f):FLinearColor(1.f,0.72f,0.35f);
+  const auto Move = MoonfallAquatic::Move(AquaticTarget->AquaticProfileId,AquaticTarget->GetAquaticCommittedMove());
+  // Defense color stays stable through impact; shape provides a non-color cue.
+  const auto Defense=static_cast<MoonfallAttackTellVisual::EDefenseCue>(AquaticTarget->GetActiveDefenseCue(WorldTime));
+  const bool bAquaticRed=Defense==MoonfallAttackTellVisual::EDefenseCue::Red;
+  const bool bAquaticBlue=Defense==MoonfallAttackTellVisual::EDefenseCue::Blue;
+  const FLinearColor Ink=bAquaticRed?FLinearColor(1.f,0.35f,0.30f):bAquaticBlue?FLinearColor(0.35f,0.75f,1.f):FLinearColor::White;
   HudRect(FLinearColor(0.035f,0.055f,0.09f,0.96f),X,Y,W,MoonfallAquaticAlert::PanelHeight);
   HudRect(Ink,X,Y,3.f,MoonfallAquaticAlert::PanelHeight);
   const FString Heading=AquaticTarget->AquaticProfileId==5
       ? FString::Printf(TEXT("%s | PHASE %d"),P.Name,AquaticTarget->GetAquaticPhase())
       : FString(P.Name);
   HudText(Heading,FLinearColor::White,X+8.f,Y+4.f,nullptr,0.85f);
-  const auto Move = MoonfallAquatic::Move(AquaticTarget->AquaticProfileId,AquaticTarget->GetAquaticCommittedMove());
   HudText(FString::Printf(TEXT("%s  %.1fs"),Move.Name,MoonfallAquaticAlert::DisplaySeconds(Remaining)),Ink,X+8.f,Y+23.f,nullptr,0.82f);
   const TCHAR* Geometry=Move.bRadial?TEXT("AREA"):TEXT("DIRECTIONAL");
-  const TCHAR* Defense=Move.bUnblockable?TEXT("UNBLOCKABLE"):TEXT("BLOCKABLE");
-  HudText(FString::Printf(TEXT("%s | %s"),Geometry,Defense),FLinearColor::White,X+8.f,Y+41.f,nullptr,0.76f);
-  HudText(FString::Printf(TEXT("%s | %s"),bUrgent?TEXT("IMPACT IMMINENT"):TEXT("WINDUP"),
-      AquaticAlert.InEnvelope?TEXT("IN RANGE / ARC"):TEXT("OUTSIDE RANGE / ARC")),Ink,X+8.f,Y+58.f,nullptr,0.70f);
+  HudText(Geometry,FLinearColor::White,X+8.f,Y+41.f,nullptr,0.76f);
+  // Red paired bars versus blue single bar: readable without color alone.
+  if(bAquaticRed||bAquaticBlue) HudRect(Ink,X+W-32.f,Y+43.f,24.f,4.f);
+  if(bAquaticRed) HudRect(Ink,X+W-32.f,Y+50.f,24.f,4.f);
+  HudText(AquaticAlert.InEnvelope?TEXT("IN RANGE / ARC"):TEXT("OUTSIDE RANGE / ARC"),Ink,X+8.f,Y+58.f,nullptr,0.70f);
  }
  // Fixed high-contrast text, no flashing or extra world scan. Boss alerts take priority.
  if (MoonfallOmniattack::ValidAngle(NearbySwordTell)
@@ -4812,7 +4817,8 @@ void AMoonfallCombatHUD::DrawHUD()
   HudRect(TellFoil,TellX,TellY+39.f,TellWidth,1.f);
   HudRect(TellFoil,TellX,TellY+5.f,3.f,30.f);
   HudRect(TellFoil,TellX+TellWidth-3.f,TellY+5.f,3.f,30.f);
-  HudText(FString::Printf(TEXT("%s STRIKE | GUARD"), UTF8_TO_TCHAR(MoonfallOmniattack::GuardName(NearbySwordTell))),
+  HudRect(FLinearColor(0.35f,0.75f,1.f),TellX+4.f,TellY+5.f,3.f,30.f);
+  HudText(FString::Printf(TEXT("%s STRIKE"), UTF8_TO_TCHAR(MoonfallOmniattack::GuardName(NearbySwordTell))),
      FLinearColor(0.95f,0.86f,0.68f),TellX+9.f,TellY+10.f,nullptr,0.84f);
  }
  if (Boss && BossDistanceSq < FMath::Square(3000.f)) {
@@ -4914,27 +4920,28 @@ void AMoonfallCombatHUD::DrawHUD()
      : bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
        ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
    // Phantom Blade-inspired readable parry/dodge vocabulary, paired with
-   // Wukong-style anticipation. Color is redundant with the explicit text.
+   // Wukong-style anticipation. Bar count is redundant with defense color.
    // Red is truly dodge-only in the damage path. Blue stays parryable.
-   const bool bRedDodge = bRegionalBoss && Boss->bDungeonBossAttackDodgeOnly;
-   const bool bBlueParry = bRegionalBoss && !bRedDodge &&
-     (MoveName == TEXT("MOON CLEAVE") || MoveName == TEXT("SPINNING SWEEP"));
-   const FLinearColor CueColor = bRedDodge ? FLinearColor(1.f,0.22f,0.26f)
-     : bBlueParry ? FLinearColor(0.26f,0.72f,1.f)
-     : FLinearColor(1.f,0.81f,0.35f);
+   const auto Defense=static_cast<MoonfallAttackTellVisual::EDefenseCue>(Boss->GetActiveDefenseCue(WorldTime));
+   const bool bRedDodge = Defense==MoonfallAttackTellVisual::EDefenseCue::Red;
+   const bool bBlueParry = Defense==MoonfallAttackTellVisual::EDefenseCue::Blue;
+   const FLinearColor CueColor = bRedDodge ? FLinearColor(1.f,0.35f,0.30f)
+     : bBlueParry ? FLinearColor(0.35f,0.75f,1.f)
+     : FLinearColor::White;
    const char* DivineCue=MoonfallDivineAbilities::Evasion(DivineProfile);
    const FString DivineAction=DivineCue?FString(UTF8_TO_TCHAR(DivineCue)):FString();
-   const TCHAR* ActionCue = !DivineAction.IsEmpty() ? *DivineAction
-     : bRedDodge ? TEXT("RED - DODGE ONLY")
-     : bBlueParry ? TEXT("BLUE - PARRY / DODGE")
-     : TEXT("GUARD / PARRY / DODGE");
-   HudRect(CueColor,X-6.f,Y+51.f,5.f,22.f);
-   HudText(FString::Printf(TEXT("%s  |  %.1fs  |  %s"),
-      *MoveName, Seconds, ActionCue),CueColor,
+   // Use the same single/double-bar vocabulary as aquatic warnings.
+   // Retain bespoke divine instructions and neutral attacks; never infer
+   // dodge-only mechanics from an unclassified attack name.
+   if(bRedDodge || bBlueParry) HudRect(CueColor,X-6.f,Y+51.f,5.f,22.f);
+   if(bRedDodge) HudRect(CueColor,X-13.f,Y+51.f,5.f,22.f);
+   const FString WarningText = !DivineAction.IsEmpty()
+      ? FString::Printf(TEXT("%s  |  %.1fs  |  %s"),*MoveName,Seconds,*DivineAction)
+      : (bRedDodge || bBlueParry)
+        ? FString::Printf(TEXT("%s  |  %.1fs"),*MoveName,Seconds)
+        : FString::Printf(TEXT("%s  |  %.1fs  |  GUARD / PARRY / DODGE"),*MoveName,Seconds);
+   HudText(WarningText,CueColor,
       X+6.f,Y+55.f,nullptr,FMath::Min(1.35f,0.72f * AlertScale));
-   // A fixed, non-flashing impact cue remains readable with Reduce Motion.
-   if (Seconds <= 0.3f)
-    HudText(TEXT("IMPACT SOON"),CueColor,X,Y+89.f,nullptr,0.78f);
    if (bRegionalBoss && FMath::IsFinite(Boss->DungeonBossAttackWarningDuration)
        && Boss->DungeonBossAttackWarningDuration > 0.f) {
     const float WarningProgress = FMath::Clamp(
