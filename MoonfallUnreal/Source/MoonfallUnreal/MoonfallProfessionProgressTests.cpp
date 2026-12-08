@@ -81,6 +81,29 @@ bool FMoonfallProfessionProgressTest::RunTest(const FString& Parameters)
     AddError(TEXT("Activity forecast differs from committed progression"));return false;
    }
   }
+ // Cross-check mastery roadmap against the existing single-rank planner.
+ for(int Step=3;Step<=5;++Step)for(int Limit=1;Limit<=10;++Limit)
+  for(int Actions=0;Actions<=100;++Actions){
+   const auto M=MasteryRoadmap(Actions,Step,Limit);
+   const int Earned=FMath::Min(10,1+Actions/Step);
+   const int Rank=FMath::Min(Earned,Limit);
+   const int Target=Rank==10?0:Rank<4?4:Rank<7?7:10;
+   if(!M.Valid||M.CurrentRank!=Rank||M.TargetRank!=Target||M.BankedRanks!=Earned-Rank
+     ||M.ActionsLeft!=FMath::Max(0,(Target-1)*Step-Actions)
+     ||M.FoliosLeft!=FMath::Max(0,Target-Limit)){
+    AddError(TEXT("Mastery roadmap disagrees with rank or discovery ceiling"));return false;
+   }
+   if(Step<5&&Target>0){
+    const auto P=PlanRank(Step==3?0:3,Actions,Limit-1,Target);
+    if(M.ActionsLeft!=P.MissingActions||M.FoliosLeft!=P.MissingFolios){
+     AddError(TEXT("Roadmap disagrees with rank planner"));return false;
+    }
+   }
+  }
+ TestFalse(TEXT("Invalid mastery actions"),MasteryRoadmap(-1,5,10).Valid);
+ TestFalse(TEXT("Invalid mastery step"),MasteryRoadmap(0,0,10).Valid);
+ TestFalse(TEXT("Invalid discovery ceiling"),MasteryRoadmap(0,5,11).Valid);
+ TestEqual(TEXT("Maximum actions safely capped"),MasteryRoadmap(std::numeric_limits<int>::max(),5,1).BankedRanks,9);
  TestFalse(TEXT("Overflowing activity rejected"),ForecastActivity(3,std::numeric_limits<int>::max(),1,9).Valid);
  TestFalse(TEXT("Invalid track rejected"),ForecastActivity(-1,0,1,9).Valid);
  TestFalse(TEXT("Negative actions rejected"),ForecastActivity(3,0,-1,9).Valid);
