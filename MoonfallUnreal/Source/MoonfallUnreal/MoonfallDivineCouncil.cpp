@@ -70,7 +70,8 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
  for(int Offset=0;Offset<6;++Offset){
   const int Candidate=(NextIndex+Offset)%6;const auto P=Pairs[Candidate];
   if(Available(P,History)&&Participants.IsValidIndex(static_cast<int>(P.A)-1)&&Participants.IsValidIndex(static_cast<int>(P.B)-1)
-     &&IsValid(Participants[static_cast<int>(P.A)-1].Get())&&IsValid(Participants[static_cast<int>(P.B)-1].Get())){Index=Candidate;break;}
+     &&IsValid(Participants[static_cast<int>(P.A)-1].Get())&&IsValid(Participants[static_cast<int>(P.B)-1].Get())
+     &&!Participants[static_cast<int>(P.A)-1]->IsActorBeingDestroyed()&&!Participants[static_cast<int>(P.B)-1]->IsActorBeingDestroyed()){Index=Candidate;break;}
  }
  if(Index<0){CurrentExchange=FText::FromString(TEXT("The Council is silent."));CurrentStanding=FText::GetEmpty();}
  else{
@@ -83,7 +84,7 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
  if(IsValid(CouncilText))CouncilText->SetText(FText::FromString(FString(TEXT("DIVINE COUNCIL\n"))+CurrentExchange.ToString()+TEXT("\n")+CurrentStanding.ToString()));
 }
 FText AMoonfallDivineCouncil::TalkToGod(const AMoonfallWorldNPC* Participant,const AMoonfallHeroPawn* Hero) const{
- if(!IsValid(Participant)||!IsValid(Hero)||Participant->GetOwner()!=this||Hero->GetWorld()!=GetWorld()||IsActorBeingDestroyed())return FText::GetEmpty();
+ if(!IsValid(Participant)||Participant->IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Participant->GetOwner()!=this||Hero->GetWorld()!=GetWorld()||IsActorBeingDestroyed())return FText::GetEmpty();
  int I=-1;for(int J=0;J<Participants.Num();++J)if(Participants[J].Get()==Participant){I=J;break;}
  if(I<0||I>=4)return FText::GetEmpty();
  const God Speaker=static_cast<God>(I+1);const int History=Hero->GetDivineDefeatHistory();
