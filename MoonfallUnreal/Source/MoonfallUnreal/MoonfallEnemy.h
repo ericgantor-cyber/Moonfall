@@ -272,6 +272,7 @@ public:
 private:
  // Blueprint combat notifications are synchronous; never resolve nested hits or breaks.
  bool bResolvingDamage = false;
+ bool bDefeatCommitted = false;
  bool bArcaneDispelHit=false;
  bool bPeriodicDamageHit=false;
  bool bResolvingPosture = false;
