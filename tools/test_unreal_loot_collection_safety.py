@@ -108,7 +108,9 @@ class GroundLootCollectionSafety(unittest.TestCase):
         for token in ("TWeakObjectPtr<AMoonfallGroundLoot>", "NearbyLoot.Sort", "MoonfallLootPickup::Before",
                       "!HasBagRoom()", "Candidate.Loot.Get()"):
             self.assertIn(token, pickup)
-        self.assertLess(pickup.index("NearbyLoot.Sort"), pickup.index("Candidate.Loot.Get()"))
+        self.assertLess(pickup.index("NearbyLoot.Sort"), pickup.index("for (const FPickupCandidate& Candidate : NearbyLoot)"))
+        collection = pickup.split("for (const FPickupCandidate& Candidate : NearbyLoot)",1)[1]
+        self.assertIn("Candidate.Loot.Get()",collection)
         guard = "if (!bWorldProgressInitialized || GetWorld()->IsPaused() || !HasBagRoom()) return;"
         self.assertIn(guard, pickup)
         self.assertLess(pickup.index("Chest->TryClaim"), pickup.index(guard))
