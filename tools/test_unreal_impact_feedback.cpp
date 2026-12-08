@@ -11,6 +11,22 @@
 
 namespace I = MoonfallImpactFeedback;
 int main() {
+ assert(I::SafeImpactLifetime(I::DefaultAmbientImpactLifetime)==.45f);
+ assert(I::SafeImpactLifetime(I::DefaultEnemyImpactLifetime)==.9f);
+ assert(I::SafeImpactLifetime(2.f)==2.f);
+ assert(I::SafeImpactLifetime(5.f)==2.f);
+ assert(I::SafeImpactLifetime(.01f)==.15f);
+ assert(I::SafeImpactLifetime(0.f,.45f)==.45f);
+ assert(I::SafeImpactLifetime(-1.f,.9f)==.9f);
+ assert(I::SafeImpactLifetime(std::numeric_limits<float>::quiet_NaN(),.45f)==.45f);
+ assert(I::SafeImpactLifetime(std::numeric_limits<float>::infinity())==2.f);
+ assert(I::SafeImpactLifetime(-1.f,-1.f)==2.f);
+ for(int Step=-1000;Step<=3000;++Step){
+  const float Requested=Step*.001f;
+  const float Actual=I::SafeImpactLifetime(Requested,.45f);
+  const float Expected=Requested<=0.f?.45f:std::fmin(2.f,std::fmax(.15f,Requested));
+  assert(Actual==Expected);
+ }
  for(int Q=-1;Q<=4;++Q){
   const auto P=I::SpellFXProfile(Q);
   assert(P.MaxActive>=2&&P.MaxActive<=4&&P.Segments>=8&&P.Segments<=20);
