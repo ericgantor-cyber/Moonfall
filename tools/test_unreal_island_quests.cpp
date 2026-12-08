@@ -12,6 +12,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallMoney.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionLedger.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalFishing.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalDiscovery.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalAtlas.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalResourceForecast.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionUI.h"
@@ -2897,6 +2898,29 @@ int main() {
      for(int I=0;I<MoonfallFishing::SchoolCount;++I)Banks[0].RecoverAt[I]=-1;
      assert(Guide::Find(Banks,0,0,18,0).Province==-2);
      assert(Guide::NextPhaseTime(std::numeric_limits<double>::infinity(),0)<0);
+    }
+    {
+     namespace RD=MoonfallRegionalDiscovery;
+     unsigned Missing[MoonfallNorth::ZoneCount]{};
+     for(unsigned A=0;A<8;++A)for(unsigned B=0;B<8;++B)
+      for(unsigned S=0;S<16;++S)for(unsigned T=0;T<16;++T){
+       const unsigned V=(A&1u)|((B&1u)<<1);
+       const unsigned C=((A>>1)&1u)|(B&2u);
+       const unsigned H=((A>>2)&1u)|((B>>1)&2u);
+       Missing[0]=S<<1;Missing[1]=T<<1;
+       const auto Plan=RD::PlanDelivery(V,C,H,RD::Mask&~3u,Missing);
+       const int X=RD::BitCount(7u&~A)+RD::BitCount(S);
+       const int Y=RD::BitCount(7u&~B)+RD::BitCount(T);
+       const int Expected=Y<X||(Y==X&&RD::BitCount(B)>RD::BitCount(A))?1:0;
+       assert(Plan.Province==Expected);
+       assert(Plan.Steps==(Expected?Y:X));
+       assert(Plan.Ready()==(Plan.Steps==0));
+       assert(Plan.MissingMilestones==(7u&~(Expected?B:A)));
+       assert(Plan.MissingSupplies==((Expected?T:S)<<1));
+      }
+     assert(RD::PlanDelivery(0,0,0,RD::Mask,Missing).Province==-1);
+     assert(RD::PlanDelivery(RD::Mask+1u,0,0,0,Missing).Province==-1);
+     Missing[0]=32u;assert(RD::PlanDelivery(0,0,0,RD::Mask&~1u,Missing).Province==-1);
     }
     assert(MoonfallRegionalAtlas::Node(0,std::numeric_limits<float>::quiet_NaN(),600).W==0);
     return 0;
