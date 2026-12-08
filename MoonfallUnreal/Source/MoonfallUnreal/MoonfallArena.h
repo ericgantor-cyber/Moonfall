@@ -61,6 +61,10 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Starting Zone")
  bool bEnableStartingSanctuary = true;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Divine Council") bool bEnableDivineCouncil=false;
+ // Pair order: Z/Nyra, Z/Morvella, Z/Dom, Nyra/Morvella, Nyra/Dom, Morvella/Dom.
+ UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Moonfall|Divine Council|Relationships",meta=(ClampMin="0",ClampMax="63")) int32 CouncilAdultUnrelatedPairs=0;
+ UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Moonfall|Divine Council|Relationships",meta=(ClampMin="0",ClampMax="63")) int32 CouncilFirstInterest=0;
+ UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Moonfall|Divine Council|Relationships",meta=(ClampMin="0",ClampMax="63")) int32 CouncilSecondInterest=0;
  FVector GetStartingSanctuaryLocation() const;
  UPROPERTY(EditAnywhere, Category="Dungeon") int32 EnemyCount = 5;
  // NAME_None keeps the previous combined showcase. Select one god per arena
