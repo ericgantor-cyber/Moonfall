@@ -6052,13 +6052,18 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
    Seen[Z]+=HasDiscoveredDungeon(Z,D)?1:0;
    Won[Z]+=HasDefeatedDungeonBoss(Z,D)?1:0;
   }
+ const FVector Location=GetActorLocation();
+ const int LocalRegion=Location.ContainsNaN()?-1:MoonfallLivingSimulation::RegionFromWorldX(Location.X);
+ const bool bLocalGoal=J::HasLocalGoal(Seen,Won,LocalRegion);
+ const int ResidentSlots=J::ResidentTrackingSlots(C,bLocalGoal);
+ const int LocalReserve=bLocalGoal&&ResidentSlots<J::MaxTracked?1:0;
  const int Path=J::PathForAlignment(MoralityAlignment);
- const bool bTrackPath=C.TrackedCount<J::MaxTracked&&J::PathActive(Path,MoralityAlignment,GetMoralityPathQuestProgress(Path));
+ const bool bTrackPath=ResidentSlots+LocalReserve<J::MaxTracked&&J::PathActive(Path,MoralityAlignment,GetMoralityPathQuestProgress(Path));
  const int Diplomatic=GetActiveDiplomaticQuest();
- const bool bTrackDiplomatic=Diplomatic>=0&&C.TrackedCount+(bTrackPath?1:0)<J::MaxTracked;
- const auto G=W::Select(Seen,Won,W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0));
+ const bool bTrackDiplomatic=Diplomatic>=0&&ResidentSlots+LocalReserve+(bTrackPath?1:0)<J::MaxTracked;
+ const auto G=W::Select(Seen,Won,W::MaxVisible-ResidentSlots-(bTrackPath?1:0)-(bTrackDiplomatic?1:0),LocalRegion);
  J::FMask Mask{};
- for(int I=0;I<C.TrackedCount;++I) Mask.Add(C.TrackedIndices[I]);
+ for(int I=0;I<ResidentSlots;++I) Mask.Add(C.TrackedIndices[I]);
  if(bTrackPath)Mask.Add(J::PathStart+Path);
  if(bTrackDiplomatic)Mask.Add(J::DiplomacyStart+Diplomatic);
  for(int I=0;I<G.Count;++I) Mask.Add(J::ResidentCount+G.Indices[I]);
