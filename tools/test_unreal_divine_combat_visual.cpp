@@ -373,6 +373,11 @@ int main(){
   if(C==A||C==B||!Available(P,H)||HasDefeat(H,Third)||(!OA&&!OB))assert(V.Pressure==PoliticalPressure::None);
   if(V.Pressure!=PoliticalPressure::None)assert(V.Strength>=25&&V.Third==Third);
   assert(AssessPoliticalPressure(P,Third,H,SA,MA,SB,MB,Topic::Dispute,FamilyEvent::Grief).Pressure==PoliticalPressure::None);
+  const auto Alliance=AssessPoliticalPressure(P,Third,H,SA,MA,SB,MB,Topic::Accord,FamilyEvent::Ordinary);
+  const bool ExpectedAlliance=C!=A&&C!=B&&Available(P,H)&&!HasDefeat(H,Third)&&OA&&OB&&TA>=50&&TB>=50;
+  assert((Alliance.Pressure==PoliticalPressure::SharedAlliance)==ExpectedAlliance);
+  const auto Split=AssessPoliticalPressure(P,Third,H,SA,MA,{-10,TB},MB,Topic::Dispute,FamilyEvent::Ordinary);
+  if(Split.Pressure==PoliticalPressure::DividedLoyalty)assert(OA&&TA>=50&&TA-TB>=25&&!Split.Reverse);
   const auto State=ApplyPoliticalPressure({-100,0},V.Pressure);
   assert(State.Standing>=-100&&State.Trust>=0);
  }
