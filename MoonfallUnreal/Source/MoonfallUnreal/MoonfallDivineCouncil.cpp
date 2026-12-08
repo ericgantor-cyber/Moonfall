@@ -143,10 +143,10 @@ FText AMoonfallDivineCouncil::TalkToGod(const AMoonfallWorldNPC* Participant,AMo
  const int BeforeTestimony=Hero->GetDivineTestimonyMask();
  if(ValidTestimonyMask(BeforeTestimony)){
   const int NextTestimony=HearTestimony(BeforeTestimony,Speaker,History);
-  if(NextTestimony!=BeforeTestimony&&Hero->RecordDivineTestimony(this,static_cast<int32>(Speaker))){
-   Line+=FString(TEXT("\nTHE SEALED CHRONICLE\n"))+UTF8_TO_TCHAR(SealedTestimony(Speaker));
-  }
+  if(NextTestimony!=BeforeTestimony)Hero->RecordDivineTestimony(this,static_cast<int32>(Speaker));
   const int Heard=Hero->GetDivineTestimonyMask();
+  // Previously discovered testimony stays readable, without another write.
+  if(Heard&GodBit(Speaker))Line+=FString(TEXT("\nTHE SEALED CHRONICLE\n"))+UTF8_TO_TCHAR(SealedTestimony(Speaker));
   if(TestimonySummary(Heard,History)[0])
    Line+=FString::Printf(TEXT("\nAccounts heard: %d / 4. %s"),TestimonyCount(Heard),UTF8_TO_TCHAR(TestimonySummary(Heard,History)));
  }
