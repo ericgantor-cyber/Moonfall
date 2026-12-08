@@ -3448,7 +3448,9 @@ bool AMoonfallEnemy::IsConfirmedDivineDefeat() const
 }
 FText AMoonfallEnemy::GetDivinePhaseLoreForHero(const AMoonfallHeroPawn* Hero) const
 {
- if(!bBoss||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()
+ if(!bBoss||!GetWorld()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f||!Hero->IsPlayerControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero
     ||!FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed())return FText::GetEmpty();
  using namespace MoonfallDivineAbilities;
  const auto Speaker=EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),
@@ -3457,12 +3459,16 @@ FText AMoonfallEnemy::GetDivinePhaseLoreForHero(const AMoonfallHeroPawn* Hero) c
  const auto Other=RecalledGod(Speaker,BossPhase);
  const char* Fallback=PhaseLore(Speaker,BossPhase,History);
  // Preview, invalid or not-yet-restored campaigns retain ordinary phase lore.
- if(!Hero->IsCompanionPartyRestoreReady()||!KnowsGod(Speaker,Other)||!ValidDefeatHistory(History))
+ if(!Hero->IsCompanionPartyRestoreReady()||GetNetMode()!=NM_Standalone
+    ||GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
+    ||ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))||ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+    ||!KnowsGod(Speaker,Other)||!ValidDefeatHistory(History))
   return FText::FromString(UTF8_TO_TCHAR(Fallback));
  const int PairId=MoonfallCouncil::PairIndex(Speaker,Other);
+ if(PairId<0)return FText::FromString(UTF8_TO_TCHAR(Fallback));
  const int Record=Hero->GetDivineFamilyRecord(PairId);
  const int Memory=Hero->GetDivineFamilyMemory(PairId);
- if(PairId<0||!MoonfallCouncil::ValidFamilyRecord(Record)||!MoonfallCouncil::ValidFamilyMemory(Memory))
+ if(!MoonfallCouncil::ValidFamilyRecord(Record)||!MoonfallCouncil::ValidFamilyMemory(Memory))
   return FText::FromString(UTF8_TO_TCHAR(Fallback));
  const auto Tone=MoonfallCouncil::CombatTone(Speaker,Other,History,MoonfallCouncil::UnpackFamily(Record),MoonfallCouncil::UnpackMemory(Memory));
  const char* Line=MoonfallCouncil::CombatFamilyLine(Speaker,Tone);
