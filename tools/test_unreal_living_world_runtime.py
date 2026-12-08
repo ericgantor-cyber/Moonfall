@@ -2054,7 +2054,9 @@ int main(){
         self.assertIn("SupplyEscortLastNearbyAt=-1.f",failure)
         self.assertIn("bActiveSupplyRelief=bReliefCaravan;",mode)
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady(",1)[0]
-        self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),4)
+        self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),5)
+        continuity=pulse.split("!MoonfallSupplyEscort::ContinuousPosition(",1)[1].split("if(SupplyEscortOwner.IsValid())",1)[0]
+        self.assertIn("ResolveFailedSupplyRoute();",continuity)
         invalid_move=pulse.split("!MoonfallSupplyEscort::CreditableMove(",1)[1].split("const bool bForward=",1)[0]
         self.assertIn("ResolveFailedSupplyRoute();",invalid_move)
         self.assertIn("return;",invalid_move)
