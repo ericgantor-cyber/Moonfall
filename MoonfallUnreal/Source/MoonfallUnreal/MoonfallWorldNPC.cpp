@@ -426,6 +426,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      FVector::DistSquared2D(HeroLocation,GetActorLocation()),
      HeroLocation.Z-GetActorLocation().Z);
  bool bRoutineHome=false;
+ bool bBathRoutine=false;
  LivingIntent.Reset();
  bReviewingCombatReport=false;
  FMoonfallWorldRumor CrimeEvidence;
@@ -479,6 +480,11 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   else if (!bMerchant&&!bScout&&SocialRole==FName(TEXT("Citizen"))
        &&!bHoldCompanion&&MoonfallWorldPolicy::WelfareForDeeds(LocalWelfareScore)==MoonfallWorldPolicy::SettlementWelfare::Thriving
        &&Intent==Action::Idle) LivingIntent=TEXT("Socializing");
+  else if(bCitizenPresentation&&bRoutinePresentationAllowed&&
+          PrivateBathWindow(Context.hour,bAdultPrivateBathRoutine,bAuthoredPrivateBathHome,true,bNearHero)&&
+          IsValid(CharacterRig)&&CharacterRig->bRigAvailable&&CharacterRig->HasPresentationCue(FName(TEXT("Routine.Bathe")))){
+   LivingIntent=TEXT("Bathing");bRoutineHome=true;bBathRoutine=true;
+  }
   else switch(Intent) {
    case Action::Sleep: LivingIntent=TEXT("Resting"); bRoutineHome=true; break;
    case Action::Eat: LivingIntent=TEXT("Meal Break"); bRoutineHome=true; break;
@@ -528,6 +534,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     RoutineCue=FName(TEXT("Routine.Scout.Survey"));
    else if(!bGuide&&LivingIntent==TEXT("Ready to Talk"))RoutineCue=FName(TEXT("Routine.Attentive"));
   }
+  else if(bBathRoutine)RoutineCue=FName(TEXT("Routine.Bathe"));
   else if(LivingIntent==TEXT("Resting"))RoutineCue=FName(TEXT("Routine.Sleep"));
   else if(LivingIntent==TEXT("Meal Break"))RoutineCue=FName(TEXT("Routine.Eat"));
   else if(LivingIntent==TEXT("Working"))RoutineCue=FName(TEXT("Routine.Work"));
@@ -564,7 +571,9 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  }
  if (MoonfallLivingSimulation::PauseResidentMotion(
       bInConversation,bNearHero,bSheltering||bRegionalHome||bRoutineHome,bHoldPost||bRegionalWatch) && !bGuide){
-  UpdateRoutinePresentation(bRoutineHome?NAME_None:RoutineCue);
+  const bool bAtBathHome=bBathRoutine&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(1.0)
+      &&FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=10.0;
+  UpdateRoutinePresentation(bRoutineHome&&!bAtBathHome?NAME_None:RoutineCue);
   return;
  }
  float Side=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==0?-65.f:(Shift==1?65.f:0.f));
