@@ -1560,6 +1560,10 @@ void AMoonfallCombatHUD::DrawHUD()
           X-32.f+K*18.f,Y+3.f,nullptr,.48f);
      }
     }
+    if(Goal>=0&&H>=360.f){
+     const FString Supply=Preview->GetRegionalResourceForecast(Goal);
+     if(!Supply.IsEmpty())DrawText(Supply,FLinearColor(.65f,.85f,.76f),L+12,T+H-58,nullptr,W<480?.48f:.64f);
+    }
     if(Goal>=0&&H>=320.f){
      const unsigned M=Preview->GetRegionalMilestoneBits(Goal);
      FString Detail=FString::Printf(TEXT("%s | "),Names[Goal]);
