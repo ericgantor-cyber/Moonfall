@@ -3597,10 +3597,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_finisher_kills_refresh_combat_recovery(self):
         finisher = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split(
             "void AMoonfallHeroPawn::", 1)[0]
-        self.assertIn("if (Health <= 0.f || !GetWorld()) return 0;", finisher)
+        self.assertIn("if (!FMath::IsFinite(Health)||Health<=0.f||!GetWorld()||IsActorBeingDestroyed())", finisher)
         self.assertIn("CombatRecoveryEndsAt = FMath::Max(", finisher)
         self.assertIn("FMath::Clamp(CombatRecoverySeconds, 0.f, 12.f) : 5.f", finisher)
-        self.assertLess(finisher.index("if (Health <= 0.f || !GetWorld()) return 0;"),
+        self.assertLess(finisher.index("if (!FMath::IsFinite(Health)||Health<=0.f||!GetWorld()||IsActorBeingDestroyed())"),
                         finisher.index("CombatRecoveryEndsAt = FMath::Max("))
 
     def test_normal_blocks_also_refresh_combat_recovery(self):
@@ -4368,6 +4368,18 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Epoch!=ExecutionPresentationEpoch", start)
         self.assertIn("Epoch==ExecutionPresentationEpoch", start)
 
+    def test_execution_impact_clock_is_shared(self):
+        start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
+            "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
+        defeat = self.enemy_cpp.split("void AMoonfallEnemy::TickDefeatAnimation(", 1)[1].split(
+            "bool AMoonfallEnemy::HasLiveEncounterParent", 1)[0]
+        self.assertLess(start.index("SetFinisherDefeatWeapon(Pending.WeaponStyle)"), start.index("BeginFinisherDefeat(Pending.Style)"))
+        self.assertIn("ExecutionImpactSeconds(DefeatAnimationStyle,DefeatExecutionWeapon,bBoss)", defeat)
+        self.assertIn("ExecutionContact(Age,Impact,0.14f)", defeat)
+        self.assertIn("ExecutionCollapse(Age,Impact,0.95f)", defeat)
+        self.assertIn("ExecutionContact(Age,Motion.Duration*Motion.Impact", self.hero_cpp)
+        self.assertIn("FinisherFlash->SetWorldLocation(NativeFinisherTarget+FVector::UpVector*65.f)", self.hero_cpp)
+
     def test_execution_variants_and_live_action_priority(self):
         start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
@@ -4454,7 +4466,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("void TickDefeatAnimation(float DeltaSeconds);", self.enemy_h)
         defeat = self.enemy_cpp.split("void AMoonfallEnemy::TickDefeatAnimation(float DeltaSeconds)", 1)[1].split(
             "void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[0]
-        self.assertIn("MoonfallOmniattack::ExecutionMotion(DefeatAnimationStyle,-1,bBoss,false)", defeat)
+        self.assertIn("MoonfallOmniattack::ExecutionMotion(DefeatAnimationStyle,DefeatExecutionWeapon,bBoss,false)", defeat)
         self.assertIn("Body->SetRelativeRotation", defeat)
         self.assertNotIn("Body->SetRelativeScale3D", defeat)
         self.assertNotIn("SetActorLocation(", defeat)
