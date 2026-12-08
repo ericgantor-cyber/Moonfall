@@ -1,4 +1,5 @@
 #include "MoonfallArena.h"
+#include "MoonfallDivineCouncil.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallDivineAbilities.h"
 #include "MoonfallWorldNPC.h"
@@ -544,6 +545,16 @@ void AMoonfallArena::BeginPlay() {
   CreateBlock(FVector(-900,2800,60),FVector(1.3f,1.3f,2.4f));
   CreateBlock(FVector(900,2800,60),FVector(1.3f,1.3f,2.4f));
   CreateSanctuaryAtmosphere();
+  if(bEnableDivineCouncil&&GetWorld()&&GetNetMode()==NM_Standalone&&HasAuthority()){
+   CreateBlock(FVector(0,4775,-60),FVector(2.6f,4.f,1.f));
+   CreateBlock(FVector(0,5500,-60),FVector(16.f,12.f,1.f));
+   const FVector CouncilLocation=GetActorTransform().TransformPosition(FVector(0,5500,0));
+   if(!CouncilLocation.ContainsNaN()&&CouncilLocation.SizeSquared()<1.0e14){
+    FActorSpawnParameters Params;Params.Owner=this;
+    Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    GetWorld()->SpawnActor<AMoonfallDivineCouncil>(AMoonfallDivineCouncil::StaticClass(),CouncilLocation,GetActorRotation(),Params);
+   }
+  }
  } else {
   // Avoid an exit into empty world space when the sanctuary is disabled.
   CreateBlock(FVector(0,1500,200),FVector(30,1,5));
