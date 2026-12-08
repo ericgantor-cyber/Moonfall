@@ -110,6 +110,7 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
  const int32 Slot = Decoded.Slot;
  const int32 Rarity = Decoded.Rarity;
  const int32 Tier = Decoded.Tier;
+ const float SizeAccent = 1.f + 0.004f * FMath::Clamp(Tier - 1, 0, 24);
  ItemCode = InItemCode;
  // Slot changes silhouette without changing the item's code, drop location,
  // pickup collision rules, persistent ID, rarity, or seed-dependent roll.
@@ -128,7 +129,36 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
   PickupDetailA->SetRelativeRotation(FRotator(0.f,0.f,-8.f));
   PickupDetailB->SetRelativeLocation(FVector(0.f,0.f,30.f));
   PickupDetailB->SetRelativeScale3D(FVector(0.10f,0.10f,0.33f));
- } else if (Slot == 1 || (Slot >= 3 && Slot <= 7) || Slot == 10 || Slot == 11 || Slot == 12) {
+ } else if (Slot == 15) {
+  // Shield plate and raised central boss; a distinct fallback without imported art.
+  if (GearCube) PickupMesh->SetStaticMesh(GearCube);
+  PickupMesh->SetRelativeLocation(FVector(0.f,0.f,54.f));
+  PickupMesh->SetRelativeScale3D(FVector(0.48f,0.10f,0.62f));
+  PickupDetailA->SetRelativeLocation(FVector(0.f,-9.f,54.f));
+  PickupDetailA->SetRelativeScale3D(FVector(0.18f,0.09f,0.18f));
+  PickupDetailB->SetRelativeLocation(FVector(0.f,0.f,19.f));
+  PickupDetailB->SetRelativeScale3D(FVector(0.25f,0.10f,0.12f));
+  PickupDetailB->SetRelativeRotation(FRotator(0.f,0.f,45.f));
+ } else if (Slot == 3) {
+  // Helmet dome with cheek guards.
+  if (GearSphere) PickupMesh->SetStaticMesh(GearSphere);
+  PickupMesh->SetRelativeLocation(FVector(0.f,0.f,64.f));
+  PickupMesh->SetRelativeScale3D(FVector(0.43f,0.40f,0.42f));
+  PickupDetailA->SetRelativeLocation(FVector(-16.f,0.f,44.f));
+  PickupDetailA->SetRelativeScale3D(FVector(0.10f,0.24f,0.25f));
+  PickupDetailB->SetRelativeLocation(FVector(16.f,0.f,44.f));
+  PickupDetailB->SetRelativeScale3D(FVector(0.10f,0.24f,0.25f));
+ } else if (Slot == 8 || Slot == 13 || Slot >= 16) {
+  // A small band and setting distinguish rings from suspended amulets.
+  if (GearSphere) PickupMesh->SetStaticMesh(GearSphere);
+  PickupMesh->SetRelativeLocation(FVector(0.f,0.f,57.f));
+  PickupMesh->SetRelativeScale3D(FVector(0.20f,0.16f,0.20f));
+  PickupDetailA->SetRelativeLocation(FVector(0.f,0.f,70.f));
+  PickupDetailA->SetRelativeScale3D(FVector(0.14f,0.14f,0.12f));
+  PickupDetailA->SetRelativeRotation(FRotator(0.f,0.f,45.f));
+  PickupDetailB->SetRelativeLocation(FVector(0.f,0.f,46.f));
+  PickupDetailB->SetRelativeScale3D(FVector(0.16f,0.10f,0.06f));
+ } else if (Slot == 1 || (Slot >= 4 && Slot <= 7) || Slot == 10 || Slot == 11 || Slot == 12) {
   // Broad armor silhouette for chest and future armor pieces.
   if (GearCube) PickupMesh->SetStaticMesh(GearCube);
   PickupMesh->SetRelativeLocation(FVector(0.f,0.f,49.f));
@@ -163,7 +193,7 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
   if (Bounds.IsValid && !Bounds.Min.ContainsNaN() && !Bounds.Max.ContainsNaN()
       && FMath::IsFinite(Span) && Span>0.1f && Span<100000.f) {
    const float DisplaySpan=Slot==0?65.f:Slot==1?58.f:Slot==15?52.f:42.f;
-   const float Scale=DisplaySpan/Span;
+   const float Scale=DisplaySpan/Span * SizeAccent;
    if (PickupMesh->SetStaticMesh(Imported)) {
     PickupMesh->SetRelativeRotation(FRotator::ZeroRotator);
     PickupMesh->SetRelativeScale3D(FVector(Scale));
@@ -175,10 +205,16 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
  }
  // Visual variation is bounded and derived only from validated item data.
  // Collision stays disabled and pickup distances remain unchanged.
- const float SizeAccent = 1.f + 0.004f * FMath::Clamp(Tier - 1, 0, 24);
- PickupMesh->SetRelativeScale3D(PickupMesh->GetRelativeScale3D() * SizeAccent);
- PickupDetailA->SetRelativeScale3D(PickupDetailA->GetRelativeScale3D() * SizeAccent);
- PickupDetailB->SetRelativeScale3D(PickupDetailB->GetRelativeScale3D() * SizeAccent);
+ // Imported meshes were already fitted with the tier-adjusted scale, so
+ // applying it again would move off-center pivots away from the loot origin.
+ if (!bUsingProductionMesh) {
+  // Scale the entire fallback silhouette around its pickup origin so the
+  // separate guards, settings and other parts retain their relative joins.
+  for (UStaticMeshComponent* Piece : {PickupMesh,PickupDetailA,PickupDetailB}) {
+   Piece->SetRelativeScale3D(Piece->GetRelativeScale3D() * SizeAccent);
+   Piece->SetRelativeLocation(Piece->GetRelativeLocation() * SizeAccent);
+  }
+ }
  PickupDetailA->SetHiddenInGame(bUsingProductionMesh || !IsValid(PickupDetailA->GetStaticMesh()));
  PickupDetailB->SetHiddenInGame(bUsingProductionMesh || !IsValid(PickupDetailB->GetStaticMesh()));
  // Rarity changes beacon width/height, while text remains the accessible cue.

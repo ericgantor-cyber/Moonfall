@@ -10,9 +10,10 @@ class GroundLootVisualSafety(unittest.TestCase):
         cls.cpp = (ROOT / "MoonfallGroundLoot.cpp").read_text(encoding="utf-8")
         cls.header = (ROOT / "MoonfallGroundLoot.h").read_text(encoding="utf-8")
 
-    def test_three_equipment_silhouettes(self):
+    def test_distinct_equipment_silhouettes(self):
         source = self.cpp.split("void AMoonfallGroundLoot::InitializeLoot",1)[1].split("void AMoonfallGroundLoot::SetPersistentDropId",1)[0]
-        for expected in ("if (Slot == 0)", "else if (Slot == 1 || (Slot >= 3 && Slot <= 7) || Slot == 10 || Slot == 11 || Slot == 12)", "else {",
+        for expected in ("if (Slot == 0)", "else if (Slot == 1 || (Slot >= 4 && Slot <= 7) || Slot == 10 || Slot == 11 || Slot == 12)", "else if (Slot == 15)", "else if (Slot == 3)",
+                         "else if (Slot == 8 || Slot == 13 || Slot >= 16)", "else {",
                          "PickupDetailA->SetRelativeLocation(", "PickupDetailB->SetRelativeLocation(",
                          "GearCube", "GearSphere", "const float SizeAccent",
                          "const float BeaconWidth", "RarityBeacon->SetRelativeScale3D("):
@@ -34,6 +35,15 @@ class GroundLootVisualSafety(unittest.TestCase):
         self.assertNotIn("FObjectFinder", init)
         self.assertNotIn("LoadObject", init)
         self.assertNotIn("LoadSynchronous", init)
+
+    def test_tier_scale_keeps_imported_pivot_and_fallback_parts_aligned(self):
+        init = self.cpp.split("void AMoonfallGroundLoot::InitializeLoot",1)[1].split("void AMoonfallGroundLoot::SetPersistentDropId",1)[0]
+        self.assertIn("const float Scale=DisplaySpan/Span * SizeAccent;", init)
+        self.assertIn("FVector(-Center.X*Scale,-Center.Y*Scale,18.f-Bounds.Min.Z*Scale)", init)
+        self.assertIn("if (!bUsingProductionMesh) {", init)
+        self.assertIn("Piece->SetRelativeScale3D(Piece->GetRelativeScale3D() * SizeAccent)", init)
+        self.assertIn("Piece->SetRelativeLocation(Piece->GetRelativeLocation() * SizeAccent)", init)
+        self.assertNotIn("PickupMesh->SetRelativeScale3D(PickupMesh->GetRelativeScale3D() * SizeAccent)", init)
 
     def test_existing_codes_and_collection_unmodified(self):
         source = self.cpp
