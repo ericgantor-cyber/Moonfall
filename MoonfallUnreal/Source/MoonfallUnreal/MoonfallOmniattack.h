@@ -190,6 +190,14 @@ inline constexpr FExecutionMotion ExecutionMotion(int Style,int Weapon,bool Boss
          Style==2?14.f:Style==3?22.f:Style==5?10.f:18.f,
          Style==5?78.f:Style==2?62.f:72.f};
 }
+// Fit authored choreography to the existing impact and recovery clock. Reject
+// incompatible assets rather than playing wildly accelerated or slowed takes.
+inline float ExecutionMontageRate(float Length,float AssetRate,float Duration) noexcept {
+ if(!std::isfinite(Length)||!std::isfinite(AssetRate)||!std::isfinite(Duration)
+    ||Length<=0.f||AssetRate<=0.f||Duration<=0.f)return 0.f;
+ const float Rate=(Length/Duration)/AssetRate;
+ return std::isfinite(Rate)&&Rate>=0.65f&&Rate<=1.75f?Rate:0.f;
+}
 // Shared impact clock keeps the weapon flash and victim recoil on the same beat.
 inline constexpr float ExecutionClamp01(float V) noexcept {return V<0.f?0.f:V>1.f?1.f:V;}
 inline constexpr float ExecutionImpactSeconds(int Style,int Weapon,bool Boss) noexcept {
