@@ -20,6 +20,13 @@ bool FMoonfallSupplyEscortTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("Vertical teleport cannot earn credit"),CreditableMove(25,37));
  TestFalse(TEXT("Invalid movement cannot earn credit"),CreditableMove(std::numeric_limits<double>::quiet_NaN(),0));
  TestTrue(TEXT("Stationary arrival check is valid"),CreditableMove(0,0));
+ TestEqual(TEXT("First stall"),RoadStallCount(0,false,false),1);
+ TestTrue(TEXT("Second stall retries detour"),RetryRoadDetour(RoadStallCount(1,false,false)));
+ TestFalse(TEXT("Third stall retries normal nav"),RetryRoadDetour(3));
+ TestEqual(TEXT("Forward travel clears stalls"),RoadStallCount(7,true,false),0);
+ TestEqual(TEXT("Arrival clears stalls"),RoadStallCount(7,false,true),0);
+ TestEqual(TEXT("Counter is bounded"),RoadStallCount(63,false,false),63);
+ TestEqual(TEXT("Corrupt counter resets"),RoadStallCount(-1,false,false),1);
  TestTrue(TEXT("Arrival within tolerance"),Arrived(40,150));
  TestFalse(TEXT("Wrong level"),Arrived(0,151));
  TestFalse(TEXT("Invalid destination distance"),Arrived(-1,0));
