@@ -9166,5 +9166,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("RefreshDivineFeathers(false,true,0.f)", guard)
 
 
+    def test_divine_feathers_capture_original_mesh_before_external_replacement(self):
+        init = self.enemy_cpp.split("void AMoonfallEnemy::InitializeDivineWings(", 1)[1].split("\n}", 1)[0]
+        feather = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineFeathers(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("DivineFullWingL=Left;DivineFullWingR=Right;", init)
+        self.assertIn("UStaticMesh* Full[2]={DivineFullWingL.Get(),DivineFullWingR.Get()};", feather)
+        guard = "DivineWings->GetStaticMesh()!=Full[0]||DivineRightWing->GetStaticMesh()!=Full[1]"
+        self.assertLess(feather.index(guard), feather.index("NewObject<"))
+        self.assertNotIn("DivineFullWingL=Full[0]", feather)
+        self.assertNotIn("DivineFullWingR=Full[1]", feather)
+
+
 if __name__ == "__main__":
     unittest.main()
