@@ -5019,10 +5019,14 @@ void AMoonfallHeroPawn::MeleeAttack()
  // Shared enemy health, posture, phase and loot resolution. No mana used.
  const bool bExposed = Enemy->bPostureFinisherAvailable
      && FMath::IsFinite(Enemy->PostureBrokenUntil) && Now < Enemy->PostureBrokenUntil;
- const auto Execution = MoonfallOmniattack::Execution(ResolvedSwordAngle,WeaponStyleIndex,
+ const auto BaseExecution = MoonfallOmniattack::Execution(ResolvedSwordAngle,WeaponStyleIndex,
      Tier>0.f&&!bCommittedWater&&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))),
      Enemy->bBoss,Enemy->bElite,bExposed,bCounterReady,HealthBefore,Enemy->GetMaxHealthAtSpawn());
+ const bool bDodgeExecution=MoonfallOmniattack::DodgeExecutionReady(Now,DodgeExecutionUntil,
+     DodgeExecutionTarget.Get()==Enemy);
+ const auto Execution=MoonfallOmniattack::DodgeExecution(BaseExecution,bDodgeExecution,
+     Enemy->bBoss,Enemy->bElite,bCounterReady,HealthBefore,Enemy->GetMaxHealthAtSpawn());
  {
   TGuardValue<TWeakObjectPtr<AMoonfallEnemy>> TargetGuard(ContextualFinisherTarget,PrimaryReactionTarget);
   TGuardValue<int32> StyleGuard(ContextualFinisherStyle,Execution.Style);
@@ -5040,6 +5044,10 @@ void AMoonfallHeroPawn::MeleeAttack()
  }
  const float Dealt = FMath::Clamp(HealthBefore - Enemy->Health, 0.f, HealthBefore);
  const bool bConnected = Dealt > 0.f;
+ if(bConnected&&bDodgeExecution){
+  DodgeExecutionTarget.Reset();
+  DodgeExecutionUntil=-1.f;
+ }
  if (bConnected) RecordPlayerPhysiqueHit(Now,Tier>=15.f);
  const bool bResolvedSwordKill = bConnected && Enemy->Health <= 0.f;
  if(bResolvedSwordKill&&HealthBefore>0.f
@@ -5606,6 +5614,20 @@ bool AMoonfallHeroPawn::TryRewardPerfectDodge() {
  return true;
 }
 
+void AMoonfallHeroPawn::RegisterDodgeExecutionOpening(AMoonfallEnemy* Attacker)
+{
+ if(!GetWorld()||IsActorBeingDestroyed()||IsFinisherPresentationBlocked()
+     ||!IsValid(Attacker)||Attacker->IsActorBeingDestroyed()||Attacker->GetWorld()!=GetWorld()
+     ||!FMath::IsFinite(Attacker->Health)||Attacker->Health<=0.f||Attacker->bBoss
+     ||Attacker->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+     ||Attacker->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))return;
+ const float Now=GetWorld()->GetTimeSeconds();
+ // Must follow the successful reward in this same committed attack.
+ if(!FMath::IsFinite(Now)||Now<0.f||LastPerfectDodgeRewardAt!=Now)return;
+ DodgeExecutionTarget=Attacker;
+ DodgeExecutionUntil=Now+1.25f;
+}
+
 bool AMoonfallHeroPawn::ApplyMoonfallDodgeOnlyDamageFrom(float Amount, const FVector& SourceLocation) {
  // Invulnerability from timed dodges still wins; only blocking and parrying
  // are bypassed. Restore the scoped state before returning to the caller.
@@ -5734,6 +5756,8 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  const float DamageTaken = PreviousHealth - Health;
  if (DamageTaken > 0.f) {
   LastRealDamageAt = Now; // Real HP damage only; not a parry, miss or blocked blow.
+  DodgeExecutionTarget.Reset();
+  DodgeExecutionUntil=-1.f;
   CombatRecoveryEndsAt = FMath::Max(
        FMath::IsFinite(CombatRecoveryEndsAt) ? CombatRecoveryEndsAt : 0.f,
        Now + (FMath::IsFinite(CombatRecoverySeconds)
@@ -7186,9 +7210,14 @@ void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pendin
    UAnimMontage* Montage=nullptr;
    // Do not animate a weapon the hero has since put away.
    if(NativeFinisherWeapon!=INDEX_NONE&&NativeFinisherWeapon==static_cast<int32>(GetEquippedWeaponMoveset())){
-    if(const auto* Set=WeaponMontageSets.Find(static_cast<EMoonfallWeaponMoveset>(NativeFinisherWeapon)))
-     if(Set->ExecutionMontages.Num()<=5&&Set->ExecutionMontages.IsValidIndex(NativeFinisherStyle-1))
-      Montage=Set->ExecutionMontages[NativeFinisherStyle-1].Get();
+    if(const auto* Set=WeaponMontageSets.Find(static_cast<EMoonfallWeaponMoveset>(NativeFinisherWeapon))){
+     const int32 Slot=NativeFinisherStyle-1;
+     if(Pending.ChainStep%2==0&&Set->AlternateExecutionMontages.Num()<=5
+         &&Set->AlternateExecutionMontages.IsValidIndex(Slot))
+      Montage=Set->AlternateExecutionMontages[Slot].Get();
+     if(!IsValid(Montage)&&Set->ExecutionMontages.Num()<=5&&Set->ExecutionMontages.IsValidIndex(NativeFinisherStyle-1))
+      Montage=Set->ExecutionMontages[Slot].Get();
+    }
    }
    if(!IsValid(Montage)&&FinisherMontages.IsValidIndex(NativeFinisherStyle-1))
     Montage=FinisherMontages[NativeFinisherStyle-1].Get();
@@ -10372,6 +10401,8 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  BufferedDodgeDirection = FVector::ZeroVector;
  ParryCounterUntil = -1.f;
  PerfectDodgeWindowUntil = -1.f;
+ DodgeExecutionTarget.Reset();
+ DodgeExecutionUntil=-1.f;
  ParryWindowEndsAt = -1.f;
  SwordBuffer.Clear();
  MoonfallOmniattack::Reset(SwordFlow);
