@@ -9119,5 +9119,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertNotIn("GetDivinePoseSnapshot", method)
 
 
+    def test_divine_ornament_registration_and_hidden_glow_cleanup(self):
+        for method, component in (("InitializeDivineOrnament", "DivineOrnament"), ("InitializeDivineWings", "Wing")):
+            source = self.enemy_cpp.split("void AMoonfallEnemy::" + method + "(", 1)[1].split("\n}", 1)[0]
+            self.assertLess(source.index(component + "->RegisterComponent()"), source.index(component + "->IsRegistered()"))
+            self.assertIn(component + "->DestroyComponent()", source)
+        wings = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineWings(", 1)[1].split("\n}", 1)[0]
+        hidden = wings.split("if(!bVisible){", 1)[1].split("RefreshDivineFeathers(false,true,0.f);return;", 1)[0]
+        for parameter in ("SignatureActive", "TransitionActive"):
+            self.assertIn('FName(TEXT("' + parameter + '")),0.f', hidden)
+        crown = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineOrnament(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("!DivineOrnament->IsRegistered()", crown)
+        hidden = crown.split("if(!bVisible){", 1)[1].split("return;", 1)[0]
+        self.assertIn("DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get()", hidden)
+        for parameter in ("SignatureActive", "TransitionActive", "FlameMotion"):
+            self.assertIn(parameter, hidden)
+
+
 if __name__ == "__main__":
     unittest.main()
