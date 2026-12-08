@@ -21,6 +21,13 @@ public:
                  float Speed,bool bSpellcaster);
  UFUNCTION(BlueprintImplementableEvent,Category="Combat|Ranged")
  void OnProjectileImpact(FVector ImpactPoint,bool bParried,bool bPerfectDodge);
+ // Cosmetic events only: neither cover nor expiry can deal player damage.
+ UFUNCTION(BlueprintImplementableEvent,Category="Combat|Ranged|Presentation")
+ void OnProjectileBlocked(FVector ImpactPoint,FVector ImpactNormal);
+ UFUNCTION(BlueprintImplementableEvent,Category="Combat|Ranged|Presentation")
+ void OnProjectileExpired(FVector EndPoint);
+protected:
+ virtual void LifeSpanExpired() override;
 private:
  UPROPERTY(VisibleAnywhere,Category="Combat|Ranged")
  USphereComponent* Collision = nullptr;
@@ -43,5 +50,8 @@ private:
  UFUNCTION()
  void HandleComponentHit(UPrimitiveComponent* HitComponent,AActor* OtherActor,
    UPrimitiveComponent* OtherComponent,FVector NormalImpulse,const FHitResult& Hit);
+ UFUNCTION()
+ void HandleProjectileStop(const FHitResult& Hit);
+ bool CanPublishFlightFeedback() const;
  void ResolveHeroImpact(AActor* OtherActor);
 };
