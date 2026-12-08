@@ -1346,6 +1346,8 @@ private:
  TWeakObjectPtr<AMoonfallEnemy> ContextualFinisherTarget;
  int32 ContextualFinisherStyle = 0;
  int32 ContextualFinisherWeapon = INDEX_NONE;
+ int32 ContextualFinisherWeaponCode = INDEX_NONE;
+ int64 ContextualFinisherWeaponInstance = 0;
  int32 NativeFinisherWeapon = INDEX_NONE;
  float NativeFinisherDuration = 0.78f;
  bool bExecutionImpactPlayed = true;
@@ -1354,6 +1356,7 @@ private:
  uint32 ExecutionPresentationEpoch = 0;
  bool ExecutionAlternateNext[40] = {};
  int32 NativeFinisherWeaponCode = INDEX_NONE;
+ int64 NativeFinisherWeaponInstance = 0;
  void CancelExecutionPresentation();
  bool IsFinisherPresentationBlocked() const;
  float LastFinisherKillAt = -100.f;
@@ -1372,6 +1375,7 @@ private:
   int32 ChainStep = 1;
   int32 WeaponStyle = INDEX_NONE;
   int32 WeaponCode = INDEX_NONE;
+  int64 WeaponInstance = 0;
   float RequestedAt = -1.f;
   FVector RequestedOrigin = FVector::ZeroVector;
   bool bShatter = false;
