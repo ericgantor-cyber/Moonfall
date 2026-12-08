@@ -494,7 +494,7 @@ public:
   if(!GetWorld())return FString();
   FString FishNote;
   if(Need.Valid&&Need.FishMissing>0){
-   if(!Gathering.CanCatch())FishNote=TEXT(" | Catch limit or invalid stock");
+   if(!Gathering.CanCatch()||Need.FishMissing>MoonfallOceanGathering::MaxSessionCatches-Gathering.Catches())FishNote=TEXT(" | Catch limit or invalid stock");
    else{
     const auto Fish=MoonfallFishing::RecommendFishingSupply(Schools,GetWorld()->GetTimeSeconds(),Regions.Visited,Need.FishMissing,Preferred);
     if(Fish.Province!=-2){
@@ -502,6 +502,11 @@ public:
      FishNote=Fish.Ready>0?FString::Printf(TEXT(" | Fish: %s (%d school stock)"),*Place,Fish.Ready):
       FString::Printf(TEXT(" | Fish: %s %.0fs"),*Place,FMath::CeilToDouble(Fish.NextSeconds));
     }else FishNote=TEXT(" | Go fishing");
+    const auto Forecast=MoonfallFishing::ForecastFishingRenewal(Schools,GetWorld()->GetTimeSeconds(),Regions.Visited,Need.FishMissing);
+    if(Forecast.Ready<Need.FishMissing){
+     if(Forecast.CompleteSeconds>0.0)FishNote+=FString::Printf(TEXT(" | school stock in %.0fs"),FMath::CeilToDouble(Forecast.CompleteSeconds));
+     else if(Forecast.Future>0)FishNote+=FString::Printf(TEXT(" | +%d school stock, next %.0fs"),Forecast.Future,FMath::CeilToDouble(Forecast.NextSeconds));
+    }else if(Fish.Ready<Need.FishMissing)FishNote+=FString::Printf(TEXT(" | %d across known banks"),Forecast.Ready);
    }
   }
   const auto Route=MoonfallOceanCrafting::PlanSupplyItinerary(Need,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited,Preferred);
@@ -526,7 +531,7 @@ public:
   }
   const auto Regional=MoonfallOceanCrafting::GatherNextRegional(Need,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited,Preferred);
   const auto& Advice=Regional.Advice;
-  if(Advice.Material<0)return FishNote;
+  if(Advice.Material<0)return RenewalNote+FishNote;
   const TCHAR* Names[]={TEXT("kelp"),TEXT("pearls"),TEXT("coral"),TEXT("salt")};
   const FString Place=MoonfallNorth::ValidZone(Regional.Province)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Regional.Province].Name)):FString(TEXT("Island"));
   return Advice.ReadyNodes>0?FString::Printf(TEXT(" | %s: %s ready"),*Place,Names[Advice.Material])+FishNote:
