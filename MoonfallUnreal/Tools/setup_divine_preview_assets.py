@@ -68,6 +68,54 @@ def inspect_assets(load, mesh_type, material_type):
     return result
 
 
+def summarize_gods(report):
+    """Describe asset prerequisites, not actual runtime or shader verification."""
+    statuses = {}
+    for category in ("ready", "missing", "invalid"):
+        for path in report[category]:
+            if path in statuses:
+                raise ValueError("Duplicate asset status: " + path)
+            statuses[path] = category
+    if set(statuses) != {path for path, _ in catalog()}:
+        raise ValueError("Incomplete or unknown asset paths in report")
+
+    def ready(paths):
+        return all(statuses[path] == "ready" for path in paths)
+
+    gods = {}
+    for index, god in enumerate(("Z", "Nyra", "Morvella", "Dom")):
+        wing = ORNAMENTS + "/" + WINGS[index]
+        crown = ORNAMENTS + "/" + CROWNS[index]
+        split = ready((wing + "_L", wing + "_R"))
+        feathers = split and ready(tuple(wing + s for s in SUFFIXES[3:]))
+        bilateral = ready((wing,))
+        forms = {}
+        for phase, form in enumerate(FORMS[index*4:index*4+4], 1):
+            aura = AURA + "/M_MF_AuraPreview_" + form
+            flame = AURA + "/M_MF_FlamePreview_" + form
+            forms[phase] = {
+                "name": form,
+                "aura_asset_ready": ready((aura,)),
+                "flame_asset_ready": ready((flame,)),
+                "crown_aura_prerequisites": ready((crown, aura)),
+                "crown_flame_prerequisites": ready((crown, flame)),
+                "wing_glow_prerequisites": (split or bilateral) and ready((aura,)),
+            }
+        paths = [wing + s for s in SUFFIXES] + [crown]
+        paths += [AURA + "/" + prefix + form for prefix in ("M_MF_AuraPreview_", "M_MF_FlamePreview_")
+                  for form in FORMS[index*4:index*4+4]]
+        gods[god] = {
+            "ready_count": sum(statuses[path] == "ready" for path in paths),
+            "missing": [path for path in paths if statuses[path] == "missing"],
+            "invalid": [path for path in paths if statuses[path] == "invalid"],
+            "wing_mode": "split" if split else "bilateral" if bilateral else "unavailable",
+            "feather_prerequisites": feathers,
+            "crown_asset_ready": ready((crown,)),
+            "forms": forms,
+        }
+    return gods
+
+
 def main(generate=False):
     import unreal
     if type(generate) is not bool:
@@ -91,6 +139,16 @@ def main(generate=False):
     for category in ("missing", "invalid"):
         for path in report[category]:
             unreal.log_warning(category + ": " + path)
+    report["gods"] = summarize_gods(report)
+    for god, detail in report["gods"].items():
+        unreal.log("%s: %d/16 asset paths ready; wing mode=%s; feather prerequisites=%s; crown=%s" %
+                   (god, detail["ready_count"], detail["wing_mode"], detail["feather_prerequisites"],
+                    detail["crown_asset_ready"]))
+        for phase, form in detail["forms"].items():
+            unreal.log("  Phase %d %s: aura=%s flame=%s crown aura=%s crown flame=%s wing glow=%s" %
+                       (phase, form["name"], form["aura_asset_ready"], form["flame_asset_ready"],
+                        form["crown_aura_prerequisites"], form["crown_flame_prerequisites"],
+                        form["wing_glow_prerequisites"]))
     unreal.log("Crown meshes must be supplied separately. Shader compilation, orientation, animation graph binding and visual playtesting remain unverified. No actor or map changed.")
     return report
 
