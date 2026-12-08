@@ -184,6 +184,32 @@ inline constexpr const char* PressureOpening(PoliticalPressure P){
 inline constexpr const char* PressureReply(PoliticalPressure P){
  return P==PoliticalPressure::Favoritism?"My oath does not diminish your place.":P==PoliticalPressure::DividedLoyalty?"I will not abandon my oath.":P==PoliticalPressure::SharedAlliance?"Then let our alliance hold.":"";
 }
+// The Sealed Chronicle records a historical family scandal, not a
+// sexual encounter or a claim about any particular living pair of gods.
+inline constexpr bool ValidTestimonyMask(int Mask){return Mask>=0&&Mask<=15;}
+inline constexpr int HearTestimony(int Mask,God Speaker,int History){
+ if(!ValidTestimonyMask(Mask)||!ValidDefeatHistory(History)||!IsKnownGod(Speaker)||HasDefeat(History,Speaker))return Mask;
+ return Mask|GodBit(Speaker);
+}
+inline constexpr int TestimonyCount(int Mask){
+ if(!ValidTestimonyMask(Mask))return 0;
+ int Count=0;for(int I=0;I<4;++I)if(Mask&(1<<I))++Count;return Count;
+}
+inline constexpr const char* SealedTestimony(God Speaker){
+ switch(Speaker){
+ case God::Z:return "The sealed chronicle records an incestuous union in our divine family. The names were removed.";
+ case God::Nyra:return "The scandal divided our court. Some defended the old order; others demanded accountability.";
+ case God::Morvella:return "The record survived, but much testimony was lost. Do not mistake an accusation for proof of a particular person's conduct.";
+ case God::Dom:return "The court concealed the scandal to preserve its authority. I will not name people the surviving record cannot identify.";
+ default:return "";
+ }
+}
+inline constexpr const char* TestimonySummary(int Mask,int History){
+ if(!ValidTestimonyMask(Mask)||!ValidDefeatHistory(History)||Mask==0)return "";
+ if(Mask==15)return "Four accounts heard. The chronicle describes the scandal; the identities remain unresolved.";
+ if((Mask|History)==15)return "All surviving accounts heard. Missing testimony leaves the identities unresolved.";
+ return "The sealed chronicle: accounts disagree. Seek the other living gods.";
+}
 inline constexpr const char* EventName(FamilyEvent E){
  return E==FamilyEvent::Rivalry?"Family rivalry":E==FamilyEvent::Betrayal?"Broken promise":
  E==FamilyEvent::Reconciliation?"Reconciliation":E==FamilyEvent::Solidarity?"Family solidarity":
