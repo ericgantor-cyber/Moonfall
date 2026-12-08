@@ -2806,7 +2806,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (bRangedNeedsReposition) {
    // Archers and casters hold separate firing lanes and side offsets.
    // Both retain the same cached NavMesh route and swept movement.
-   const FVector TowardHero=Difference.GetSafeNormal2D();
+   FVector TowardHero=Difference.GetSafeNormal2D();
+   // Coincident horizontal positions still need a deterministic retreat lane.
+   if(TowardHero.ContainsNaN() || TowardHero.IsNearlyZero()){
+    TowardHero=GetActorForwardVector().GetSafeNormal2D();
+    if(TowardHero.ContainsNaN() || TowardHero.IsNearlyZero())
+     TowardHero=FVector::ForwardVector;
+   }
    const FVector Side(-TowardHero.Y,TowardHero.X,0.f);
    Target=HeroPosition-TowardHero*RangedSpacing.Preferred
      +Side*MoonfallPackTactics::ApproachLaneSign(GetUniqueID())*RangedSpacing.SideOffset;

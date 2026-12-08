@@ -23,6 +23,17 @@ class EnemyPathBudgetTests(unittest.TestCase):
         self.assertLess(support.index("LineTraceSingleByChannel("),support.index("SupportCandidate=Other"))
         self.assertLess(support.index("LineTraceSingleByChannel("),support.index("WardCandidate=Other"))
 
+    def test_ranged_retreat_has_stable_direction_when_positions_overlap(self):
+        formation = self.source.split("if (bRangedNeedsReposition) {", 1)[1].split("} else if", 1)[0]
+        self.assertIn("FVector TowardHero=Difference.GetSafeNormal2D();", formation)
+        self.assertEqual(formation.count("TowardHero.ContainsNaN() || TowardHero.IsNearlyZero()"), 2)
+        self.assertIn("TowardHero=GetActorForwardVector().GetSafeNormal2D();", formation)
+        self.assertIn("TowardHero=FVector::ForwardVector;", formation)
+        self.assertLess(formation.index("TowardHero=FVector::ForwardVector;"), formation.index("const FVector Side("))
+        self.assertIn("RangedSpacing.Preferred", formation)
+        self.assertIn("RangedSpacing.SideOffset", formation)
+        self.assertEqual(self.source.count("Nav->FindPathToLocationSynchronously("), 1)
+
     def test_only_one_synchronous_path_query_still_cached(self):
         self.assertEqual(self.source.count("Nav->FindPathToLocationSynchronously("), 1)
         self.assertLess(
