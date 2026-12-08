@@ -155,6 +155,9 @@ struct FMoonfallWeaponMontageSet
  // Unlike angle montages, these only play after a verified defeat.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
  TArray<TObjectPtr<UAnimMontage>> ExecutionMontages;
+ // Alternate five slots for a different take on each confirmed execution.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<UAnimMontage>> AlternateExecutionMontages;
  // Optional: six schools each for left, right and dual casts. Null slots
  // retain the existing hero presentation and never affect combat timing.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
@@ -731,6 +734,8 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Combat") void RewardPerfectDodge();
  // Returns true only when this specific attack consumed the perfect-dodge window.
  bool TryRewardPerfectDodge();
+ // Native committed melee attackers alone can grant a target-bound execution opening.
+ void RegisterDodgeExecutionOpening(AMoonfallEnemy* Attacker);
  UFUNCTION(BlueprintPure, Category="Moonfall|Combat") float GetParryCounterRemaining() const;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Combat") bool bGuarding = false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Combat") float GuardBrokenUntil = 0.f;
@@ -1409,6 +1414,8 @@ private:
  float DamageImmunityUntil = 0.f;
  float PerfectDodgeWindowUntil = -1.f;
  float LastPerfectDodgeRewardAt = -100.f;
+ TWeakObjectPtr<AMoonfallEnemy> DodgeExecutionTarget;
+ float DodgeExecutionUntil = -1.f;
  float ImpactCameraOffset = 0.f;
  float LastOffensiveImpactAt = -100.f;
  // Prevent synchronous cosmetic callbacks from recursively resolving attacks.
