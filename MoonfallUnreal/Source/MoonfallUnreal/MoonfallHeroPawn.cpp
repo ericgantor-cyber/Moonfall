@@ -7282,6 +7282,7 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
  // Even a skipped or overflowed take should retain the actual defeating weapon.
  DefeatedEnemy->SetFinisherDefeatWeapon(Pending.WeaponStyle);
  if (IsFinisherPresentationBlocked() || GetNetMode()==NM_DedicatedServer
+     ||GetWorld()->IsPaused()||bRespawnInProgress||bWorldProgressLoadInProgress
      ||!IsValid(FinisherSlashA)||!IsValid(FinisherSlashB)||!IsValid(FinisherFlash)
      ||(Pending.WeaponCode!=INDEX_NONE&&(Pending.WeaponCode!=GetEquipmentSlotCode(0)
         ||Pending.WeaponInstance!=WornRuneInstanceIds[0]))
@@ -7290,7 +7291,10 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
   return Style;
  }
  const float ActiveDuration=bReduceMotion?0.22f:NativeFinisherDuration;
- if (PendingFinishers.Num()>0||(Now>=NativeFinisherStartedAt&&Now-NativeFinisherStartedAt<ActiveDuration)) {
+ if (PendingFinishers.Num()>0||(Now>=NativeFinisherStartedAt&&Now-NativeFinisherStartedAt<ActiveDuration)
+     ||ActiveExecutionMontage.IsValid()) {
+  // A kill may arrive after the logical clock expires but before Tick retires
+  // its montage. Queue it rather than losing the old montage's ownership.
   // Estimate the earliest available presentation slot using the same motion
   // clock as playback. Excess kills resolve immediately without losing rewards.
   float Wait=FMath::Max(0.f,ActiveDuration-(Now-NativeFinisherStartedAt));
@@ -7443,7 +7447,8 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
   return;
  }
  const bool bMissingFinisherVisuals=!IsValid(FinisherSlashA)||!IsValid(FinisherSlashB)||!IsValid(FinisherFlash);
- const bool bBlocked=IsFinisherPresentationBlocked()||GetNetMode()==NM_DedicatedServer||bMissingFinisherVisuals;
+ const bool bBlocked=IsFinisherPresentationBlocked()||GetNetMode()==NM_DedicatedServer||bMissingFinisherVisuals
+     ||GetWorld()->IsPaused()||bRespawnInProgress||bWorldProgressLoadInProgress;
  // Active visuals never follow a new weapon or trail behind a moving hero.
  if(Age>=0.f&&Age<Duration&&(!MoonfallOmniattack::ExecutionTravelSafe(FVector::DistSquared(GetActorLocation(),NativeFinisherOrigin))
      ||(NativeFinisherWeaponCode!=INDEX_NONE&&(NativeFinisherWeaponCode!=GetEquipmentSlotCode(0)
@@ -7493,6 +7498,9 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
   if(!IsValid(this)||IsActorBeingDestroyed()||!RetireWorld.IsValid()||GetWorld()!=RetireWorld.Get()
       ||RetireEpoch!=ExecutionPresentationEpoch||IsFinisherPresentationBlocked())return;
  }
+ // Natural completion leaves the victim on its own collapse clock. A later
+ // guard or jump must not re-release an already completed presentation.
+ if(Age>=Duration)ActiveExecutionVictim.Reset();
  // Discard stale presentations rather than yanking the player toward old kills.
  while(Age>=Duration&&PendingFinishers.Num()>0){
   const FPendingFinisher Pending=PendingFinishers[0];
@@ -7510,8 +7518,12 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
        ||SkippedEpoch!=ExecutionPresentationEpoch||IsFinisherPresentationBlocked())return;
    continue;
   }
+  const TWeakObjectPtr<UWorld> ReplayWorld=GetWorld();
+  const uint32 ExpectedEpoch=ExecutionPresentationEpoch+1u;
   StartFinisherPresentation(Pending);
-  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||IsFinisherPresentationBlocked())return;
+  if(!IsValid(this)||IsActorBeingDestroyed()||!ReplayWorld.IsValid()||GetWorld()!=ReplayWorld.Get()
+     ||ExpectedEpoch!=ExecutionPresentationEpoch||IsFinisherPresentationBlocked()||GetWorld()->IsPaused()
+     ||!IsValid(FinisherSlashA)||!IsValid(FinisherSlashB)||!IsValid(FinisherFlash))return;
   Age=Now-NativeFinisherStartedAt;
   if(!FMath::IsFinite(Age)||Age<0.f||Age>=NativeFinisherDuration)return;
   Duration=bReduceMotion?0.22f:NativeFinisherDuration;
