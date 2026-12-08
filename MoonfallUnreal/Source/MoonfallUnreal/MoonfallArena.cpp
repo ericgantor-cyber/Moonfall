@@ -547,7 +547,7 @@ void AMoonfallArena::BeginPlay() {
   CreateBlock(FVector(-900,2800,60),FVector(1.3f,1.3f,2.4f));
   CreateBlock(FVector(900,2800,60),FVector(1.3f,1.3f,2.4f));
   CreateSanctuaryAtmosphere();
-  if(bEnableDivineCouncil&&GetWorld()&&GetNetMode()==NM_Standalone&&HasAuthority()){
+  if(bEnableDivineCouncil&&FeaturedDivineBossId.IsNone()&&GetWorld()&&GetNetMode()==NM_Standalone&&HasAuthority()){
    CreateBlock(FVector(0,4775,-60),FVector(2.6f,4.f,1.f));
    CreateBlock(FVector(0,5500,-60),FVector(16.f,12.f,1.f));
    const FVector CouncilLocation=GetActorTransform().TransformPosition(FVector(0,5500,0));
