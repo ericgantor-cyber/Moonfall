@@ -6138,12 +6138,23 @@ bool AMoonfallHeroPawn::IsStrongholdTravelUnlocked(int32 Zone) const {
  return Zone>=0&&Zone<6&&IsCompanionPartyRestoreReady()&&GetDefeatedDungeonBossCount(Zone)==5
    &&HasDiscoveredShrine(FName(StrongholdShrineIds[Zone]));
 }
+bool AMoonfallHeroPawn::CanRequestStrongholdTravel(int32 Zone) const {
+ const auto* Movement=GetCharacterMovement();
+ return !(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsLocallyControlled()
+    ||GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this
+    ||!bAtlasOpen||bAtlasChronicleFocus||HasWaterProfessionsPage()||bQuestLogOpen||bOptionsOpen||bInventoryOpen||bTalentWebOpen||bResidentContextOpen
+    ||FocusedResident.IsValid()||bWaterSwimming||bPersistentSaveWritesBlocked
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bMerchantSaleInProgress
+    ||bRespawnInProgress||bCelestialWaitOpen||bCelestialWaitInProgress||bSpellBookOpen
+    ||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen||bCharacterProfessionsPageOpen||bRunePanelOpen
+    ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!IsValid(Movement)||!Movement->IsMovingOnGround()
+    ||IsRecentlyInCombatForAmbientAI()||!IsStrongholdTravelUnlocked(Zone));
+}
 bool AMoonfallHeroPawn::IsStrongholdTravelArmed() const {
- const double Now=FPlatformTime::Seconds();
- return bAtlasOpen&&!bAtlasChronicleFocus&&!bQuestLogOpen&&PendingStrongholdTravelZone==AtlasSelectedRegion&&IsStrongholdTravelUnlocked(AtlasSelectedRegion)
-   &&FMath::IsFinite(Now)&&FMath::IsFinite(StrongholdTravelConfirmAt)&&Now>=0.0
-   &&StrongholdTravelConfirmAt>0.0&&StrongholdTravelConfirmAt-Now<=0.351
-   &&Now<StrongholdTravelConfirmAt+12.0;
+ return CanRequestStrongholdTravel(AtlasSelectedRegion)&&MoonfallStrongholdTravel::Phase(
+    AtlasSelectedRegion,PendingStrongholdTravelZone,FPlatformTime::Seconds(),StrongholdTravelConfirmAt)
+    !=MoonfallStrongholdTravel::Confirmation::Unarmed;
 }
 void AMoonfallHeroPawn::ResetStrongholdTravelSelection(){
  PendingStrongholdTravelZone=INDEX_NONE;StrongholdTravelConfirmAt=0.0;
@@ -6158,8 +6169,11 @@ FString AMoonfallHeroPawn::GetStrongholdTravelLabel(int32 Zone) const {
  if(IsRecentlyInCombatForAmbientAI())return TEXT("IN COMBAT");
  if(bAtlasChronicleFocus)return TEXT("RETURN TO MAP TO TRAVEL");
  if(StrongholdTravelStatusZone==Zone&&!StrongholdTravelStatus.IsEmpty()&&FPlatformTime::Seconds()<StrongholdTravelStatusUntil)return StrongholdTravelStatus;
- if(IsStrongholdTravelArmed()){
-  const int32 Seconds=FMath::Clamp(FMath::CeilToInt(StrongholdTravelConfirmAt+12.0-FPlatformTime::Seconds()),1,13);
+ if(!CanRequestStrongholdTravel(Zone))return TEXT("TRAVEL UNAVAILABLE");
+ const double Now=FPlatformTime::Seconds();
+ if(MoonfallStrongholdTravel::Phase(Zone,PendingStrongholdTravelZone,Now,StrongholdTravelConfirmAt)
+    !=MoonfallStrongholdTravel::Confirmation::Unarmed){
+  const int32 Seconds=FMath::Clamp(FMath::CeilToInt(StrongholdTravelConfirmAt+MoonfallStrongholdTravel::ConfirmLifetime-Now),1,13);
   return FString::Printf(TEXT("CONFIRM TRAVEL [A] (%ds)"),Seconds);
  }
  return TEXT("FAST TRAVEL [A]");
@@ -6171,21 +6185,14 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
   PendingStrongholdTravelZone=INDEX_NONE; StrongholdTravelConfirmAt=0.0;
   StrongholdTravelStatus=Reason;StrongholdTravelStatusUntil=FPlatformTime::Seconds()+4.0;return false;
  };
- const auto* Movement=GetCharacterMovement();
- if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsLocallyControlled()
-    ||GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this
-    ||!bAtlasOpen||bAtlasChronicleFocus||HasWaterProfessionsPage()||bQuestLogOpen||bOptionsOpen||bInventoryOpen||bTalentWebOpen||bResidentContextOpen
-    ||FocusedResident.IsValid()||bWaterSwimming||bPersistentSaveWritesBlocked
-    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bMerchantSaleInProgress
-    ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
-    ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!IsValid(Movement)||!Movement->IsMovingOnGround()
-    ||IsRecentlyInCombatForAmbientAI()||!IsStrongholdTravelUnlocked(Zone))return Reject(TEXT("TRAVEL UNAVAILABLE"));
+ if(!CanRequestStrongholdTravel(Zone))return Reject(TEXT("TRAVEL UNAVAILABLE"));
  const double Now=FPlatformTime::Seconds();
- if(!FMath::IsFinite(Now)||Now<0.0||!FMath::IsFinite(Now+12.35)||Now+0.35<=Now)return Reject(TEXT("INVALID TRAVEL CLOCK"));
- if(!IsStrongholdTravelArmed()){
-  PendingStrongholdTravelZone=Zone;StrongholdTravelConfirmAt=Now+0.35;return true;
+ if(!MoonfallStrongholdTravel::CanArm(Now))return Reject(TEXT("INVALID TRAVEL CLOCK"));
+ const auto Phase=MoonfallStrongholdTravel::Phase(Zone,PendingStrongholdTravelZone,Now,StrongholdTravelConfirmAt);
+ if(Phase==MoonfallStrongholdTravel::Confirmation::Unarmed){
+  PendingStrongholdTravelZone=Zone;StrongholdTravelConfirmAt=Now+MoonfallStrongholdTravel::ArmDelay;return true;
  }
- if(Now<StrongholdTravelConfirmAt)return false;
+ if(Phase==MoonfallStrongholdTravel::Confirmation::Waiting)return false;
  PendingStrongholdTravelZone=INDEX_NONE;StrongholdTravelConfirmAt=0.0;
  const AMoonfallCheckpointShrine* Destination=nullptr;
  for(TActorIterator<AMoonfallCheckpointShrine> It(GetWorld());It;++It){
@@ -6233,9 +6240,11 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  if(GetWorld()->OverlapBlockingTestByChannel(Target,GetActorQuat(),ECC_Pawn,FCollisionShape::MakeCapsule(Radius,HalfHeight),Params)
     ||GetWorld()->OverlapBlockingTestByProfile(Target,GetActorQuat(),Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,HalfHeight),Params))return Reject(TEXT("LANDING BLOCKED"));
  if(!TeleportTo(Target,GetActorRotation(),false,false))return Reject(TEXT("LANDING BLOCKED"));
- if(!IsValid(this)||IsActorBeingDestroyed())return true;
- GetCharacterMovement()->StopMovementImmediately();
- ToggleAtlas();
+ // Teleport overlaps can synchronously destroy or replace the player or movement component.
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!FMath::IsFinite(Health)||Health<=0.f)return true;
+ if(auto* CurrentMovement=GetCharacterMovement();IsValid(CurrentMovement))CurrentMovement->StopMovementImmediately();
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&bAtlasOpen&&!bQuestLogOpen&&!bAtlasChronicleFocus)ToggleAtlas();
  return true;
 }
 void AMoonfallHeroPawn::ToggleAtlas() {
