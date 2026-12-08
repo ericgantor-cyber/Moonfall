@@ -3153,7 +3153,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for rarity in ("COMMON", "UNCOMMON", "RARE", "EPIC", "EMERALD", "LEGENDARY"):
             self.assertIn(f'TEXT("{rarity}")', names)
         self.assertEqual(names.count('TEXT("'), 6)
-        self.assertIn("FMath::Clamp(Hero->LastLootRarity, 0, 5)", hud)
+        latest = hud.split("const int32 LatestGearCode=", 1)[1].split('if (!bCompactScreen) HudText(TEXT("ESC', 1)[0]
+        self.assertIn("MoonfallEquipmentLayout::EncodeFullItem(", latest)
+        self.assertIn("Hero->LastLootSlot,Hero->LastLootAffix,Hero->LastLootRarity,Hero->LastLootTier", latest)
+        self.assertIn("MoonfallEquipmentLayout::DecodeFullItem(LatestGearCode)", latest)
+        self.assertIn("LatestGear.IsValid()", latest)
+        self.assertIn("LatestGear.Slot<MoonfallEquipmentLayout::ActiveSlotCount", latest)
+        self.assertLess(latest.index("LatestGear.IsValid()"), latest.index("RarityNames[LatestGear.Rarity]"))
+        self.assertLess(latest.index("Collected.IsValid()"), latest.index("RarityNames[Collected.Rarity]"))
         self.assertIn("Bag %d", hud)
         self.assertNotIn("Bag %d/30", hud)
 
