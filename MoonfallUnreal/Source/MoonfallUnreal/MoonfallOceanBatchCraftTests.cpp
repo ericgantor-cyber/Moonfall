@@ -111,6 +111,31 @@ bool FMoonfallOceanBatchCraftTest::RunTest(const FString& Parameters)
    TestEqual(TEXT("Exact profession actions"),P.ProfessionActions,Actual.CookingCrafts+Actual.AlchemyCrafts+Actual.SmithingCrafts);
   }
  }
+ // Compare against an independent exhaustive two-candidate oracle.
+ for(int Material=0;Material<4;++Material)for(int General=0;General<=36;General+=4)
+ for(int Specialty=0;Specialty<=36;Specialty+=4)for(bool Mastered:{false,true})
+ for(int SpecificStock:{0,1,5,20,21})for(int UniversalStock:{0,1,5,20,21}){
+  FWorkshop Kits{};
+  const int Specific=FieldForMaterial(Material);
+  Kits.FieldCharges[Specific]=SpecificStock;Kits.FieldCharges[2]=UniversalStock;
+  using namespace MoonfallOceanGathering;
+  const float Base=SpecializedRecovery(General,Specialty,false,Mastered);
+  const float S=SpecializedRecovery(General,Specialty,true,Mastered,true);
+  const float U=SpecializedRecovery(General,Specialty,true,Mastered,false);
+  const bool HasS=SpecificStock>0&&SpecificStock<=FieldCapacity&&S<Base;
+  const bool HasU=UniversalStock>0&&UniversalStock<=FieldCapacity&&U<Base;
+  const int Expected=HasS&&(!HasU||S<U||(S==U&&SpecificStock>=UniversalStock))?Specific:HasU?2:-1;
+  const auto P=Kits.PlanFieldKit(Material,General,Specialty,Mastered);
+  if(P.Type!=Expected||P.Seconds!=(Expected==Specific?S:Expected==2?U:Base)
+      ||Kits.FieldCharges[Specific]!=SpecificStock||Kits.FieldCharges[2]!=UniversalStock){
+   AddError(TEXT("Field kit plan disagrees with renewal or stock"));return false;
+  }
+ }
+ FWorkshop Kits{};Kits.FieldCharges[0]=1;Kits.FieldCharges[2]=5;
+ TestEqual(TEXT("Conserve scarcer specialist when effects equal"),Kits.PlanFieldKit(0,0,0,false).Type,2);
+ TestEqual(TEXT("Specialist wins if faster"),Kits.PlanFieldKit(0,0,36,false).Type,0);
+ TestEqual(TEXT("Do not spend kit at renewal cap"),Kits.PlanFieldKit(0,36,36,true).Type,-1);
+ TestEqual(TEXT("Invalid material has no kit"),Kits.PlanFieldKit(-1,0,0,false).Type,-1);
  return true;
 }
 #endif

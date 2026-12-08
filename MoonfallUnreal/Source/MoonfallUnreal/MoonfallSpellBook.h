@@ -295,15 +295,21 @@ struct FElementMark {int School=-1; float Until=-1.f;};
 inline constexpr bool IsReactionSchool(int School) {
  return School>=0&&School<SpellCount&&School!=3;
 }
-enum class ReactionId {None,ThermalShock,ConductiveFrost,Firestorm,Wildfire,ArcaneConduit,WildGrowth};
+// IDs 1–6 are persisted Sage research identities; new combat-only reactions append.
+enum class ReactionId {None,ThermalShock,ConductiveFrost,Firestorm,Wildfire,ArcaneConduit,WildGrowth,ArcaneFlare,CrystalRupture,WinterThorns,TempestBloom};
 inline constexpr ReactionId ReactionPair(int A,int B){
+ if(!IsReactionSchool(A)||!IsReactionSchool(B)||A==B)return ReactionId::None;
  const int Lo=A<B?A:B,Hi=A<B?B:A;
  return Lo==0&&Hi==1?ReactionId::ThermalShock:
         Lo==1&&Hi==4?ReactionId::ConductiveFrost:
         Lo==0&&Hi==4?ReactionId::Firestorm:
         Lo==0&&Hi==5?ReactionId::Wildfire:
         Lo==2&&Hi==4?ReactionId::ArcaneConduit:
-        Lo==2&&Hi==5?ReactionId::WildGrowth:ReactionId::None;
+        Lo==2&&Hi==5?ReactionId::WildGrowth:
+        Lo==0&&Hi==2?ReactionId::ArcaneFlare:
+        Lo==1&&Hi==2?ReactionId::CrystalRupture:
+        Lo==1&&Hi==5?ReactionId::WinterThorns:
+        Lo==4&&Hi==5?ReactionId::TempestBloom:ReactionId::None;
 }
 inline constexpr const char* ReactionName(ReactionId Id){
  switch(Id){
@@ -313,6 +319,10 @@ inline constexpr const char* ReactionName(ReactionId Id){
   case ReactionId::Wildfire:return "WILDFIRE";
   case ReactionId::ArcaneConduit:return "ARCANE CONDUIT";
   case ReactionId::WildGrowth:return "WILD GROWTH";
+  case ReactionId::ArcaneFlare:return "ARCANE FLARE";
+  case ReactionId::CrystalRupture:return "CRYSTAL RUPTURE";
+  case ReactionId::WinterThorns:return "WINTER THORNS";
+  case ReactionId::TempestBloom:return "TEMPEST BLOOM";
   default:return "";
  }
 }
@@ -355,6 +365,20 @@ inline FReactionEffect ApplyReactionEffect(ReactionId Id,FDebuffs& D,FPeriodicSt
   case ReactionId::WildGrowth:
    D.WeakenUntil=Now+DebuffDuration;
    Out.PeriodicChanged=ReinforcePeriodic(P,5,Damage,Now);break;
+  case ReactionId::ArcaneFlare:
+   Out.PeriodicChanged=ReinforcePeriodic(P,0,Damage,Now);
+   Out.RecoverySeconds=0.35f;break;
+  case ReactionId::CrystalRupture:
+   D.ChillUntil=Now+DebuffDuration;
+   Out.RecoverySeconds=0.45f;break;
+  case ReactionId::WinterThorns:
+   D.ChillUntil=Now+DebuffDuration;
+   D.WeakenUntil=Now+DebuffDuration;
+   Out.PeriodicChanged=ReinforcePeriodic(P,1,Damage,Now);break;
+  case ReactionId::TempestBloom:
+   D.WeakenUntil=Now+DebuffDuration;
+   Out.PeriodicChanged=ReinforcePeriodic(P,5,Damage,Now);
+   Out.RecoverySeconds=0.25f;break;
   default:break;
  }
  return Out;

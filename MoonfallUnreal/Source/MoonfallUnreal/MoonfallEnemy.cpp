@@ -1536,6 +1536,7 @@ void AMoonfallEnemy::BeginFinisherDefeat(int32 Style)
  if (!FMath::IsFinite(Now)) return;
  DefeatAnimationOrigin = GetActorLocation();
  DefeatAnimationStartedAt = Now;
+ DefeatReleaseAt=-1.f;
  if(IsValid(Body)){
   DefeatBodyRotation=Body->GetRelativeRotation();
   DefeatBodyLocation=Body->GetRelativeLocation();
@@ -1552,9 +1553,25 @@ void AMoonfallEnemy::BeginFinisherDefeat(int32 Style)
  SetLifeSpan(1.25f);
 }
 
+void AMoonfallEnemy::ReleaseFinisherDefeat()
+{
+ // A cancelled hero animation must not leave its victim waiting for a strike
+ // that will never play. Blend from the displayed pose, not from frame zero.
+ if(!GetWorld()||IsActorBeingDestroyed()||!IsValid(Body)||!IsActorTickEnabled()
+     ||!FMath::IsFinite(Health)||Health>0.f||DefeatAnimationStartedAt<0.f||DefeatReleaseAt>=0.f)return;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<DefeatAnimationStartedAt||Now-DefeatAnimationStartedAt>=0.95f)return;
+ const FRotator Rotation=Body->GetRelativeRotation();
+ const FVector Location=Body->GetRelativeLocation();
+ if(Rotation.ContainsNaN()||Location.ContainsNaN())return;
+ DefeatReleaseRotation=Rotation;
+ DefeatReleaseLocation=Location;
+ DefeatReleaseAt=Now;
+}
+
 void AMoonfallEnemy::TickDefeatAnimation(float DeltaSeconds)
 {
- if (!Body || !GetWorld() || !FMath::IsFinite(DefeatAnimationStartedAt)
+ if (!IsValid(Body) || !GetWorld() || !FMath::IsFinite(DefeatAnimationStartedAt)
      || DefeatAnimationStartedAt < 0.f) return;
  const float WorldTime = GetWorld()->GetTimeSeconds();
  if (!FMath::IsFinite(WorldTime)) return;
@@ -1563,27 +1580,38 @@ void AMoonfallEnemy::TickDefeatAnimation(float DeltaSeconds)
  const auto* Viewer=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
  if(IsValid(Viewer)&&Viewer->bReduceMotion){
   Body->SetRelativeRotation(DefeatBodyRotation);
+  if(!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Body))return;
   Body->SetRelativeLocation(DefeatBodyLocation);
-  SetActorTickEnabled(false);
+  if(IsValid(this)&&!IsActorBeingDestroyed())SetActorTickEnabled(false);
   return;
  }
  const auto Motion=MoonfallOmniattack::ExecutionMotion(DefeatAnimationStyle,DefeatExecutionWeapon,bBoss,false);
  const float Impact=MoonfallOmniattack::ExecutionImpactSeconds(DefeatAnimationStyle,DefeatExecutionWeapon,bBoss);
  const float Flinch=MoonfallOmniattack::ExecutionContact(Age,Impact,0.14f);
  const float Ease=MoonfallOmniattack::ExecutionCollapse(Age,Impact,0.95f);
- const float Sign=DefeatAnimationStyle==1||DefeatAnimationStyle==3?-1.f:1.f;
- // Keep authored body scale and actor/loot position unchanged. Small local
- // recoil and a controlled collapse replace the old airborne shrink/spin.
- const float Recoil=Motion.Recoil*Flinch*(bBoss?0.35f:1.f);
- const float Fall=Motion.Fall*Ease*(bBoss?0.45f:1.f);
- const FRotator Pose=DefeatBodyRotation+FRotator(-Recoil-Fall,0.f,Sign*12.f*Ease);
- const FVector Offset(-8.f*Flinch,Sign*6.f*Flinch,-(bBoss?10.f:24.f)*Ease);
+ const auto Style=MoonfallOmniattack::ExecutionVictimStyle(DefeatAnimationStyle);
+ // Keep authored body scale and actor/loot position unchanged.
+ const float Weight=bBoss?0.45f:(bElite?0.75f:1.f);
+ const float Recoil=Motion.Recoil*Flinch*Weight;
+ const float Fall=Motion.Fall*Ease*Style.Pitch*Weight;
+ FRotator Pose=DefeatBodyRotation+FRotator(-Recoil-Fall,Style.Yaw*Ease*Weight,Style.Roll*Ease*Weight);
+ FVector Offset(-8.f*Flinch*Weight,Style.Side*(Flinch+Ease)*Weight,-Style.Drop*Ease*Weight);
+ bool bSettled=Age>=0.95f;
+ if(DefeatReleaseAt>=0.f){
+  const float ReleaseAge=WorldTime-DefeatReleaseAt;
+  const float Blend=MoonfallOmniattack::ExecutionCollapse(ReleaseAge,0.f,0.22f);
+  const FRotator Final=DefeatBodyRotation+FRotator(-Motion.Fall*Style.Pitch*Weight,Style.Yaw*Weight,Style.Roll*Weight);
+  const FVector FinalOffset(0.f,Style.Side*Weight,-Style.Drop*Weight);
+  Pose=FQuat::Slerp(DefeatReleaseRotation.Quaternion(),Final.Quaternion(),Blend).Rotator();
+  Offset=FMath::Lerp(DefeatReleaseLocation-DefeatBodyLocation,FinalOffset,Blend);
+  bSettled=ReleaseAge>=0.22f;
+ }
  if(Pose.ContainsNaN()||Offset.ContainsNaN()||DefeatBodyLocation.ContainsNaN()
      ||(DefeatBodyLocation+Offset).ContainsNaN()||!IsValid(Body))return;
  Body->SetRelativeRotation(Pose);
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsValid(Body))return;
  Body->SetRelativeLocation(DefeatBodyLocation+Offset);
- if(IsValid(this)&&!IsActorBeingDestroyed()&&Age>=0.95f)SetActorTickEnabled(false);
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&bSettled)SetActorTickEnabled(false);
  // Actor is removed by the 1.25-second lifespan, with collisions already off.
 }
 
@@ -1729,6 +1757,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(Chip>0.f){
     const int VictorySchool=MoonfallSpellBook::PeriodicVictorySchool(Burn,Frost,Poison);
     TGuardValue<bool> PeriodicGuard(bPeriodicDamageHit,true);
+    TGuardValue<int32> PeriodicSchoolGuard(PeriodicExecutionSchool,VictorySchool);
     TakeSpellDamage(Chip);
     if(IsValid(this)&&FMath::IsFinite(Health)&&Health<=0.f&&VictorySchool>=0
         &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed())
@@ -2116,10 +2145,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    AttackTellMarker->SetVisibility(false);
   return;
  }
+ const auto RangedSpacing=MoonfallPackTactics::RangedSpacing(bCasterCombatRole);
  const float EffectiveAttackRange = bRangedCombatRole
-   ? MoonfallPackTactics::RangedAttackRange : AttackRange;
+   ? RangedSpacing.Attack : AttackRange;
  const int32 RangedPositionMode = bRangedCombatRole
-   ? MoonfallPackTactics::RangedRepositionMode(Distance) : 0;
+   ? MoonfallPackTactics::RangedRepositionMode(Distance,bCasterCombatRole) : 0;
  if (bSanctuaryPractice && Distance > 450.f) {
   // A trainee may freely retreat: no lingering aim, tells or instant strike.
   WindupEndsAt = -1.f;
@@ -2260,7 +2290,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Heavy elite crushes demand recovery, leaving a counterattack window.
   // Preserve longer stagger recovery and cap invalid cooldown tuning.
   const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
-  const float AttackRecoveryAt = Now + RecoveryCooldown + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
+  const float RoleRecovery = bRangedCombatRole && !bSupportCastCommitted && !bCompanionAttackCommitted && !bBoss && !bElite
+    ? MoonfallPackTactics::RangedRecovery(RecoveryCooldown,bCasterCombatRole) : RecoveryCooldown;
+  const float AttackRecoveryAt = Now + RoleRecovery + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
   // Resolve the committed support action instead of firing a projectile.
   if(bSupportCastCommitted){
@@ -2759,12 +2791,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // pursuing the same point. Eight fixed approach lanes avoid per-tick random
   // jitter, extra neighbor searches, and new navigation queries.
   if (bRangedNeedsReposition) {
-   // Ranged enemies hold a readable 390-unit lane. They withdraw when rushed
-   // and advance when the hero escapes, using the same cached NavMesh route.
+   // Archers and casters hold separate firing lanes and side offsets.
+   // Both retain the same cached NavMesh route and swept movement.
    const FVector TowardHero=Difference.GetSafeNormal2D();
    const FVector Side(-TowardHero.Y,TowardHero.X,0.f);
-   Target=HeroPosition-TowardHero*MoonfallPackTactics::RangedPreferredRange
-     +Side*MoonfallPackTactics::ApproachLaneSign(GetUniqueID())*55.f;
+   Target=HeroPosition-TowardHero*RangedSpacing.Preferred
+     +Side*MoonfallPackTactics::ApproachLaneSign(GetUniqueID())*RangedSpacing.SideOffset;
   } else if ((bBoss || bCanSeeHero) && Distance > EffectiveAttackRange * 2.f && Distance < 900.f) {
    const FVector Side(-Difference.Y, Difference.X, 0.f);
    float FlankSign = 1.f;

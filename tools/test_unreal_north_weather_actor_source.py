@@ -22,7 +22,8 @@ assert "WeatherParticles->SetCollisionEnabled(ECollisionEnabled::NoCollision)" i
 assert "WeatherParticles->SetGenerateOverlapEvents(false)" in source
 assert "WeatherParticles->SetCastShadow(false)" in source
 assert "WeatherParticles->ClearInstances()" in source
-assert "MoonfallNorth::PrecipitationBudget" in source
+assert "MoonfallNorth::ClimatePrecipitationBudget(ProvinceIndex," in source
+assert "P.TiltDegrees" in source
 assert "GetVisualEffectQuality()" in source
 assert "Slot<Count;++Slot" in source
 assert "MoonfallNorth::PrecipitationAt(" in source

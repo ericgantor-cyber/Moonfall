@@ -40,6 +40,7 @@ class UnrealSpellBookTests(unittest.TestCase):
             self.skipTest("C++17 compiler unavailable")
         code = r"""
 #include "MoonfallSpellBook.h"
+#include "MoonfallOmniattack.h"
 #include <cmath>
 #include <cstring>
 #include <initializer_list>
@@ -174,6 +175,62 @@ int main() {
   if(Bag.Scale!=S||Hit(Bag,(Bag.TabX+3.f)*S,(Bag.TabY+3.f)*S,false)!=Tab)return 66;
   const auto BV=MoonfallMenuScale::Viewport(float(W),float(H));
   if(std::fabs(Bag.Left-(BV.Width-Bag.Width-12.f))>0.001f||std::fabs(Bag.Top-(BV.Height-Bag.Height)*0.5f)>0.001f)return 71;
+ }
+ // All ten distinct hostile pairs react in either order. Existing Sage IDs
+ // remain stable, and restoration never forms a hostile pair.
+ {
+  const int Schools[]={0,1,2,4,5};
+  unsigned Seen=0;
+  for(int A:Schools)for(int B:Schools){
+   const auto Id=ReactionPair(A,B);
+   if(A==B){if(Id!=ReactionId::None)return 106;continue;}
+   if(Id==ReactionId::None||Id!=ReactionPair(B,A)||!ReactionName(Id)[0])return 107;
+   Seen|=1u<<static_cast<unsigned>(Id);
+   FElementMark Mark{A,13.f};
+   if(ReactionMultiplier(Mark,B,10.f,false)!=1.10f||
+      ReactionMultiplier(Mark,B,10.f,true)!=1.05f||
+      ReactionMultiplier(Mark,B,13.f,false)!=1.f)return 108;
+   CommitElementMark(Mark,B,10.f,false);
+   if(MarkActive(Mark,10.f))return 109;
+  }
+  if(Seen!=2046u||ReactionPair(3,0)!=ReactionId::None||
+     ReactionPair(-1,0)!=ReactionId::None||ReactionPair(6,5)!=ReactionId::None)return 110;
+  static_assert(static_cast<int>(ReactionId::WildGrowth)==6);
+  const ReactionId NewIds[]={ReactionId::ArcaneFlare,ReactionId::CrystalRupture,
+       ReactionId::WinterThorns,ReactionId::TempestBloom};
+  for(auto Id:NewIds){
+   FDebuffs D{};FPeriodicState P{};
+   const auto E=ApplyReactionEffect(Id,D,P,40.f,10.f,true);
+   if(E.RecoverySeconds<0.f||E.RecoverySeconds>0.65f||Frozen(D,10.f,true))return 111;
+   if(Id==ReactionId::ArcaneFlare&&(!PeriodicActive(P.Burn,10.f)||E.RecoverySeconds!=0.35f))return 112;
+   if(Id==ReactionId::CrystalRupture&&(!DebuffActive(D.ChillUntil,10.f)||E.RecoverySeconds!=0.45f))return 113;
+   if(Id==ReactionId::WinterThorns&&(!PeriodicActive(P.Frost,10.f)||!DebuffActive(D.ChillUntil,10.f)||!DebuffActive(D.WeakenUntil,10.f)))return 114;
+   if(Id==ReactionId::TempestBloom&&(!PeriodicActive(P.Poison,10.f)||!DebuffActive(D.WeakenUntil,10.f)||E.RecoverySeconds!=0.25f))return 115;
+   FDebuffs Rejected{};FPeriodicState Empty{};
+   const auto R=ApplyReactionEffect(Id,Rejected,Empty,40.f,10.f,false);
+   if(R.PeriodicChanged||R.RecoverySeconds!=0.f||StatusSnapshot(Rejected,Empty,10.f,true,false,0.f).Count!=0)return 116;
+  }
+ }
+ // Integration: the three new periodic-producing reactions can deliver
+ // exactly one clamped lethal tick and the correct elemental presentation.
+ {
+  const ReactionId Cases[]={ReactionId::ArcaneFlare,ReactionId::WinterThorns,ReactionId::TempestBloom};
+  const int Schools[]={0,1,5};
+  const int Styles[]={5,2,3};
+  for(int I=0;I<3;++I){
+   FDebuffs D{};FPeriodicState P{};
+   if(!ApplyReactionEffect(Cases[I],D,P,100.f,10.f,true).PeriodicChanged)return 117;
+   float Burn=ConsumePeriodic(P.Burn,10.5f),Frost=ConsumePeriodic(P.Frost,10.5f),Poison=ConsumePeriodic(P.Poison,10.5f);
+   if(PeriodicVictorySchool(Burn,Frost,Poison)!=-1||PeriodicDamage(1.f,Burn+Frost+Poison)!=0.f)return 118;
+   Burn=ConsumePeriodic(P.Burn,11.f);Frost=ConsumePeriodic(P.Frost,11.f);Poison=ConsumePeriodic(P.Poison,11.f);
+   const int School=PeriodicVictorySchool(Burn,Frost,Poison);
+   if(School!=Schools[I]||PeriodicDamage(1.f,Burn+Frost+Poison)!=1.f||
+      MoonfallOmniattack::SpellExecutionStyle(School,false)!=Styles[I])return 119;
+   if(ConsumePeriodic(P.Burn,11.f)+ConsumePeriodic(P.Frost,11.f)+ConsumePeriodic(P.Poison,11.f)!=0.f)return 120;
+  }
+  if(PeriodicVictorySchool(2.f,2.f,2.f)!=0||PeriodicVictorySchool(0.f,2.f,2.f)!=1||
+     PeriodicVictorySchool(0.f,0.f,2.f)!=5||PeriodicVictorySchool(-1.f,2.f,3.f)!=-1||
+     PeriodicDamage(0.f,5.f)!=0.f||MoonfallOmniattack::SpellExecutionStyle(3,false)!=0)return 121;
  }
  // Malformed reinforcement must not amplify an existing elemental effect.
  {

@@ -100,6 +100,20 @@ int main() {
     40.f, 4, false, false, false, false);
  assert(ClockReset.Triggered && ClockReset.LastAt == 1.f);
 
+ // Execution contact uses the same cooldown and never stacks another impulse.
+ for(float Weight:{0.65f,1.f,1.35f,10.f})
+  for(bool Boss:{false,true})for(bool Shatter:{false,true}){
+   const auto Contact=I::ExecutionContact(0.f,-100.f,1.f,Weight,Boss,Shatter,false,false);
+   assert(Contact.Triggered&&Contact.Offset>0.f&&Contact.Offset<=6.5f);
+   const auto Same=I::ExecutionContact(Contact.Offset,Contact.LastAt,1.01f,Weight,Boss,Shatter,false,false);
+   assert(!Same.Triggered&&Same.Offset==Contact.Offset);
+   const auto Strong=I::ExecutionContact(18.f,0.f,1.f,Weight,Boss,Shatter,false,false);
+   assert(!Strong.Triggered&&Strong.Offset==18.f);
+   assert(I::ExecutionContact(10.f,0.f,1.f,Weight,Boss,Shatter,true,false).Offset==0.f);
+   assert(!I::ExecutionContact(0.f,0.f,1.f,Weight,Boss,Shatter,false,true).Triggered);
+  }
+ assert(!I::ExecutionContact(0.f,0.f,Bad,1.f,true,true,false,false).Triggered);
+ assert(!I::ExecutionContact(0.f,0.f,1.f,Bad,true,true,false,false).Triggered);
  float Offset = 0.f;
  float Last = -100.f;
  int Triggers = 0;

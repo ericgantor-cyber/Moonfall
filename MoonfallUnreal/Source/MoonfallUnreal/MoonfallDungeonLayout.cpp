@@ -596,13 +596,22 @@ void AMoonfallDungeonLayout::HandleChamberOverlap(
  AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(OtherActor);
  // Normal rooms and final-room encounters must honor the same menu gate
  // already used for bonus packs. Do not consume the one-shot room bit.
- if (!IsValid(Hero) || !Hero->IsPlayerControlled()
+ if (bResolvingInteriorChamber || !HasAuthority() || !GetWorld() || GetWorld()->IsPaused()
+     || IsActorBeingDestroyed() || !IsValid(Hero) || Hero->IsActorBeingDestroyed()
+     || Hero->GetWorld()!=GetWorld() || UGameplayStatics::GetPlayerPawn(this,0)!=Hero
+     || OtherComp!=Hero->GetCapsuleComponent() || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
      || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen) return;
+ TGuardValue<bool> InteriorGuard(bResolvingInteriorChamber,true);
  // Require a durable entrance discovery before announcing room events.
  if (!Hero->HasDiscoveredDungeon(ZoneIndex, DungeonIndex)
      && !Hero->DiscoverDungeonEntrance(ZoneIndex, DungeonIndex)) return;
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
+    ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+    ||Hero->bOptionsOpen||Hero->bInventoryOpen||Hero->bAtlasOpen||Hero->bCharacterStatsOpen
+    ||Hero->bResidentContextOpen||Hero->bTalentWebOpen)return;
  for (int32 Index = 0; Index < ChamberTriggers.Num(); ++Index) {
   if (ChamberTriggers[Index] != Overlapped) continue;
   const int32 ChamberIndex = Index + 1;
@@ -611,6 +620,13 @@ void AMoonfallDungeonLayout::HandleChamberOverlap(
   // On first entry, spawn the authored combat/treasure encounter BEFORE a
   // bonus pack: the bonus group must not occupy primary formation slots.
   if ((EnteredChambersMask & Bit) != 0u) {
+   // Recover only an unclaimed persisted treasure whose pickup disappeared.
+   // Already claimed rooms stay empty; do not replay OnChamberEntered.
+   if(GetChamberType(ChamberIndex)==2&&!SpawnedTreasure[ChamberIndex].IsValid()
+      &&Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,ChamberIndex)>0
+      &&!SpawnTreasureChamber(Hero,ChamberIndex))return;
+   if(!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)
+      ||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld())return;
    TrySpawnBonusGroup(Hero, ChamberIndex);
    return;
   }
@@ -775,7 +791,15 @@ bool AMoonfallDungeonLayout::StartCombatChamber(AMoonfallHeroPawn* Hero, int32 C
 bool AMoonfallDungeonLayout::SpawnTreasureChamber(
  AMoonfallHeroPawn* Hero, int32 ChamberIndex)
 {
- if (!GetWorld() || !IsValid(Hero) || !Hero->IsPlayerControlled()
+ const auto LiveContext=[this,Hero](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()
+      &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==GetWorld()
+      &&UGameplayStatics::GetPlayerPawn(this,0)==Hero&&Hero->IsPlayerControlled()
+      &&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f
+      &&!Hero->bOptionsOpen&&!Hero->bInventoryOpen&&!Hero->bAtlasOpen
+      &&!Hero->bCharacterStatsOpen&&!Hero->bResidentContextOpen&&!Hero->bTalentWebOpen;
+ };
+ if (!LiveContext() || !IsValid(Hero) || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
      || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen
@@ -785,11 +809,17 @@ bool AMoonfallDungeonLayout::SpawnTreasureChamber(
  // Only the saved reward record decides whether an item can be produced.
  const int32 Code = Hero->GetOrCreateDungeonTreasureCode(
    ZoneIndex, DungeonIndex, ChamberIndex, GetEffectiveLayoutSeed());
+ if (!LiveContext()) return false;
  if (Code <= 0) {
   // Claimed treasure is a successful, empty room; do not duplicate a pickup.
   return Hero->GetDungeonTreasureState(ZoneIndex, DungeonIndex, ChamberIndex) == -1;
  }
- if (SpawnedTreasure[ChamberIndex].IsValid()) return true;
+ if (SpawnedTreasure[ChamberIndex].IsValid()) {
+  // A live registered pickup owns this reward; never spawn a second copy.
+  const auto* Existing=SpawnedTreasure[ChamberIndex].Get();
+  return Existing->GetOwner()==this&&Existing->GetItemCode()==Code
+      &&Existing->HasDungeonRewardIdentity(ZoneIndex,DungeonIndex,ChamberIndex);
+ }
  const FVector Position = GetActorTransform().TransformPosition(
    FVector(ChamberIndex * ChamberLength, 185.f, 55.f));
  FActorSpawnParameters Params;
@@ -799,8 +829,13 @@ bool AMoonfallDungeonLayout::SpawnTreasureChamber(
  AMoonfallGroundLoot* Loot = GetWorld()->SpawnActor<AMoonfallGroundLoot>(
    AMoonfallGroundLoot::StaticClass(), Position, GetActorRotation(), Params);
  if (!IsValid(Loot)) return false;
+ if(!LiveContext()||Loot->IsActorBeingDestroyed()||Loot->GetOwner()!=this){
+  if(!Loot->IsActorBeingDestroyed())Loot->Destroy();
+  return false;
+ }
  Loot->InitializeLoot(Code);
- if (Loot->GetItemCode() != Code) {
+ if (!IsValid(Loot)||Loot->IsActorBeingDestroyed())return false;
+ if (!LiveContext()||Loot->GetItemCode() != Code) {
   Loot->Destroy();
   return false;
  }
@@ -813,7 +848,12 @@ bool AMoonfallDungeonLayout::SpawnTreasureChamber(
  }
  SpawnedTreasure[ChamberIndex] = Loot;
  OnDungeonTreasureSpawned(Hero, ChamberIndex, Code);
- return true;
+ if(!LiveContext())return false;
+ // A callback can legitimately claim the reward; otherwise a destroyed
+ // pickup remains recoverable on the next overlap, with the same code.
+ return Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,ChamberIndex)==-1
+     ||(IsValid(Loot)&&Loot->GetOwner()==this&&Loot->GetItemCode()==Code
+        &&Loot->HasDungeonRewardIdentity(ZoneIndex,DungeonIndex,ChamberIndex));
 }
 
 bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)

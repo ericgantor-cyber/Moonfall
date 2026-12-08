@@ -190,6 +190,14 @@ inline constexpr FExecutionMotion ExecutionMotion(int Style,int Weapon,bool Boss
          Style==2?14.f:Style==3?22.f:Style==5?10.f:18.f,
          Style==5?78.f:Style==2?62.f:72.f};
 }
+// Fit authored choreography to the existing impact and recovery clock. Reject
+// incompatible assets rather than playing wildly accelerated or slowed takes.
+inline float ExecutionMontageRate(float Length,float AssetRate,float Duration) noexcept {
+ if(!std::isfinite(Length)||!std::isfinite(AssetRate)||!std::isfinite(Duration)
+    ||Length<=0.f||AssetRate<=0.f||Duration<=0.f)return 0.f;
+ const float Rate=(Length/Duration)/AssetRate;
+ return std::isfinite(Rate)&&Rate>=0.65f&&Rate<=1.75f?Rate:0.f;
+}
 // Shared impact clock keeps the weapon flash and victim recoil on the same beat.
 inline constexpr float ExecutionClamp01(float V) noexcept {return V<0.f?0.f:V>1.f?1.f:V;}
 inline constexpr float ExecutionImpactSeconds(int Style,int Weapon,bool Boss) noexcept {
@@ -205,6 +213,18 @@ inline float ExecutionCollapse(float Age,float Impact,float End) noexcept {
  const float T=ExecutionClamp01((Age-Impact)/(End-Impact));
  return T*T*(3.f-2.f*T);
 }
+// Distinct victim motion profiles without moving the collision root or scaling
+// authored meshes. Bosses retain their weight through reduced pose amplitudes.
+struct FExecutionVictimStyle {float Pitch;float Roll;float Yaw;float Side;float Drop;};
+inline constexpr FExecutionVictimStyle ExecutionVictimStyle(int Style) noexcept {
+ return Style==1?FExecutionVictimStyle{0.85f,-20.f,-12.f,-12.f,20.f}:
+        Style==2?FExecutionVictimStyle{1.10f,5.f,0.f,0.f,23.f}:
+        Style==3?FExecutionVictimStyle{0.65f,24.f,16.f,12.f,18.f}:
+        Style==4?FExecutionVictimStyle{0.80f,17.f,28.f,15.f,22.f}:
+                 FExecutionVictimStyle{1.15f,0.f,0.f,0.f,30.f};
+}
+static_assert(ExecutionVictimStyle(1).Side<0.f&&ExecutionVictimStyle(3).Side>0.f);
+static_assert(ExecutionVictimStyle(5).Drop>ExecutionVictimStyle(2).Drop);
 static_assert(ExecutionImpactSeconds(2,3,false)<ExecutionImpactSeconds(2,1,false));
 static_assert(ExecutionImpactSeconds(5,0,true)>0.f);
 // Cosmetic one-shot contact: ignore late frames instead of replaying stale sound.
@@ -212,8 +232,50 @@ inline bool ExecutionCueDue(float Age,float Duration,float Impact,bool AlreadyPl
  return !AlreadyPlayed&&std::isfinite(Age)&&std::isfinite(Duration)&&std::isfinite(Impact)
     &&Duration>0.f&&Impact>=0.f&&Impact<=1.f&&Age>=Duration*Impact&&Age<=Duration;
 }
+// Offensive spell schools select their own defeat choreography. Healing
+// and invalid schools cannot claim a spell execution presentation.
+inline constexpr int SpellExecutionStyle(int School,bool Boss) noexcept {
+ return School==0||School==1||School==2||School==4||School==5
+    ?(Boss?5:School==0?5:School==1?2:School==2?1:School==4?4:3):0;
+}
+static_assert(SpellExecutionStyle(3,false)==0&&SpellExecutionStyle(-1,true)==0);
+static_assert(SpellExecutionStyle(0,false)!=SpellExecutionStyle(1,false));
+static_assert(SpellExecutionStyle(4,true)==5);
+// Cosmetic profiles for all eight weapon families, independent of damage.
+struct FExecutionImpactProfile {float Length,Thickness,Secondary,Light,Radius,Pitch;float R,G,B;};
+inline constexpr FExecutionImpactProfile ExecutionImpactProfile(int Weapon) noexcept {
+ return Weapon==1?FExecutionImpactProfile{1.22f,1.30f,0.70f,1.12f,1.10f,0.88f,0.72f,0.85f,1.f}:
+        Weapon==2?FExecutionImpactProfile{1.05f,0.70f,0.42f,0.80f,0.88f,1.07f,0.55f,0.85f,1.f}:
+        Weapon==3?FExecutionImpactProfile{0.68f,0.65f,0.90f,0.72f,0.75f,1.14f,0.62f,0.80f,1.f}:
+        Weapon==4?FExecutionImpactProfile{1.18f,1.15f,0.82f,1.08f,1.15f,0.92f,0.55f,0.46f,1.f}:
+        Weapon==5?FExecutionImpactProfile{0.58f,0.55f,0.28f,0.70f,0.75f,1.16f,0.42f,0.78f,1.f}:
+        Weapon==6?FExecutionImpactProfile{1.06f,0.92f,0.72f,1.00f,1.05f,1.03f,0.38f,0.92f,0.85f}:
+        Weapon==7?FExecutionImpactProfile{0.72f,0.85f,0.88f,0.95f,1.12f,1.08f,0.72f,0.52f,1.f}:
+                  FExecutionImpactProfile{1.f,1.f,0.65f,1.f,1.f,1.f,0.2f,0.78f,1.f};
+}
+// Spell contact uses a stationary elemental light instead of blade trails.
+inline constexpr FExecutionImpactProfile SpellExecutionImpactProfile(int School,bool Secondary) noexcept {
+ const float S=Secondary?0.65f:1.f;
+ return School==0?FExecutionImpactProfile{0.f,0.f,0.f,1.10f*S,1.15f,0.94f,1.f,0.18f,0.05f}:
+        School==1?FExecutionImpactProfile{0.f,0.f,0.f,0.80f*S,0.90f,1.10f,0.18f,0.78f,1.f}:
+        School==2?FExecutionImpactProfile{0.f,0.f,0.f,1.00f*S,1.00f,0.90f,0.62f,0.24f,1.f}:
+        School==4?FExecutionImpactProfile{0.f,0.f,0.f,1.15f*S,1.20f,1.06f,1.f,0.86f,0.18f}:
+        School==5?FExecutionImpactProfile{0.f,0.f,0.f,0.75f*S,0.95f,0.98f,0.24f,0.82f,0.20f}:
+                  FExecutionImpactProfile{0.f,0.f,0.f,0.f,0.f,1.f,0.f,0.f,0.f};
+}
+static_assert(SpellExecutionImpactProfile(4,true).Light<SpellExecutionImpactProfile(4,false).Light);
+static_assert(SpellExecutionImpactProfile(3,false).Light==0.f);
+static_assert(ExecutionImpactProfile(1).Length>ExecutionImpactProfile(3).Length);
+static_assert(ExecutionImpactProfile(4).Radius>ExecutionImpactProfile(5).Radius);
+static_assert(ExecutionImpactProfile(7).Secondary>ExecutionImpactProfile(5).Secondary);
 inline constexpr float ExecutionSoundPitch(int Weapon,bool Boss) noexcept {
- return Boss?0.86f:Weapon==1?0.88f:Weapon==3?1.14f:Weapon==2?1.07f:1.f;
+ return Boss?0.86f:ExecutionImpactProfile(Weapon).Pitch;
+}
+// Ease the moving trail toward actual contact without repositioning the hero.
+inline float ExecutionTrailContact(float Age,float Impact,float Duration) noexcept {
+ if(!std::isfinite(Duration)||Duration<=0.f)return 0.f;
+ const float Contact=ExecutionContact(Age,Impact,Duration*0.20f);
+ return Contact*Contact*(3.f-2.f*Contact);
 }
 static_assert(ExecutionSoundPitch(1,false)<ExecutionSoundPitch(3,false));
 static_assert(ExecutionSoundPitch(3,true)==0.86f);
@@ -229,8 +291,13 @@ static_assert(ExecutionVariantSlot(0,1)==0);
 static_assert(ExecutionVariantSlot(7,5)==ExecutionVariantCount-1);
 static_assert(ExecutionVariantSlot(-1,1)==-1);
 static_assert(ExecutionVariantSlot(0,6)==-1);
+inline constexpr float ExecutionReplayWindow=1.55f;
+// Do not park a defeated enemy in a queue that cannot begin in time.
+inline bool CanQueueExecution(float Wait) noexcept {
+ return std::isfinite(Wait)&&Wait>=0.f&&Wait<=ExecutionReplayWindow;
+}
 inline bool CanReplayExecution(float Age,double MovementSquared,double TargetDistanceSquared) noexcept {
- return std::isfinite(Age)&&Age>=0.f&&Age<=1.55f
+ return CanQueueExecution(Age)
      &&std::isfinite(MovementSquared)&&MovementSquared>=0.0&&MovementSquared<=32400.0
      &&std::isfinite(TargetDistanceSquared)&&TargetDistanceSquared>=0.0&&TargetDistanceSquared<=122500.0;
 }
@@ -307,6 +374,15 @@ inline unsigned ReachMask(float Range,float Forward,float SideSquared,float Targ
  }
  return Mask;
 }
+// Keep the prior confirmed opponent's reach authoritative when available.
+// Otherwise combine advisory estimates from the already queried crowd.
+inline constexpr unsigned ContextReachMask(unsigned Prior,unsigned Crowd) noexcept {
+ const unsigned Known=Prior&15u;
+ return Known?Known:Crowd&15u;
+}
+static_assert(ContextReachMask(2u,13u)==2u);
+static_assert(ContextReachMask(0u,13u)==13u);
+static_assert(ContextReachMask(16u,32u)==0u);
 inline int Next(FFlow& Flow, unsigned Roll, int Avoid = -1, int Prefer = -1, unsigned Reachable=0) noexcept {
  // Reject impossible bit masks and step counts rather than entering a stuck bag.
  if ((Flow.Remaining & 0xf0u) != 0 || Flow.Step < 0 || Flow.Step > 4

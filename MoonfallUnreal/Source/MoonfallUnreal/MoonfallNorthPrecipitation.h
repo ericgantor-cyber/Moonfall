@@ -1,6 +1,6 @@
 #pragma once
 // Bounded deterministic positions for optional low-cost cube precipitation.
-// No randomness, game damage, fog, new actors or engine dependencies.
+// Nine distinct deterministic motion profiles; no fog, collision, damage or new actors.
 #include "MoonfallNorthClimate.h"
 namespace MoonfallNorth {
 inline constexpr int PrecipitationInstanceCount=48;
@@ -11,9 +11,33 @@ constexpr int PrecipitationBudget(int Quality){
 }
 static_assert(PrecipitationBudget(0)==6&&PrecipitationBudget(3)==48);
 inline constexpr int PrecipitationSteps=4000;
+// Signed drift and fall in centimetres per 5Hz step. Gusts use an
+// 80-step triangular offset, so the full cycle remains exactly repeatable.
+struct FWeatherMotion {
+ int DriftX, DriftY, Fall, Gust, HalfWidth, HalfDepth, HalfHeight, Tilt, DensityPercent;
+};
+inline constexpr FWeatherMotion WeatherMotion[ZoneCount]={
+ { 6,  3, 19,  8, 3,3,4, 12, 75}, // snow flurries
+ { 3,  2,  5,  4, 4,4,4,  0, 50}, // pine mist
+ {16, -8, 27, 22, 4,3,5, 28,100}, // tundra snow
+ {-5,  4,  9, 10, 3,2,4,-12, 65}, // grave ash
+ { 7,  3, 48,  6, 2,2,12, 10, 90}, // warm rain
+ {22, 12, 75, 26, 2,2,14, 25,100}, // high storm
+ {14, -5,  7, 18, 4,2,4, 35, 75}, // rust dust
+ {-3,  5,  4, 12, 2,3,5,-15, 60}, // astral haze
+ {-20,14, 15, 30, 3,2,6,-35, 95}  // eclipse winds
+};
+static_assert(PrecipitationSteps%80==0);
+constexpr int ClimatePrecipitationBudget(int Province,int Quality) {
+ if(!ValidZone(Province))return 0;
+ const int Max=PrecipitationBudget(Quality);
+ const int Scaled=(Max*WeatherMotion[Province].DensityPercent+99)/100;
+ return Scaled<1?1:Scaled;
+}
 struct FPrecipitationPoint {
  int Xcm, Ycm, Zcm;
  int HalfWidthCm, HalfDepthCm, HalfHeightCm;
+ int TiltDegrees;
 };
 constexpr int PositiveMod(int A,int M) {
  return ((A%M)+M)%M;
@@ -21,21 +45,24 @@ constexpr int PositiveMod(int A,int M) {
 constexpr FPrecipitationPoint PrecipitationAt(int Province,int Slot,int Step) {
  if (!ValidZone(Province) || Slot<0 || Slot>=PrecipitationInstanceCount
      || Step<0) return {};
- const EWeather Weather=Climates[Province].Type;
- const int Speed=(Weather==EWeather::WarmRain || Weather==EWeather::MountainStorm)
-   ? 48 : 19;
- const int Wind=Climates[Province].SuggestedWind;
+ const auto& M=WeatherMotion[Province];
  const int Phase=Step%PrecipitationSteps;
- const int X=PositiveMod(Slot*151+Phase*(Wind/5),800)-400;
- const int Y=PositiveMod(Slot*113+Phase*(Wind/8),800)-400;
- const int Z=120+PositiveMod(Slot*131-Phase*Speed,500);
- // Thin streaks for rainfall; light flakes for ice, ash and magic dust.
- const bool Rain=(Weather==EWeather::WarmRain || Weather==EWeather::MountainStorm);
- return {X,Y,Z,Rain?2:4,Rain?2:4,Rain?14:4};
+ const int GustPhase=(Phase+Slot*7)%80;
+ const int Triangle=GustPhase<40?GustPhase:80-GustPhase;
+ const int Offset=(Triangle-20)*M.Gust/20;
+ const int X=PositiveMod(Slot*151+Phase*M.DriftX+Offset,800)-400;
+ const int Y=PositiveMod(Slot*113+Phase*M.DriftY-Offset/2,800)-400;
+ const int Z=120+PositiveMod(Slot*131-Phase*M.Fall,500);
+ return {X,Y,Z,M.HalfWidth,M.HalfDepth,M.HalfHeight,M.Tilt};
 }
 // The full motion cycle is a multiple of each spatial wrap period.
 static_assert(PrecipitationSteps%800==0&&PrecipitationSteps%500==0);
 constexpr bool ValidPrecipitation() {
+ for(int P=0;P<ZoneCount;++P){
+  const auto& M=WeatherMotion[P];
+  if(M.Fall<1||M.Fall>75||M.Gust<0||M.Gust>30||M.DensityPercent<1||M.DensityPercent>100||M.Tilt< -35||M.Tilt>35)return false;
+  for(int Q=0;Q<=3;++Q)if(ClimatePrecipitationBudget(P,Q)<1||ClimatePrecipitationBudget(P,Q)>PrecipitationBudget(Q))return false;
+ }
  for(int P=0;P<ZoneCount;++P)
   for(int S=0;S<PrecipitationInstanceCount;++S)
    for(int T=0;T<30;++T) {

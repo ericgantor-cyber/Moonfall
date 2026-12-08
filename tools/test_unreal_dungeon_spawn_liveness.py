@@ -89,6 +89,29 @@ class DungeonSpawnLiveness(unittest.TestCase):
         self.assertLess(commit.index("Enemy->Destroy();"), commit.index("return false;"))
         self.assertLess(commit.index("return false;"), commit.index("SpawnedEncounterCount += Spawned;"))
 
+    def test_interior_treasure_recovery_uses_saved_claim_and_one_shot_room_event(self):
+        room=SOURCE.split("void AMoonfallDungeonLayout::HandleChamberOverlap(",1)[1].split(
+            "void AMoonfallDungeonLayout::HandleHazardOverlap(",1)[0]
+        self.assertIn("bResolvingInteriorChamber || !HasAuthority()",room)
+        self.assertIn("OtherComp!=Hero->GetCapsuleComponent()",room)
+        self.assertLess(room.index("TGuardValue<bool> InteriorGuard"),room.index("Hero->DiscoverDungeonEntrance("))
+        retry=room.split("if ((EnteredChambersMask & Bit) != 0u) {",1)[1].split("const int32 ChamberType",1)[0]
+        self.assertIn("!SpawnedTreasure[ChamberIndex].IsValid()",retry)
+        self.assertIn("GetDungeonTreasureState(ZoneIndex,DungeonIndex,ChamberIndex)>0",retry)
+        self.assertIn("!SpawnTreasureChamber(Hero,ChamberIndex)",retry)
+        self.assertNotIn("OnChamberEntered(Hero",retry)
+        self.assertNotIn("EnteredChambersMask |=",retry)
+        self.assertEqual(room.count("OnChamberEntered(Hero, ChamberIndex, ChamberType);"),1)
+        treasure=SOURCE.split("bool AMoonfallDungeonLayout::SpawnTreasureChamber(",1)[1].split(
+            "bool AMoonfallDungeonLayout::StartFinalBossChamber(",1)[0]
+        self.assertLess(treasure.index("GetOrCreateDungeonTreasureCode("),treasure.index("SpawnActor<AMoonfallGroundLoot>"))
+        self.assertLess(treasure.index("if (Code <= 0)"),treasure.index("SpawnActor<AMoonfallGroundLoot>"))
+        self.assertIn("Existing->GetItemCode()==Code",treasure)
+        self.assertIn("Existing->HasDungeonRewardIdentity(",treasure)
+        self.assertLess(treasure.index("SpawnedTreasure[ChamberIndex] = Loot;"),treasure.index("OnDungeonTreasureSpawned("))
+        self.assertIn("if(!LiveContext())return false;",treasure)
+        self.assertIn("GetDungeonTreasureState(ZoneIndex,DungeonIndex,ChamberIndex)==-1",treasure)
+
     def test_authored_counts_saves_and_boss_identity_remain(self):
         for line in ("GroupSize < 5 || GroupSize > 11", "GetOrLockEncounterLevel(Hero)",
                      "bool bAllSurvived = Spawned == Count;", "if (!bAllSurvived)",

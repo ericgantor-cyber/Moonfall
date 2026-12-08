@@ -1597,9 +1597,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // Sparse road event placement uses one ground ray only when committing an
  // encounter. No per-frame traces, NPC crowds or persistent world-save data.
  // Prefer the direction the hero is traveling on the east/west road.
- // At region edges, choose the opposite side without crossing regions or
- // paying for multiple ground traces. No per-player saved travel state.
- const float CandidateOffset=MoonfallRoadEncounter::ChooseOffset(
+ // Retry blocked placements at different distances on either side without
+ // crossing regions or adding ground traces. No per-player saved travel state.
+ const float CandidateOffset=MoonfallRoadEncounter::ChooseRetryOffset(
      HeroLocation.X,Hero->GetVelocity().X,
      LastFailedRoadRegion==Region&&LastFailedRoadPhase==Phase?LastFailedRoadOffset:0.f);
  if (CandidateOffset==0.f) return;

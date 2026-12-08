@@ -826,6 +826,7 @@ public:
  // Every takedown plays native five-style choreography; authored montages layer over it.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Finishers") TArray<TObjectPtr<UAnimMontage>> FinisherMontages;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TArray<TObjectPtr<USoundBase>> FinisherImpactSounds;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TArray<TObjectPtr<USoundBase>> SpellFinisherImpactSounds;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TObjectPtr<USoundBase> BossFinisherImpactSound=nullptr;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TObjectPtr<USoundBase> ShatterFinisherImpactSound=nullptr;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Finishers|Audio", meta=(ClampMin="0.0",ClampMax="1.0")) float FinisherImpactVolume=0.75f;
@@ -885,6 +886,10 @@ public:
   UFUNCTION(BlueprintCallable, Category="Moonfall|Finishers") int32 RegisterFinisherKill(bool bShatterKill, bool bBossKill, FVector DefeatedLocation, AMoonfallEnemy* DefeatedEnemy);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnFinisherChain(int32 ChainStep, bool bShatterKill, bool bBossKill);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnContextualExecution(int32 Style, int32 WeaponStyle, FVector TargetLocation, float PresentationSeconds);
+ // Cosmetic contact signal; reduced-motion consumers must avoid motion effects.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnExecutionContact(int32 Style,int32 WeaponStyle,FVector TargetLocation,bool bBoss,bool bShatter,bool bReducedMotion);
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnSpellExecutionStarted(int32 School,FVector TargetLocation,float PresentationSeconds,bool bSecondary);
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnSpellExecutionContact(int32 School,FVector TargetLocation,bool bBoss,bool bShatter,bool bSecondary,bool bReducedMotion);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Progression") void AwardExperience(int32 Amount);
  // Read-only preview progression, distinct from the equipment Mastery stat.
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetSkillMasteryXP(int32 SkillIndex) const;
@@ -1345,15 +1350,23 @@ private:
  // Scoped primary contact only: incidental or secondary kills cannot inherit the style.
  TWeakObjectPtr<AMoonfallEnemy> ContextualFinisherTarget;
  int32 ContextualFinisherStyle = 0;
+ int32 ContextualFinisherSchool = INDEX_NONE;
+ bool bContextualFinisherSecondary = false;
  int32 ContextualFinisherWeapon = INDEX_NONE;
+ int32 ContextualFinisherWeaponCode = INDEX_NONE;
+ int64 ContextualFinisherWeaponInstance = 0;
  int32 NativeFinisherWeapon = INDEX_NONE;
+ int32 NativeFinisherSchool = INDEX_NONE;
+ bool bNativeFinisherSecondary = false;
  float NativeFinisherDuration = 0.78f;
  bool bExecutionImpactPlayed = true;
  void PlayExecutionImpactCue();
  TWeakObjectPtr<UAnimMontage> ActiveExecutionMontage;
+ TWeakObjectPtr<AMoonfallEnemy> ActiveExecutionVictim;
  uint32 ExecutionPresentationEpoch = 0;
  bool ExecutionAlternateNext[40] = {};
  int32 NativeFinisherWeaponCode = INDEX_NONE;
+ int64 NativeFinisherWeaponInstance = 0;
  void CancelExecutionPresentation();
  bool IsFinisherPresentationBlocked() const;
  float LastFinisherKillAt = -100.f;
@@ -1371,7 +1384,10 @@ private:
   int32 Style = 1;
   int32 ChainStep = 1;
   int32 WeaponStyle = INDEX_NONE;
+  int32 School = INDEX_NONE;
+  bool bSecondary = false;
   int32 WeaponCode = INDEX_NONE;
+  int64 WeaponInstance = 0;
   float RequestedAt = -1.f;
   FVector RequestedOrigin = FVector::ZeroVector;
   bool bShatter = false;

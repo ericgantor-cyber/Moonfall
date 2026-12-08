@@ -1042,9 +1042,20 @@ void AMoonfallCombatHUD::DrawHUD()
      : Selected.IsPercent?Detail+TEXT(" | RAW"):Detail;
   TalentText(BalancedDetail,FLinearColor(0.91f,0.83f,0.63f),
      L+20.f,T+H-117.f,nullptr,0.79f);
-  TalentText(TEXT("Page keys: row  Home or End: tier  D-pad: move  Wheel: pan"),
-     FLinearColor(0.75f,0.74f,0.84f),L+20.f,T+H-91.f,nullptr,
-     W<760.f?0.54f:0.69f);
+  const auto Path=MoonfallTalentWeb::PurchasePath(Chosen,[Hero](int I){return Hero->GetTalentRank(I);});
+  FString PathText=TEXT("Talent route unavailable");
+  if(Path.Valid){
+   if(Path.Maxed)PathText=TEXT("MAX RANK");
+   else if(Path.FirstMissing>=0){
+    const FString First=FString(UTF8_TO_TCHAR(MoonfallTalents::Nodes[Path.FirstMissing].Title)).Left(22);
+    PathText=FString::Printf(TEXT("Route: %d pts | LV %d | First: %s"),Path.PointsNeeded,Path.RequiredLevel,*First);
+   }else if(Hero->Level<Path.RequiredLevel)PathText=FString::Printf(TEXT("Unlock at level %d | 1 point"),Path.RequiredLevel);
+   else PathText=Points>0?TEXT("Next rank ready | 1 point"):TEXT("Next rank needs 1 talent point");
+  }
+  TalentText(PathText,FLinearColor(0.78f,0.88f,0.83f),L+20.f,T+H-91.f,nullptr,
+     W<760.f?0.60f:0.76f);
+  if(W>=760.f)TalentText(TEXT("Page: row | Home or End: tier | D-pad | Wheel"),
+     FLinearColor(0.75f,0.74f,0.84f),L+W-330.f,T+87.f,nullptr,0.58f);
   const bool Arm=Hero->bTalentRespecArmed;
   TalentText(Arm?TEXT("Reset all talents? Enter/A: confirm   LT: cancel"):TEXT("K/ESC: close   Enter/A: spend   LT: reset"),
      FLinearColor(0.75f,0.74f,0.84f),L+20.f,T+H-69.f,nullptr,
@@ -4255,15 +4266,16 @@ void AMoonfallCombatHUD::DrawHUD()
       for(int32 Threshold=2;Threshold<=4;++Threshold){
        if((Current>=Threshold)==(Projected>=Threshold))continue;
        if(!SetChanges.IsEmpty())SetChanges+=TEXT(" | ");
-       SetChanges+=FString::Printf(TEXT("%s%s"),Projected>=Threshold?TEXT("+"):TEXT("-"),
-          BonusNames[Trait-1][Threshold-2]);
+       const int32 DeltaBps=MoonfallAttributes::SetMilestoneDeltaBps(Trait,Threshold,Current,Projected);
+       if(DeltaBps!=0)SetChanges+=FString::Printf(TEXT("%s %+.1f%%"),
+          BonusNames[Trait-1][Threshold-2],DeltaBps*0.01f);
       }
      }
     }
     const FString SetLine=!bValidDetail?TEXT("SET PREVIEW: invalid gear")
       :!bSetLoadoutValid?TEXT("SET PREVIEW: invalid loadout")
       :SetChanges.IsEmpty()?TEXT("SET PREVIEW: bonuses unchanged")
-      :FString(TEXT("SET PREVIEW: "))+SetChanges;
+      :FString(TEXT("SET PREVIEW: "))+SetChanges+TEXT(" raw");
     CachedSetPreviewLine=SetLine;
     CachedSetPreviewHero=Hero;
     CachedSetPreviewLoadout=SetLoadout;

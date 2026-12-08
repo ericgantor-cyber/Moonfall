@@ -211,6 +211,26 @@ int main() {
    if(seen!=15)return 28;
   }
  }
+ // Crowd fallback never overrides known prior-target geometry. All legal
+ // bitmasks, including invalid high bits, retain four-angle variety.
+ for(unsigned prior=0;prior<32;++prior)for(unsigned crowdMask=0;crowdMask<32;++crowdMask){
+  const unsigned expected=(prior&15u)?prior&15u:crowdMask&15u;
+  if(ContextReachMask(prior,crowdMask)!=expected)return 57;
+  FFlow flow;
+  int last=-1;
+  for(int cycle=0;cycle<4;++cycle){
+   unsigned seen=0;
+   for(int step=0;step<4;++step){
+    unsigned allowed=flow.Remaining?flow.Remaining:15u;
+    if(allowed==15u&&last>=0)allowed&=~(1u<<last);
+    if(allowed&expected)allowed&=expected;
+    const int angle=Next(flow,cycle+step,-1,-1,ContextReachMask(prior,crowdMask));
+    if(angle==last||!(allowed&(1u<<angle))||(seen&(1u<<angle)))return 58;
+    seen|=1u<<angle;last=angle;
+   }
+   if(seen!=15u)return 59;
+  }
+ }
  // Context priority remains subordinate to guard avoidance and flow variety.
  using MoonfallOmniattack::PreferredAngle;
  if(PreferredAngle(74,100,false,false)!=-1 || PreferredAngle(75,100,false,false)!=2 ||
@@ -246,6 +266,20 @@ int main() {
  if(MoonfallOmniattack::EnemyAngle(-1)!=-1 || MoonfallOmniattack::EnemyAngle(4)!=-1
     || MoonfallOmniattack::GuardCostScale(-1)!=1.f
     || MoonfallOmniattack::GuardCostScale(0)<=MoonfallOmniattack::GuardCostScale(1)) return 21;
+ using MoonfallOmniattack::SpellExecutionStyle;
+ using MoonfallOmniattack::SpellExecutionImpactProfile;
+ for(int School=-2;School<=7;++School){
+  const bool Valid=School>=0&&School<=5&&School!=3;
+  const int Style=SpellExecutionStyle(School,false);
+  if(Valid!=(Style>=1&&Style<=5))return 71;
+  if(SpellExecutionStyle(School,true)!=(Valid?5:0))return 72;
+  const auto P=SpellExecutionImpactProfile(School,false);
+  const auto S=SpellExecutionImpactProfile(School,true);
+  if(P.Length!=0.f||P.Thickness!=0.f||P.Secondary!=0.f)return 73;
+  if(Valid){if(!(P.Light>0.f&&P.Light<=1.2f&&S.Light<P.Light&&S.Light>0.f&&P.Radius>0.f&&P.Radius<=1.2f))return 74;}
+  else if(P.Light!=0.f||S.Light!=0.f)return 75;
+ }
+ if(SpellExecutionStyle(0,false)==SpellExecutionStyle(1,false)||SpellExecutionImpactProfile(0,false).R<=SpellExecutionImpactProfile(0,false).B)return 76;
  return 0;
 }
 """
@@ -293,6 +327,9 @@ int main() {
         self.assertEqual(melee.count("OverlapMultiByObjectType("), 1)
         self.assertLess(melee.index("if (Stamina < Cost) return;"),
                         melee.index("OverlapMultiByObjectType("))
+        self.assertIn("CrowdReachable|=MoonfallOmniattack::ReachMask(", melee)
+        self.assertIn("ContextReachMask(ReachableAngles,CrowdReachable)", melee)
+        self.assertIn("if(ReachableAngles==0&&CrowdReachable!=15u)", melee)
         self.assertLess(melee.index("PreferAngle=MoonfallOmniattack::CrowdPreference(Crowd);"),
                         melee.index("MoonfallOmniattack::Next("))
         for token in ("Tier>0.f&&!bWaterSwimming&&!bCounterReady&&PreferAngle<0",

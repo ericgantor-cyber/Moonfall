@@ -98,6 +98,8 @@ public:
  void ApplyAquaticFrost(float Now);
  void ApplyAquaticStorm(float Now);
  float GetMaxHealthAtSpawn() const { return MaxHealthAtSpawn; }
+ // Only valid inside the authoritative periodic damage transaction.
+ int32 GetPeriodicExecutionSchool() const {return bPeriodicDamageHit?PeriodicExecutionSchool:INDEX_NONE;}
  MoonfallSpellBook::FStatusSnapshot GetElementalStatus(float Now) const;
  UPROPERTY(EditAnywhere, Category="Combat") float ChaseSpeed = 180.f;
  // -1: automatic native spawn, 0: standard, 1: aggressive, 2: flanker, 3: cautious.
@@ -274,6 +276,7 @@ private:
  bool bResolvingDamage = false;
  bool bArcaneDispelHit=false;
  bool bPeriodicDamageHit=false;
+ int32 PeriodicExecutionSchool=INDEX_NONE;
  bool bResolvingPosture = false;
  int32 CommittedSwordAngle = -1;
  void RefreshAttackTellMarker(float Now, bool bReduceMotion);
@@ -350,6 +353,9 @@ private:
  FVector DefeatAnimationOrigin = FVector::ZeroVector;
  FRotator DefeatBodyRotation = FRotator::ZeroRotator;
  FVector DefeatBodyLocation = FVector::ZeroVector;
+ float DefeatReleaseAt = -1.f;
+ FRotator DefeatReleaseRotation = FRotator::ZeroRotator;
+ FVector DefeatReleaseLocation = FVector::ZeroVector;
  int32 DefeatAnimationStyle = 1;
  bool bDefeatAnimationShatter = false;
  bool bFinisherRewardClaimed = false;
@@ -440,6 +446,7 @@ public:
  int32 NextDamageHistorySlot = 0;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat") float Health = 80.f;
  UFUNCTION(BlueprintCallable, Category="Combat") void BeginFinisherDefeat(int32 Style);
+ void ReleaseFinisherDefeat();
  bool TryClaimFinisherReward();
  void SetFinisherDefeatWeapon(int32 WeaponStyle);
  UFUNCTION(BlueprintCallable, Category="Combat") void TakeSpellDamage(float Amount);
