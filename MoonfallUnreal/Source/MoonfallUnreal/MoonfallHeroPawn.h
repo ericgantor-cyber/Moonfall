@@ -1341,6 +1341,8 @@ private:
  int32 LastSwingWeaponCode = INDEX_NONE;
  int32 LastSwingWeaponStyle = INDEX_NONE;
  MoonfallCombatInputBuffer::FSingleSwing SwordBuffer;
+ int32 BufferedSwordWeaponCode = INDEX_NONE;
+ int32 BufferedSwordWeaponStyle = INDEX_NONE;
  float NextMeleeAttackAt = 0.f;
  TWeakObjectPtr<AMoonfallEnemy> LastHitComboTarget;
  FMoonfallCompanionPartyRecord CompanionParty;
