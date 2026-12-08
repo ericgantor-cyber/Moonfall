@@ -56,6 +56,15 @@ void AMoonfallDivineCouncil::EndPlay(const EEndPlayReason::Type Reason){
 int32 AMoonfallDivineCouncil::GetRelationship(int32 First,int32 Second) const{
  const int I=PairIndex(static_cast<God>(First),static_cast<God>(Second));return I<0?0:Scores[I];
 }
+FText AMoonfallDivineCouncil::GetPersonalBond(int32 First,int32 Second) const{
+ const int I=PairIndex(static_cast<God>(First),static_cast<God>(Second));
+ if(I<0)return FText::GetEmpty();
+ const auto B=Bonds[I].Stage;
+ // A withdrawn interest cannot be reported as romance while waiting for the next pulse.
+ if(IsRomantic(B)&&(!PairFlag(AdultUnrelatedPairMask,I)||!PairFlag(FirstInterestMask,I)||!PairFlag(SecondInterestMask,I)))
+  return FText::FromString(TEXT("No active courtship"));
+ return FText::FromString(UTF8_TO_TCHAR(BondName(B)));
+}
 void AMoonfallDivineCouncil::AdvanceCouncil(){
  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||IsActorBeingDestroyed())return;
  auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
@@ -66,6 +75,8 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
   const bool bAlive=!HasDefeat(History,static_cast<God>(I+1));
   NPC->SetActorHiddenInGame(!bAlive);NPC->SetActorEnableCollision(bAlive);
  }
+ // Absent gods cannot retain a live personal relationship.
+ for(int I=0;I<6;++I)if(!Available(Pairs[I],History))Bonds[I]={};
  int Index=-1;
  for(int Offset=0;Offset<6;++Offset){
   const int Candidate=(NextIndex+Offset)%6;const auto P=Pairs[Candidate];
@@ -77,8 +88,13 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
  else{
   const Pair P=Pairs[Index];const Topic T=Agenda(Round,Index,History,Hero->GetMoralityAlignment());
   Scores[Index]=UpdateStanding(Scores[Index],T);
+  const Bond Before=Bonds[Index].Stage;
+  Bonds[Index]=AdvanceAffection(Bonds[Index],Scores[Index],T,true,PairFlag(AdultUnrelatedPairMask,Index),PairFlag(FirstInterestMask,Index),PairFlag(SecondInterestMask,Index));
+  const char* PersonalOpening=AffectionOpening(Before,Bonds[Index].Stage);
+  const char* PersonalReply=AffectionReply(Before,Bonds[Index].Stage);
   CurrentStanding=FText::FromString(FString::Printf(TEXT("%s / %s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(Standing(Scores[Index]))));
-  CurrentExchange=FText::FromString(FString::Printf(TEXT("%s: %s\n%s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(Opening(P.A,T)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(Reply(P.B,T))));
+  CurrentExchange=FText::FromString(FString::Printf(TEXT("%s: %s\n%s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(PersonalOpening[0]?PersonalOpening:Opening(P.A,T)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(PersonalReply[0]?PersonalReply:Reply(P.B,T))));
+  CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+GetPersonalBond(static_cast<int>(P.A),static_cast<int>(P.B)).ToString());
   const bool bWrapped=Index<NextIndex||Index==5;NextIndex=(Index+1)%6;if(bWrapped)Round=(Round+1)%12;
  }
  if(IsValid(CouncilText))CouncilText->SetText(FText::FromString(FString(TEXT("DIVINE COUNCIL\n"))+CurrentExchange.ToString()+TEXT("\n")+CurrentStanding.ToString()));
@@ -96,6 +112,6 @@ FText AMoonfallDivineCouncil::TalkToGod(const AMoonfallWorldNPC* Participant,con
  }
  if(Line.IsEmpty())Line=UTF8_TO_TCHAR(Opening(Speaker,Topic::MortalWorld));
  for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom})if(Other!=Speaker&&!HasDefeat(History,Other))
-  Line+=FString::Printf(TEXT("\n%s: %s"),UTF8_TO_TCHAR(Name(Other)),UTF8_TO_TCHAR(Standing(GetRelationship(I+1,static_cast<int>(Other)))));
+  Line+=FString::Printf(TEXT("\n%s: %s | %s"),UTF8_TO_TCHAR(Name(Other)),UTF8_TO_TCHAR(Standing(GetRelationship(I+1,static_cast<int>(Other)))),*GetPersonalBond(I+1,static_cast<int>(Other)).ToString());
  return FText::FromString(Line);
 }
