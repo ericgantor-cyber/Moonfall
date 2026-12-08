@@ -23,6 +23,31 @@ namespace MoonfallRegionalDiscovery {
   }
   return Best;
  }
+ // Display-only delivery planning: exact missing milestones and supplies.
+ struct FDeliveryPlan {
+  int Province=-1;
+  unsigned MissingMilestones=0,MissingSupplies=0;
+  int Steps=0;
+  constexpr bool Ready()const{return Province>=0&&Steps==0;}
+ };
+ constexpr int BitCount(unsigned Bits){
+  int Count=0;while(Bits){Count+=int(Bits&1u);Bits>>=1;}return Count;
+ }
+ constexpr FDeliveryPlan PlanDelivery(unsigned Visited,unsigned Caught,unsigned Harvested,
+      unsigned Delivered,const unsigned (&Missing)[MoonfallNorth::ZoneCount]){
+  FDeliveryPlan Best{};
+  if((Visited|Caught|Harvested|Delivered)&~Mask)return Best;
+  for(int Id=0;Id<MoonfallNorth::ZoneCount;++Id){
+   if((Delivered&(1u<<Id))||(Missing[Id]&~31u))continue;
+   const unsigned Activities=7u&~MilestoneMask(Visited,Caught,Harvested,Id);
+   const unsigned Supplies=Missing[Id]&30u;
+   const int Steps=BitCount(Activities)+BitCount(Supplies);
+   if(Best.Province<0||Steps<Best.Steps||
+      (Steps==Best.Steps&&BitCount(Activities)<BitCount(Best.MissingMilestones)))
+    Best={Id,Activities,Supplies,Steps};
+  }
+  return Best;
+ }
  struct FProgress {
   unsigned Visited=0,Caught=0,Harvested=0;
   static bool Mark(unsigned& Bits,int Id) {
