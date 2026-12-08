@@ -61,6 +61,7 @@ AMoonfallEnemyProjectile::AMoonfallEnemyProjectile()
  ProjectileMovement->bForceSubStepping=true;
  ProjectileMovement->MaxSimulationTimeStep=0.05f;
  ProjectileMovement->MaxSimulationIterations=4;
+ ProjectileMovement->OnProjectileStop.AddDynamic(this,&AMoonfallEnemyProjectile::HandleProjectileStop);
 
  PrimaryActorTick.bCanEverTick=false;
  InitialLifeSpan=3.5f;
@@ -127,8 +128,42 @@ void AMoonfallEnemyProjectile::HandleComponentHit(UPrimitiveComponent* HitCompon
    ResolveHeroImpact(OtherActor);
   if(!IsValid(this)||IsActorBeingDestroyed()||bResolved)return;
  }
+ // Claim resolution before any authored callback; hit and stop can report
+ // the same blocking collision. Player attachments retire silently.
  bResolved=true;
- Destroy();
+ if((!OtherActor||OtherActor!=IntendedHero.Get())&&OtherActor!=SourceEnemy.Get()
+     &&!Hit.ImpactPoint.ContainsNaN()&&!Hit.ImpactNormal.ContainsNaN()
+     &&!Hit.ImpactNormal.IsNearlyZero()&&CanPublishFlightFeedback())
+  OnProjectileBlocked(Hit.ImpactPoint,Hit.ImpactNormal);
+ if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
+}
+
+void AMoonfallEnemyProjectile::HandleProjectileStop(const FHitResult& Hit)
+{
+ if(bResolved||!HasAuthority()||IsActorBeingDestroyed())return;
+ // Movement stops are not a second damage route. Reuse the collision
+ // resolver when the sweep reports a blocking contact.
+ if(Hit.bBlockingHit&&IsValid(Collision)){
+  HandleComponentHit(Collision,Hit.GetActor(),Hit.GetComponent(),FVector::ZeroVector,Hit);
+  return;
+ }
+ bResolved=true;
+ if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
+}
+
+bool AMoonfallEnemyProjectile::CanPublishFlightFeedback() const
+{
+ if(!IsValid(this)||IsActorBeingDestroyed()||!HasAuthority()||!GetWorld()
+     ||GetWorld()->IsPaused()||GetNetMode()==NM_DedicatedServer
+     ||FlightDirection.ContainsNaN()||FlightDirection.IsNearlyZero())return false;
+ const auto* Source=SourceEnemy.Get();
+ const auto* Hero=IntendedHero.Get();
+ return IsValid(Source)&&!Source->IsActorBeingDestroyed()&&Source->GetWorld()==GetWorld()
+     &&FMath::IsFinite(Source->Health)&&Source->Health>0.f&&Source->HasLiveEncounterParent()
+     &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==GetWorld()
+     &&Hero->IsPlayerControlled()&&IntendedController.IsValid()
+     &&Hero->GetController()==IntendedController.Get()&&UGameplayStatics::GetPlayerPawn(this,0)==Hero
+     &&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f;
 }
 
 void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
@@ -199,4 +234,14 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=ImpactWorld.Get())return;
  OnProjectileImpact(ImpactPoint,bParried,false);
  if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
+}
+
+void AMoonfallEnemyProjectile::LifeSpanExpired()
+{
+ if(!bResolved&&HasAuthority()&&!IsActorBeingDestroyed()){
+  bResolved=true;
+  const FVector EndPoint=GetActorLocation();
+  if(!EndPoint.ContainsNaN()&&CanPublishFlightFeedback())OnProjectileExpired(EndPoint);
+ }
+ if(IsValid(this)&&!IsActorBeingDestroyed())Super::LifeSpanExpired();
 }
