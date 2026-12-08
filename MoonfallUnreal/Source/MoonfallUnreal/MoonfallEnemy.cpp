@@ -1,8 +1,10 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallArena.h"
 #include "Engine/Texture2D.h"
 #include "Misc/PackageName.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallDivineAbilities.h"
+#include "MoonfallCouncilPolicy.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -1349,7 +1351,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   if (bBoss && Health > 0.f) {
-   const auto TransformationGod=MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+   const auto TransformationGod=MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),ActorHasTag(FName(TEXT("MoonfallDomEncounter"))));
    const int32 NewPhase = TransformationGod!=MoonfallDivineAbilities::God::None
      ? MoonfallDivineAbilities::ResolveForm(BossPhase,Health,MaxHealthAtSpawn)
      : MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
@@ -1374,7 +1376,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     // after the existing 1.5-second breathing window. The scheduler
     // tests the pre-increment attack sequence when deciding ranged casts.
     // Generic bosses keep their normal fresh-cycle opening.
-    const bool bDivinePhase = MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString())) != MoonfallDivineAbilities::God::None;
+    const bool bDivinePhase = MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),ActorHasTag(FName(TEXT("MoonfallDomEncounter")))) != MoonfallDivineAbilities::God::None;
     const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);
     AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;
     BossSpecialMove = 0;
@@ -1430,6 +1432,13 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   }
   if (Health <= 0.0f) {
+   // Record the actual resolved defeat before optional presentation callbacks.
+   if(IsConfirmedDivineDefeat()){
+    if(auto* Arena=Cast<AMoonfallArena>(GetOwner());IsValid(Arena)&&!Arena->IsActorBeingDestroyed())
+     Arena->NotifyDomDefeated(this);
+    if(auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));IsValid(Hero))
+     Hero->RecordDivineDefeat(this);
+   }
    RefreshDivineWings(false);
    RefreshDivineEmbers(false,true);
    RefreshDivineTrails(false,true);
@@ -2292,7 +2301,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
   const float RoleRecovery = bRangedCombatRole && !bSupportCastCommitted && !bCompanionAttackCommitted && !bBoss && !bElite
     ? MoonfallPackTactics::RangedRecovery(RecoveryCooldown,bCasterCombatRole) : RecoveryCooldown;
-  const float AttackRecoveryAt = Now + RoleRecovery + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
+  const bool bDomRecovery=bBoss&&DivineBossId==FName(TEXT("heaven_hell_ascendant"))
+      &&ActorHasTag(FName(TEXT("MoonfallDomEncounter")))&&!bSanctuaryPractice;
+  const float FormRecovery=bDomRecovery
+      ?MoonfallDivineAbilities::DomRecovery(BossPhase,RoleRecovery,bDivineSignatureActive):RoleRecovery;
+  const float AttackRecoveryAt = Now + FormRecovery + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
   // Resolve the committed support action instead of firing a projectile.
   if(bSupportCastCommitted){
@@ -2450,7 +2463,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // A cast counts once at resolution, even when it misses. Staggers,
    // posture breaks, phase transitions and deaths do not consume an
    // alternate phase-three pattern before the cast actually resolves.
-   MoonfallDivineAbilities::Commit(DivineRotation,BossPhase,CommittedDivineIndex);
+   MoonfallDivineAbilities::CommitForGod(MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),ActorHasTag(FName(TEXT("MoonfallDomEncounter")))),DivineRotation,BossPhase,CommittedDivineIndex);
    CommittedDivineIndex=-1;
    DivineSignatureCastCount = FMath::Min(DivineSignatureCastCount + 1, 100000);
    bDivineSignatureActive = false;
@@ -2757,12 +2770,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // measured spell range. Only the next scheduled signature is eligible:
  // normal blows, other bosses, elites and ordinary mobs remain melee-only.
  // This checks existing state without adding extra AI ticks or nav queries.
- const auto DivineGod=bBoss&&!DivineBossId.IsNone()?MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString())):MoonfallDivineAbilities::God::None;
+ const auto DivineGod=bBoss&&!DivineBossId.IsNone()?MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),ActorHasTag(FName(TEXT("MoonfallDomEncounter")))):MoonfallDivineAbilities::God::None;
  const bool bDivineSignatureDue = bBoss
    && DivineGod!=MoonfallDivineAbilities::God::None
    && AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;
  const int32 PlannedDivineIndex=bDivineSignatureDue
-   ?MoonfallDivineAbilities::Plan(DivineRotation,BossPhase,GetUniqueID(),DivineSignatureCastCount):-1;
+   ?MoonfallDivineAbilities::PlanForGod(DivineGod,DivineRotation,BossPhase,GetUniqueID(),DivineSignatureCastCount):-1;
  const auto PlannedDivineMove=MoonfallDivineAbilities::Select(DivineGod,BossPhase,PlannedDivineIndex);
  const bool bDivineRangedCastCandidate = bDivineSignatureDue
    && WindupEndsAt < 0.f && Now >= NextAttackAt
@@ -3354,6 +3367,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     LastBossAttackPattern=Pattern;
     if(bBossLearnedPattern)LearnedDefense.Consume(Now);
    }
+   // Dom's basic melee gets progressively stronger, but its minimum
+   // warning grows too. Keep all twelve authored signatures unchanged.
+   if(DivineGod==MoonfallDivineAbilities::God::Dom&&!bDivineSignatureActive
+       &&!bRangedCombatRole&&!bSanctuaryPractice&&!bCompanionAttackCommitted){
+    CurrentWindup=MoonfallDivineAbilities::DomMeleeWarning(BossPhase,CurrentWindup);
+    CurrentAttackMultiplier=MoonfallDivineAbilities::DomMeleeDamage(BossPhase,CurrentAttackMultiplier);
+   }
    // Snapshot weakness at commitment; do not change a published attack tell.
    CurrentAttackMultiplier*=MoonfallSpellBook::WeakenScale(ElementDebuffs,Now,bDebuffEligible);
    CommittedSwordAngle = bElite && !bBoss && !bSanctuaryPractice && !bCompanionAttackCommitted
@@ -3420,6 +3440,68 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  }
 }
 
+bool AMoonfallEnemy::IsConfirmedDivineDefeat() const
+{
+ if(!bBoss||!bResolvingDamage||!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()
+    ||!FMath::IsFinite(Health)||Health!=0.f
+    ||ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+    ||ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice"))))return false;
+ return MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),
+    ActorHasTag(FName(TEXT("MoonfallDomEncounter"))))!=MoonfallDivineAbilities::God::None;
+}
+FText AMoonfallEnemy::GetDivinePhaseLoreForHero(const AMoonfallHeroPawn* Hero) const
+{
+ if(!bBoss||!GetWorld()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f||!Hero->IsPlayerControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero
+    ||!FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed())return FText::GetEmpty();
+ using namespace MoonfallDivineAbilities;
+ const auto Speaker=EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),
+    ActorHasTag(FName(TEXT("MoonfallDomEncounter"))));
+ const int History=Hero->GetDivineDefeatHistory();
+ const auto Other=RecalledGod(Speaker,BossPhase);
+ const char* Fallback=PhaseLore(Speaker,BossPhase,History);
+ // Preview, invalid or not-yet-restored campaigns retain ordinary phase lore.
+ if(!Hero->IsCompanionPartyRestoreReady()||GetNetMode()!=NM_Standalone
+    ||GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
+    ||ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))||ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+    ||!KnowsGod(Speaker,Other)||!ValidDefeatHistory(History))
+  return FText::FromString(UTF8_TO_TCHAR(Fallback));
+ const int PairId=MoonfallCouncil::PairIndex(Speaker,Other);
+ if(PairId<0)return FText::FromString(UTF8_TO_TCHAR(Fallback));
+ const int Record=Hero->GetDivineFamilyRecord(PairId);
+ const int Memory=Hero->GetDivineFamilyMemory(PairId);
+ if(!MoonfallCouncil::ValidFamilyRecord(Record)||!MoonfallCouncil::ValidFamilyMemory(Memory))
+  return FText::FromString(UTF8_TO_TCHAR(Fallback));
+ const auto Tone=MoonfallCouncil::CombatTone(Speaker,Other,History,MoonfallCouncil::UnpackFamily(Record),MoonfallCouncil::UnpackMemory(Memory));
+ const char* Line=MoonfallCouncil::CombatFamilyLine(Speaker,Tone);
+ // Defeat and neutral recognition keep their existing fully named lines.
+ if(!Line[0])return FText::FromString(UTF8_TO_TCHAR(Fallback));
+ return FText::FromString(FString::Printf(TEXT("Of %s: %s"),UTF8_TO_TCHAR(MoonfallCouncil::Name(Other)),UTF8_TO_TCHAR(Line)));
+}
+bool AMoonfallEnemy::KnowsDivineGod(FName OtherGodId) const
+{
+ if(!bBoss)return false;
+ using namespace MoonfallDivineAbilities;
+ return KnowsGod(CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString())),
+    CatalogIdentity(TCHAR_TO_UTF8(*OtherGodId.ToString())));
+}
+FText AMoonfallEnemy::GetDivineRecognitionLine(FName OtherGodId) const
+{
+ if(!bBoss)return FText::GetEmpty();
+ using namespace MoonfallDivineAbilities;
+ return FText::FromString(UTF8_TO_TCHAR(RecognitionLine(
+    CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString())),
+    CatalogIdentity(TCHAR_TO_UTF8(*OtherGodId.ToString())))));
+}
+FText AMoonfallEnemy::GetDivinePhaseRecognitionLine() const
+{
+ if(!bBoss)return FText::GetEmpty();
+ using namespace MoonfallDivineAbilities;
+ const auto Speaker=EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),
+    ActorHasTag(FName(TEXT("MoonfallDomEncounter"))));
+ return FText::FromString(UTF8_TO_TCHAR(RecognitionLine(Speaker,RecalledGod(Speaker,BossPhase))));
+}
 TSoftObjectPtr<UTexture2D> AMoonfallEnemy::GetDivinePortrait() const
 {
  if (!bBoss) return {};

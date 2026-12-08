@@ -1,5 +1,7 @@
 #include "MoonfallArena.h"
+#include "MoonfallDivineCouncil.h"
 #include "MoonfallEnemy.h"
+#include "MoonfallDivineAbilities.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallChronicle.h"
@@ -401,6 +403,11 @@ void AMoonfallArena::UpdateCelestialGlobalLighting(double CelestialTime) {
  bCelestialLightApplied=true;
 }
 void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
+ if(GetWorld())GetWorldTimerManager().ClearTimer(DomSpawnRetryTimer);
+ if(auto* Boss=ActiveDom.Get();IsValid(Boss))Boss->OnDestroyed.RemoveDynamic(this,&AMoonfallArena::OnDomDestroyed);
+ ActiveDom.Reset();DomIdentitySign=nullptr;
+ if(auto* Council=DivineCouncil.Get();IsValid(Council)&&!Council->IsActorBeingDestroyed())Council->Destroy();
+ DivineCouncil.Reset();
  if(auto* Light=CelestialDirectionalLight.Get()){
   if(bCelestialLightApplied&&IsValid(Light)&&Light->Mobility==EComponentMobility::Movable)
    Light->SetIntensity(CelestialBaseIntensity);
@@ -543,6 +550,16 @@ void AMoonfallArena::BeginPlay() {
   CreateBlock(FVector(-900,2800,60),FVector(1.3f,1.3f,2.4f));
   CreateBlock(FVector(900,2800,60),FVector(1.3f,1.3f,2.4f));
   CreateSanctuaryAtmosphere();
+  if(bEnableDivineCouncil&&FeaturedDivineBossId.IsNone()&&GetWorld()&&GetNetMode()==NM_Standalone&&HasAuthority()){
+   CreateBlock(FVector(0,4775,-60),FVector(2.6f,4.f,1.f));
+   CreateBlock(FVector(0,5500,-60),FVector(16.f,12.f,1.f));
+   const FVector CouncilLocation=GetActorTransform().TransformPosition(FVector(0,5500,0));
+   if(!CouncilLocation.ContainsNaN()&&CouncilLocation.SizeSquared()<1.0e14){
+    FActorSpawnParameters Params;Params.Owner=this;
+    Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    DivineCouncil=GetWorld()->SpawnActor<AMoonfallDivineCouncil>(AMoonfallDivineCouncil::StaticClass(),CouncilLocation,GetActorRotation(),Params);
+   }
+  }
  } else {
   // Avoid an exit into empty world space when the sanctuary is disabled.
   CreateBlock(FVector(0,1500,200),FVector(30,1,5));
@@ -826,32 +843,74 @@ void AMoonfallArena::BeginPlay() {
  }
  const bool bZEncounter = FeaturedDivineBossId == FName(TEXT("z_void_reaper"));
  const bool bNyraEncounter = FeaturedDivineBossId == FName(TEXT("nyra_eclipse_queen"));
- const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter;
+ const bool bDomEncounter = FeaturedDivineBossId == FName(TEXT("heaven_hell_ascendant"));
+ const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter || bDomEncounter;
  if (bSingleDivineEncounter) {
   // Sparse, fixed arena cover: preserves the open central fighting area.
   // Pillars break sight for ranged spells and offer deliberate positioning.
   // No tick, procedural allocation storm, or destructible prop simulation.
-  const float CoverOffset = bZEncounter ? 850.f : 700.f;
-  const FVector CoverScale = bZEncounter ? FVector(1.8f,1.8f,3.2f) : FVector(1.3f,2.4f,3.2f);
+  const float CoverOffset = bDomEncounter ? 1050.f : (bZEncounter ? 850.f : 700.f);
+  const FVector CoverScale = bDomEncounter ? FVector(1.8f,1.8f,4.2f)
+     : (bZEncounter ? FVector(1.8f,1.8f,3.2f) : FVector(1.3f,2.4f,3.2f));
   CreateBlock(FVector(CoverOffset, CoverOffset, 160.f), CoverScale);
   CreateBlock(FVector(-CoverOffset, CoverOffset, 160.f), CoverScale);
   CreateBlock(FVector(CoverOffset,-CoverOffset, 160.f), CoverScale);
   CreateBlock(FVector(-CoverOffset,-CoverOffset,160.f), CoverScale);
+  if(bDomEncounter){
+   // Connected service annex outside the east combat wall. Its south
+   // walkway overlaps the continuous dungeon road; no teleport required.
+   CreateBlock(FVector(2250.f,0.f,-60.f),FVector(15.f,25.f,1.f));
+   CreateBlock(FVector(2250.f,-1650.f,-20.f),FVector(5.f,9.f,.4f));
+   UTextRenderComponent* AnnexSign=NewObject<UTextRenderComponent>(this,TEXT("DomServiceAnnex"));
+   if(IsValid(AnnexSign)){
+    AnnexSign->SetupAttachment(GetRootComponent());
+    AnnexSign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    AnnexSign->SetGenerateOverlapEvents(false);
+    AnnexSign->SetCanEverAffectNavigation(false);
+    AnnexSign->SetText(FText::FromString(TEXT("CROSSROADS SERVICES\nGATE OF DAMNATION APPROACH")));
+    AnnexSign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+    AnnexSign->SetWorldSize(32.f);
+    AnnexSign->SetTextRenderColor(FColor(180,225,245));
+    AnnexSign->SetRelativeLocation(FVector(2250.f,-1170.f,180.f));
+    AddInstanceComponent(AnnexSign);AnnexSign->RegisterComponent();
+   }
+   // Static text identifies the selected preview without a new HUD or input.
+   UTextRenderComponent* Sign=NewObject<UTextRenderComponent>(this,TEXT("DomArenaIdentity"));
+   if(IsValid(Sign)){
+    Sign->SetupAttachment(GetRootComponent());
+    Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Sign->SetGenerateOverlapEvents(false);
+    Sign->SetCanEverAffectNavigation(false);
+    Sign->SetText(FText::FromString(FString(TEXT("GATE OF DAMNATION\nDOM THE HELL KING\n"))+GetDomEncounterStatus().ToString()));
+    DomIdentitySign=Sign;
+    Sign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+    Sign->SetWorldSize(44.f);
+    Sign->SetTextRenderColor(FColor(255,215,165));
+    Sign->SetRelativeLocation(FVector(0.f,1350.f,310.f));
+    AddInstanceComponent(Sign);
+    Sign->RegisterComponent();
+   }
+  }
  }
  // Fixed showcase NPC in the existing world. No separate gameplay mode.
  // The player or an interaction UI calls TryTalk; the actor never ticks.
  const FVector GuidePosition = bEnableStartingSanctuary
    ? GetActorTransform().TransformPosition(FVector(260.f, 3320.f, 60.f))
-   : GetActorLocation() + FVector(-350.f, 650.f, 60.f);
- if (AMoonfallWorldNPC* Guide = GetWorld()->SpawnActor<AMoonfallWorldNPC>(
-     AMoonfallWorldNPC::StaticClass(), GuidePosition, FRotator::ZeroRotator)) {
+   : bDomEncounter?GetActorTransform().TransformPosition(FVector(2650.f,650.f,60.f))
+     : GetActorLocation() + FVector(-350.f, 650.f, 60.f);
+ const FTransform GuideTransform(bDomEncounter?GetActorRotation():FRotator::ZeroRotator,GuidePosition);
+ if (AMoonfallWorldNPC* Guide = HasAuthority()&&IsValid(GetWorld())&&!GuidePosition.ContainsNaN()
+     ? GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),GuideTransform,this,nullptr,
+          ESpawnActorCollisionHandlingMethod::AlwaysSpawn):nullptr;IsValid(Guide)) {
   Guide->RaceId = 2; // Wood Elf
   Guide->SettlementId = FName(TEXT("Crossroads"));
   Guide->ResidentId = FName(TEXT("CrossroadsGuide"));
   Guide->FactionId = FName(TEXT("Wanderers"));
   Guide->SocialRole = FName(TEXT("Guide"));
   Guide->DisplayName = FText::FromString(TEXT("Wandering Guide"));
-  Guide->Greeting = FText::FromString(TEXT("The Sanctuary is safe. Follow the southern gate to the Crossroads, then the road to all six regions."));
+  Guide->Greeting = FText::FromString(bDomEncounter?TEXT("The Gate of Damnation lies within the arena. Crossroads services are east, accessible from the southern road."):
+      TEXT("The Sanctuary is safe. Follow the southern gate to the Crossroads, then the road to all six regions."));
+  Guide->FinishSpawning(GuideTransform);
  }
  // Two stable, no-Tick sanctuary residents add role-based conversations
  // and use the existing resident contract/bond system without new save fields.
@@ -902,53 +961,27 @@ void AMoonfallArena::BeginPlay() {
   {TEXT("Ashscale"), 11, TEXT("AshenClans"), TEXT("Elder"), FVector(-600.f,1050.f,60.f)}
  };
  for (const FResident& Resident : Residents) {
-  if (AMoonfallWorldNPC* Person = GetWorld()->SpawnActor<AMoonfallWorldNPC>(
-      AMoonfallWorldNPC::StaticClass(), GetActorLocation() + Resident.Offset, FRotator::ZeroRotator)) {
+  if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed())break;
+  FVector Local=Resident.Offset;
+  Local.X=MoonfallDivineAbilities::DuelResidentX(Local.X,bDomEncounter);
+  const FVector Position=bDomEncounter?GetActorTransform().TransformPosition(Local):GetActorLocation()+Local;
+  if(Position.ContainsNaN()||Position.SizeSquared()>=1.0e14)continue;
+  const FTransform ResidentTransform(bDomEncounter?GetActorRotation():FRotator::ZeroRotator,Position);
+  if (AMoonfallWorldNPC* Person = GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(
+      AMoonfallWorldNPC::StaticClass(),ResidentTransform,this,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);IsValid(Person)) {
    Person->DisplayName = FText::FromString(Resident.Name);
    Person->ResidentId = FName(FString(Resident.Name).Replace(TEXT(" "), TEXT("")));
    Person->RaceId = Resident.Race;
    Person->FactionId = FName(Resident.Faction);
    Person->SettlementId = FName(TEXT("Crossroads"));
    Person->SocialRole = FName(Resident.Role);
+   // Registration sees final resident identity and authored home location.
+   Person->FinishSpawning(ResidentTransform);
   }
  }
- const int32 Count = FMath::Clamp(EnemyCount,0,12);
- for (int32 i=0;i<Count;++i) {
-  float Angle = 2.f * PI * i / FMath::Max(1,Count);
-  FVector Position = GetActorLocation() + FVector(450.f*FMath::Cos(Angle),450.f*FMath::Sin(Angle),60.f);
-  // Defer BeginPlay until elite/boss properties are configured.
-  const FTransform SpawnTransform(FRotator::ZeroRotator, Position);
-  AMoonfallEnemy* Enemy = Cast<AMoonfallEnemy>(UGameplayStatics::BeginDeferredActorSpawnFromClass(
-    this, AMoonfallEnemy::StaticClass(), SpawnTransform));
-  if (!Enemy) continue;
-  // Each ordinary combatant has a stable racial origin; boss IDs/art are unaffected.
-  Enemy->RaceId = i % 12;
-  // The selected preset spawns only the corresponding divine boss in
-  // the final slot. NAME_None retains the previous two-god test showcase.
-  // Actual regional encounter placement is deferred to world migration.
-  const bool bNamedGodSlot = bSingleDivineEncounter && i == Count - 1;
-  const bool bLegacyGodSlot = !bSingleDivineEncounter && Count >= 5
-    && (i == Count - 2 || i == Count - 1);
-  if (bNamedGodSlot || bLegacyGodSlot) {
-   const bool bZ = bNamedGodSlot ? bZEncounter : i == Count - 2;
-   Enemy->bElite = true;
-   Enemy->bBoss = true;
-   Enemy->DivineBossId = bZ ? FName(TEXT("z_void_reaper")) : FName(TEXT("nyra_eclipse_queen"));
-   Enemy->DivineBossTitle = bZ ? FText::FromString(TEXT("Z, Void Reaper"))
-                              : FText::FromString(TEXT("Nyra, Eclipse Queen"));
-   Enemy->DivineBossRegion = bZ ? FName(TEXT("ShatteredRuins")) : FName(TEXT("EclipseCitadel"));
-   Enemy->Tags.Add(FName(TEXT("DivineWorldBoss")));
-   Enemy->Health *= bZ ? 4.f : 4.5f;
-   Enemy->AttackCooldown *= 1.15f;
-  } else if (!bSingleDivineEncounter && Count == 4 && i == Count - 1) {
-   // Keep the old four-enemy prototype setup valid.
-   Enemy->bElite = true;
-   Enemy->bBoss = true;
-   Enemy->Health *= 4.f;
-   Enemy->AttackCooldown *= 1.15f;
-  }
-  UGameplayStatics::FinishSpawningActor(Enemy, SpawnTransform);
- }
+ if(!GetWorld()||IsActorBeingDestroyed())return;
+ SpawnArenaRoster();
+ if(!GetWorld()||IsActorBeingDestroyed())return;
 #if WITH_EDITOR
  // Stable, bounded preview route; reject missing or obstructed terrain.
  if(GetWorld()&&GetWorld()->GetNetMode()==NM_Standalone&&HasAuthority()
@@ -985,4 +1018,138 @@ void AMoonfallArena::BeginPlay() {
   }
  }
 #endif
+}
+
+void AMoonfallArena::SpawnArenaRoster(){
+ if(!GetWorld()||IsActorBeingDestroyed())return;
+ const bool bZEncounter = FeaturedDivineBossId == FName(TEXT("z_void_reaper"));
+ const bool bNyraEncounter = FeaturedDivineBossId == FName(TEXT("nyra_eclipse_queen"));
+ const bool bDomEncounter = FeaturedDivineBossId == FName(TEXT("heaven_hell_ascendant"));
+ const bool bSingleDivineEncounter=bZEncounter||bNyraEncounter||bDomEncounter;
+ if(bDomEncounter){
+  if(!MoonfallDivineAbilities::CanAttemptDomSpawn(EnemyCount,HasAuthority(),bDomSpawnCommitted,DomSpawnAttempts)){
+   if(!bDomSpawnCommitted&&HasAuthority()&&EnemyCount<=0)SetDomStatus(MoonfallDivineAbilities::DuelStatus::Disabled);
+   return;
+  }
+  ++DomSpawnAttempts;
+  SetDomStatus(MoonfallDivineAbilities::DuelStatus::AwaitingPlacement);
+ }
+ const int32 Count = MoonfallDivineAbilities::ArenaRosterCount(EnemyCount,bDomEncounter,HasAuthority());
+ for (int32 i=0;i<Count;++i) {
+  if(!GetWorld()||IsActorBeingDestroyed())return;
+  float Angle = 2.f * PI * i / FMath::Max(1,Count);
+  FVector Position = bDomEncounter
+      ? GetActorTransform().TransformPosition(FVector(0.f,0.f,100.f))
+      : GetActorLocation() + FVector(450.f*FMath::Cos(Angle),450.f*FMath::Sin(Angle),60.f);
+  if(bDomEncounter&&Position.ContainsNaN())continue;
+  if(bDomEncounter){
+   // The default player start can occupy the arena center. Probe a fixed,
+   // bounded set of alternatives; never force a boss into an occupied spot.
+   const FVector LocalAlternates[]={FVector(0,550,100),FVector(0,-550,100),
+      FVector(550,0,100),FVector(-550,0,100)};
+   FCollisionQueryParams PlacementQuery(SCENE_QUERY_STAT(MoonfallDomPlacement),false);
+   const auto Clear=[&](const FVector& Candidate){
+    return !Candidate.ContainsNaN()&&Candidate.SizeSquared()<1.0e14&&
+      !GetWorld()->OverlapBlockingTestByChannel(Candidate,FQuat::Identity,ECC_Pawn,
+        FCollisionShape::MakeSphere(85.f),PlacementQuery);
+   };
+   if(!Clear(Position)){
+    bool bFound=false;
+    for(const FVector& Local:LocalAlternates){
+     const FVector Candidate=GetActorTransform().TransformPosition(Local);
+     if(Clear(Candidate)){Position=Candidate;bFound=true;break;}
+    }
+    if(!bFound){UE_LOG(LogTemp,Warning,TEXT("Dom arena: no clear boss placement"));continue;}
+   }
+  }
+  // Defer BeginPlay until elite/boss properties are configured.
+  const FTransform SpawnTransform(FRotator::ZeroRotator, Position);
+  AMoonfallEnemy* Enemy = Cast<AMoonfallEnemy>(UGameplayStatics::BeginDeferredActorSpawnFromClass(
+    this, AMoonfallEnemy::StaticClass(), SpawnTransform,
+    bDomEncounter ? ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding
+                  : ESpawnActorCollisionHandlingMethod::Undefined));
+  if (!Enemy) continue;
+  // Each ordinary combatant has a stable racial origin; boss IDs/art are unaffected.
+  Enemy->RaceId = i % 12;
+  // The selected preset spawns only the corresponding divine boss in
+  // the final slot. NAME_None retains the previous two-god test showcase.
+  // Actual regional encounter placement is deferred to world migration.
+  const bool bNamedGodSlot = bSingleDivineEncounter && i == Count - 1;
+  const bool bLegacyGodSlot = !bSingleDivineEncounter && Count >= 5
+    && (i == Count - 2 || i == Count - 1);
+  if (bNamedGodSlot || bLegacyGodSlot) {
+   const bool bZ = bNamedGodSlot ? bZEncounter : i == Count - 2;
+   Enemy->bElite = true;
+   Enemy->bBoss = true;
+   Enemy->DivineBossId = bZ ? FName(TEXT("z_void_reaper")) : FName(TEXT("nyra_eclipse_queen"));
+   if(bNamedGodSlot&&bDomEncounter){
+    Enemy->DivineBossId=FName(TEXT("heaven_hell_ascendant"));
+    Enemy->Tags.AddUnique(FName(TEXT("MoonfallDomEncounter")));
+   }
+   Enemy->DivineBossTitle = bZ ? FText::FromString(TEXT("Z, Void Reaper"))
+                              : FText::FromString(TEXT("Nyra, Eclipse Queen"));
+   Enemy->DivineBossRegion = bZ ? FName(TEXT("ShatteredRuins")) : FName(TEXT("EclipseCitadel"));
+   if(bNamedGodSlot&&bDomEncounter){
+    Enemy->DivineBossTitle=FText::FromString(TEXT("Dom the Hell King"));
+    Enemy->DivineBossRegion=FName(TEXT("GateOfDamnation"));
+   }
+   Enemy->Tags.Add(FName(TEXT("DivineWorldBoss")));
+   Enemy->Health *= bZ ? 4.f : 4.5f;
+   Enemy->AttackCooldown *= 1.15f;
+  } else if (!bSingleDivineEncounter && Count == 4 && i == Count - 1) {
+   // Keep the old four-enemy prototype setup valid.
+   Enemy->bElite = true;
+   Enemy->bBoss = true;
+   Enemy->Health *= 4.f;
+   Enemy->AttackCooldown *= 1.15f;
+  }
+  // Commit once before BeginPlay callbacks; a later defeat or destruction must never respawn Dom.
+  if(bDomEncounter){
+   bDomSpawnCommitted=true;
+   Enemy->SetOwner(this);
+   ActiveDom=Enemy;
+   Enemy->OnDestroyed.AddUniqueDynamic(this,&AMoonfallArena::OnDomDestroyed);
+   SetDomStatus(MoonfallDivineAbilities::DuelStatus::Active);
+  }
+  UGameplayStatics::FinishSpawningActor(Enemy, SpawnTransform);
+  if(bDomEncounter&&IsValid(this)&&!IsActorBeingDestroyed()&&(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed())){
+   ActiveDom.Reset();
+   SetDomStatus(MoonfallDivineAbilities::DuelAfterRemoval(DomStatus,false));
+  }
+ }
+ if(!bDomEncounter||!GetWorld()||IsActorBeingDestroyed())return;
+ if(MoonfallDivineAbilities::CanAttemptDomSpawn(EnemyCount,HasAuthority(),bDomSpawnCommitted,DomSpawnAttempts))
+  GetWorldTimerManager().SetTimer(DomSpawnRetryTimer,this,&AMoonfallArena::RetryDomSpawn,2.f,false);
+ else if(!bDomSpawnCommitted){
+  SetDomStatus(MoonfallDivineAbilities::DuelStatus::Unavailable);
+  UE_LOG(LogTemp,Warning,TEXT("Dom arena: bounded spawn recovery exhausted"));
+ }
+}
+void AMoonfallArena::RetryDomSpawn(){
+ if(!GetWorld()||IsActorBeingDestroyed())return;
+ if(FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant"))){SetDomStatus(MoonfallDivineAbilities::DuelStatus::Disabled);return;}
+ SpawnArenaRoster();
+}
+
+FText AMoonfallArena::GetDomEncounterStatus() const{
+ return FText::FromString(UTF8_TO_TCHAR(MoonfallDivineAbilities::DuelStatusLabel(DomStatus)));
+}
+void AMoonfallArena::SetDomStatus(MoonfallDivineAbilities::DuelStatus Next){
+ if(DomStatus==Next)return;
+ DomStatus=Next;
+ if(IsValid(DomIdentitySign)){
+  const FText Text=FText::FromString(FString(TEXT("GATE OF DAMNATION\nDOM THE HELL KING\n"))+GetDomEncounterStatus().ToString());
+  DomIdentitySign->SetText(Text);
+ }
+}
+void AMoonfallArena::NotifyDomDefeated(const AMoonfallEnemy* Enemy){
+ if(!HasAuthority()||IsActorBeingDestroyed()||!IsValid(Enemy)||Enemy!=ActiveDom.Get()||Enemy->GetOwner()!=this
+    ||Enemy->GetWorld()!=GetWorld()||!Enemy->ActorHasTag(FName(TEXT("MoonfallDomEncounter")))
+    ||!Enemy->IsConfirmedDivineDefeat())return;
+ SetDomStatus(MoonfallDivineAbilities::DuelAfterRemoval(DomStatus,true));
+}
+void AMoonfallArena::OnDomDestroyed(AActor* DestroyedActor){
+ if(!HasAuthority()||IsActorBeingDestroyed()||!DestroyedActor||DestroyedActor!=ActiveDom.Get(true))return;
+ ActiveDom.Reset();
+ SetDomStatus(MoonfallDivineAbilities::DuelAfterRemoval(DomStatus,false));
 }

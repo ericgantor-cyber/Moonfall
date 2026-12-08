@@ -4900,16 +4900,17 @@ void AMoonfallCombatHUD::DrawHUD()
   const bool bZ = Boss->DivineBossId == FName(TEXT("z_void_reaper"));
   const bool bNyra = Boss->DivineBossId == FName(TEXT("nyra_eclipse_queen"));
   const bool bMorvella = Boss->DivineBossId == FName(TEXT("death_goddess_crimson_reaper"));
-  const bool bDivine = bZ || bNyra || bMorvella;
-  const auto TransformationGod=MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*Boss->DivineBossId.ToString()));
+  const auto TransformationGod=MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*Boss->DivineBossId.ToString()),Boss->ActorHasTag(FName(TEXT("MoonfallDomEncounter"))));
+  const bool bDom=TransformationGod==MoonfallDivineAbilities::God::Dom;
+  const bool bDivine = bZ || bNyra || bMorvella || bDom;
   const int32 PhaseCount=MoonfallDivineAbilities::FormCount(TransformationGod);
   const FString BossTitle = bDivine
     ? (!Boss->DivineBossTitle.IsEmpty() ? Boss->DivineBossTitle.ToString()
-      : FString(bZ ? TEXT("Z, Void Reaper") : bNyra ? TEXT("Nyra, Eclipse Queen") : TEXT("Morvella")))
+      : FString(bZ ? TEXT("Z, Void Reaper") : bNyra ? TEXT("Nyra, Eclipse Queen")  : bDom ? TEXT("Dom the Hell King") : TEXT("Morvella")))
     : bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
       ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS"));
   const FLinearColor DivineInk = bZ ? FLinearColor(0.76f,0.51f,1.f)
-    : bNyra ? FLinearColor(0.40f,0.86f,0.97f) : FLinearColor(0.98f,0.40f,0.49f);
+    : bNyra ? FLinearColor(0.40f,0.86f,0.97f) : bDom ? FLinearColor(0.98f,0.55f,0.24f) : FLinearColor(0.98f,0.40f,0.49f);
   const float AlertScale = FMath::Clamp(Hero->BossWarningScale, 1.f, 2.f);
   HudRect(FLinearColor(0.07f,0.04f,0.10f,0.94f),
     X-6.f,Y-40.f,Width+12.f,120.f);
@@ -5018,6 +5019,15 @@ void AMoonfallCombatHUD::DrawHUD()
     HudRect(CueColor,
       X,Y+73.f,Width*WarningProgress,4.f);
    }
+  }
+  // Recognition is a short dialogue line during an existing transformation
+  // window. Never displace an active attack warning or add another HUD panel.
+  if(bDivine&&HudViewport.Width>=760.f&&FMath::IsFinite(WarningRemaining)
+      &&WarningRemaining<=0.f&&Boss->IsDivinePhaseTransition(WorldTime)){
+   const FText Recognition=Boss->GetDivinePhaseLoreForHero(Hero);
+   if(!Recognition.IsEmpty())
+    HudText(Recognition.ToString(),FLinearColor(0.95f,0.91f,0.84f),
+        X+6.f,Y+55.f,nullptr,0.84f);
   }
   if (bRegionalBoss && HudViewport.Height > 600.f)
    HudText(FString::Printf(TEXT("DUNGEONS CLEARED  %d / 30  |  ZONES  %d / 6"),

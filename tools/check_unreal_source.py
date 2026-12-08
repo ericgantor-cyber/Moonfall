@@ -5330,7 +5330,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_divine_phase_transitions_open_with_readable_signature(self):
         enemy = self.enemy_cpp
         self.assertIn("void OnDivinePhaseEntered(FName BossId, int32 NewPhase, float RecoverySeconds);", self.enemy_h)
-        self.assertIn("const bool bDivinePhase = MoonfallDivineAbilities::Identity(", enemy)
+        self.assertIn("const bool bDivinePhase = MoonfallDivineAbilities::EncounterIdentity(", enemy)
         self.assertIn("!= MoonfallDivineAbilities::God::None;", enemy)
         self.assertIn("const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);", enemy)
         self.assertIn("AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;", enemy)
@@ -5361,7 +5361,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_divine_signatures_can_cast_at_range_without_ranged_melee(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
         self.assertIn("const bool bDivineSignatureDue = bBoss", tick)
-        self.assertIn("const auto DivineGod=bBoss&&!DivineBossId.IsNone()?MoonfallDivineAbilities::Identity(", tick)
+        self.assertIn("const auto DivineGod=bBoss&&!DivineBossId.IsNone()?MoonfallDivineAbilities::EncounterIdentity(", tick)
         self.assertIn("DivineGod!=MoonfallDivineAbilities::God::None", tick)
         self.assertIn("AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;", tick)
         self.assertIn("const bool bDivineRangedCastCandidate = bDivineSignatureDue", tick)
@@ -5381,8 +5381,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(impact.index("DivineSignatureCastCount = FMath::Min("),
                         impact.index("OnDivineAttackResolved("))
         self.assertIn("CommittedDivineIndex=PlannedDivineIndex;", selection)
-        self.assertIn("MoonfallDivineAbilities::Commit(DivineRotation,BossPhase,CommittedDivineIndex);", impact)
-        self.assertIn("MoonfallDivineAbilities::Plan(DivineRotation,BossPhase,GetUniqueID(),DivineSignatureCastCount)", enemy)
+        self.assertIn("MoonfallDivineAbilities::CommitForGod(", impact)
+        self.assertIn("MoonfallDivineAbilities::PlanForGod(DivineGod,DivineRotation,BossPhase,GetUniqueID(),DivineSignatureCastCount)", enemy)
         self.assertNotIn("++DivineSignatureCastCount;", selection)
         interruption = enemy.split("void AMoonfallEnemy::CancelDivineSignature() {", 1)[1].split("void AMoonfallEnemy::ApplyPostureDamage(", 1)[0]
         self.assertNotIn("DivineSignatureCastCount + 1", interruption)
@@ -5412,7 +5412,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bool bDivineSignatureActive = false;", self.enemy_h)
         self.assertIn("FVector DivineSignatureCenter = FVector::ZeroVector;", self.enemy_h)
         self.assertIn("float DivineSignatureRadius = 0.f;", self.enemy_h)
-        self.assertIn("MoonfallDivineAbilities::Identity(", enemy)
+        self.assertIn("MoonfallDivineAbilities::EncounterIdentity(", enemy)
         self.assertIn("AttackSequence%DivineSignatureInterval==0", enemy)
         self.assertIn("DivineSignatureCenter=Move.CasterCentered?GetActorLocation():HeroPosition;", enemy)
         self.assertIn("DivineSignatureRadius=Move.Outer;", enemy)
@@ -5433,19 +5433,52 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FName FeaturedDivineBossId = NAME_None;", header)
         self.assertIn('FeaturedDivineBossId == FName(TEXT("z_void_reaper"))', arena)
         self.assertIn('FeaturedDivineBossId == FName(TEXT("nyra_eclipse_queen"))', arena)
-        self.assertIn("const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter;", arena)
+        self.assertIn("const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter || bDomEncounter;", arena)
+        self.assertIn('FeaturedDivineBossId == FName(TEXT("heaven_hell_ascendant"))', arena)
+        self.assertIn('Enemy->Tags.AddUnique(FName(TEXT("MoonfallDomEncounter")))', arena)
+        self.assertIn("ArenaRosterCount(EnemyCount,bDomEncounter,HasAuthority())", arena)
+        self.assertIn("GetActorTransform().TransformPosition(FVector(0.f,0.f,100.f))", arena)
+        self.assertIn("if(bDomEncounter&&Position.ContainsNaN())continue;", arena)
+        self.assertIn('MoonfallDivineAbilities::EncounterIdentity(', self.enemy_cpp)
+        self.assertIn('ActorHasTag(FName(TEXT("MoonfallDomEncounter")))', self.enemy_cpp)
         self.assertIn("if (bSingleDivineEncounter) {", arena)
-        self.assertIn("const float CoverOffset = bZEncounter ? 850.f : 700.f;", arena)
-        self.assertIn("const FVector CoverScale = bZEncounter ?", arena)
+        self.assertIn("const float CoverOffset = bDomEncounter ? 1050.f : (bZEncounter ? 850.f : 700.f);", arena)
+        self.assertIn("const FVector CoverScale = bDomEncounter ? FVector(1.8f,1.8f,4.2f)", arena)
+        self.assertIn("(bZEncounter ? FVector(1.8f,1.8f,3.2f) : FVector(1.3f,2.4f,3.2f))", arena)
+        self.assertIn("LocalAlternates[]={FVector(0,550,100),FVector(0,-550,100),", arena)
+        self.assertIn("FVector(550,0,100),FVector(-550,0,100)", arena)
+        self.assertIn("OverlapBlockingTestByChannel(Candidate,FQuat::Identity,ECC_Pawn,", arena)
+        self.assertIn("if(!bFound){UE_LOG", arena)
+        self.assertIn("CanAttemptDomSpawn(EnemyCount,HasAuthority(),bDomSpawnCommitted,DomSpawnAttempts)", arena)
+        self.assertIn("ClearTimer(DomSpawnRetryTimer)", arena)
+        self.assertIn("SetTimer(DomSpawnRetryTimer,this,&AMoonfallArena::RetryDomSpawn,2.f,false)", arena)
+        self.assertLess(arena.index("bDomSpawnCommitted=true;"), arena.index("FinishSpawningActor(Enemy, SpawnTransform)"))
+        self.assertLess(arena.index("Enemy->OnDestroyed.AddUniqueDynamic"), arena.index("FinishSpawningActor(Enemy, SpawnTransform)"))
+        self.assertIn("Arena->NotifyDomDefeated(this)", self.enemy_cpp)
+        self.assertIn("!Enemy->IsConfirmedDivineDefeat()", arena)
+        self.assertIn("DuelAfterRemoval(DomStatus,false)", arena)
+        self.assertIn("bDomEncounter ? ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding", arena)
+        self.assertIn('TEXT("DomArenaIdentity")', arena)
+        self.assertIn("Sign->SetCanEverAffectNavigation(false)", arena)
         self.assertIn("const bool bNamedGodSlot = bSingleDivineEncounter && i == Count - 1;", arena)
         self.assertIn("const bool bLegacyGodSlot = !bSingleDivineEncounter && Count >= 5", arena)
         self.assertIn("const bool bZ = bNamedGodSlot ? bZEncounter : i == Count - 2;", arena)
         self.assertIn("else if (!bSingleDivineEncounter && Count == 4", arena)
-        # Sanctuary architecture is separate from the four divine cover blocks.
+        # Four combat pillars are distinct from Dom's two walkable annex blocks.
         divine_cover = arena.split("if (bSingleDivineEncounter) {", 1)[1].split(
-            "// Fixed showcase NPC", 1
+            "if(bDomEncounter){", 1
         )[0]
         self.assertEqual(divine_cover.count("CreateBlock(FVector("), 4)
+        self.assertEqual(divine_cover.count("CoverScale);"), 4)
+        annex = arena.split("// Connected service annex outside the east combat wall.", 1)[1].split(
+            "// Static text identifies", 1
+        )[0]
+        self.assertEqual(annex.count("CreateBlock(FVector("), 2)
+        self.assertIn("CreateBlock(FVector(2250.f,0.f,-60.f),FVector(15.f,25.f,1.f))", annex)
+        self.assertIn("CreateBlock(FVector(2250.f,-1650.f,-20.f),FVector(5.f,9.f,.4f))", annex)
+        self.assertIn("DuelResidentX(Local.X,bDomEncounter)", arena)
+        self.assertLess(arena.index("Person->SocialRole = FName(Resident.Role)"),
+                        arena.index("Person->FinishSpawning(ResidentTransform)"))
         self.assertNotIn("PrimaryActorTick.bCanEverTick = true", arena)
         self.assertLess(arena.index("Enemy->DivineBossId ="), arena.index("FinishSpawningActor(Enemy, SpawnTransform)"))
 

@@ -51,6 +51,9 @@ public:
  bool bReviewingCombatReport=false;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Ambient")
  bool bUsePersonalityRoutines=true;
+ // Explicit author opt-in only for adult citizens with a private bathing space.
+ UPROPERTY(EditDefaultsOnly,Category="Moonfall|NPC|Ambient") bool bAdultPrivateBathRoutine=false;
+ UPROPERTY(EditDefaultsOnly,Category="Moonfall|NPC|Ambient") bool bAuthoredPrivateBathHome=false;
  // Trusted scouts may offer short-range voluntary assistance; no automatic party recruitment.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Ambient")
  bool bAllowLocalScoutGuidance=true;

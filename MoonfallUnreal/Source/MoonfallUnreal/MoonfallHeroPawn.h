@@ -40,6 +40,7 @@ class UNiagaraSystem;
 class UNiagaraComponent;
 class SWidget;
 class UGameViewportClient;
+class AMoonfallDivineCouncil;
 // Runtime-only, explicitly registered visual equipment. Never owns item stats.
 struct FMoonfallEquipmentVisualEntry
 {
@@ -678,6 +679,24 @@ public:
  // Internal kill-path API only: never allow a generic Blueprint event
  // to persist a victory without the real dungeon boss death callback.
  bool MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss);
+ // Read-only history for dialogue; records are added only by verified deaths.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Divine") bool HasDefeatedDivineGod(FName GodId) const;
+ int32 GetDivineDefeatHistory() const {return DivineDefeatHistory;}
+ void RecordDivineDefeat(const AMoonfallEnemy* DefeatedBoss);
+ int32 GetDivineFamilyRecord(int32 Index) const;
+ int32 GetDivineFamilyMemory(int32 Index) const;
+ UFUNCTION(BlueprintPure,Category="Moonfall|Divine") int32 GetDivineTestimonyMask() const {return DivineTestimonyMask;}
+ int32 GetDivineCouncilCursor() const {return DivineCouncilCursor;}
+private:
+ UPROPERTY(Transient) int32 DivineDefeatHistory=0;
+ UPROPERTY(Transient) TArray<int32> DivineFamilyRecords;
+ UPROPERTY(Transient) TArray<int32> DivineFamilyMemories;
+ UPROPERTY(Transient) int32 DivineTestimonyMask=0;
+ UPROPERTY(Transient) int32 DivineCouncilCursor=0;
+ friend class AMoonfallDivineCouncil;
+ bool SetDivineFamilyRecord(const AMoonfallDivineCouncil* Council,int32 Index,int32 Record,int32 Memory,int32 ExpectedCursor,int32 NextCursor);
+ bool RecordDivineTestimony(const AMoonfallDivineCouncil* Council,int32 Speaker);
+public:
  // Permanent WoW-style zone/campaign completion counters (not discovery).
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Boss")
  int32 GetDefeatedDungeonBossCount(int32 Zone) const;

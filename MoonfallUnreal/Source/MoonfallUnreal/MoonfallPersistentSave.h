@@ -67,6 +67,16 @@ public:
  UPROPERTY() int32 SageDiscoveryBits=0;
  // Optional campaign-only historical encounter bits; legacy saves are empty.
  UPROPERTY() int64 SageEncounterBits=0;
+ // Optional tagged historical victories; old saves have no divine defeats.
+ UPROPERTY() int32 DivineDefeatHistory=0;
+ // Six packed family trust/standing records, absent in older saves.
+ UPROPERTY() TArray<int32> DivineFamilyRecords;
+ // Optional six-pair oath, grudge and event history; older saves have none.
+ UPROPERTY() TArray<int32> DivineFamilyMemories;
+ // Optional discovery mask for the four sealed chronicle accounts.
+ UPROPERTY() int32 DivineTestimonyMask=0;
+ // Optional packed next pair, round and acknowledged defeat history.
+ UPROPERTY() int32 DivineCouncilCursor=0;
  // Optional tagged variants; zero restores the original spell school unchanged.
  UPROPERTY() int32 LeftSageTechnique=0;
  UPROPERTY() int32 RightSageTechnique=0;

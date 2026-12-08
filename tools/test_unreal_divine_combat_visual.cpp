@@ -1,9 +1,82 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallCouncilPolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineCombatVisual.h"
 #include <cassert>
 #include <limits>
 int main(){
  using namespace MoonfallDivineAbilities;
  using MoonfallDivineCombatVisual::Sample;
+ // Transformation openings must demonstrate a newly unlocked signature.
+ // A canceled cast does not mutate the bag or consume its opener.
+ for(unsigned Seed=0;Seed<128;++Seed)for(int Previous=0;Previous<4;++Previous)
+ for(int Phase=Previous+1;Phase<=4;++Phase){
+  Rotation R{};
+  if(Previous>0){
+   const int Old=Plan(R,Previous,Seed,0);
+   assert(Commit(R,Previous,Old));
+  }
+  const auto Before=R;
+  const int Opening=Plan(R,Phase,Seed,0);
+  assert(Opening>=PoolCount(Phase-1)&&Opening<PoolCount(Phase));
+  assert(Plan(R,Phase,Seed,0)==Opening);
+  assert(R.Phase==Before.Phase&&R.Remaining==Before.Remaining&&R.Last==Before.Last);
+  unsigned Seen=0;
+  for(int I=0;I<PoolCount(Phase);++I){
+   const int Index=Plan(R,Phase,Seed,I);
+   assert(Index>=0&&Index<PoolCount(Phase)&&!(Seen&(1u<<Index)));
+   Seen|=1u<<Index;
+   assert(Commit(R,Phase,Index));
+  }
+  assert(Seen==(1u<<PoolCount(Phase))-1u);
+  if(Phase>1)assert(Plan(R,Phase,Seed,PoolCount(Phase))!=R.Last);
+ }
+
+ static_assert(Identity("heaven_hell_ascendant")==God::None);
+ static_assert(EncounterIdentity("heaven_hell_ascendant",false)==God::None);
+ static_assert(EncounterIdentity("heaven_hell_ascendant",true)==God::Dom);
+ static_assert(EncounterIdentity("z_void_reaper",false)==God::Z);
+ for(unsigned Seed=0;Seed<128;++Seed){
+  Rotation R{};
+  for(int Phase=1;Phase<=4;++Phase){
+   for(int Cast=0;Cast<12;++Cast){
+    const auto Before=R;
+    const int I=PlanForGod(God::Dom,R,Phase,Seed,Cast);
+    assert(I==Cast%3);
+    assert(Select(God::Dom,Phase,I).Id==DomMoves[(Phase-1)*3+I].Id);
+    assert(PlanForGod(God::Dom,R,Phase,Seed,Cast)==I);
+    assert(R.Phase==Before.Phase&&R.Last==Before.Last&&R.Remaining==Before.Remaining);
+    assert(!CommitForGod(God::Dom,R,Phase,(I+1)%3));
+    assert(CommitForGod(God::Dom,R,Phase,I));
+   }
+  }
+ }
+ // Dom's form tactics never shorten authored signatures or bypass caps.
+ for(int Phase=1;Phase<=4;++Phase){
+  const auto T=DomTactics(Phase);
+  for(int I=0;I<=1000;++I){
+   const float V=I*.01f;
+   const float Damage=DomMeleeDamage(Phase,V);
+   assert(Damage>=0.f&&Damage<=2.3f);
+   assert(std::abs(Damage-std::fmin(2.3f,V*T.MeleeDamage))<.0001f);
+   assert(DomMeleeWarning(Phase,V)>=T.MinMeleeTell);
+   const float Recovery=DomRecovery(Phase,V,false);
+   assert(Recovery>=.65f&&Recovery<=10.f);
+   if(V>=.65f&&V<=10.f)assert(DomRecovery(Phase,V,true)==V);
+  }
+  assert(DomMeleeWarning(Phase,std::numeric_limits<float>::quiet_NaN())==T.MinMeleeTell);
+  assert(DomMeleeDamage(Phase,std::numeric_limits<float>::infinity())==0.f);
+  assert(DomRecovery(Phase,std::numeric_limits<float>::quiet_NaN(),false)==1.f);
+ }
+ assert(DomTactics(4).MeleeDamage>DomTactics(1).MeleeDamage);
+ assert(DomTactics(4).MinMeleeTell>DomTactics(1).MinMeleeTell);
+ assert(DomTactics(4).Recovery<DomTactics(1).Recovery);
+ // Dom's preset creates exactly one authoritative opponent; other
+ // presets retain all original clamped roster counts.
+ for(int Requested=-32;Requested<=32;++Requested)for(bool Authority:{false,true}){
+  assert(ArenaRosterCount(Requested,true,Authority)==(Requested>0&&Authority?1:0));
+  assert(ArenaRosterCount(Requested,false,Authority)==(Requested<=0?0:Requested>12?12:Requested));
+ }
+ assert(ArenaRosterCount(std::numeric_limits<int>::max(),true,true)==1);
+ assert(ArenaRosterCount(std::numeric_limits<int>::min(),true,true)==0);
  int Count=0;
  for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
   for(int I=0;I<(G==God::Dom?12:8);++I){
@@ -174,6 +247,187 @@ int main(){
  Neutral(SampleParticles(God::Z,{},{},0.f,false));
  assert(SampleParticles(God::Dom,{},{},1.f,false).TrailLength>
         SampleParticles(God::Morvella,{},{},1.f,false).TrailLength);
+ for(God Speaker:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  int Seen=0;
+  for(God Other:{God::None,God::Z,God::Nyra,God::Morvella,God::Dom,static_cast<God>(99)}){
+   const bool Known=Other!=God::None&&Other!=static_cast<God>(99)&&Other!=Speaker;
+   assert(KnowsGod(Speaker,Other)==Known);
+   assert(KnowsGod(Other,Speaker)==Known);
+   assert((RecognitionLine(Speaker,Other)[0]!='\0')==Known);
+  }
+  for(int Phase=2;Phase<=4;++Phase){
+   const God Other=RecalledGod(Speaker,Phase);
+   assert(KnowsGod(Speaker,Other));
+   const int Bit=1<<static_cast<int>(Other);
+   assert((Seen&Bit)==0);
+   Seen|=Bit;
+  }
+  assert(RecalledGod(Speaker,1)==God::None);
+  assert(RecalledGod(Speaker,5)==God::None);
+ }
+ assert(RecalledGod(God::None,2)==God::None);
+ assert(RecognitionLine(static_cast<God>(99),God::Z)[0]=='\0');
+ for(int Mask=-1;Mask<=16;++Mask){
+  assert(ValidDefeatHistory(Mask)==(Mask>=0&&Mask<=15));
+  for(God Speaker:{God::None,God::Z,God::Nyra,God::Morvella,God::Dom,static_cast<God>(99)}){
+   const int Bit=GodBit(Speaker);
+   assert(RecordDefeat(RecordDefeat(Mask,Speaker),Speaker)==RecordDefeat(Mask,Speaker));
+   if(ValidDefeatHistory(Mask))assert(RecordDefeat(Mask,Speaker)==(Mask|Bit));
+   else assert(RecordDefeat(Mask,Speaker)==Mask);
+   for(int Phase=0;Phase<=5;++Phase){
+    const auto Other=RecalledGod(Speaker,Phase);
+    const char* Line=PhaseLore(Speaker,Phase,Mask);
+    if(!ValidDefeatHistory(Mask)||!KnowsGod(Speaker,Other))assert(Line[0]=='\0');
+    else if(HasDefeat(Mask,Other))assert(std::string_view(Line)==DefeatReaction(Speaker,Other,Mask));
+    else assert(std::string_view(Line)==RecognitionLine(Speaker,Other));
+   }
+  }
+ }
+ for(int H=0;H<16;++H)for(int I=0;I<6;++I){
+  const auto P=MoonfallCouncil::Pairs[I];
+  assert(MoonfallCouncil::PairIndex(P.A,P.B)==I&&MoonfallCouncil::PairIndex(P.B,P.A)==I);
+  assert(MoonfallCouncil::Available(P,H)==(!HasDefeat(H,P.A)&&!HasDefeat(H,P.B)));
+ }
+ for(int Score=-120;Score<=120;++Score)for(int T=0;T<4;++T){
+  const auto Topic=static_cast<MoonfallCouncil::Topic>(T);const auto V=MoonfallCouncil::UpdateStanding(Score,Topic);
+  assert(V>=-100&&V<=100);
+  for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom})assert(MoonfallCouncil::Opening(G,Topic)[0]&&MoonfallCouncil::Reply(G,Topic)[0]);
+ }
+ for(int A=0;A<=5;++A)for(int B=0;B<=5;++B)
+  assert(IsDivineFamily(static_cast<God>(A),static_cast<God>(B))==(A>=1&&A<=4&&B>=1&&B<=4&&A!=B));
+ for(int Trust=0;Trust<=100;++Trust)for(int Score=-100;Score<=100;++Score){
+  using namespace MoonfallCouncil;
+  const FamilyState State{Score,Trust};
+  const int Record=PackFamily(State);
+  assert(ValidFamilyRecord(Record));
+  const auto Restored=UnpackFamily(Record);
+  assert(Restored.Standing==Score&&Restored.Trust==Trust);
+  assert(BondFor(State,true)==FamilyBond::Mourning);
+  for(int T=0;T<4;++T){
+   const auto Next=AdvanceFamily(State,static_cast<Topic>(T));
+   assert(Next.Trust>=0&&Next.Trust<=100&&Next.Standing>=-100&&Next.Standing<=100);
+  }
+ }
+ assert(!MoonfallCouncil::ValidFamilyRecord(-1)&&!MoonfallCouncil::ValidFamilyRecord(20301));
+ // Family events remain bounded and cannot replace grief or create a
+ // betrayal between relatives without an established trust relationship.
+ for(int Trust=0;Trust<=100;Trust+=5)for(int Score=-100;Score<=100;Score+=5)
+ for(int Round=0;Round<12;++Round)for(int PairId=0;PairId<6;++PairId)
+ for(int T=0;T<4;++T){
+  using namespace MoonfallCouncil;
+  const FamilyState Old{Score,Trust};const auto TopicId=static_cast<Topic>(T);
+  const auto Event=SelectFamilyEvent(Old,TopicId,Round,PairId,false);
+  const auto Next=ResolveFamilyEvent(Old,TopicId,Event);
+  assert(ValidFamilyRecord(PackFamily(Next)));
+  assert(Next.Trust>=0&&Next.Trust<=100&&Next.Standing>=-100&&Next.Standing<=100);
+  assert(SelectFamilyEvent(Old,TopicId,Round,PairId,true)==FamilyEvent::Grief);
+  if(Event==FamilyEvent::Betrayal)assert(Trust>=60&&Score>=15&&TopicId==Topic::Dispute);
+  if(Event==FamilyEvent::Reconciliation)assert(TopicId==Topic::Accord&&Next.Trust>=Trust&&Next.Standing>=Score&&(Next.Trust>Trust||Next.Standing>Score));
+ }
+ for(int G=0;G<=100;++G)for(int B=0;B<=99;++B)for(int R=0;R<=99;R+=11)for(int O=0;O<2;++O){
+  using namespace MoonfallCouncil;
+  const FamilyMemory M{B,R,G,O!=0};
+  const auto Packed=PackMemory(M);const auto Decoded=UnpackMemory(Packed);
+  assert(ValidFamilyMemory(Packed)&&Decoded.Betrayals==B&&Decoded.Repairs==R&&Decoded.Grudge==G&&Decoded.Oath==M.Oath);
+  const auto Broken=RememberEvent(M,FamilyEvent::Betrayal);
+  assert(!Broken.Oath&&Broken.Betrayals==(M.Oath?ClampFamily(B+1,0,99):B));
+  const auto Healed=RememberEvent(M,FamilyEvent::Reconciliation);
+  assert(Healed.Betrayals==B&&Healed.Grudge<=G);
+  assert(RememberedEvent({50,80},M,Topic::Dispute,0,0,false)!=FamilyEvent::Betrayal||M.Oath);
+  assert(RememberedEvent({50,80},M,Topic::Dispute,0,0,true)==FamilyEvent::Grief);
+ }
+ assert(!MoonfallCouncil::ValidFamilyMemory(-1)&&!MoonfallCouncil::ValidFamilyMemory(2020000));
+ // Family memory affects boss phase lore without changing encounter damage.
+ for(int A=1;A<=4;++A)for(int B=1;B<=4;++B)if(A!=B)
+ for(int H=0;H<16;++H)for(int Grudge=0;Grudge<=100;Grudge+=5)
+ for(int Trust=0;Trust<=100;Trust+=20)for(int Score=-100;Score<=100;Score+=20)
+ for(int Oath=0;Oath<2;++Oath)for(int Betrayal=0;Betrayal<2;++Betrayal){
+  using namespace MoonfallCouncil;
+  const auto Speaker=static_cast<God>(A),Other=static_cast<God>(B);
+  const auto Tone=CombatTone(Speaker,Other,H,{Score,Trust},{Betrayal,0,Grudge,Oath!=0});
+  if(HasDefeat(H,Other))assert(Tone==CombatFamilyTone::Mourning);
+  else if(Grudge>=35)assert(Tone==CombatFamilyTone::Grudge);
+  else if(Grudge>0)assert(Tone==CombatFamilyTone::Healing);
+  const char* Line=CombatFamilyLine(Speaker,Tone);
+  if(Tone==CombatFamilyTone::Recognition||Tone==CombatFamilyTone::Mourning)assert(Line[0]=='\0');
+  else assert(Line[0]!='\0');
+ }
+ // Reject invalid enum values before offset arithmetic or matrix indexing.
+ using namespace MoonfallCouncil;
+ static_assert(CombatFamilyLine(God::Z,static_cast<CombatFamilyTone>(-2147483647-1))[0]=='\0');
+ static_assert(CombatFamilyLine(God::Z,static_cast<CombatFamilyTone>(2147483647))[0]=='\0');
+ static_assert(CombatFamilyLine(God::None,CombatFamilyTone::Oath)[0]=='\0');
+ static_assert(CombatTone(God::Z,God::Z,0,{50,80},{1,0,100,true})==CombatFamilyTone::Recognition);
+ static_assert(CombatTone(God::Z,God::Nyra,16,{50,80},{1,0,100,true})==CombatFamilyTone::Recognition);
+ // Third-party politics must be grounded in a living relative's real oath.
+ for(int A=1;A<=4;++A)for(int B=1;B<=4;++B)if(A!=B)
+ for(int C=1;C<=4;++C)for(int H=0;H<16;++H)
+ for(int TA=0;TA<=100;TA+=10)for(int TB=0;TB<=100;TB+=10)
+ for(int OA=0;OA<2;++OA)for(int OB=0;OB<2;++OB){
+  using namespace MoonfallCouncil;
+  const Pair P{static_cast<God>(A),static_cast<God>(B)};
+  const God Third=static_cast<God>(C);
+  const FamilyState SA{30,TA},SB{30,TB};
+  const FamilyMemory MA{0,0,0,OA!=0},MB{0,0,0,OB!=0};
+  const auto V=AssessPoliticalPressure(P,Third,H,SA,MA,SB,MB,Topic::Dispute,FamilyEvent::Ordinary);
+  if(C==A||C==B||!Available(P,H)||HasDefeat(H,Third)||(!OA&&!OB))assert(V.Pressure==PoliticalPressure::None);
+  if(V.Pressure!=PoliticalPressure::None)assert(V.Strength>=25&&V.Third==Third);
+  assert(AssessPoliticalPressure(P,Third,H,SA,MA,SB,MB,Topic::Dispute,FamilyEvent::Grief).Pressure==PoliticalPressure::None);
+  const auto Alliance=AssessPoliticalPressure(P,Third,H,SA,MA,SB,MB,Topic::Accord,FamilyEvent::Ordinary);
+  const bool ExpectedAlliance=C!=A&&C!=B&&Available(P,H)&&!HasDefeat(H,Third)&&OA&&OB&&TA>=50&&TB>=50;
+  assert((Alliance.Pressure==PoliticalPressure::SharedAlliance)==ExpectedAlliance);
+  const auto Split=AssessPoliticalPressure(P,Third,H,SA,MA,{-10,TB},MB,Topic::Dispute,FamilyEvent::Ordinary);
+  if(Split.Pressure==PoliticalPressure::DividedLoyalty)assert(OA&&TA>=50&&TA-TB>=25&&!Split.Reverse);
+  const auto State=ApplyPoliticalPressure({-100,0},V.Pressure);
+  assert(State.Standing>=-100&&State.Trust>=0);
+ }
+ // Discovery is monotonic, idempotent, and excludes defeated witnesses.
+ for(int M=-1;M<=16;++M)for(int H=-1;H<=16;++H)for(int G=0;G<=5;++G){
+  const auto Speaker=static_cast<God>(G);
+  const int Next=HearTestimony(M,Speaker,H);
+  if(!ValidTestimonyMask(M)||!ValidDefeatHistory(H)||!IsKnownGod(Speaker)||HasDefeat(H,Speaker))assert(Next==M);
+  else {assert(Next==(M|GodBit(Speaker)));assert(HearTestimony(Next,Speaker,H)==Next);}
+ }
+ static_assert(TestimonyCount(15)==4&&TestimonyCount(0)==0&&TestimonyCount(16)==0);
+ static_assert(TestimonySummary(7,8)[0]!='\0');
+ static_assert(TestimonySummary(0,15)[0]=='\0');
+ // Exhaustive saved-cursor/availability scheduling, including dead gods.
+ for(int C=0;C<1152;++C){
+  const auto Cursor=UnpackCursor(C);
+  assert(PackCursor(Cursor)==C);
+  for(int H=0;H<16;++H)for(int M=0;M<64;++M){
+   const auto Turn=SelectCouncilTurn(Cursor,M,H);
+   int Expected=-1,Offset=0;
+   for(;Offset<6;++Offset){const int I=(Cursor.Next+Offset)%6;
+    if((M&(1<<I))&&Available(Pairs[I],H)){Expected=I;break;}}
+   assert(Turn.PairId==Expected);
+   if(Expected>=0){
+    const int R=(Cursor.Round+(Cursor.Next+Offset)/6)%12;
+    assert(Turn.Round==R&&Turn.Next.Next==(Expected+1)%6);
+    assert(Turn.Next.Round==(R+(Expected==5?1:0))%12);
+    assert(Turn.Next.Acknowledged==H&&ValidCouncilCursor(PackCursor(Turn.Next)));
+    assert(!HasNewCouncilLoss(Turn.Next,H));
+   }
+  }
+ }
+ static_assert(!ValidCouncilCursor(-1)&&!ValidCouncilCursor(1152));
+ // Dom's twelve resident homes fit the connected service annex.
+ for(float X:{-1100.f,-850.f,-600.f}){
+  assert(DuelResidentX(X,false)==X);
+  assert(DuelResidentX(X,true)>=1900.f&&DuelResidentX(X,true)<=2400.f);
+  assert(DuelResidentX(X,true)-200.f>1500.f);
+ }
+ for(int Requested=-1;Requested<=13;++Requested)for(int Attempts=-1;Attempts<=8;++Attempts)
+ for(bool Authority:{false,true})for(bool Committed:{false,true})
+  assert(CanAttemptDomSpawn(Requested,Authority,Committed,Attempts)==
+   (Requested>0&&Authority&&!Committed&&Attempts>=0&&Attempts<6));
+ for(int I=0;I<5;++I)for(bool Confirmed:{false,true}){
+  const auto S=static_cast<DuelStatus>(I);
+  const auto N=DuelAfterRemoval(S,Confirmed);
+  assert(N==(S==DuelStatus::Active?(Confirmed?DuelStatus::Defeated:DuelStatus::Unavailable):S));
+  assert(DuelAfterRemoval(N,false)==N);
+  assert(DuelStatusLabel(S)[0]!='\0');
+ }
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);

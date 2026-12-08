@@ -11,10 +11,64 @@ inline constexpr God Identity(std::string_view Id) {
  return Id=="z_void_reaper"?God::Z:Id=="nyra_eclipse_queen"?God::Nyra:
   Id=="death_goddess_crimson_reaper"?God::Morvella:God::None;
 }
-// Catalog recognition is additive; live encounter eligibility stays unchanged
-// until Dom's actual four-form scheduler and realm are integrated.
+// Catalog recognition remains separate from explicitly enabled encounters.
 inline constexpr God CatalogIdentity(std::string_view Id){
  return Id=="heaven_hell_ascendant"?God::Dom:Identity(Id);
+}
+// Dom must be explicitly enabled by an authored encounter; the catalog
+// alone never creates a live boss.
+inline constexpr God EncounterIdentity(std::string_view Id,bool DomEnabled){
+ return DomEnabled&&Id=="heaven_hell_ascendant"?God::Dom:Identity(Id);
+}
+// The whole registered pantheon recognizes one another independently of
+// live encounter eligibility. Knowledge never implies allegiance or hostility.
+inline constexpr bool IsKnownGod(God G){return G==God::Z||G==God::Nyra||G==God::Morvella||G==God::Dom;}
+inline constexpr bool KnowsGod(God Speaker,God Other){
+ return IsKnownGod(Speaker)&&IsKnownGod(Other)&&Speaker!=Other;
+}
+inline constexpr God RecalledGod(God Speaker,int Phase){
+ if(!IsKnownGod(Speaker)||Phase<2||Phase>4)return God::None;
+ int Index=Phase-2;
+ for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom})
+  if(KnowsGod(Speaker,Other)&&Index--==0)return Other;
+ return God::None;
+}
+// All registered gods are relatives. Exact family roles are authored separately.
+inline constexpr bool IsDivineFamily(God A,God B){return KnowsGod(A,B);}
+inline constexpr const char* RecognitionLine(God Speaker,God Other){
+ if(!KnowsGod(Speaker,Other))return "";
+ constexpr const char* Lines[4][4]={
+  {"","Nyra is my kin; she knows the void.","Morvella is family; she knows its silence.","Dom knows our family's history."},
+  {"Z is my kin; he knows the eclipse.","","Morvella shares our family's history.","Dom is family; he knows its shadow."},
+  {"Z knows the fate of our family.","Nyra is my kin; I remember her.","","Dom is family; he knows death's name."},
+  {"Z is my kin; he knows my power.","Nyra knows our family's past.","Morvella is family; she knows my name.",""}
+ };
+ return Lines[static_cast<int>(Speaker)-1][static_cast<int>(Other)-1];
+}
+// Stable four-bit history, independent of loot, allegiance and respawns.
+inline constexpr int GodBit(God G){return IsKnownGod(G)?1<<(static_cast<int>(G)-1):0;}
+inline constexpr bool ValidDefeatHistory(int Mask){return Mask>=0&&Mask<=15;}
+inline constexpr int RecordDefeat(int Mask,God G){
+ return ValidDefeatHistory(Mask)?Mask|GodBit(G):Mask;
+}
+inline constexpr bool HasDefeat(int Mask,God G){
+ return ValidDefeatHistory(Mask)&&(Mask&GodBit(G))!=0;
+}
+inline constexpr const char* DefeatReaction(God Speaker,God Other,int Mask){
+ if(!KnowsGod(Speaker,Other)||!HasDefeat(Mask,Other))return "";
+ constexpr const char* Lines[4][4]={
+  {"","Nyra fell. Our family will never be the same.","Morvella fell. I mourn my own kin.","Dom fell. The void remembers our kin."},
+  {"Z fell. Our family carries his shadow.","","Morvella fell. The moon mourns our kin.","Dom fell. Our family has lost his fire."},
+  {"Z fell. Even death grieves for family.","Nyra fell. I will remember my kin.","","Dom fell. His place in our family remains."},
+  {"Z fell. I could not protect my kin.","Nyra fell. Our family mourns her.","Morvella fell. Even death cannot spare our family.",""}
+ };
+ return Lines[static_cast<int>(Speaker)-1][static_cast<int>(Other)-1];
+}
+inline constexpr const char* PhaseLore(God Speaker,int Phase,int History){
+ if(!ValidDefeatHistory(History))return "";
+ const God Other=RecalledGod(Speaker,Phase);
+ const char* Reaction=DefeatReaction(Speaker,Other,History);
+ return Reaction[0]?Reaction:RecognitionLine(Speaker,Other);
 }
 // Four forms only for recognized divine bosses; generic bosses keep their
 // separate three-phase policy. Invalid or lethal hits never trigger a form.
@@ -116,8 +170,15 @@ inline constexpr std::uint32_t Mix(std::uint32_t X) {
  X^=X>>16;X*=0x7feb352du;X^=X>>15;X*=0x846ca68bu;return X^(X>>16);
 }
 inline constexpr int Plan(const Rotation& R,int Phase,std::uint32_t Seed,int Resolved) {
- const unsigned Available=Choices(R,Phase);
+ unsigned Available=Choices(R,Phase);
  if(!Available||Resolved<0)return -1;
+ // The first resolved signature of a new form demonstrates its newly
+ // unlocked ability set. Interruptions leave the same opener eligible.
+ if(R.Phase!=Phase&&Phase>1){
+  const unsigned Previous=(1u<<PoolCount(Phase-1))-1u;
+  const unsigned NewMoves=Available&~Previous;
+  if(NewMoves)Available=NewMoves;
+ }
  unsigned Count=0;
  for(int I=0;I<PoolCount(Phase);++I)if(Available&(1u<<I))++Count;
  unsigned Pick=Mix(Seed^std::uint32_t(Resolved)^std::uint32_t(Phase)*0x9e3779b9u)%Count;
@@ -133,6 +194,65 @@ inline constexpr bool Commit(Rotation& R,int Phase,int Index) {
  R.Remaining&=~(1u<<Index);
  R.Last=Index;
  return true;
+}
+// Dom owns three distinct moves per form, not a cumulative eight-move bag.
+// Only resolved casts advance his authored rotation. Other gods retain
+// the shared shuffle bag and newly unlocked form openers.
+inline constexpr int PlanForGod(God G,const Rotation& R,int Phase,std::uint32_t Seed,int Resolved){
+ if(!PoolCount(G,Phase)||Resolved<0)return -1;
+ if(G!=God::Dom)return Plan(R,Phase,Seed,Resolved);
+ return R.Phase==Phase&&R.Last>=0&&R.Last<3?(R.Last+1)%3:0;
+}
+inline constexpr bool CommitForGod(God G,Rotation& R,int Phase,int Index){
+ if(!PoolCount(G,Phase))return false;
+ if(G!=God::Dom)return Commit(R,Phase,Index);
+ if(Index!=PlanForGod(G,R,Phase,0,0))return false;
+ R={Phase,0u,Index};
+ return true;
+}
+// Dom's original form-specific melee pressure from the realm design.
+// Signatures retain their authored warning/damage and normal recovery.
+struct FDomTactics {float MeleeDamage,Recovery,MinMeleeTell;};
+inline constexpr FDomTactics DomTactics(int Phase){
+ return Phase==1?FDomTactics{1.f,1.f,.38f}:
+        Phase==2?FDomTactics{1.04f,.96f,.40f}:
+        Phase==3?FDomTactics{1.08f,.92f,.42f}:
+        Phase==4?FDomTactics{1.15f,.88f,.45f}:FDomTactics{1.f,1.f,0.f};
+}
+inline float DomMeleeDamage(int Phase,float Damage){
+ if(!std::isfinite(Damage)||Damage<=0.f)return 0.f;
+ return std::fmin(2.3f,Damage*DomTactics(Phase).MeleeDamage);
+}
+inline float DomMeleeWarning(int Phase,float Warning){
+ return std::fmax(std::isfinite(Warning)?Warning:0.f,DomTactics(Phase).MinMeleeTell);
+}
+inline float DomRecovery(int Phase,float Recovery,bool Signature){
+ if(!std::isfinite(Recovery)||Recovery<=0.f)return 1.f;
+ return std::fmax(.65f,std::fmin(10.f,Recovery*(Signature?1.f:DomTactics(Phase).Recovery)));
+}
+// The explicitly selected Dom preview is a solo duel. A disabled roster
+// stays disabled, and clients must not create a duplicate boss.
+// Dom's populated approach remains connected to the dungeon road, but
+// the central combat floor is reserved for the duel.
+inline constexpr float DuelResidentX(float X,bool Dom){return Dom?X+3000.f:X;}
+// Arena-local encounter status is not campaign defeat history. Only a
+// confirmed lethal transaction can publish victory; external destruction cannot.
+enum class DuelStatus { Disabled, AwaitingPlacement, Active, Defeated, Unavailable };
+inline constexpr DuelStatus DuelAfterRemoval(DuelStatus Before,bool Confirmed){
+ return Before==DuelStatus::Active?(Confirmed?DuelStatus::Defeated:DuelStatus::Unavailable):Before;
+}
+inline constexpr const char* DuelStatusLabel(DuelStatus S){
+ return S==DuelStatus::AwaitingPlacement?"AWAITING CHALLENGER":S==DuelStatus::Active?"ENCOUNTER READY":
+ S==DuelStatus::Defeated?"DOM DEFEATED":S==DuelStatus::Unavailable?"ENCOUNTER UNAVAILABLE":"ENCOUNTER DISABLED";
+}
+inline constexpr int MaxDomSpawnAttempts=6;
+inline constexpr bool CanAttemptDomSpawn(int Requested,bool Authority,bool Committed,int Attempts){
+ return Requested>0&&Authority&&!Committed&&Attempts>=0&&Attempts<MaxDomSpawnAttempts;
+}
+inline constexpr int ArenaRosterCount(int Requested,bool Dom,bool Authority){
+ if(Requested<=0)return 0;
+ if(Dom)return Authority?1:0;
+ return Requested>12?12:Requested;
 }
 inline constexpr float CastRange(Move M) {
  return !M.Id?0.f:M.CasterCentered?M.Outer:750.f;

@@ -8,6 +8,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
         if not compiler:self.skipTest("C++17 compiler unavailable")
         code=r'''
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallNpcDecisionPolicy.h"
 #include "MoonfallPackTactics.h"
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallRoadLandmarks.h"
@@ -16,6 +17,13 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ for(int Minute=0;Minute<1440;++Minute)for(unsigned Flags=0;Flags<16;++Flags){
+  const float Hour=Minute/60.f;
+  const bool Expected=Flags==7&&((Minute>=360&&Minute<390)||(Minute>=1200&&Minute<1230));
+  assert(MoonfallNpcPolicy::PrivateBathWindow(Hour,(Flags&1)!=0,(Flags&2)!=0,(Flags&4)!=0,(Flags&8)!=0)==Expected);
+ }
+ assert(!MoonfallNpcPolicy::PrivateBathWindow(std::numeric_limits<float>::quiet_NaN(),true,true,true,false));
+ assert(!MoonfallNpcPolicy::PrivateBathWindow(std::numeric_limits<float>::infinity(),true,true,true,false));
  for(int hp=1;hp<=100;++hp){
   for(int damage=1;damage<=125;++damage){
    assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(float(hp),float(damage),true)==hp);
