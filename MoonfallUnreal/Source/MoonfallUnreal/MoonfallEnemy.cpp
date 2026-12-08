@@ -2290,6 +2290,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  if (WindupEndsAt > 0.f && Now >= WindupEndsAt) {
+  const int32 ResolvedOpenerPhase = BossPhase;
   const int32 ResolvedSwordAngle = CommittedSwordAngle;
   CommittedSwordAngle = -1;
   WindupEndsAt = -1.f;
@@ -2562,14 +2563,34 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     }
    }
   }
+  // Synchronous damage/presentation callbacks can replace the player,
+  // change boss phase, break posture, or invalidate the encounter.
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
+      ||!FMath::IsFinite(Health)||Health<=0.f||!HasLiveEncounterParent())return;
   if (bComboSecondHitPending) {
+   if(!bBoss||!IsValid(Hero)||Hero->IsActorBeingDestroyed()
+       ||Hero->GetWorld()!=GetWorld()||!Hero->IsPlayerControlled()
+       ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||CachedHero.Get()!=Hero
+       ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f||GetWorld()->IsPaused()
+       ||!MoonfallBossPhase::CanContinueCombo(ResolvedOpenerPhase,BossPhase,Now,
+          HitReactionEndsAt,PostureBrokenUntil,WindupEndsAt,BossPhaseMessageUntil)){
+    bComboSecondHitPending = false;
+    bComboSecondHitActive = false;
+    return;
+   }
    // The follow-up has its own tell and can be dodged or interrupted.
+   const FVector FollowUpDifference = Hero->GetActorLocation() - GetActorLocation();
+   if (FollowUpDifference.ContainsNaN()) {
+    bComboSecondHitPending = false;
+    bComboSecondHitActive = false;
+    return;
+   }
    bComboSecondHitPending = false;
    bComboSecondHitActive = true;
    CurrentWindup = BossPhase >= 3 ? 0.5f : 0.7f;
    CurrentAttackMultiplier = 0.9f;
    CurrentAttackRangeMultiplier = 1.15f;
-   LockedAttackDirection = Difference.GetSafeNormal2D();
+   LockedAttackDirection = FollowUpDifference.GetSafeNormal2D();
    WindupEndsAt = Now + CurrentWindup;
    BossWarningEndTime = WindupEndsAt;
    if (bBoss && !DungeonBossFamily.IsNone()
