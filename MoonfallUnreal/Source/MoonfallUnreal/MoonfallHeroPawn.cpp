@@ -735,17 +735,21 @@ void AMoonfallHeroPawn::MarkEquipmentInventoryDirty()
 
 void AMoonfallHeroPawn::GetValidatedEquipmentCodes(TArray<int32>& OutCodes) const
 {
+ RefreshValidatedEquipmentSnapshot();
+ OutCodes=CachedValidatedEquipmentCodes;
+}
+
+void AMoonfallHeroPawn::RefreshValidatedEquipmentSnapshot() const
+{
  const uint64 Fingerprint=GetEquipmentLoadoutFingerprint();
  if(CachedValidatedInventoryRevision==EquipmentInventoryRevision
      &&CachedValidatedBagCount==InventoryItemCodes.Num()
      &&CachedValidatedLoadoutFingerprint==Fingerprint
      &&CachedValidatedEquipmentCodes.Num()==MoonfallEquipmentLayout::FullSlotCount){
-  OutCodes=CachedValidatedEquipmentCodes;
   return;
  }
- OutCodes.Init(0,MoonfallEquipmentLayout::FullSlotCount);
+ CachedValidatedEquipmentCodes.Init(0,MoonfallEquipmentLayout::FullSlotCount);
  if(!MoonfallEquipmentLayout::ValidFullActiveCount(MoonfallEquipmentLayout::ActiveSlotCount)){
-  CachedValidatedEquipmentCodes=OutCodes;
   CachedValidatedInventoryRevision=EquipmentInventoryRevision;
   CachedValidatedLoadoutFingerprint=Fingerprint;
   CachedValidatedBagCount=InventoryItemCodes.Num();
@@ -772,9 +776,8 @@ void AMoonfallHeroPawn::GetValidatedEquipmentCodes(TArray<int32>& OutCodes) cons
   if(!Code||!MoonfallEquipmentLayout::CanWearFullItem(Code,Slot,MoonfallEquipmentLayout::ActiveSlotCount))continue;
   const int32* Required=RequiredCounts.Find(Code);
   const int32* Owned=OwnedCounts.Find(Code);
-  if(Required&&Owned&&*Owned>=*Required)OutCodes[Slot]=Code;
+  if(Required&&Owned&&*Owned>=*Required)CachedValidatedEquipmentCodes[Slot]=Code;
  }
- CachedValidatedEquipmentCodes=OutCodes;
  CachedValidatedInventoryRevision=EquipmentInventoryRevision;
  CachedValidatedLoadoutFingerprint=Fingerprint;
   CachedValidatedBagCount=InventoryItemCodes.Num();
@@ -803,9 +806,8 @@ int32 AMoonfallHeroPawn::GetValidatedEquippedTier(int32 Slot) const
  const int32 Code = GetRawEquipmentSlotCode(Slot);
  if (MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount) {
   // Reuse the copy-aware snapshot rather than scanning the bag per stat.
-  TArray<int32> Codes;
-  GetValidatedEquipmentCodes(Codes);
-  return Codes.IsValidIndex(Slot)?ValidEquippedTier(Codes[Slot],Slot):0;
+  RefreshValidatedEquipmentSnapshot();
+  return CachedValidatedEquipmentCodes.IsValidIndex(Slot)?ValidEquippedTier(CachedValidatedEquipmentCodes[Slot],Slot):0;
  }
  return InventoryItemCodes.Contains(Code) ? ValidEquippedTier(Code, Slot) : 0;
 }
