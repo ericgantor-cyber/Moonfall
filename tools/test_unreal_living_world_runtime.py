@@ -3508,6 +3508,41 @@ int main(){
         self.assertLess(hit.index("ResolveHeroImpact(OtherActor)"),hit.index("bResolved=true;"))
         self.assertLess(hit.index("bResolved=true;"),hit.index("Destroy();"))
 
+    def test_projectile_cover_and_stop_share_one_resolution(self):
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        self.assertIn("OnProjectileStop.AddDynamic(this,&AMoonfallEnemyProjectile::HandleProjectileStop)",projectile)
+        hit=projectile.split("void AMoonfallEnemyProjectile::HandleComponentHit(",1)[1].split(
+            "void AMoonfallEnemyProjectile::HandleProjectileStop(",1)[0]
+        stop=projectile.split("void AMoonfallEnemyProjectile::HandleProjectileStop(",1)[1].split(
+            "bool AMoonfallEnemyProjectile::CanPublishFlightFeedback()",1)[0]
+        event=hit.index("OnProjectileBlocked(")
+        for token in ("bResolved=true;", "OtherActor!=IntendedHero.Get()", "OtherActor!=SourceEnemy.Get()",
+                      "!Hit.ImpactPoint.ContainsNaN()", "!Hit.ImpactNormal.ContainsNaN()",
+                      "!Hit.ImpactNormal.IsNearlyZero()", "CanPublishFlightFeedback()"):
+            self.assertLess(hit.index(token),event)
+        self.assertIn("if(bResolved||!HasAuthority()||IsActorBeingDestroyed())return;",stop)
+        self.assertIn("HandleComponentHit(Collision,Hit.GetActor(),Hit.GetComponent()",stop)
+        self.assertNotIn("ApplyMoonfallDamageFrom(",stop)
+        self.assertNotIn("OnProjectileBlocked(",stop)
+        self.assertEqual(projectile.count("OnProjectileBlocked("),1)
+        self.assertIn("PrimaryActorTick.bCanEverTick=false;",projectile)
+
+    def test_projectile_expiry_is_cosmetic_and_callback_safe(self):
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        feedback=projectile.split("bool AMoonfallEnemyProjectile::CanPublishFlightFeedback()",1)[1].split(
+            "void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[0]
+        for token in ("GetWorld()->IsPaused()", "NM_DedicatedServer", "Source->HasLiveEncounterParent()",
+                      "Source->GetWorld()==GetWorld()", "Hero->GetController()==IntendedController.Get()",
+                      "UGameplayStatics::GetPlayerPawn(this,0)==Hero", "Hero->Health>0.f"):
+            self.assertIn(token,feedback)
+        expiry=projectile.split("void AMoonfallEnemyProjectile::LifeSpanExpired()",1)[1]
+        self.assertLess(expiry.index("bResolved=true;"),expiry.index("OnProjectileExpired("))
+        self.assertIn("!EndPoint.ContainsNaN()&&CanPublishFlightFeedback()",expiry)
+        self.assertIn("if(IsValid(this)&&!IsActorBeingDestroyed())Super::LifeSpanExpired();",expiry)
+        self.assertNotIn("ApplyMoonfallDamageFrom(",expiry)
+        self.assertNotIn("OnProjectileImpact(",expiry)
+        self.assertEqual(projectile.count("OnProjectileExpired("),1)
+
     def test_projectile_impact_revalidates_source_after_callbacks(self):
         projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
         impact=projectile.split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[1]
