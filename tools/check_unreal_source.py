@@ -9510,6 +9510,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         pending = self.hero_cpp.split("const bool bCanDispatchBufferedMelee", 1)[1].split("SwordBuffer.Consume(", 1)[0]
         self.assertIn("BufferedSwordWeaponCode==GetEquipmentSlotCode(0)", pending)
         self.assertIn("BufferedSwordWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset())", pending)
+        self.assertIn("BufferedSwordWeaponInstance=WornRuneInstanceIds[0]", queue)
+        self.assertIn("BufferedSwordWeaponInstance==WornRuneInstanceIds[0]", pending)
+        for guard in ("HasAuthority()", "!GetWorld()->IsPaused()", "!bRespawnInProgress"):
+            self.assertIn(guard, pending)
         self.assertIn("!bResolvingCombatAction", pending)
         dodge = self.hero_cpp.split("void AMoonfallHeroPawn::Dodge()", 1)[1].split("\n}", 1)[0]
         replay = self.hero_cpp.split("const bool bCanDodge = GetWorld()", 1)[1].split("DodgeBuffer.Consume(", 1)[0]

@@ -1404,9 +1404,11 @@ private:
  MoonfallOmniattack::FFlow SwordFlow;
  int32 LastSwingWeaponCode = INDEX_NONE;
  int32 LastSwingWeaponStyle = INDEX_NONE;
+ int64 LastSwingWeaponInstance = 0;
  MoonfallCombatInputBuffer::FSingleSwing SwordBuffer;
  int32 BufferedSwordWeaponCode = INDEX_NONE;
  int32 BufferedSwordWeaponStyle = INDEX_NONE;
+ int64 BufferedSwordWeaponInstance = 0;
  float NextMeleeAttackAt = 0.f;
  TWeakObjectPtr<AMoonfallEnemy> LastHitComboTarget;
  FMoonfallCompanionPartyRecord CompanionParty;
