@@ -4,6 +4,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallMenuScale.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallStrongholdTravel.h"
 #include <cassert>
+#include <limits>
 #include <algorithm>
 #include <initializer_list>
 #include <cstring>
@@ -163,6 +164,26 @@ constexpr bool MoreAcceptedThanTracked() {
 }
 static_assert(MoreAcceptedThanTracked(), "Tracking must never cap accepted quests.");
 int main() {
+ // The same sampled clock controls the display and the actual confirmation.
+ {
+  namespace Travel=MoonfallStrongholdTravel;
+  using Phase=Travel::Confirmation;
+  const double ReadyAt=100.0+Travel::ArmDelay;
+  assert(Travel::Phase(2,2,100.0,ReadyAt)==Phase::Waiting);
+  assert(Travel::Phase(2,2,ReadyAt,ReadyAt)==Phase::Ready);
+  assert(Travel::Phase(2,2,ReadyAt+11.999,ReadyAt)==Phase::Ready);
+  assert(Travel::Phase(2,2,ReadyAt+12.0,ReadyAt)==Phase::Unarmed);
+  assert(Travel::Phase(1,2,ReadyAt,ReadyAt)==Phase::Unarmed);
+  assert(Travel::Phase(2,2,99.0,ReadyAt)==Phase::Unarmed);
+  assert(Travel::Phase(-1,-1,ReadyAt,ReadyAt)==Phase::Unarmed);
+  assert(Travel::Phase(6,6,ReadyAt,ReadyAt)==Phase::Unarmed);
+  assert(Travel::Phase(2,2,ReadyAt,0.0)==Phase::Unarmed);
+  assert(!Travel::CanArm(-1.0));
+  assert(!Travel::CanArm(std::numeric_limits<double>::infinity()));
+  assert(!Travel::CanArm(std::numeric_limits<double>::quiet_NaN()));
+  assert(!Travel::CanArm(std::numeric_limits<double>::max()));
+ }
+
  for (int Active=0; Active<=J::ResidentCount; ++Active) {
   int States[J::ResidentCount]{};
   for (int I=0; I<J::ResidentCount; ++I) States[I]=I<Active?1:2;
