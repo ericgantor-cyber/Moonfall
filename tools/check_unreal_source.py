@@ -4428,6 +4428,23 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("GetWorld()!=RetireWorld.Get()", retire)
         self.assertIn("bReduceMotion&&ActiveExecutionMontage.IsValid()", update)
 
+    def test_execution_queue_admits_only_reachable_playback_slots(self):
+        register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[0]
+        self.assertLess(register.index("DefeatedEnemy->SetFinisherDefeatWeapon(Pending.WeaponStyle);"), register.index("if (IsFinisherPresentationBlocked()"))
+        self.assertIn("float Wait=FMath::Max(0.f,ActiveDuration-(Now-NativeFinisherStartedAt));", register)
+        self.assertIn("CanQueueExecution(Now-Queued.RequestedAt+Wait)", register)
+        self.assertIn("Wait+=MoonfallOmniattack::ExecutionMotion(Queued.Style,Queued.WeaponStyle,Queued.bBoss,bReduceMotion).Duration;", register)
+        self.assertIn("PendingFinishers.Num()<MaxPendingFinishers&&MoonfallOmniattack::CanQueueExecution(Wait)", register)
+        self.assertLess(register.index("FinisherManaRestore"), register.index("CanQueueExecution(Wait)"))
+        self.assertIn("else if(IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Style);", register)
+        policy = (ROOT / "MoonfallOmniattack.h").read_text(encoding="utf-8")
+        self.assertIn("ExecutionReplayWindow=1.55f", policy)
+        self.assertIn("std::isfinite(Wait)&&Wait>=0.f&&Wait<=ExecutionReplayWindow", policy)
+        self.assertIn("return CanQueueExecution(Age)", policy)
+        update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split("AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner", 1)[0]
+        self.assertIn("!FMath::IsFinite(Age)||!FMath::IsFinite(Duration)||Duration<=0.f", update)
+        self.assertIn("Pending.Enemy->GetWorld()!=GetWorld()", update)
+
     def test_execution_impact_clock_is_shared(self):
         start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
