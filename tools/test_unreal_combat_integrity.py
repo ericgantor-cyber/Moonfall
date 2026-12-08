@@ -91,9 +91,11 @@ class CombatIntegrityTests(unittest.TestCase):
             "bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(",1)[0]
         for token in ("IsLocallyControlled()", "NM_DedicatedServer", "FMath::Square(2200.0)",
                       "EnemyImpactAttenuation.Get()", "EnemyImpactConcurrency.Get()",
-                      "MayPlayImpactSound(Now,LastEnemyImpactSoundAt)", "bReduceMotion"):
+                      "MayPlayPrioritizedImpactSound(Now,LastEnemyImpactSoundAt,LastImportantEnemyImpactSoundAt,bImportant)", "bReduceMotion"):
             self.assertIn(token,feedback)
         self.assertLess(feedback.index("LastEnemyImpactSoundAt=Now;"),feedback.index("PlaySoundAtLocation("))
+        self.assertLess(feedback.index("if(bImportant)LastImportantEnemyImpactSoundAt=Now;"),feedback.index("PlaySoundAtLocation("))
+        self.assertIn('const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"));',feedback)
         self.assertIn("TryPlayBoundedSpellFX(Effect->Get(),Point,1.f);",feedback)
         self.assertNotIn("SpawnSystemAtLocation(",feedback)
         publish=self.enemy.split("void AMoonfallEnemy::PublishEnemyContact(",1)[1].split(
