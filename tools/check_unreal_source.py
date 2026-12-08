@@ -9332,5 +9332,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(after.index("RestoredLocation.ContainsNaN()"), after.index("Health = FMath::Max(1.f, MaxHealth);"))
 
 
+    def test_core_tick_validates_lifetime_and_bounds_defeat_timer(self):
+        tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split("\n}", 1)[0]
+        guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;"
+        for callback in ("Super::Tick(DeltaSeconds);", "RefreshEquipmentVisuals();", "UpdateNativeFinisher(DeltaSeconds);"):
+            self.assertIn(callback + "\n", tick)
+            self.assertIn(guard, tick.split(callback, 1)[1].lstrip().split("\n", 1)[0])
+        defeat = tick.split("// Give players unlimited time to select equipment while defeated.", 1)[1]
+        self.assertLess(defeat.index("!FMath::IsFinite(DefeatElapsedSeconds)"), defeat.index("DefeatElapsedSeconds=FMath::Min(3.f"))
+        self.assertLess(defeat.index("DefeatElapsedSeconds=FMath::Min(3.f"), defeat.index("RespawnAtCheckpoint();"))
+        self.assertIn(guard, defeat.split("RespawnAtCheckpoint();", 1)[1].split("UpdateNativeFinisher", 1)[0])
+
+
 if __name__ == "__main__":
     unittest.main()
