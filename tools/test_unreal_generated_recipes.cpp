@@ -9,6 +9,21 @@
 int main(){
  namespace G=MoonfallGeneratedRecipes;
  using namespace MoonfallRuneSockets;
+ // Reserved room slots and records outside the authored ledger cannot grant rank.
+ for(int Pattern=0;Pattern<16;++Pattern){
+  for(int Found=0;Found<=12;++Found){
+   const auto Collected=[=](int Key){
+    if(Key%14==0)return (Pattern&1)!=0;
+    if(Key%14==13)return (Pattern&2)!=0;
+    if(Key>=G::TreasureSlots)return (Pattern&4)!=0;
+    return Key<=Found||(Pattern&8&&Key==418);
+   };
+   const int Expected=std::min(10,1+Found+((Pattern&8)?1:0));
+   assert(G::DiscoveryRankLimit(Collected)==Expected);
+  }
+ }
+ assert(G::DiscoveryRankLimit([](int){return false;})==1);
+ assert(G::DiscoveryRankLimit([](int){return true;})==10);
  for(int Id=0;Id<G::Count;++Id){
   const auto F=G::Decode(Id);
   assert(F.Valid()&&F.Id==Id&&F.Salvage>0);
