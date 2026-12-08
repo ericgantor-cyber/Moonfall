@@ -158,6 +158,25 @@ static_assert(Execution(2,0,true,true,false,true,true,1,100).DamageScale==1.f);
 static_assert(Execution(2,4,true,false,false,true,true,1,100).Style==0);
 static_assert(Execution(2,0,false,false,false,true,true,1,100).Style==0);
 static_assert(Execution(2,0,true,false,false,true,true,0,100).Style==0);
+// A verified dodge is a separate, attacker-bound opening. Never stack it
+// with a parry or posture bonus, and never amplify a boss strike.
+inline constexpr FExecution DodgeExecution(FExecution Base,bool Dodge,bool Boss,bool Elite,
+                                           bool Counter,float Health,float Maximum) noexcept {
+ if(Base.Style==0||!Dodge||Boss||Counter||Base.DamageScale>1.f
+    ||!(Health>0.f)||!(Maximum>0.f)||Health>Maximum
+    ||!(Maximum<=3.402823466e38F))return Base;
+ return {4,Health<=Maximum*(Elite?0.10f:0.22f)?(Elite?1.15f:1.30f):1.f};
+}
+inline bool DodgeExecutionReady(float Now,float Until,bool SameTarget) noexcept {
+ return SameTarget&&std::isfinite(Now)&&std::isfinite(Until)&&Now>=0.f
+     &&Until>=Now&&Until-Now<=1.25f;
+}
+static_assert(DodgeExecution({1,1.f},true,false,false,false,22,100).DamageScale==1.30f);
+static_assert(DodgeExecution({1,1.f},true,false,false,false,23,100).DamageScale==1.f);
+static_assert(DodgeExecution({1,1.f},true,false,true,false,10,100).DamageScale==1.15f);
+static_assert(DodgeExecution({5,1.f},true,true,false,false,1,100).Style==5);
+static_assert(DodgeExecution({2,1.50f},true,false,false,true,1,100).DamageScale==1.50f);
+static_assert(DodgeExecution({0,1.f},true,false,false,false,1,100).Style==0);
 // Five choreography profiles; weapon weight changes cadence, not combat recovery.
 struct FExecutionMotion { float Duration, Reach, Width, Impact, Recoil, Fall; };
 inline constexpr FExecutionMotion ExecutionMotion(int Style,int Weapon,bool Boss,bool Reduced) noexcept {
