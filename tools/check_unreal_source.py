@@ -7035,9 +7035,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                            "if (Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount) return 0;"):
             self.assertIn(expression, item)
         self.assertIn("Slot<MoonfallEquipmentLayout::ActiveSlotCount", score)
-        self.assertIn("GetValidatedEquipmentCodes(Codes)", score)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", score)
         self.assertIn("GetItemPower(Codes[Slot])", score)
-        self.assertIn("GetItemPower(GetEquipmentSlotCode(Slot))", score)
+        self.assertNotIn("GetItemPower(GetEquipmentSlotCode(Slot))", score)
         self.assertNotIn("EquippedWeaponCode", score)
         self.assertNotIn("InventoryItemCodes.Contains(", score)
         self.assertIn("Hero->GetEquipmentPower()", self.hud)
@@ -8323,7 +8323,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(equip.index("MoonfallEquipmentLayout::CanOperateFull("), equip.index("ExtraCode = Code;"))
         refresh = self.hero_cpp.split("void AMoonfallHeroPawn::RefreshEquipmentTier()", 1)[1].split("\n}", 1)[0]
         self.assertIn("Slot<MoonfallEquipmentLayout::ActiveSlotCount", refresh)
-        self.assertIn("FMath::Max(EquipmentTier, GetValidatedEquippedTier(Slot))", refresh)
+        self.assertIn("FMath::Max(EquipmentTier,ValidEquippedTier(Codes[Slot],Slot))", refresh)
 
     def test_hand_loadout_rejects_unsafe_world_and_menu_transitions(self):
         for name in ("ReadyRightHandSpell", "ReadyRightHandWeapon",
@@ -9384,6 +9384,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         sets = self.hero_cpp.split("AMoonfallHeroPawn::GetSetPieceCount(", 1)[1].split("\n}", 1)[0]
         self.assertIn("Trait==Affix&&Rarity>=1", sets)
         self.assertNotIn("GetEquipmentSlotCode(Slot)", sets)
+
+
+    def test_core_equipment_scoring_and_secondary_stats_reuse_snapshots(self):
+        for name in ("RefreshEquipmentTier", "GetEquipmentPower", "GetMasteryBonus"):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("RefreshValidatedEquipmentSnapshot();", body)
+            self.assertIn("const TArray<int32>& Codes=CachedValidatedEquipmentCodes;", body)
+            self.assertNotIn("GetValidatedEquipmentCodes(", body)
+            self.assertNotIn("GetValidatedEquippedTier(", body)
+        for name, trait in (("GetMasteryBonus", 1), ("GetHasteBonus", 3), ("GetVersatilityBonus", 2)):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertEqual(body.count(f"GetSetPieceCount({trait})"), 1)
+            self.assertIn(f"FourPieceSetBps({trait},SetPieces)", body)
 
 
 if __name__ == "__main__":
