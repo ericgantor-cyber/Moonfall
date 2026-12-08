@@ -170,6 +170,18 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
  bool SetRigExpression(FName ExpressionId, float Weight);
 
+ // Optional per-character body style for explicitly authored adult women.
+ // The mesh and every worn costume must share a compatible authored morph.
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Rig|Body Style")
+ bool bAuthoredAdultFemale=false;
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Rig|Body Style")
+ bool bFullerBustCostumeCompatible=false;
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Rig|Body Style", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float FullerBustWeight=.75f;
+ // Applies only the reserved Body.FullerBust alias on the current rig.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Body Style")
+ bool RefreshAdultFemaleBodyStyle();
+
  // Only clears this expression's target. Ambiguous aliases are rejected.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
  bool ClearRigExpression(FName ExpressionId);
