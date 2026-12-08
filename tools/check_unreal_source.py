@@ -4389,6 +4389,27 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bExecutionImpactPlayed=true;", update)
         self.assertIn("bExecutionImpactPlayed=false;", self.hero_cpp)
 
+    def test_execution_physical_weapon_and_callback_lifetime(self):
+        melee = self.hero_cpp.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split("void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertLess(melee.index("const int64 SwingWeaponInstance=WornRuneInstanceIds[0]"), melee.index("InstanceGuard(ContextualFinisherWeaponInstance,SwingWeaponInstance)"))
+        register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[0]
+        self.assertIn("Pending.WeaponCode = bContextual?ContextualFinisherWeaponCode:INDEX_NONE;", register)
+        self.assertIn("Pending.WeaponInstance = bContextual?ContextualFinisherWeaponInstance:0;", register)
+        self.assertLess(register.index("Pending.WeaponInstance!=WornRuneInstanceIds[0]"), register.index("PendingFinishers.Add(Pending)"))
+        start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split("void AMoonfallHeroPawn::PlayExecutionImpactCue(", 1)[0]
+        for guard in ("GetWorld()==PresentationWorld.Get()", "Epoch==ExecutionPresentationEpoch", "Pending.WeaponInstance==WornRuneInstanceIds[0]", "!GetWorld()->IsPaused()"):
+            self.assertIn(guard, start)
+        self.assertLess(start.index("DefeatedEnemy->BeginFinisherDefeat"), start.index("if(!ContextLive())return;"))
+        self.assertLess(start.index("if(!ContextLive())return;"), start.index("NativeFinisherStartedAt="))
+        self.assertIn("NativeFinisherWeaponInstance=Pending.WeaponInstance;", start)
+        self.assertIn("NativeFinisherWeaponInstance==WornRuneInstanceIds[0]", start)
+        self.assertLess(start.index("OnFinisherChain("), start.index("if(ContextLive())"))
+        update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split("AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner", 1)[0]
+        self.assertIn("NativeFinisherWeaponInstance!=WornRuneInstanceIds[0]", update)
+        self.assertIn("Pending.WeaponInstance!=WornRuneInstanceIds[0]", update)
+        self.assertIn("SkippedEpoch!=ExecutionPresentationEpoch", update)
+        self.assertIn("GetWorld()!=SkippedWorld.Get()", update)
+
     def test_execution_impact_clock_is_shared(self):
         start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
