@@ -3013,13 +3013,19 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       && Now >= HitReactionEndsAt && Now >= PostureBrokenUntil
       && (bRangedCombatRole || Distance > AttackRange * 0.45f) && Distance > 1.f) {
    const FVector StrafeSide(-Difference.Y, Difference.X, 0.f);
-   const float StrafeSign = (AttackSequence % 2 == 0) ? -1.f : 1.f;
+   const bool bOrdinaryRanged=bRangedCombatRole&&!bBoss&&!bElite&&!bSanctuaryPractice
+       &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+   const float StrafeSign = bOrdinaryRanged
+       ? MoonfallPackTactics::RangedStrafeSign(GetUniqueID(),AttackSequence)
+       : ((AttackSequence % 2 == 0) ? -1.f : 1.f);
    // Bonus-pack leaders can pressure a flank faster without changing
    // boss movement, ordinary elites, attack timing, or the sweep collision.
    const bool bDungeonPackLeader = bElite
      && ActorHasTag(FName(TEXT("MoonfallDungeonBonus")))
      && ActorHasTag(FName(TEXT("DungeonPackLeader")));
-   const float StrafeSpeed = bRangedCombatRole ? 45.f : (bBoss ? 95.f : (bDungeonPackLeader ? 100.f : 70.f));
+   const float StrafeSpeed = bOrdinaryRanged
+       ? MoonfallPackTactics::RangedStrafeSpeed(bCasterCombatRole,Distance)
+       : (bRangedCombatRole ? 45.f : (bBoss ? 95.f : (bDungeonPackLeader ? 100.f : 70.f)));
    const FVector StrafeStep = StrafeSide.GetSafeNormal() * StrafeSign
      * StrafeSpeed * Personality.Strafe * SafeAIDelta * Chill;
    if (!bSanctuaryPractice && !StrafeStep.IsNearlyZero()) {

@@ -44,6 +44,26 @@ int main(){
   }
  }
  assert(P::RangedRecovery(2.f,false)<2.f&&P::RangedRecovery(2.f,true)>2.f);
+ // Ordinary ranged recovery stays inside its own role's firing band.
+ for(bool Cast:{false,true}){
+  const auto S=P::RangedSpacing(Cast);
+  const float Max=Cast?32.f:60.f;
+  for(int Distance=0;Distance<=1000;++Distance){
+   const float Speed=P::RangedStrafeSpeed(Cast,Distance);
+   assert(Speed>=0.f&&Speed<=Max);
+   if(Distance<=S.Retreat||Distance>=S.Attack)assert(Speed==0.f);
+   else assert(Speed>0.f);
+  }
+  assert(P::RangedStrafeSpeed(Cast,S.Preferred)==Max);
+  assert(P::RangedStrafeSpeed(Cast,std::numeric_limits<double>::infinity())==0.f);
+  assert(P::RangedStrafeSpeed(Cast,std::numeric_limits<double>::quiet_NaN())==0.f);
+ }
+ for(unsigned Id=0;Id<64;++Id)for(int Sequence=0;Sequence<32;++Sequence){
+  const float Sign=P::RangedStrafeSign(Id,Sequence);
+  assert(Sign==1.f||Sign==-1.f);
+  assert(Sign==-P::RangedStrafeSign(Id+1,Sequence));
+  assert(Sign==-P::RangedStrafeSign(Id,Sequence+1));
+ }
  const P::FSupportPriority A{0.4f,100.0,4,true};
  const P::FSupportPriority Corrupt{std::numeric_limits<float>::quiet_NaN(),0.0,1,true};
  assert(P::BetterSupport(A,Corrupt)&&!P::BetterSupport(Corrupt,A));
