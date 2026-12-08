@@ -9399,5 +9399,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn(f"FourPieceSetBps({trait},SetPieces)", body)
 
 
+    def test_core_water_frame_reuses_geometry_and_exact_eye_sample(self):
+        tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split("\n}", 1)[0]
+        water = tick.split("const bool bWasSwimming", 1)[1].split("const float BreathScale", 1)[0]
+        self.assertEqual(water.count("GetComponentsBoundingBox(true)"), 1)
+        self.assertEqual(water.count("GetPawnViewLocation()"), 1)
+        self.assertIn("WaterVolumeBounds.GetExtent()", water)
+        self.assertIn("const FVector& Eye=WaterEyePosition;", water)
+        self.assertIn("Pocket->ContainsEye(Eye)", water)
+        self.assertIn("GetPhysicsVolume()==SampledWaterVolume.Get()", water)
+        self.assertIn("Volume==SampledWaterVolume.Get()", water)
+
+
 if __name__ == "__main__":
     unittest.main()
