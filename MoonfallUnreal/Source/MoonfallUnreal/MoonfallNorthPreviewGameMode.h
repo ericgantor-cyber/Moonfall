@@ -384,9 +384,12 @@ public:
   using namespace MoonfallProfessionProgress;
   const int Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
   if(Track<0||Actions<=0||Actions>MoonfallOceanCrafting::MaxBatchCrafts)return FString();
-  const int Before=GetProfessionRank(Track),After=GetOceanProjectedRank(Recipe,Actions);
-  if(MasteryGain(Before,After)==0)return FString();
-  return FString::Printf(TEXT(" | Mastery: %s"),*GetMasteryRewardLabel(Track,After));
+  const auto F=ForecastActivity(Track,GetProfessionActions(Track),Actions,GetDiscoveredProfessionRecipes());
+  if(!F.Valid)return FString();
+  if(F.Masteries>0)return FString::Printf(TEXT(" | Mastery: %s"),*GetMasteryRewardLabel(Track,F.RankAfter));
+  if(F.NewlyNeedsFolio)return TEXT(" | Rank ready; find folio");
+  if(F.NeedsFolio)return TEXT(" | Actions banked");
+  return FString();
  }
  int32 GetOceanTrainingTarget(int32 Recipe) const {
   using namespace MoonfallOceanCrafting;
@@ -441,13 +444,14 @@ public:
   if(!Gain.Valid||Gain.Actions<=0)return FString();
   const TCHAR* Names[]={TEXT("Fishing"),TEXT("Herbalism"),TEXT("Mining"),TEXT("Cooking"),TEXT("Alchemy"),TEXT("Smithing"),TEXT("Gathering")};
   if(Gain.RankAfter>Gain.RankBefore)return FString::Printf(MoonfallProfessionProgress::MasteryGain(Gain.RankBefore,Gain.RankAfter)>0?TEXT(" | %s mastery rank %d -> %d"):TEXT(" | %s rank %d -> %d"),Names[Track],Gain.RankBefore,Gain.RankAfter);
-  if(Gain.DiscoveryRequired)return FString::Printf(TEXT(" | +%d training; find folio"),Gain.Actions);
-  return FString::Printf(TEXT(" | +%d %s training"),Gain.Actions,Names[Track]);
+  if(Gain.DiscoveryRequired)return FString::Printf(TEXT(" | +%d actions banked; find folio"),Gain.Actions);
+  return FString::Printf(TEXT(" | +%d %s actions"),Gain.Actions,Names[Track]);
  }
  int32 GetOceanProjectedRank(int32 Recipe,int32 Actions) const {
   const int32 Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
   if(Track<0||Actions<0||Actions>MoonfallOceanCrafting::MaxBatchCrafts)return 0;
-  return MoonfallProfessionProgress::Progress(Track,GetProfessionActions(Track)+Actions,GetDiscoveredProfessionRecipes()).Rank;
+  const auto F=MoonfallProfessionProgress::ForecastActivity(Track,GetProfessionActions(Track),Actions,GetDiscoveredProfessionRecipes());
+  return F.Valid?F.RankAfter:0;
  }
  FString GetOceanGatheringAdvice(const MoonfallOceanCrafting::FBatchRequirements& Need,int32 Preferred=-2) const {
   if(!GetWorld())return FString();
