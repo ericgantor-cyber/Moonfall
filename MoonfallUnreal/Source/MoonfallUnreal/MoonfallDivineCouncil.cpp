@@ -96,8 +96,8 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
   if(!Hero->SetDivineFamilyRecord(this,Index,PackFamily(AfterState)))return;
   const FamilyBond After=BondFor(AfterState,false);
   // The actual event must be spoken instead of being hidden by a bond change.
-  const char* EventLine=EventOpening(P.A,Event);
-  const char* EventResponse=EventReply(P.B,Event);
+  const char* EventLine=Event==FamilyEvent::Grief?Opening(P.A,Topic::Remembrance):EventOpening(P.A,Event);
+  const char* EventResponse=Event==FamilyEvent::Grief?Reply(P.B,Topic::Remembrance):EventReply(P.B,Event);
   const char* PersonalOpening=EventLine[0]?EventLine:FamilyOpening(Before,After);
   const char* PersonalReply=EventResponse[0]?EventResponse:FamilyReply(Before,After);
   CurrentStanding=FText::FromString(FString::Printf(TEXT("%s / %s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(Standing(AfterState.Standing))));
