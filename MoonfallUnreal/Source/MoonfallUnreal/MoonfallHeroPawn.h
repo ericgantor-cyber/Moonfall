@@ -920,6 +920,7 @@ public:
  int32 GetJewelcraftingRankProgress() const;
  int32 GetRunecraftingRecipeRankLimit() const;
  bool IsRuneFormulaKnown(int32 Id) const;
+ bool IsRuneFormulaKnownAtRank(int32 Id,int32 LearnedRankLimit) const;
  int32 GetRecoveredRuneFormulaCount() const;
  FString GetRuneFormulaDiscoveryLabel(int32 Id) const;
  MoonfallRuneSockets::ForgeProgress GetRunecraftingProgress() const;
