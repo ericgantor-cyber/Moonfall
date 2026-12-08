@@ -21,6 +21,16 @@ constexpr bool AllowSharedImpactFX(FSpellFXProfile P,int Active,int Ambient,bool
  if(P.MaxActive<2||P.MaxActive>4||Active<0||Ambient<0||Ambient>Active||Active>=P.MaxActive)return false;
  return !bAmbientContact||(Ambient==0&&Active<P.MaxActive-1);
 }
+// Short enemy contact bursts free slots earlier; authored player spells retain
+// their existing two-second ceiling. Invalid designer values use safe defaults.
+inline constexpr float DefaultEnemyImpactLifetime=.9f;
+inline constexpr float DefaultAmbientImpactLifetime=.45f;
+inline constexpr float MaxImpactLifetime=2.f;
+inline float SafeImpactLifetime(float Requested,float Default=MaxImpactLifetime){
+ const float Value=std::isfinite(Requested)&&Requested>0.f?Requested:Default;
+ return !std::isfinite(Value)||Value<=0.f?MaxImpactLifetime
+      :Value<.15f?.15f:Value>MaxImpactLifetime?MaxImpactLifetime:Value;
+}
 inline bool AllowFallbackFX(float Now,float LastAt,FSpellFXProfile P){
  return std::isfinite(Now)&&Now>=0.f&&(!std::isfinite(LastAt)||Now<LastAt||Now-LastAt>=P.FallbackGap);
 }
