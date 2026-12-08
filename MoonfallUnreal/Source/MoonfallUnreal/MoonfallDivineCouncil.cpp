@@ -93,8 +93,17 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
   const FamilyBond Before=BondFor(BeforeState,false);
   const auto BeforeMemory=UnpackMemory(Hero->GetDivineFamilyMemory(Index));
   const FamilyEvent Event=RememberedEvent(BeforeState,BeforeMemory,T,Round,Index,bNewLoss&&History!=0);
-  const auto AfterMemory=RememberEvent(BeforeMemory,Event);
-  const FamilyState AfterState=ResolveFamilyEvent(BeforeState,T,Event);
+  PoliticalContext Pressure;
+  for(God Third:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+   if(!KnowsGod(P.A,Third)||!KnowsGod(P.B,Third)||HasDefeat(History,Third))continue;
+   const int A=PairIndex(P.A,Third),B=PairIndex(P.B,Third);
+   const auto Candidate=AssessPoliticalPressure(P,Third,History,
+    UnpackFamily(Hero->GetDivineFamilyRecord(A)),UnpackMemory(Hero->GetDivineFamilyMemory(A)),
+    UnpackFamily(Hero->GetDivineFamilyRecord(B)),UnpackMemory(Hero->GetDivineFamilyMemory(B)),T,Event);
+   Pressure=StrongerPressure(Pressure,Candidate);
+  }
+  const auto AfterMemory=ApplyPoliticalMemory(RememberEvent(BeforeMemory,Event),Pressure.Pressure);
+  const FamilyState AfterState=ApplyPoliticalPressure(ResolveFamilyEvent(BeforeState,T,Event),Pressure.Pressure);
   if(!Hero->SetDivineFamilyRecord(this,Index,PackFamily(AfterState),PackMemory(AfterMemory)))return;
   const FamilyBond After=BondFor(AfterState,false);
   // The actual event must be spoken instead of being hidden by a bond change.
@@ -105,6 +114,14 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
   CurrentStanding=FText::FromString(FString::Printf(TEXT("%s / %s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(Standing(AfterState.Standing))));
   CurrentExchange=FText::FromString(FString::Printf(TEXT("%s: %s\n%s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(PersonalOpening[0]?PersonalOpening:Opening(P.A,T)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(PersonalReply[0]?PersonalReply:Reply(P.B,T))));
   CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+GetPersonalBond(static_cast<int>(P.A),static_cast<int>(P.B)).ToString());
+  if(Pressure.Pressure!=PoliticalPressure::None){
+   const God First=Pressure.Pressure==PoliticalPressure::SharedAlliance||Pressure.Reverse?P.A:P.B;
+   const God Second=First==P.A?P.B:P.A;
+   CurrentExchange=FText::FromString(FString::Printf(TEXT("%s: %s\n%s: %s\nRegarding %s"),UTF8_TO_TCHAR(Name(First)),
+    UTF8_TO_TCHAR(PressureOpening(Pressure.Pressure)),UTF8_TO_TCHAR(Name(Second)),
+    UTF8_TO_TCHAR(PressureReply(Pressure.Pressure)),UTF8_TO_TCHAR(Name(Pressure.Third))));
+   CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+UTF8_TO_TCHAR(PressureName(Pressure.Pressure)));
+  }
   if(EventName(Event)[0])CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+UTF8_TO_TCHAR(EventName(Event)));
   if(MemorySummary(AfterMemory)[0])CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+UTF8_TO_TCHAR(MemorySummary(AfterMemory)));
   const bool bWrapped=Index<NextIndex||Index==5;NextIndex=(Index+1)%6;if(bWrapped)Round=(Round+1)%12;
