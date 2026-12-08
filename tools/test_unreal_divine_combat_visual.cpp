@@ -246,6 +246,26 @@ int main(){
  Neutral(SampleParticles(God::Z,{},{},0.f,false));
  assert(SampleParticles(God::Dom,{},{},1.f,false).TrailLength>
         SampleParticles(God::Morvella,{},{},1.f,false).TrailLength);
+ for(God Speaker:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  int Seen=0;
+  for(God Other:{God::None,God::Z,God::Nyra,God::Morvella,God::Dom,static_cast<God>(99)}){
+   const bool Known=Other!=God::None&&Other!=static_cast<God>(99)&&Other!=Speaker;
+   assert(KnowsGod(Speaker,Other)==Known);
+   assert(KnowsGod(Other,Speaker)==Known);
+   assert((RecognitionLine(Speaker,Other)[0]!='\0')==Known);
+  }
+  for(int Phase=2;Phase<=4;++Phase){
+   const God Other=RecalledGod(Speaker,Phase);
+   assert(KnowsGod(Speaker,Other));
+   const int Bit=1<<static_cast<int>(Other);
+   assert((Seen&Bit)==0);
+   Seen|=Bit;
+  }
+  assert(RecalledGod(Speaker,1)==God::None);
+  assert(RecalledGod(Speaker,5)==God::None);
+ }
+ assert(RecalledGod(God::None,2)==God::None);
+ assert(RecognitionLine(static_cast<God>(99),God::Z)[0]=='\0');
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
