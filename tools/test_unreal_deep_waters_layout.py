@@ -42,6 +42,20 @@ class DeepWatersLayoutTests(unittest.TestCase):
             self.assertLess(cast.index(guard), cast.index("Fishing.Start("))
         self.assertLess(cast.index("Volume->IsActorBeingDestroyed()"), cast.rindex("Fishing.Start("))
 
+    def test_fishing_query_order_and_live_region_tags(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        eligible = source.split("bool AMoonfallHeroPawn::CanContinueFishing()", 1)[1].split("\n}", 1)[0]
+        for guard in ("!bInventoryOpen", "!bWorldProgressSaveInProgress", "!IsRecentlyInCombatForAmbientAI()"):
+            self.assertLess(eligible.index(guard), eligible.index("GetCurrentLevelName"))
+        scan = source.split("void AMoonfallHeroPawn::RefreshFishingSchools(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(scan.index("Fishing.Stage!=MoonfallFishing::EStage::Idle"), scan.index("CanContinueFishing()"))
+        tags = source.split("int32 ResolveFishingProvince(const APhysicsVolume* Volume) {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("static const TArray<FName> ProvinceTags", tags)
+        self.assertIn("Volume->ActorHasTag(ProvinceTags[I])", tags)
+        self.assertIn("if(Region>=0) return -1;", tags)
+        self.assertIn("ApplyMoonfallDamage(MaxHealth * MoonfallWaterRules::DrowningHealthFraction);\n  if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;", source)
+
     def test_mouse_fishing_interaction(self):
         root = Path(__file__).resolve().parents[1]
         module = root / "MoonfallUnreal/Source/MoonfallUnreal"
