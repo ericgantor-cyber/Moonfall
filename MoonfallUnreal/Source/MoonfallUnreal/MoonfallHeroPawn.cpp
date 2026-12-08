@@ -8085,7 +8085,6 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
  // World scans happen at a throttled interval for automatic collection.
  const FVector HeroPosition = GetActorLocation();
  if (HeroPosition.ContainsNaN()) return;
- const float PickupRangeSq = FMath::Square(250.f);
  // Most pickups fit on the stack; larger groups still grow without a hard cap.
  struct FPickupCandidate {
   TWeakObjectPtr<AMoonfallGroundLoot> Loot;
@@ -8097,9 +8096,10 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
   AMoonfallGroundLoot* Candidate = *It;
   if (!IsValid(Candidate) || Candidate->IsActorBeingDestroyed() || Candidate->GetItemCode() <= 0) continue;
   const FVector LootPosition = Candidate->GetActorLocation();
-  if (LootPosition.ContainsNaN() || FMath::Abs(LootPosition.Z - HeroPosition.Z) > 150.f) continue;
-  const double DistanceSq = FVector::DistSquared2D(LootPosition, HeroPosition);
-  if (!FMath::IsFinite(DistanceSq) || DistanceSq > PickupRangeSq) continue;
+  if(LootPosition.ContainsNaN())continue;
+  const FVector Delta=LootPosition-HeroPosition;
+  double DistanceSq=0.0;
+  if(!MoonfallLootPickup::TryReachDistance(Delta.X,Delta.Y,Delta.Z,DistanceSq))continue;
   const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Candidate->GetItemCode());
   if(!MoonfallEquipmentLayout::CanOperateFull(Candidate->GetItemCode(),MoonfallEquipmentLayout::ActiveSlotCount,
        MoonfallEquipmentLayout::EInventoryOperation::Equip))continue;
