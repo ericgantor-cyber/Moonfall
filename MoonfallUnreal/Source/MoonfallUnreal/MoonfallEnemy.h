@@ -200,6 +200,10 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FName DivineBossId = NAME_None;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FText DivineBossTitle;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FName DivineBossRegion = NAME_None;
+ // All registered gods know one another, even across separate encounters.
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Lore") bool KnowsDivineGod(FName OtherGodId) const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Lore") FText GetDivineRecognitionLine(FName OtherGodId) const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Lore") FText GetDivinePhaseRecognitionLine() const;
  // Approved portrait path for boss UI and encounter Blueprints; never a player selection.
  UFUNCTION(BlueprintPure, Category="Boss|Divine") TSoftObjectPtr<UTexture2D> GetDivinePortrait() const;
  // Read-only committed signature; never predict a move from the current phase.
