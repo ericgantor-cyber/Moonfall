@@ -969,25 +969,19 @@ int32 AMoonfallHeroPawn::GetSetPieceCount(int32 Affix) const
 {
  if(Affix<1||Affix>3)return 0;
  int32 Pieces=0;
- if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount){
-  TArray<int32> Codes;GetValidatedEquipmentCodes(Codes);
-  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
-   int32 Trait=0,Rarity=0,Tier=0;
-   if(DecodeEquippedItem(Codes[Slot],Slot,Trait,Rarity,Tier)&&Trait==Affix&&Rarity>=1)++Pieces;
-  }
-  return Pieces;
- }
+ RefreshValidatedEquipmentSnapshot();
+ const TArray<int32>& Codes=CachedValidatedEquipmentCodes;
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
   int32 Trait=0,Rarity=0,Tier=0;
-  if(DecodeEquippedItem(GetEquipmentSlotCode(Slot),Slot,Trait,Rarity,Tier)&&Trait==Affix&&Rarity>=1)++Pieces;
+  if(DecodeEquippedItem(Codes[Slot],Slot,Trait,Rarity,Tier)&&Trait==Affix&&Rarity>=1)++Pieces;
  }
  return Pieces;
 }
 
 MoonfallAttributes::FPrimary AMoonfallHeroPawn::GetPrimaryAttributes() const
 {
- TArray<int32> Codes;
- GetValidatedEquipmentCodes(Codes);
+ RefreshValidatedEquipmentSnapshot();
+ const TArray<int32>& Codes=CachedValidatedEquipmentCodes;
  const auto Tier=[this,&Codes](int32 Slot){return Codes.IsValidIndex(Slot)?ValidEquippedTier(Codes[Slot],Slot):0;};
  auto Primary=MoonfallAttributes::BuildArmorPrimary(MoonfallAttributes::BuildPrimary(Level,Tier(0),Tier(1),Tier(2)),
    Tier(3),Tier(4),Tier(6));
@@ -1059,7 +1053,8 @@ MoonfallEquipmentLayout::FRingBonuses AMoonfallHeroPawn::GetNativeRingBonuses() 
  if(CachedRingBonusInventoryRevision==EquipmentInventoryRevision
      &&CachedRingBonusBagCount==InventoryItemCodes.Num()
      &&CachedRingBonusLoadoutFingerprint==Fingerprint)return CachedNativeRingBonuses;
- TArray<int32> ValidatedCodes;GetValidatedEquipmentCodes(ValidatedCodes);
+ RefreshValidatedEquipmentSnapshot();
+ const TArray<int32>& ValidatedCodes=CachedValidatedEquipmentCodes;
  MoonfallEquipmentLayout::FFullLoadout Worn{};
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
   Worn[Slot]=ValidatedCodes[Slot];
@@ -1087,7 +1082,8 @@ float AMoonfallHeroPawn::GetRingLuckBonus() const
 float AMoonfallHeroPawn::GetExtraAffixBonus(int32 Trait) const
 {
  if(Trait<1||Trait>3)return 0.f;
- TArray<int32> Codes;GetValidatedEquipmentCodes(Codes);
+ RefreshValidatedEquipmentSnapshot();
+ const TArray<int32>& Codes=CachedValidatedEquipmentCodes;
  int32 RaritySum=0, LegendaryPieces=0;
  for(int32 Slot=MoonfallEquipmentLayout::LegacySlotCount;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
   if(MoonfallEquipmentLayout::IsRingSlot(Slot))continue;
@@ -1111,8 +1107,8 @@ float AMoonfallHeroPawn::GetCriticalChance() const
 void AMoonfallHeroPawn::GetWaterTraversalBonuses(float& OutBreath, float& OutSwim) const
 {
  // One validated snapshot; unequipped, malformed and duplicate unowned items confer no bonus.
- TArray<int32> Codes;
- GetValidatedEquipmentCodes(Codes);
+ RefreshValidatedEquipmentSnapshot();
+ const TArray<int32>& Codes=CachedValidatedEquipmentCodes;
  const auto FocusRarity = [&](int32 Slot) {
   int32 Trait=0, Rarity=0, Tier=0;
   return Codes.IsValidIndex(Slot) && DecodeEquippedItem(Codes[Slot],Slot,Trait,Rarity,Tier)
