@@ -9426,5 +9426,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("TArray<FOverlapResult> Hits;", water)
 
 
+    def test_core_water_preview_lookup_shared_by_discovery_and_current(self):
+        tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split("\n}", 1)[0]
+        water = tick.split("// Resolve the dedicated preview once", 1)[1].split("const float BreathScale", 1)[0]
+        self.assertEqual(water.count('UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")'), 1)
+        self.assertEqual(water.count("GetAuthGameMode<AMoonfallNorthPreviewGameMode>()"), 1)
+        self.assertIn("TWeakObjectPtr<UWorld> WaterPreviewWorld;", water)
+        self.assertIn("IsLocallyControlled() && WaterPreviewMode.IsValid()", water)
+        self.assertIn("WaterPreviewWorld.Get()==GetWorld() && WaterPreviewMode.IsValid()", water)
+        self.assertIn("GetPhysicsVolume()==SampledWaterVolume.Get()", water)
+        self.assertIn("!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()", water)
+
+
 if __name__ == "__main__":
     unittest.main()
