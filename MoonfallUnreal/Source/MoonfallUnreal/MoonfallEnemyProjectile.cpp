@@ -1,6 +1,7 @@
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallHeroPawn.h"
+#include "MoonfallAttackOutcome.h"
 #include "Components/SphereComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/Controller.h"
@@ -218,6 +219,9 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
   if(auto* Source=LiveSource())Source->OnRangedProjectileResolved(false,true);
   if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=ImpactWorld.Get())return;
   OnProjectileImpact(ImpactPoint,false,true);
+  if(IsValid(this)&&!IsActorBeingDestroyed()&&ImpactWorld.IsValid()&&GetWorld()==ImpactWorld.Get()
+      &&GetNetMode()!=NM_DedicatedServer)
+   OnProjectileContactResolved(FName(TEXT("Dodge")),0.f,ImpactPoint);
   if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
   return;
  }
@@ -225,14 +229,21 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  // a contact point that may be inside or beyond the player's body capsule.
  const FVector DamageSource=Hero->GetActorLocation()-FlightDirection*100.f;
  if(DamageSource.ContainsNaN()){Destroy();return;}
- const bool bParried=Hero->ApplyMoonfallDamageFrom(Damage,DamageSource);
+ float ActualDamage=0.f;
+ const bool bParried=Hero->ApplyMoonfallDamageFromMeasured(Damage,DamageSource,ActualDamage);
+ ActualDamage=MoonfallAttackOutcome::FiniteHealthLoss(ActualDamage);
+ const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,false,ActualDamage);
  if(auto* Source=LiveSource()){
   if(bParried)Source->NotifyRangedProjectileCountered(false);
-  else Source->OnEnemyAttack();
+  else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))Source->OnEnemyAttack();
  }
  if(auto* Source=LiveSource())Source->OnRangedProjectileResolved(bParried,false);
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=ImpactWorld.Get())return;
  OnProjectileImpact(ImpactPoint,bParried,false);
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&ImpactWorld.IsValid()&&GetWorld()==ImpactWorld.Get()
+     &&GetNetMode()!=NM_DedicatedServer)
+  OnProjectileContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),
+      Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,ImpactPoint);
  if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
 }
 
