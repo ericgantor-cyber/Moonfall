@@ -717,6 +717,16 @@ static void TestEnemySupportHealing(){
     assert(SupportHeal(std::numeric_limits<float>::quiet_NaN(),100.f,0)==0.f);
     assert(SupportHeal(20.f,std::numeric_limits<float>::infinity(),0)==0.f);
     assert(SupportHeal(10.f,100.f,1)==0.f);
+    const FSupportPriority Critical{0.2f,10000.0,5u,true},Near{0.2f,5000.0,9u,true};
+    assert(BetterSupport(Critical,{}));
+    assert(BetterSupport(Near,Critical)&&!BetterSupport(Critical,Near));
+    assert(BetterSupport({0.2f,5000.0,1u,true},Near));
+    assert(!BetterSupport(Near,Near));
+    assert(BetterSupport({0.1f,100000.0,99u,true},Near));
+    assert(!BetterSupport({0.3f,0.0,0u,true},Near));
+    assert(!BetterSupport({0.1f,302500.0,1u,true},{}));
+    assert(!BetterSupport({std::numeric_limits<float>::quiet_NaN(),1.0,1u,true},{}));
+    assert(!BetterSupport({0.1f,-1.0,1u,true},{}));
     std::printf("Enemy support healing policy: %u scenario checks passed (not native gameplay).\n",Cases);
 }
 // Ward policy: one reception, four seconds, bounded damage absorption.
