@@ -403,6 +403,8 @@ void AMoonfallArena::UpdateCelestialGlobalLighting(double CelestialTime) {
  bCelestialLightApplied=true;
 }
 void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
+ if(auto* Council=DivineCouncil.Get();IsValid(Council)&&!Council->IsActorBeingDestroyed())Council->Destroy();
+ DivineCouncil.Reset();
  if(auto* Light=CelestialDirectionalLight.Get()){
   if(bCelestialLightApplied&&IsValid(Light)&&Light->Mobility==EComponentMobility::Movable)
    Light->SetIntensity(CelestialBaseIntensity);
@@ -552,7 +554,7 @@ void AMoonfallArena::BeginPlay() {
    if(!CouncilLocation.ContainsNaN()&&CouncilLocation.SizeSquared()<1.0e14){
     FActorSpawnParameters Params;Params.Owner=this;
     Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    GetWorld()->SpawnActor<AMoonfallDivineCouncil>(AMoonfallDivineCouncil::StaticClass(),CouncilLocation,GetActorRotation(),Params);
+    DivineCouncil=GetWorld()->SpawnActor<AMoonfallDivineCouncil>(AMoonfallDivineCouncil::StaticClass(),CouncilLocation,GetActorRotation(),Params);
    }
   }
  } else {
