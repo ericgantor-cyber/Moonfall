@@ -7134,8 +7134,14 @@ bool AMoonfallHeroPawn::IsFinisherPresentationBlocked() const
 
 int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill, FVector DefeatedLocation, AMoonfallEnemy* DefeatedEnemy)
 {
- if (Health <= 0.f || !GetWorld()) return 0;
+ if(!IsValid(DefeatedEnemy)||DefeatedEnemy->GetWorld()!=GetWorld()||!HasAuthority()
+     ||!DefeatedEnemy->TryClaimFinisherReward())return 0;
+ if (!FMath::IsFinite(Health)||Health<=0.f||!GetWorld()||IsActorBeingDestroyed()) {
+  DefeatedEnemy->BeginFinisherDefeat(1);
+  return 0;
+ }
  const float Now = GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.f){DefeatedEnemy->BeginFinisherDefeat(1);return 0;}
  // A confirmed finisher is combat, not a safe rest window.
  CombatRecoveryEndsAt = FMath::Max(
        FMath::IsFinite(CombatRecoveryEndsAt) ? CombatRecoveryEndsAt : 0.f,
@@ -7197,6 +7203,8 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
 void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pending)
 {
  if(!GetWorld())return;
+ TGuardValue<bool> CombatActionGuard(bResolvingCombatAction,true);
+ const uint32 Epoch=++ExecutionPresentationEpoch;
  AMoonfallEnemy* DefeatedEnemy=Pending.Enemy.Get();
  if(IsValid(DefeatedEnemy)) DefeatedEnemy->BeginFinisherDefeat(Pending.Style);
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||IsFinisherPresentationBlocked())return;
@@ -7232,21 +7240,26 @@ void AMoonfallHeroPawn::StartFinisherPresentation(const FPendingFinisher& Pendin
    }
    if(!IsValid(Montage)&&FinisherMontages.IsValidIndex(NativeFinisherStyle-1))
     Montage=FinisherMontages[NativeFinisherStyle-1].Get();
-   if(IsValid(Montage)&&Anim->Montage_Play(Montage,1.f)>0.f){
-    if(!IsValid(this)||IsActorBeingDestroyed())return;
+   if(IsValid(Montage)){
     ActiveExecutionMontage=Montage;
-    if(VariantSlot>=0)ExecutionAlternateNext[VariantSlot]=!ExecutionAlternateNext[VariantSlot];
+    const float Played=Anim->Montage_Play(Montage,1.f);
+    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Epoch!=ExecutionPresentationEpoch)return;
+    if(Played<=0.f)ActiveExecutionMontage.Reset();
+    else if(VariantSlot>=0)ExecutionAlternateNext[VariantSlot]=!ExecutionAlternateNext[VariantSlot];
    }
   }
  }
+ if(Epoch!=ExecutionPresentationEpoch||IsFinisherPresentationBlocked())return;
  OnFinisherChain(Pending.ChainStep,Pending.bShatter,Pending.bBoss);
- if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()&&Epoch==ExecutionPresentationEpoch&&!IsFinisherPresentationBlocked())
   OnContextualExecution(NativeFinisherStyle,NativeFinisherWeapon,NativeFinisherTarget,NativeFinisherDuration);
 }
 
 void AMoonfallHeroPawn::CancelExecutionPresentation()
 {
  // Release state before stopping a montage: animation callbacks may run synchronously.
+ TGuardValue<bool> CombatActionGuard(bResolvingCombatAction,true);
+ ++ExecutionPresentationEpoch;
  const TWeakObjectPtr<UAnimMontage> MontageToStop=ActiveExecutionMontage;
  ActiveExecutionMontage.Reset();
  TArray<FPendingFinisher> Skipped=MoveTemp(PendingFinishers);
@@ -7277,10 +7290,14 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
   return;
  }
  if(bBlocked||bReduceMotion){
-  if(UAnimMontage* Montage=ActiveExecutionMontage.Get())
+  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction,true);
+  ++ExecutionPresentationEpoch;
+  const TWeakObjectPtr<UAnimMontage> MontageToStop=ActiveExecutionMontage;
+  ActiveExecutionMontage.Reset();
+  if(UAnimMontage* Montage=MontageToStop.Get())
    if(GetMesh())if(UAnimInstance* Anim=GetMesh()->GetAnimInstance())
     if(Anim->Montage_IsPlaying(Montage))Anim->Montage_Stop(0.08f,Montage);
-  ActiveExecutionMontage.Reset();
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
  }
  if(bBlocked){
   // Move the queue out before callbacks; never replay it on menu close.
@@ -7307,11 +7324,16 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
   }
   StartFinisherPresentation(Pending);
   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||IsFinisherPresentationBlocked())return;
-  Age=0.f;
+  Age=Now-NativeFinisherStartedAt;
+  if(!FMath::IsFinite(Age)||Age<0.f||Age>=NativeFinisherDuration)return;
   Duration=bReduceMotion?0.22f:NativeFinisherDuration;
   break;
  }
  if(!FMath::IsFinite(Age)||Age<0.f||Age>=Duration||bReduceMotion){
+  if(UAnimMontage* Montage=ActiveExecutionMontage.Get()){
+   UAnimInstance* Anim=GetMesh()?GetMesh()->GetAnimInstance():nullptr;
+   if(!Anim||!Anim->Montage_IsPlaying(Montage))ActiveExecutionMontage.Reset();
+  }
   FinisherSlashA->SetHiddenInGame(true);
   FinisherSlashB->SetHiddenInGame(true);
   FinisherFlash->SetVisibility(false);
