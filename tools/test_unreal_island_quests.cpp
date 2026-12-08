@@ -2618,6 +2618,27 @@ int main() {
     assert(!Cast.Advance(59,true) && Cast.Stage==EStage::Idle);
     assert(Cast.Start(70,2));
     assert(!Cast.Advance(std::numeric_limits<double>::max(),true) && Cast.Stage==EStage::Idle);
+    // A late tick may preserve the full accessible window, but not resurrect a stale cast.
+    for(int Catches=0;Catches<=27;++Catches){
+        const double Window=BiteSeconds(Catches);
+        FSession TimingCast{};
+        assert(TimingCast.Start(100,2,Catches));
+        assert(!TimingCast.Advance(102.25,true)&&TimingCast.Stage==EStage::Bite);
+        assert(TimingCast.Deadline==102.25+Window);
+        assert(!TimingCast.Hook(TimingCast.Deadline)&&TimingCast.Stage==EStage::Idle);
+        assert(TimingCast.Start(200,2,Catches));
+        assert(!TimingCast.Hook(202+Window)&&TimingCast.Stage==EStage::Idle);
+        assert(TimingCast.Start(300,2,Catches));
+        assert(!TimingCast.Advance(302+Window,true)&&TimingCast.Stage==EStage::Idle);
+        assert(TimingCast.Start(400,2,Catches));
+        assert(TimingCast.Hook(402));
+        TimingCast.Deadline=402.1;
+        assert(!TimingCast.Advance(404,true)&&TimingCast.Stage==EStage::Idle);
+        assert(TimingCast.Start(500,2,Catches));
+        assert(TimingCast.Hook(502));
+        TimingCast.Deadline=600;
+        assert(!TimingCast.Advance(600,true)&&TimingCast.Stage==EStage::Idle);
+    }
     for(int I=0;I<MoonfallNorth::ZoneCount;++I) {
         assert(MoonfallRegionalFishing::Preferred(I,10)>=0);
         assert(MoonfallRegionalFishing::TrophyBonus(I,10,true)>=1);
