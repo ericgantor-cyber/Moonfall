@@ -2377,7 +2377,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         stats = self.hero_cpp.split("int32 AMoonfallHeroPawn::GetMight()", 1)[1].split(
             "AMoonfallHeroPawn::AMoonfallHeroPawn()", 1)[0]
         for slot, trait in ((0, 1), (1, 2), (2, 3)):
-            self.assertGreaterEqual(stats.count(f"GetValidatedEquippedTier({slot})"), 2)
+            self.assertGreaterEqual(stats.count(f"GetValidatedEquippedTier({slot})"), 1)
             self.assertIn(f"ValidEquippedTraitRarity(GetEquipmentSlotCode({slot}), {slot}, {trait})", stats)
         self.assertNotIn("InventoryItemCodes.Contains(", stats)
         for code in ("EquippedWeaponCode", "EquippedArmorCode", "EquippedAccessoryCode"):
@@ -2386,12 +2386,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("InventoryItemCodes.Contains(", set_body)
         self.assertNotIn("for (int32 Code : InventoryItemCodes)", sets)
         self.assertIn("MoonfallAttributes::TwoPieceSetBonus(1,GetSetPieceCount(1))", self.hero_cpp)
-        self.assertIn("MoonfallAttributes::ThreePieceSetBonus(1,GetSetPieceCount(1))", self.hero_cpp)
-        self.assertIn("MoonfallAttributes::TwoPieceSetBonus(2,GetSetPieceCount(2))", self.hero_cpp)
+        for method, trait, pieces in (("GetMasteryBonus", 1, "Three"), ("GetVersatilityBonus", 2, "Two"), ("GetHasteBonus", 3, "Two")):
+            body = self.hero_cpp.split(f"float AMoonfallHeroPawn::{method}() const", 1)[1].split("\n}", 1)[0]
+            self.assertEqual(body.count(f"GetSetPieceCount({trait})"), 1)
+            self.assertIn(f"const int32 SetPieces=GetSetPieceCount({trait});", body)
+            self.assertIn(f"MoonfallAttributes::{pieces}PieceSetBonus({trait},SetPieces)", body)
+            self.assertIn(f"MoonfallAttributes::FourPieceSetBps({trait},SetPieces)", body)
+        mastery = self.hero_cpp.split("float AMoonfallHeroPawn::GetMasteryBonus() const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", mastery)
+        self.assertIn("const TArray<int32>& Codes=CachedValidatedEquipmentCodes;", mastery)
+        for slot in range(3):
+            self.assertIn(f"ValidEquippedTier(Codes[{slot}],{slot})", mastery)
+        self.assertIn("DecodeFullItem(Codes[Slot]).Tier", mastery)
+        self.assertIn("IsRingSlot(Slot)", mastery)
         self.assertIn("GetSetPieceCount(2), HasLegendaryPerk(1), ShieldProtection);", self.hero_cpp)
         armor_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split("constexpr float EquipmentMitigation(",1)[1].split("\n }",1)[0]
         self.assertIn("ThreePieceSetBonus(2,WardPieces)", armor_policy)
-        self.assertIn("MoonfallAttributes::TwoPieceSetBonus(3,GetSetPieceCount(3))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::ThreePieceSetBonus(3,GetSetPieceCount(3))", self.hero_cpp)
         cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split(
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
