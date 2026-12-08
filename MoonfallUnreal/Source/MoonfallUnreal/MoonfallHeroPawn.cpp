@@ -7256,12 +7256,23 @@ bool AMoonfallHeroPawn::TryCollectMasteryOrb(int32 Region,int32 Index,MoonfallSk
 }
 void AMoonfallHeroPawn::PossessedBy(AController* NewController)
 {
+ // No queued action may cross controller ownership.
+ SwordBuffer.Clear();
+ DodgeBuffer.Clear();
+ BufferedDodgeDirection = FVector::ZeroVector;
  Super::PossessedBy(NewController);
  // The first player can possess an already initialized pawn after BeginPlay.
  // Defer until the controller's pawn and the local player identity are settled.
  if(HasAuthority()&&GetWorld()&&!IsActorBeingDestroyed()&&bWorldProgressInitialized
      &&IsMasteryCheckpointPreview()&&IsValid(NewController)&&NewController->IsPlayerController())
   GetWorldTimerManager().SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps);
+}
+void AMoonfallHeroPawn::UnPossessed()
+{
+ SwordBuffer.Clear();
+ DodgeBuffer.Clear();
+ BufferedDodgeDirection = FVector::ZeroVector;
+ Super::UnPossessed();
 }
 void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps()
 {
@@ -9747,6 +9758,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Teleport can synchronously cause shrine overlap callbacks; do not let
  // those callbacks save stale loot, NPC state or the previous shrine ledger.
  bWorldProgressLoadInProgress = true;
+ // A synchronous checkpoint restore must discard intent before teleport callbacks.
+ SwordBuffer.Clear();
+ DodgeBuffer.Clear();
+ BufferedDodgeDirection = FVector::ZeroVector;
  FVector ResolvedCheckpoint = SavedCheckpoint;
  if (!TeleportTo(SavedCheckpoint, GetActorRotation(), false, false)) {
   // Saved position may be blocked by new dungeon geometry. Recover at an
