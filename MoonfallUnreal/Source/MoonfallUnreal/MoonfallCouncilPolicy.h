@@ -114,6 +114,33 @@ inline constexpr const char* MemorySummary(FamilyMemory M){
  return M.Grudge>=35?"Unresolved grudge":M.Grudge>0?"Healing old wounds":M.Oath?"Family oath":
  M.Betrayals>0?"Past betrayal remembered":"";
 }
+// Combat lore is a read-only view of persistent family state. Death outranks
+// grudges, and forgiveness does not erase a remembered betrayal.
+enum class CombatFamilyTone { Recognition, Mourning, Grudge, Healing, Oath, Remembered, Loyalty, Estrangement };
+inline constexpr CombatFamilyTone CombatTone(God Speaker,God Other,int History,FamilyState S,FamilyMemory M){
+ if(!KnowsGod(Speaker,Other)||!ValidDefeatHistory(History))return CombatFamilyTone::Recognition;
+ if(HasDefeat(History,Other))return CombatFamilyTone::Mourning;
+ if(M.Grudge>=35)return CombatFamilyTone::Grudge;
+ if(M.Grudge>0)return CombatFamilyTone::Healing;
+ if(M.Oath&&S.Trust>=35&&S.Standing>=0)return CombatFamilyTone::Oath;
+ if(M.Betrayals>0)return CombatFamilyTone::Remembered;
+ const auto Bond=BondFor(S,false);
+ if(Bond==FamilyBond::Devoted||Bond==FamilyBond::Close)return CombatFamilyTone::Loyalty;
+ if(Bond==FamilyBond::Estranged||Bond==FamilyBond::Strained)return CombatFamilyTone::Estrangement;
+ return CombatFamilyTone::Recognition;
+}
+inline constexpr const char* CombatFamilyLine(God Speaker,CombatFamilyTone T){
+ if(!IsKnownGod(Speaker))return "";
+ const int I=static_cast<int>(T)-2;
+ if(I<0||I>=6)return "";
+ constexpr const char* Lines[4][6]={
+  {"The void remembers the wound.","The wound is closing.","My oath stands.","The void remembers that betrayal.","My kin will not stand alone.","Our paths have divided."},
+  {"The eclipse bears that scar.","Even scars can heal.","By the moon, my oath stands.","I remember the broken promise.","My kin have my light.","Our family is divided."},
+  {"Death does not absolve betrayal.","Old wounds may yet heal.","I honor the oath.","I remember what was broken.","My kin have my loyalty.","Our duties divide us."},
+  {"I have not forgotten the insult.","The wound is not yet healed.","My word still stands.","I remember that broken oath.","My kin have my protection.","My throne stands apart."}
+ };
+ return Lines[static_cast<int>(Speaker)-1][I];
+}
 inline constexpr const char* EventName(FamilyEvent E){
  return E==FamilyEvent::Rivalry?"Family rivalry":E==FamilyEvent::Betrayal?"Broken promise":
  E==FamilyEvent::Reconciliation?"Reconciliation":E==FamilyEvent::Solidarity?"Family solidarity":
