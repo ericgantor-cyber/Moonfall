@@ -2349,7 +2349,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         set_body = sets.split("int32 AMoonfallHeroPawn::GetMight()", 1)[0]
         self.assertIn("Slot<MoonfallEquipmentLayout::ActiveSlotCount", set_body)
         self.assertIn("DecodeEquippedItem(Codes[Slot],Slot,Trait,Rarity,Tier)", set_body)
-        self.assertIn("DecodeEquippedItem(GetEquipmentSlotCode(Slot),Slot,Trait,Rarity,Tier)", set_body)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", set_body)
+        self.assertIn("const TArray<int32>& Codes=CachedValidatedEquipmentCodes;", set_body)
+        self.assertNotIn("DecodeEquippedItem(GetEquipmentSlotCode(Slot),Slot,Trait,Rarity,Tier)", set_body)
         self.assertIn("Rarity>=1", set_body)
         self.assertNotIn("EquippedWeaponCode", set_body)
         decoder = self.hero_cpp.split("bool DecodeEquippedItem(", 1)[1].split("int32 ValidEquippedTier(", 1)[0]
@@ -2375,7 +2377,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         stats = self.hero_cpp.split("int32 AMoonfallHeroPawn::GetMight()", 1)[1].split(
             "AMoonfallHeroPawn::AMoonfallHeroPawn()", 1)[0]
         for slot, trait in ((0, 1), (1, 2), (2, 3)):
-            self.assertGreaterEqual(stats.count(f"GetValidatedEquippedTier({slot})"), 2)
+            self.assertGreaterEqual(stats.count(f"GetValidatedEquippedTier({slot})"), 1)
             self.assertIn(f"ValidEquippedTraitRarity(GetEquipmentSlotCode({slot}), {slot}, {trait})", stats)
         self.assertNotIn("InventoryItemCodes.Contains(", stats)
         for code in ("EquippedWeaponCode", "EquippedArmorCode", "EquippedAccessoryCode"):
@@ -2384,12 +2386,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("InventoryItemCodes.Contains(", set_body)
         self.assertNotIn("for (int32 Code : InventoryItemCodes)", sets)
         self.assertIn("MoonfallAttributes::TwoPieceSetBonus(1,GetSetPieceCount(1))", self.hero_cpp)
-        self.assertIn("MoonfallAttributes::ThreePieceSetBonus(1,GetSetPieceCount(1))", self.hero_cpp)
-        self.assertIn("MoonfallAttributes::TwoPieceSetBonus(2,GetSetPieceCount(2))", self.hero_cpp)
+        for method, trait, pieces in (("GetMasteryBonus", 1, "Three"), ("GetVersatilityBonus", 2, "Two"), ("GetHasteBonus", 3, "Two")):
+            body = self.hero_cpp.split(f"float AMoonfallHeroPawn::{method}() const", 1)[1].split("\n}", 1)[0]
+            self.assertEqual(body.count(f"GetSetPieceCount({trait})"), 1)
+            self.assertIn(f"const int32 SetPieces=GetSetPieceCount({trait});", body)
+            self.assertIn(f"MoonfallAttributes::{pieces}PieceSetBonus({trait},SetPieces)", body)
+            self.assertIn(f"MoonfallAttributes::FourPieceSetBps({trait},SetPieces)", body)
+        mastery = self.hero_cpp.split("float AMoonfallHeroPawn::GetMasteryBonus() const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", mastery)
+        self.assertIn("const TArray<int32>& Codes=CachedValidatedEquipmentCodes;", mastery)
+        for slot in range(3):
+            self.assertIn(f"ValidEquippedTier(Codes[{slot}],{slot})", mastery)
+        self.assertIn("DecodeFullItem(Codes[Slot]).Tier", mastery)
+        self.assertIn("IsRingSlot(Slot)", mastery)
         self.assertIn("GetSetPieceCount(2), HasLegendaryPerk(1), ShieldProtection);", self.hero_cpp)
         armor_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split("constexpr float EquipmentMitigation(",1)[1].split("\n }",1)[0]
         self.assertIn("ThreePieceSetBonus(2,WardPieces)", armor_policy)
-        self.assertIn("MoonfallAttributes::TwoPieceSetBonus(3,GetSetPieceCount(3))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::ThreePieceSetBonus(3,GetSetPieceCount(3))", self.hero_cpp)
         cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split(
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
@@ -2409,7 +2421,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("BuildArmorPrimary(MoonfallAttributes::BuildPrimary(Level,Tier(0),Tier(1),Tier(2))", self.hero_cpp)
         self.assertIn("Tier(3),Tier(4),Tier(6)", self.hero_cpp)
         extra = self.hero_cpp.split("float AMoonfallHeroPawn::GetExtraAffixBonus(", 1)[1].split("float AMoonfallHeroPawn::GetCriticalChance()", 1)[0]
-        self.assertIn("GetValidatedEquipmentCodes(Codes)", extra)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", extra)
         self.assertIn("IsRingSlot(Slot)", extra)
         self.assertIn("if(Item.Rarity==5)++LegendaryPieces", extra)
         self.assertIn("LegendaryAffixBps(LegendaryPieces)", extra)
@@ -2418,7 +2430,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for trait in (1,2,3): self.assertIn(f"GetExtraAffixBonus({trait})", self.hero_cpp)
         rings = self.hero_cpp.split("AMoonfallHeroPawn::GetNativeRingBonuses() const", 1)[1].split("float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
         self.assertIn("ActiveSlotCount<=MoonfallEquipmentLayout::LegacySlotCount", rings)
-        self.assertIn("GetValidatedEquipmentCodes(ValidatedCodes)", rings)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", rings)
         self.assertIn("ValidEquippedRarity(OwnedArmorCode, 1), GetVersatilityBonus(),", self.hero_cpp)
         self.assertIn("SafeVersatility*0.5f", armor_policy)
         self.assertIn("GetSetPieceCount(1)", hud)
@@ -2494,7 +2506,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FMath::Max(0.f,StatsRowHeight-2.f)/TextH", hud)
         self.assertIn("Threshold<=4;++Threshold", hud)
         self.assertIn("BonusNames[3][3]", hud)
-        for trait in (1,2,3): self.assertIn(f"FourPieceSetBps({trait},GetSetPieceCount({trait}))", self.hero_cpp)
+        # Four-piece bonuses are checked against the single validated SetPieces read above.
         self.assertIn("Top + 145.f + (DisplayPosition - PageStart) * RowSpacing", hud)
 
     def test_live_combat_never_uses_unverified_equipment_fields(self):
@@ -3081,7 +3093,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         getter = self.hero_cpp.split("int32 AMoonfallHeroPawn::GetEquipmentSlotCode(", 1)[1].split(
             "int32 AMoonfallHeroPawn::GetItemPower(", 1)[0]
         self.assertIn("GetValidatedEquippedTier(Slot) > 0 ? Code : 0", getter)
-        self.assertIn("InventoryItemCodes.Contains(Code) ? ValidEquippedTier(Code, Slot) : 0", getter)
+        self.assertIn("ValidEquippedTier(CachedValidatedEquipmentCodes[Slot],Slot)", getter)
         self.assertNotIn("InventoryItemCodes.Add(", snapshot)
         self.assertNotIn("EquipInventoryItem(", snapshot)
 
@@ -3125,7 +3137,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "int32 AMoonfallHeroPawn::GetSetPieceCount(", 1)[0]
         self.assertIn("int32 GetValidatedEquippedTier(int32 Slot) const;", self.hero_h)
         self.assertIn("Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount", getter)
-        self.assertIn("InventoryItemCodes.Contains(Code) ? ValidEquippedTier(Code, Slot) : 0", getter)
+        self.assertIn("ValidEquippedTier(CachedValidatedEquipmentCodes[Slot],Slot)", getter)
         self.assertIn("GetValidatedEquippedTier(0)", hud)
         self.assertIn("GetValidatedEquippedTier(1)", hud)
         self.assertIn("GetValidatedEquippedTier(2)", hud)
@@ -7035,9 +7047,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                            "if (Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount) return 0;"):
             self.assertIn(expression, item)
         self.assertIn("Slot<MoonfallEquipmentLayout::ActiveSlotCount", score)
-        self.assertIn("GetValidatedEquipmentCodes(Codes)", score)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", score)
         self.assertIn("GetItemPower(Codes[Slot])", score)
-        self.assertIn("GetItemPower(GetEquipmentSlotCode(Slot))", score)
+        self.assertNotIn("GetItemPower(GetEquipmentSlotCode(Slot))", score)
         self.assertNotIn("EquippedWeaponCode", score)
         self.assertNotIn("InventoryItemCodes.Contains(", score)
         self.assertIn("Hero->GetEquipmentPower()", self.hud)
@@ -8323,7 +8335,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(equip.index("MoonfallEquipmentLayout::CanOperateFull("), equip.index("ExtraCode = Code;"))
         refresh = self.hero_cpp.split("void AMoonfallHeroPawn::RefreshEquipmentTier()", 1)[1].split("\n}", 1)[0]
         self.assertIn("Slot<MoonfallEquipmentLayout::ActiveSlotCount", refresh)
-        self.assertIn("FMath::Max(EquipmentTier, GetValidatedEquippedTier(Slot))", refresh)
+        self.assertIn("FMath::Max(EquipmentTier,ValidEquippedTier(Codes[Slot],Slot))", refresh)
 
     def test_hand_loadout_rejects_unsafe_world_and_menu_transitions(self):
         for name in ("ReadyRightHandSpell", "ReadyRightHandWeapon",
@@ -9330,6 +9342,146 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(after.index(guard), after.index("FallbackLocation=GetActorLocation()"))
         self.assertLess(after.index("FallbackLocation.ContainsNaN()"), after.index("RespawnCheckpointLocation = FallbackLocation;"))
         self.assertLess(after.index("RestoredLocation.ContainsNaN()"), after.index("Health = FMath::Max(1.f, MaxHealth);"))
+
+
+    def test_core_tick_validates_lifetime_and_bounds_defeat_timer(self):
+        tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split("\n}", 1)[0]
+        guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;"
+        for callback in ("Super::Tick(DeltaSeconds);", "RefreshEquipmentVisuals();", "UpdateNativeFinisher(DeltaSeconds);"):
+            self.assertIn(callback + "\n", tick)
+            self.assertIn(guard, tick.split(callback, 1)[1].lstrip().split("\n", 1)[0])
+        defeat = tick.split("// Give players unlimited time to select equipment while defeated.", 1)[1]
+        self.assertLess(defeat.index("!FMath::IsFinite(DefeatElapsedSeconds)"), defeat.index("DefeatElapsedSeconds=FMath::Min(3.f"))
+        self.assertLess(defeat.index("DefeatElapsedSeconds=FMath::Min(3.f"), defeat.index("RespawnAtCheckpoint();"))
+        self.assertIn(guard, defeat.split("RespawnAtCheckpoint();", 1)[1].split("UpdateNativeFinisher", 1)[0])
+
+
+    def test_core_equipment_tier_reads_cached_snapshot_without_array_copy(self):
+        getter = self.hero_cpp.split("int32 AMoonfallHeroPawn::GetValidatedEquippedTier(int32 Slot) const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", getter)
+        self.assertIn("ValidEquippedTier(CachedValidatedEquipmentCodes[Slot],Slot)", getter)
+        self.assertNotIn("TArray<int32>", getter)
+        refresh = self.hero_cpp.split("void AMoonfallHeroPawn::RefreshValidatedEquipmentSnapshot() const", 1)[1].split("\n}", 1)[0]
+        for key in ("CachedValidatedInventoryRevision==EquipmentInventoryRevision",
+                    "CachedValidatedBagCount==InventoryItemCodes.Num()",
+                    "CachedValidatedLoadoutFingerprint==Fingerprint",
+                    "*Owned>=*Required"):
+            self.assertIn(key, refresh)
+        self.assertIn("CachedValidatedEquipmentCodes.Init(0,MoonfallEquipmentLayout::FullSlotCount)", refresh)
+        wrapper = self.hero_cpp.split("void AMoonfallHeroPawn::GetValidatedEquipmentCodes(TArray<int32>& OutCodes) const", 1)[1].split("\n}", 1)[0]
+        self.assertLess(wrapper.index("RefreshValidatedEquipmentSnapshot();"), wrapper.index("OutCodes=CachedValidatedEquipmentCodes;"))
+
+
+    def test_core_nine_slot_and_expanded_tiers_share_ownership_snapshot(self):
+        getter = self.hero_cpp.split("int32 AMoonfallHeroPawn::GetValidatedEquippedTier(int32 Slot) const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", getter)
+        self.assertNotIn("InventoryItemCodes.Contains", getter)
+        self.assertNotIn("ActiveSlotCount>MoonfallEquipmentLayout::SlotCount", getter)
+        refresh = self.hero_cpp.split("void AMoonfallHeroPawn::RefreshValidatedEquipmentSnapshot() const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("ValidEquippedTier(Code,Slot)>0", refresh)
+        self.assertIn("ValidEquippedTier(Code,Slot)<=0", refresh)
+        self.assertIn("*Owned>=*Required", refresh)
+        decoder = self.hero_cpp.split("bool DecodeEquippedItem(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("MoonfallEquipmentLayout::ValidFullItem(Code, ExpectedSlot)", decoder)
+        self.assertIn("MoonfallEquipmentLayout::CanWearFullItem(Code,ExpectedSlot", decoder)
+
+
+    def test_core_read_only_stats_reuse_validated_equipment_storage(self):
+        for name in ("GetSetPieceCount", "GetPrimaryAttributes", "GetExtraAffixBonus",
+                     "GetWaterTraversalBonuses", "GetNativeRingBonuses"):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("RefreshValidatedEquipmentSnapshot();", body)
+            self.assertIn("=CachedValidatedEquipmentCodes;", body)
+            self.assertNotIn("GetValidatedEquipmentCodes(", body)
+        sets = self.hero_cpp.split("AMoonfallHeroPawn::GetSetPieceCount(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("Trait==Affix&&Rarity>=1", sets)
+        self.assertNotIn("GetEquipmentSlotCode(Slot)", sets)
+
+
+    def test_core_equipment_scoring_and_secondary_stats_reuse_snapshots(self):
+        for name in ("RefreshEquipmentTier", "GetEquipmentPower", "GetMasteryBonus"):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("RefreshValidatedEquipmentSnapshot();", body)
+            self.assertIn("const TArray<int32>& Codes=CachedValidatedEquipmentCodes;", body)
+            self.assertNotIn("GetValidatedEquipmentCodes(", body)
+            self.assertNotIn("GetValidatedEquippedTier(", body)
+        for name, trait in (("GetMasteryBonus", 1), ("GetHasteBonus", 3), ("GetVersatilityBonus", 2)):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertEqual(body.count(f"GetSetPieceCount({trait})"), 1)
+            self.assertIn(f"FourPieceSetBps({trait},SetPieces)", body)
+
+
+    def test_core_water_frame_reuses_geometry_and_exact_eye_sample(self):
+        tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split("\n}", 1)[0]
+        water = tick.split("const bool bWasSwimming", 1)[1].split("const float BreathScale", 1)[0]
+        self.assertEqual(water.count("GetComponentsBoundingBox(true)"), 1)
+        self.assertEqual(water.count("GetPawnViewLocation()"), 1)
+        self.assertIn("WaterVolumeBounds.GetExtent()", water)
+        self.assertIn("const FVector& Eye=WaterEyePosition;", water)
+        self.assertIn("Pocket->ContainsEye(Eye)", water)
+        self.assertIn("GetPhysicsVolume()==SampledWaterVolume.Get()", water)
+        self.assertIn("Volume==SampledWaterVolume.Get()", water)
+
+
+    def test_core_air_pocket_queries_reuse_scratch_without_retaining_results(self):
+        tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split("\n}", 1)[0]
+        water = tick.split("bInsideAirPocket = false;", 1)[1].split("RefreshAirPocketGuide();", 1)[0]
+        for name, query in (("AirPocketActorScratch", "GetOverlappingActors(AirPocketActorScratch"),
+                            ("AirPocketOverlapScratch", "OverlapMultiByObjectType(AirPocketOverlapScratch")):
+            self.assertIn(name, self.hero_h)
+            self.assertLess(water.index(name + ".Reset();"), water.index(query))
+            self.assertIn(name + ".Reset();", water.split(query, 1)[1])
+            self.assertIn(name + ".Empty();", water)
+        self.assertIn("Pocket->ContainsEye(Eye)", water)
+        self.assertIn("NearbyAirPocketCandidates.AddUnique(TWeakObjectPtr<AMoonfallAirPocket>(Pocket))", water)
+        self.assertNotIn("TArray<AActor*> Pockets;", water)
+        self.assertNotIn("TArray<FOverlapResult> Hits;", water)
+
+
+    def test_core_water_preview_lookup_shared_by_discovery_and_current(self):
+        tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split("\n}", 1)[0]
+        water = tick.split("// Resolve the dedicated preview once", 1)[1].split("const float BreathScale", 1)[0]
+        self.assertEqual(water.count('UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")'), 1)
+        self.assertEqual(water.count("GetAuthGameMode<AMoonfallNorthPreviewGameMode>()"), 1)
+        self.assertIn("TWeakObjectPtr<UWorld> WaterPreviewWorld;", water)
+        self.assertIn("IsLocallyControlled() && WaterPreviewMode.IsValid()", water)
+        self.assertIn("WaterPreviewWorld.Get()==GetWorld() && WaterPreviewMode.IsValid()", water)
+        self.assertIn("GetPhysicsVolume()==SampledWaterVolume.Get()", water)
+        self.assertIn("!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()", water)
+
+
+    def test_core_loot_revalidates_after_callbacks(self):
+        pickup = self.hero_cpp.split("void AMoonfallHeroPawn::PickupNearestGroundLoot()", 1)[1].split("\n}", 1)[0]
+        grotto = pickup.split("for (const auto& Candidate : ChestCandidates)", 1)[1].split("Chest->TryClaim", 1)[0]
+        ground = pickup.split("for (const FPickupCandidate& Candidate : NearbyLoot)", 1)[1].split("Loot->TryCollect", 1)[0]
+        self.assertIn("TArray<TWeakObjectPtr<AMoonfallGrottoTreasure>", pickup)
+        self.assertIn("GetWorld()!=ClaimWorld.Get()", grotto)
+        self.assertIn("GetWorld()!=PickupWorld", ground)
+        for dispatch in (grotto, ground):
+            for guard in ("!IsValid(this)", "IsActorBeingDestroyed()", "!HasAuthority()",
+                          "bWorldProgressLoadInProgress", "bWorldProgressSaveInProgress",
+                          "FocusedResident.IsValid()", "bInventoryOpen", "bSpellBookOpen",
+                          "bQuestLogOpen", "bCharacterProfessionsPageOpen"):
+                self.assertIn(guard, dispatch)
+        tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split("\n}", 1)[0]
+        self.assertIn("PickupNearestGroundLoot();\n   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;", tick)
+
+
+    def test_core_recovery_skips_idle_calculations_and_guards_callbacks(self):
+        tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split("\n}", 1)[0]
+        mana = tick.split("// Mana regenerates during gameplay", 1)[1].split("const int32 OwnedAccessoryCode", 1)[0]
+        self.assertIn("Mana < MaxMana", mana)
+        self.assertIn("SafeRecoveryDelta>0.f", mana)
+        stamina = tick.split("// Stamina powers dodges", 1)[1]
+        self.assertLess(stamina.index("Stamina<MaxStamina && StaminaDelta>0.f"), stamina.index("GetResolve()"))
+        guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;"
+        dialogue = tick.split("// Dialogue focus and modal state must agree.", 1)[1].split("if(PendingVaultCode", 1)[0]
+        self.assertEqual(dialogue.count("CloseResidentContext();"), 2)
+        self.assertEqual(dialogue.count(guard), 2)
+        self.assertIn("Resident->GetWorld()!=GetWorld()", dialogue)
+        self.assertIn("!FMath::IsFinite(Health)", dialogue)
+        self.assertIn("Dodge();\n   " + guard, tick)
+        self.assertIn("OnHealthChanged(Health, MaxHealth);\n   " + guard, tick)
 
 
 if __name__ == "__main__":

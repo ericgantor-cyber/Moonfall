@@ -142,7 +142,8 @@ class EquipmentStatSafety(unittest.TestCase):
 
     def test_primary_preview_uses_validated_equipment(self):
         hero = self.source.split("AMoonfallHeroPawn::GetPrimaryAttributes() const", 1)[1].split("\n}", 1)[0]
-        self.assertIn("GetValidatedEquipmentCodes(Codes)", hero)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", hero)
+        self.assertIn("const TArray<int32>& Codes=CachedValidatedEquipmentCodes;", hero)
         self.assertIn("MoonfallAttributes::BuildPrimary(Level", hero)
         self.assertIn("Codes.IsValidIndex(Slot)?ValidEquippedTier(Codes[Slot],Slot):0", hero)
         self.assertIn("BuildPrimary(Level,Tier(0),Tier(1),Tier(2))", hero)
@@ -169,10 +170,14 @@ class EquipmentStatSafety(unittest.TestCase):
         getter = self.source.split("int32 AMoonfallHeroPawn::GetEquipmentSlotCode(", 1)[1].split("int32 AMoonfallHeroPawn::GetValidatedEquippedTier(", 1)[0]
         tier = self.source.split("int32 AMoonfallHeroPawn::GetValidatedEquippedTier(", 1)[1].split("int32 AMoonfallHeroPawn::GetItemPower(", 1)[0]
         self.assertIn("GetValidatedEquippedTier(Slot) > 0 ? Code : 0", getter)
-        self.assertIn("InventoryItemCodes.Contains(Code) ? ValidEquippedTier(Code, Slot) : 0", tier)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", tier)
+        self.assertIn("ValidEquippedTier(CachedValidatedEquipmentCodes[Slot],Slot)", tier)
+        snapshot = self.source.split("void AMoonfallHeroPawn::RefreshValidatedEquipmentSnapshot()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("Required&&Owned&&*Owned>=*Required", snapshot)
+        self.assertIn("CachedValidatedEquipmentCodes[Slot]=Code", snapshot)
         self.assertIn("Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount", tier)
         self.assertIn("GetRawEquipmentSlotCode(Slot)", getter)
-        self.assertIn("GetRawEquipmentSlotCode(Slot)", tier)
+        self.assertIn("GetRawEquipmentSlotCode(Slot)", snapshot)
         raw = self.source.split("int32 AMoonfallHeroPawn::GetRawEquipmentSlotCode(", 1)[1].split("int32 AMoonfallHeroPawn::GetEquipmentSlotCode(", 1)[0]
         for slot, field in enumerate(("EquippedWeaponCode", "EquippedArmorCode", "EquippedAccessoryCode")):
             self.assertIn(f"case {slot}: return {field};", raw)
@@ -227,7 +232,7 @@ class EquipmentStatSafety(unittest.TestCase):
     def test_validated_equipment_snapshot_counts_duplicates_in_one_pass(self):
         snapshot = self.source.split("void AMoonfallHeroPawn::GetValidatedEquipmentCodes(", 1)[1].split(
             "uint64 AMoonfallHeroPawn::GetEquipmentLoadoutFingerprint()", 1)[0]
-        for token in ("OutCodes.Init(0,MoonfallEquipmentLayout::FullSlotCount)",
+        for token in ("CachedValidatedEquipmentCodes.Init(0,MoonfallEquipmentLayout::FullSlotCount)",
                       "TMap<int32,int32> OwnedCounts,RequiredCounts",
                       "for(int32 Code:InventoryItemCodes)", "RequiredCounts.FindOrAdd(Code)",
                       "OwnedCounts.Find(Code)", "*Owned>=*Required"):
@@ -238,7 +243,9 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertNotIn("InventoryItemCodes", fingerprint)
         power = self.source.split("int32 AMoonfallHeroPawn::GetEquipmentPower() const", 1)[1].split(
             "int32 AMoonfallHeroPawn::GetItemPowerDelta(", 1)[0]
-        self.assertIn("GetValidatedEquipmentCodes(Codes)", power)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", power)
+        self.assertIn("const TArray<int32>& Codes=CachedValidatedEquipmentCodes;", power)
+        self.assertIn("Total+=GetItemPower(Codes[Slot]);", power)
     def test_equipment_snapshot_counts_only_worn_item_codes(self):
         snapshot = self.source.split("void AMoonfallHeroPawn::GetValidatedEquipmentCodes(", 1)[1].split(
             "uint64 AMoonfallHeroPawn::GetEquipmentLoadoutFingerprint()", 1)[0]
@@ -250,20 +257,23 @@ class EquipmentStatSafety(unittest.TestCase):
 
     def test_expanded_tier_refresh_uses_one_validated_loadout(self):
         body = self.source.split("void AMoonfallHeroPawn::RefreshEquipmentTier()", 1)[1].split("\n}\n", 1)[0]
-        expanded = body.split("if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount)", 1)[1].split("return;", 1)[0]
-        self.assertEqual(expanded.count("GetValidatedEquipmentCodes(Codes)"), 1)
-        self.assertLess(expanded.index("GetValidatedEquipmentCodes(Codes)"), expanded.index("for(int32 Slot=0;"))
-        self.assertIn("ValidEquippedTier(Codes[Slot],Slot)", expanded)
-        self.assertNotIn("GetValidatedEquippedTier(Slot)", expanded)
-        self.assertIn("FMath::Max(EquipmentTier, GetValidatedEquippedTier(Slot))", body)
+        self.assertEqual(body.count("RefreshValidatedEquipmentSnapshot();"), 1)
+        self.assertLess(body.index("RefreshValidatedEquipmentSnapshot();"), body.index("for(int32 Slot=0;"))
+        self.assertIn("const TArray<int32>& Codes=CachedValidatedEquipmentCodes;", body)
+        self.assertIn("Slot<MoonfallEquipmentLayout::ActiveSlotCount", body)
+        self.assertIn("FMath::Max(EquipmentTier,ValidEquippedTier(Codes[Slot],Slot))", body)
+        self.assertNotIn("GetValidatedEquippedTier(Slot)", body)
+        self.assertNotIn("GetValidatedEquipmentCodes(", body)
+
 
     def test_expanded_tier_queries_reuse_validated_snapshot(self):
         tier = self.source.split("int32 AMoonfallHeroPawn::GetValidatedEquippedTier(", 1)[1].split(
             "int32 AMoonfallHeroPawn::GetCraftEquipmentSlot(", 1)[0]
-        self.assertIn("GetValidatedEquipmentCodes(Codes);", tier)
-        self.assertIn("Codes.IsValidIndex(Slot)?ValidEquippedTier(Codes[Slot],Slot):0", tier)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", tier)
+        self.assertIn("CachedValidatedEquipmentCodes.IsValidIndex(Slot)?ValidEquippedTier(CachedValidatedEquipmentCodes[Slot],Slot):0", tier)
         self.assertNotIn("FullOwnedCopies(", tier)
-        self.assertIn("InventoryItemCodes.Contains(Code) ? ValidEquippedTier(Code, Slot) : 0", tier)
+        self.assertNotIn("InventoryItemCodes.Contains(", tier)
+        self.assertNotIn("GetValidatedEquipmentCodes(", tier)
 
     def test_equipment_snapshot_cache_invalidates_on_inventory_mutation(self):
         header = HEADER.read_text(encoding="utf-8")
@@ -543,7 +553,9 @@ class EquipmentStatSafety(unittest.TestCase):
             "float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
         self.assertIn("ActiveSlotCount<=MoonfallEquipmentLayout::LegacySlotCount", rings)
         self.assertIn("GetRawEquipmentSlotCode(Slot)", rings)
-        self.assertIn("GetValidatedEquipmentCodes(ValidatedCodes)", rings)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", rings)
+        self.assertIn("const TArray<int32>& ValidatedCodes=CachedValidatedEquipmentCodes;", rings)
+        self.assertIn("GetRawEquipmentSlotCode(Slot)!=ValidatedCodes[Slot]", rings)
         self.assertIn("BuildRingBonusesValidated(", rings)
         self.assertIn("Worn,MoonfallEquipmentLayout::ActiveSlotCount)", rings)
         for method, field, cap in (("GetCriticalChance", "CritBps", "0.25f"),
