@@ -6580,7 +6580,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("It->IsActorBeingDestroyed()", audit)
         self.assertLess(batch.index("NextFailedDungeonRetry >= FailedDungeonSlots.Num()"),
                         batch.index("OnDungeonWorldReady(ReadyDungeonCount);"))
-        teardown = mode.split("void AMoonfallUnrealGameMode::EndPlay(", 1)[1].split("\\n}", 1)[0]
+        teardown = mode.split("void AMoonfallUnrealGameMode::EndPlay(", 1)[1].split("\n}", 1)[0]
         for timer in ("DungeonSpawnTimer", "LivingWorldPulseTimer", "FollowerPulseTimer"):
             self.assertLess(teardown.index("ClearTimer(" + timer + ")"),
                             teardown.index("Super::EndPlay(EndPlayReason);"))
@@ -9250,6 +9250,24 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertLess(real.index(reset), real.index("return Super::TeleportTo("))
         self.assertLess(real.index("TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);"),
                         real.index("return Super::TeleportTo("))
+
+
+    def test_aaa_defense_and_loadout_transitions_reject_stale_intent(self):
+        flags = ("bWorldProgressSaveInProgress", "bCharacterStatsOpen",
+                 "bCharacterRacePageOpen", "bCharacterRepPageOpen",
+                 "bCharacterProfessionsPageOpen", "bSpellBookOpen", "bQuestLogOpen")
+        for method, mutation in (("BeginGuard", "bGuarding = true;"),
+                                 ("TryRewardPerfectDodge", "LastPerfectDodgeRewardAt = Now;")):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for flag in flags:
+                self.assertLess(body.index(flag), body.index(mutation))
+        guard = self.hero_cpp.split("void AMoonfallHeroPawn::BeginGuard()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(guard.index("bResolvingCombatAction"), guard.index("EndSprint();"))
+        for method in ("ReadyRightHandSpell", "ReadyRightHandWeapon"):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for reset in ("SwordBuffer.Clear();", "DodgeBuffer.Clear();",
+                          "BufferedDodgeDirection = FVector::ZeroVector;"):
+                self.assertLess(body.index(reset), body.index("OnRightHandLoadoutChanged("))
 
 
 if __name__ == "__main__":
