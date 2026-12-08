@@ -3431,6 +3431,29 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  }
 }
 
+bool AMoonfallEnemy::KnowsDivineGod(FName OtherGodId) const
+{
+ if(!bBoss)return false;
+ using namespace MoonfallDivineAbilities;
+ return KnowsGod(CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString())),
+    CatalogIdentity(TCHAR_TO_UTF8(*OtherGodId.ToString())));
+}
+FText AMoonfallEnemy::GetDivineRecognitionLine(FName OtherGodId) const
+{
+ if(!bBoss)return FText::GetEmpty();
+ using namespace MoonfallDivineAbilities;
+ return FText::FromString(UTF8_TO_TCHAR(RecognitionLine(
+    CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString())),
+    CatalogIdentity(TCHAR_TO_UTF8(*OtherGodId.ToString())))));
+}
+FText AMoonfallEnemy::GetDivinePhaseRecognitionLine() const
+{
+ if(!bBoss)return FText::GetEmpty();
+ using namespace MoonfallDivineAbilities;
+ const auto Speaker=EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),
+    ActorHasTag(FName(TEXT("MoonfallDomEncounter"))));
+ return FText::FromString(UTF8_TO_TCHAR(RecognitionLine(Speaker,RecalledGod(Speaker,BossPhase))));
+}
 TSoftObjectPtr<UTexture2D> AMoonfallEnemy::GetDivinePortrait() const
 {
  if (!bBoss) return {};
