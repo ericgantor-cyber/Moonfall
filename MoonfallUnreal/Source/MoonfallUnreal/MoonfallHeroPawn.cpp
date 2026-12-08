@@ -4638,8 +4638,8 @@ bool TraceSwordCleave(UWorld* World,const FVector& Start,
  if(!World->SweepSingleByChannel(Out.Hit,Start,SideEnd,FQuat::Identity,ECC_Visibility,
      FCollisionShape::MakeSphere(Radius),Params))return false;
  auto* Extra=Cast<AMoonfallEnemy>(Out.Hit.GetActor());
- if(!IsValid(Extra)||Extra->IsActorBeingDestroyed()
-     ||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f)return false;
+ if(!IsValid(Extra)||Extra->IsActorBeingDestroyed()||Extra->GetWorld()!=World
+     ||!Extra->HasLiveEncounterParent()||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f)return false;
  Out.CapturedPosition=Extra->GetActorLocation();
  if(Out.CapturedPosition.ContainsNaN())return false;
  Out.Target=Extra;
@@ -4710,7 +4710,8 @@ bool AMoonfallHeroPawn::IsSwordFlowForEquippedWeapon() const
 
 void AMoonfallHeroPawn::MeleeAttack()
 {
- if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+ if (!HasAuthority() || !GetWorld() || GetWorld()->IsPaused() || IsActorBeingDestroyed()
+     || bRespawnInProgress || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || bEquipmentCraftInProgress || bTalentAllocationInProgress) return;
  if (bResolvingCombatAction) return;
  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);
@@ -4754,6 +4755,8 @@ void AMoonfallHeroPawn::MeleeAttack()
  };
  const int32 WeaponStyleIndex=static_cast<int32>(GetEquippedWeaponMoveset());
  const int32 SwingWeaponCode=GetEquipmentSlotCode(0);
+ const int64 SwingWeaponInstance=WornRuneInstanceIds[0];
+ const TWeakObjectPtr<UWorld> SwingWorld=GetWorld();
  if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex){
   MoonfallOmniattack::Reset(SwordFlow);
   ResetMeleeHitCombo();
@@ -4766,7 +4769,8 @@ void AMoonfallHeroPawn::MeleeAttack()
  AMoonfallEnemy* Prior = LastHitComboTarget.Get();
  int32 AvoidAngle = -1, PreferAngle = -1;
  unsigned ReachableAngles=0;
- if (IsValid(Prior) && !Prior->IsActorBeingDestroyed()
+ if (IsValid(Prior) && !Prior->IsActorBeingDestroyed() && Prior->GetWorld()==GetWorld()
+     && Prior->HasLiveEncounterParent()
      && FMath::IsFinite(Prior->Health) && Prior->Health>0.f
      && FMath::IsFinite(LastSuccessfulHitAt) && Now >= LastSuccessfulHitAt
      && Now - LastSuccessfulHitAt <= 2.f) {
@@ -4810,6 +4814,7 @@ void AMoonfallHeroPawn::MeleeAttack()
   for(const auto& Candidate:CrowdHits){
    auto* Target=Cast<AMoonfallEnemy>(Candidate.GetActor());
    if(!IsValid(Target)||Target->IsActorBeingDestroyed()||Seen.Contains(Target)
+       ||Target->GetWorld()!=GetWorld()||!Target->HasLiveEncounterParent()
        ||!FMath::IsFinite(Target->Health)||Target->Health<=0.f)continue;
    const FVector Offset=Target->GetActorLocation()-Position;
    if(Offset.ContainsNaN()||FMath::Abs(Offset.Z)>140.f
@@ -4858,7 +4863,8 @@ void AMoonfallHeroPawn::MeleeAttack()
      Hit, Start, End, FQuat::Identity, ECC_Visibility,
      FCollisionShape::MakeSphere(Attack.Radius), Params);
  AMoonfallEnemy* Enemy = bBlocked ? Cast<AMoonfallEnemy>(Hit.GetActor()) : nullptr;
- bool bLivingTarget = IsValid(Enemy) && !Enemy->IsActorBeingDestroyed() && FMath::IsFinite(Enemy->Health)
+ bool bLivingTarget = IsValid(Enemy) && !Enemy->IsActorBeingDestroyed() && Enemy->GetWorld()==GetWorld()
+     && Enemy->HasLiveEncounterParent() && FMath::IsFinite(Enemy->Health)
      && Enemy->Health > 0.f;
  // Snapshot all contact queries before montage or damage callbacks can move
  // targets, destroy an obstruction, or change the player's equipped weapon.
@@ -4882,6 +4888,7 @@ void AMoonfallHeroPawn::MeleeAttack()
    CleaveContacts.RemoveAt(0);
    bBlocked=true;
    bLivingTarget=IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()
+       &&Enemy->GetWorld()==GetWorld()&&Enemy->HasLiveEncounterParent()
        &&FMath::IsFinite(Enemy->Health)&&Enemy->Health>0.f;
   }
  }
@@ -4892,6 +4899,8 @@ void AMoonfallHeroPawn::MeleeAttack()
  const int32 CommittedAngle=CurrentSwordAngle;
  const auto CanResolveCommittedSwing=[&](){
   return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()&&FMath::IsFinite(Health)&&Health>0.f
+      &&SwingWorld.IsValid()&&GetWorld()==SwingWorld.Get()&&!GetWorld()->IsPaused()
+      &&!bRespawnInProgress&&HasAuthority()
       &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress&&!bEquipmentCraftInProgress
       &&!bTalentAllocationInProgress&&!bOptionsOpen&&!bInventoryOpen&&!bAtlasOpen
       &&!bTalentWebOpen&&!bResidentContextOpen&&!FocusedResident.IsValid()
@@ -4899,6 +4908,7 @@ void AMoonfallHeroPawn::MeleeAttack()
       &&!bCharacterProfessionsPageOpen&&!bSpellBookOpen&&!bQuestLogOpen&&!bGuarding
       &&bWaterSwimming==bCommittedWater&&CurrentSwordAngle==CommittedAngle
       &&GetEquipmentSlotCode(0)==SwingWeaponCode
+      &&WornRuneInstanceIds[0]==SwingWeaponInstance
       &&static_cast<int32>(GetEquippedWeaponMoveset())==WeaponStyleIndex
       &&!GetActorLocation().ContainsNaN()
       &&MoonfallOmniattack::ContactStillLocal(FVector::DistSquared(Position,GetActorLocation()));
@@ -4973,7 +4983,8 @@ void AMoonfallHeroPawn::MeleeAttack()
    return;
   }
  }
- if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {
+ if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || Enemy->GetWorld()!=GetWorld()
+     || !Enemy->HasLiveEncounterParent() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {
   ResetMeleeHitCombo(); // Committed misses break the momentum chain.
   OnMeleeSwing(CurrentSwordAngle, false);
   return;
@@ -5101,12 +5112,15 @@ void AMoonfallHeroPawn::MeleeAttack()
    if(!CanResolveCommittedSwing())break;
    AMoonfallEnemy* Extra=Contact.Target.Get();
    if(!IsValid(Extra)||Extra==Enemy||Extra->IsActorBeingDestroyed()
+       ||Extra->GetWorld()!=GetWorld()||!Extra->HasLiveEncounterParent()
        ||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f)continue;
    // A target that teleported away since contact commitment cannot be hit.
    const FVector ExtraPosition=Extra->GetActorLocation();
    if(ExtraPosition.ContainsNaN()||!MoonfallOmniattack::ContactStillLocal(FVector::DistSquared(ExtraPosition,Contact.CapturedPosition)))continue;
-   const float SideDamage=CleaveBase*MoonfallOmniattack::CleaveDamageScale(ResolvedSwordAngle,SecondaryIndex++)
+   const float SideDamage=CleaveBase*MoonfallOmniattack::CleaveDamageScale(ResolvedSwordAngle,SecondaryIndex)
        *MoonfallOmniattack::GuardDamageScale(ResolvedSwordAngle,ReadSwordGuard(Extra),false);
+   if(!FMath::IsFinite(SideDamage)||SideDamage<=0.f)continue;
+   ++SecondaryIndex;
    const float SideBefore=Extra->Health;
    Extra->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(SideDamage));
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
