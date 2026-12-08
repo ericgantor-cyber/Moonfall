@@ -1566,10 +1566,11 @@ private:
  void RestorePendingWorldEquipmentDrops();
  bool TryCast(int32 School, int32 Hand, float Multiplier);
  bool TryPlayAuthoredSpellImpact(int32 School, const FVector& Point, float Multiplier);
- bool TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier);
+ bool TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier,bool bAmbientContact=false);
  struct FActiveSpellFX {
   TWeakObjectPtr<UNiagaraComponent> Component;
   FTimerHandle Cleanup;
+  bool bAmbientContact=false;
  };
  TArray<FActiveSpellFX,TInlineAllocator<4>> ActiveSpellImpactFX;
  bool bClearingSpellFX=false;
