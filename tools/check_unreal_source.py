@@ -4529,6 +4529,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("GetWorld()!=ReplayWorld.Get()",replay)
         self.assertIn("!IsValid(FinisherSlashA)||!IsValid(FinisherSlashB)||!IsValid(FinisherFlash)",replay)
 
+    def test_execution_contact_feedback_independent_of_optional_audio(self):
+        cue = self.hero_cpp.split("void AMoonfallHeroPawn::PlayExecutionImpactCue()",1)[1].split("void AMoonfallHeroPawn::CancelExecutionPresentation()",1)[0]
+        self.assertLess(cue.index("bExecutionImpactPlayed=true;"),cue.index("MoonfallImpactFeedback::ExecutionContact("))
+        self.assertIn("!IsLocallyControlled()",cue)
+        self.assertLess(cue.index("OnExecutionContact("),cue.index("FinisherImpactVolume<=0.f"))
+        self.assertLess(cue.index("ContactEpoch!=ExecutionPresentationEpoch"),cue.index("UGameplayStatics::PlaySoundAtLocation"))
+        self.assertIn("bNativeFinisherShatter,bReduceMotion,false",cue)
+        self.assertIn("void OnExecutionContact(",self.hero_h)
+        update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(",1)[1].split("AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner",1)[0]
+        self.assertLess(update.index("PlayExecutionImpactCue();"),update.index("CueEpoch!=ExecutionPresentationEpoch"))
+        self.assertLess(update.index("CueEpoch!=ExecutionPresentationEpoch"),update.index("const float T = FMath::Clamp(Age / Duration"))
+        self.assertIn("GetWorld()!=CueWorld.Get()",update)
+
     def test_execution_impact_clock_is_shared(self):
         start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
             "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
