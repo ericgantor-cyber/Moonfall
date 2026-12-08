@@ -585,7 +585,7 @@ class EquipmentStatSafety(unittest.TestCase):
             "bool AMoonfallHeroPawn::EquipInventoryItem(", 1)[0]
         self.assertIn("const int32 PlannedIndex=FixedPlan.Indices[Slot];", body)
         self.assertIn("if(PlannedIndex<0||FixedPlan.Codes[Slot]<=0)continue;", body)
-        self.assertLess(body.index("if(PlannedIndex<0"), body.index("IndexOfByKey(FixedPlan.Codes[Slot])"))
+        self.assertLess(body.index("if(PlannedIndex<0"), body.index("BagInstanceIds.Find(Instance)"))
 
     def test_legacy_equip_best_revalidates_world_and_health_capacity(self):
         body = self.source.split("int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()", 1)[1].split(
@@ -600,8 +600,8 @@ class EquipmentStatSafety(unittest.TestCase):
             "int32 AMoonfallHeroPawn::EquipBestExpandedLoadout()", 1)[0]
         self.assertIn("const int32 PlannedIndex = Plan.Indices[Slot];", body)
         self.assertLess(body.index("if (PlannedIndex < 0 || Plan.Codes[Slot] <= 0) continue;"),
-                        body.index("IndexOfByKey(Plan.Codes[Slot])"))
-        self.assertLess(body.index("IndexOfByKey(Plan.Codes[Slot])"),
+                        body.index("BagInstanceIds.Find(Instance)"))
+        self.assertLess(body.index("BagInstanceIds.Find(Instance)"),
                         body.rindex("InventoryItemCodes[Index] != Plan.Codes[Slot]"))
         self.assertLess(body.rindex("InventoryItemCodes[Index] != Plan.Codes[Slot]"),
                         body.index("if (EquipInventoryItem(Index))"))
@@ -611,10 +611,23 @@ class EquipmentStatSafety(unittest.TestCase):
             "bool AMoonfallHeroPawn::EquipInventoryItem(", 1)[0]
         self.assertIn("const int32 PlannedIndex=FixedPlan.Indices[Slot];", body)
         self.assertIn("int32 Index=PlannedIndex;", body)
-        self.assertIn("Index=InventoryItemCodes.IndexOfByKey(FixedPlan.Codes[Slot]);", body)
+        self.assertIn("Index=BagInstanceIds.Find(Instance);", body)
         self.assertIn("InventoryItemCodes[Index]!=FixedPlan.Codes[Slot]", body)
         self.assertLess(body.index("if(PlannedIndex<0||FixedPlan.Codes[Slot]<=0)continue;"),
-                        body.index("IndexOfByKey(FixedPlan.Codes[Slot])"))
+                        body.index("BagInstanceIds.Find(Instance)"))
+
+    def test_equip_best_preserves_physical_item_and_rune_binding(self):
+        for begin, end in (("int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()", "int32 AMoonfallHeroPawn::EquipBestExpandedLoadout()"),
+                           ("int32 AMoonfallHeroPawn::EquipBestExpandedLoadout()", "bool AMoonfallHeroPawn::EquipInventoryItem(")):
+            body=self.source.split(begin,1)[1].split(end,1)[0]
+            for token in ("PlannedInstances[Slot]=GetBagItemInstanceId(",
+                          "InitialBindings[Slot]=WornRuneInstanceIds[Slot]",
+                          "WornRuneInstanceIds[Slot]!=InitialBindings[Slot]",
+                          "if(Instance<=0)continue;",
+                          "BagInstanceIds.Find(Instance)", "GetBagItemInstanceId(Index)!=Instance",
+                          "HasAlignedInventoryInstances()", "GetWorld()->IsPaused()"):
+                self.assertIn(token,body)
+            self.assertNotIn("InventoryItemCodes.IndexOfByKey(",body)
 
     def test_expanded_equip_best_revalidates_and_commits_rings_atomically(self):
         source = self.source
