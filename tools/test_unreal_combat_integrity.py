@@ -51,11 +51,27 @@ class CombatIntegrityTests(unittest.TestCase):
             self.assertIn(token, resolution)
         for call in ("Hero->TryRewardPerfectDodge();", "Hero->RegisterDodgeExecutionOpening(this);",
                      "ApplyPostureDamage(DodgePressure);", "OnPerfectDodged(DodgePressure);",
-                     "Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation()));",
+                     "Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage));",
                      "ApplyPostureDamage(FMath::Max(0.f, ParryPostureDamage));",
                      "OnPerfectParried(ParryStaggerSeconds);", "OnEnemyAttack();"):
             self.assertTrue(resolution.split(call,1)[1].lstrip().startswith(
                 "if(!CanContinueResolvedAttack())return;"), call)
+
+    def test_melee_and_aquatic_contact_uses_measured_damage(self):
+        for method, delegate in (("ApplyMoonfallDodgeOnlyDamageFromMeasured", "ApplyMoonfallDodgeOnlyDamageFrom"),
+                                 ("ApplyDirectionalSwordDamageFromMeasured", "ApplyDirectionalSwordDamageFrom")):
+            wrapper=self.hero.split("bool AMoonfallHeroPawn::"+method+"(",1)[1].split("\\n}",1)[0]
+            self.assertIn("ActualDamage=0.f;",wrapper)
+            self.assertIn("ResultGuard(PendingIncomingDamageResult,&ActualDamage)",wrapper)
+            self.assertIn("return "+delegate+"(",wrapper)
+        for label in ("Melee", "Aquatic"):
+            contact=self.enemy.split('FName(TEXT("'+label+'")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f',1)
+            self.assertEqual(len(contact),2)
+        self.assertIn("Classify(true,bParried,bPerfectDodge,ActualDamage)",self.enemy)
+        self.assertIn("Classify(true,bParried,false,ActualDamage)",self.enemy)
+        self.assertIn("else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))OnEnemyAttack();",self.enemy)
+        self.assertIn("if(CanPublishAquaticContact()&&GetNetMode()!=NM_DedicatedServer",self.enemy)
+        self.assertIn("ApplyMoonfallDodgeOnlyDamageFromMeasured(Move.Damage, Position, ActualDamage)",self.enemy)
 
     def test_injury_interrupts_buffer_only_for_actual_health_loss(self):
         damage = self.hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
