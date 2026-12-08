@@ -180,6 +180,13 @@ inline float DomRecovery(int Phase,float Recovery,bool Signature){
  if(!std::isfinite(Recovery)||Recovery<=0.f)return 1.f;
  return std::fmax(.65f,std::fmin(10.f,Recovery*(Signature?1.f:DomTactics(Phase).Recovery)));
 }
+// The explicitly selected Dom preview is a solo duel. A disabled roster
+// stays disabled, and clients must not create a duplicate boss.
+inline constexpr int ArenaRosterCount(int Requested,bool Dom,bool Authority){
+ if(Requested<=0)return 0;
+ if(Dom)return Authority?1:0;
+ return Requested>12?12:Requested;
+}
 inline constexpr float CastRange(Move M) {
  return !M.Id?0.f:M.CasterCentered?M.Outer:750.f;
 }
