@@ -4351,6 +4351,30 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("AlternateExecutionMontages.IsValidIndex(Slot)", self.hero_cpp)
         self.assertIn("TArray<TObjectPtr<UAnimMontage>> AlternateExecutionMontages;", self.hero_h)
 
+    def test_execution_variants_and_live_action_priority(self):
+        start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
+            "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
+        cancel = self.hero_cpp.split("void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[1].split(
+            "void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[0]
+        update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split(
+            "AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner", 1)[0]
+        melee = self.hero_cpp.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        dodge = self.hero_cpp.split("void AMoonfallHeroPawn::Dodge()", 1)[1].split(
+            "float AMoonfallHeroPawn::GetParryCounterRemaining()", 1)[0]
+        self.assertIn("ExecutionVariantSlot(NativeFinisherWeapon,NativeFinisherStyle)", start)
+        self.assertIn("ExecutionAlternateNext[VariantSlot]=!ExecutionAlternateNext[VariantSlot]", start)
+        self.assertIn("NativeFinisherWeaponCode==GetEquipmentSlotCode(0)", start)
+        self.assertLess(cancel.index("ActiveExecutionMontage.Reset();"), cancel.index("Anim->Montage_Stop("))
+        self.assertLess(cancel.index("PendingFinishers.Reset();"), cancel.index("WaitingEnemy->BeginFinisherDefeat"))
+        self.assertIn("ExecutionTravelSafe(FVector::DistSquared(GetActorLocation(),NativeFinisherOrigin))", update)
+        self.assertIn("Pending.WeaponCode!=GetEquipmentSlotCode(0)", update)
+        self.assertLess(melee.index("if (Stamina < Cost) return;"), melee.index("CancelExecutionPresentation();"))
+        self.assertLess(melee.index("CancelExecutionPresentation();"), melee.index("Stamina = FMath::Clamp(Stamina - Cost"))
+        self.assertLess(dodge.index("if (Now < NextDodgeAt || Now < DamageImmunityUntil)"), dodge.index("CancelExecutionPresentation();"))
+        self.assertLess(dodge.index("CancelExecutionPresentation();"), dodge.index("LaunchCharacter("))
+        self.assertIn("CancelExecutionPresentation();", self.hero_cpp.split("if (DamageTaken > 0.f)", 1)[1].split("if (Health <= 0.f)", 1)[0])
+
     def test_contextual_execution_replay_and_accessibility(self):
         register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(", 1)[1].split(
             "void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[0]
