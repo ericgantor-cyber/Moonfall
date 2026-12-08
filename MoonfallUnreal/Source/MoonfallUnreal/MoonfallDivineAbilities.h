@@ -232,6 +232,9 @@ inline float DomRecovery(int Phase,float Recovery,bool Signature){
 }
 // The explicitly selected Dom preview is a solo duel. A disabled roster
 // stays disabled, and clients must not create a duplicate boss.
+// Dom's populated approach remains connected to the dungeon road, but
+// the central combat floor is reserved for the duel.
+inline constexpr float DuelResidentX(float X,bool Dom){return Dom?X+3000.f:X;}
 inline constexpr int ArenaRosterCount(int Requested,bool Dom,bool Authority){
  if(Requested<=0)return 0;
  if(Dom)return Authority?1:0;
