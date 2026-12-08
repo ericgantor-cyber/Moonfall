@@ -132,6 +132,20 @@ namespace MoonfallProfessionProgress
   return {true,Added,Old.Rank,New.Rank,New.Remaining,
    MasteryGain(Old.Rank,New.Rank),New.RecipeRequired,Added>0&&New.RecipeRequired&&!Old.RecipeRequired};
  }
+ // Prioritize the most useful truthful outcome for a short batch receipt.
+ enum class ActivityOutcome { Invalid, SupplyOnly, Mastery, Rank, Maxed, Banked, Progress };
+ constexpr ActivityOutcome Outcome(const FActivityForecast& F){
+  if(!F.Valid)return ActivityOutcome::Invalid;
+  if(F.Actions==0)return ActivityOutcome::SupplyOnly;
+  if(F.Masteries>0)return ActivityOutcome::Mastery;
+  if(F.RankAfter>F.RankBefore)return ActivityOutcome::Rank;
+  if(F.RankAfter==MaxRank)return ActivityOutcome::Maxed;
+  if(F.NeedsFolio)return ActivityOutcome::Banked;
+  return ActivityOutcome::Progress;
+ }
+ static_assert(Outcome(ForecastActivity(3,3,1,0))==ActivityOutcome::Banked);
+ static_assert(Outcome(ForecastActivity(3,11,1,3))==ActivityOutcome::Mastery);
+ static_assert(Outcome(ForecastActivity(3,3,0,9))==ActivityOutcome::SupplyOnly);
  static_assert(ForecastActivity(3,3,1,0).NewlyNeedsFolio);
  static_assert(ForecastActivity(3,11,1,3).Masteries==1);
  static_assert(!ForecastActivity(3,std::numeric_limits<int>::max(),1,9).Valid);
