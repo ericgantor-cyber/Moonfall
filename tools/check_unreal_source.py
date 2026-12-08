@@ -2349,7 +2349,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         set_body = sets.split("int32 AMoonfallHeroPawn::GetMight()", 1)[0]
         self.assertIn("Slot<MoonfallEquipmentLayout::ActiveSlotCount", set_body)
         self.assertIn("DecodeEquippedItem(Codes[Slot],Slot,Trait,Rarity,Tier)", set_body)
-        self.assertIn("DecodeEquippedItem(GetEquipmentSlotCode(Slot),Slot,Trait,Rarity,Tier)", set_body)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", set_body)
+        self.assertIn("const TArray<int32>& Codes=CachedValidatedEquipmentCodes;", set_body)
+        self.assertNotIn("DecodeEquippedItem(GetEquipmentSlotCode(Slot),Slot,Trait,Rarity,Tier)", set_body)
         self.assertIn("Rarity>=1", set_body)
         self.assertNotIn("EquippedWeaponCode", set_body)
         decoder = self.hero_cpp.split("bool DecodeEquippedItem(", 1)[1].split("int32 ValidEquippedTier(", 1)[0]
