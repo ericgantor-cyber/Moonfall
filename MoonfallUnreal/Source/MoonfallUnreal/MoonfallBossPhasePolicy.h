@@ -64,6 +64,17 @@ inline float RecoveryExtension(float Multiplier,bool HeavyEligible,int RegionalM
  return std::fmax(Heavy,SpecialRecovery(RegionalMove));
 }
 static_assert(RegionalSpecial(2,2,2)==3&&RegionalSpecial(5,5,3)==1);
+// A follow-up belongs to its resolved opener, not to a changed phase,
+// stagger, or replacement windup. Phase four is reserved for Dom.
+inline bool CanContinueCombo(int OpenerPhase,int CurrentPhase,float Now,
+ float HitReactionUntil,float PostureUntil,float WindupUntil,float TransitionUntil) {
+ return OpenerPhase>=2&&OpenerPhase<=4&&OpenerPhase==CurrentPhase
+     &&std::isfinite(Now)&&Now>=0.f
+     &&std::isfinite(HitReactionUntil)&&Now>=HitReactionUntil
+     &&std::isfinite(PostureUntil)&&Now>=PostureUntil
+     &&std::isfinite(WindupUntil)&&WindupUntil<0.f
+     &&std::isfinite(TransitionUntil)&&Now>=TransitionUntil;
+}
 inline constexpr float TransitionSeconds=1.5f;
 inline float RecoveryDeadline(float Now,float Existing,float PostureUntil) {
  if(!std::isfinite(Now)||Now<0.f)return Existing;
