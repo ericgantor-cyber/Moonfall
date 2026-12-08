@@ -15,12 +15,14 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalAtlas.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalResourceForecast.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionUI.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionProgress.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttributes.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRuneSockets.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGearAdvisorPolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestXP.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallOmniattack.h"
+#include <algorithm>
 #include <limits>
 #include <cassert>
 #include <cmath>
