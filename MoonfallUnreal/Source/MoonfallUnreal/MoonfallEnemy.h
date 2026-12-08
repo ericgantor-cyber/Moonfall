@@ -374,6 +374,7 @@ private:
  int32 AttackSequence = 0;
  // Random basic boss attacks cannot repeat immediately, even after phase changes.
  int32 LastBossAttackPattern = -1;
+ int32 LastRegionalBossSpecial = 0;
  MoonfallBossPhase::FBasicBag BossBasicBag;
  bool bComboSecondHitPending = false;
  bool bComboSecondHitActive = false;
