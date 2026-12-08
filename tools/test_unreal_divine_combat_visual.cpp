@@ -322,7 +322,7 @@ int main(){
   assert(Next.Trust>=0&&Next.Trust<=100&&Next.Standing>=-100&&Next.Standing<=100);
   assert(SelectFamilyEvent(Old,TopicId,Round,PairId,true)==FamilyEvent::Grief);
   if(Event==FamilyEvent::Betrayal)assert(Trust>=60&&Score>=15&&TopicId==Topic::Dispute);
-  if(Event==FamilyEvent::Reconciliation)assert(TopicId==Topic::Accord&&Next.Trust>Trust);
+  if(Event==FamilyEvent::Reconciliation)assert(TopicId==Topic::Accord&&Next.Trust>=Trust&&Next.Standing>=Score&&(Next.Trust>Trust||Next.Standing>Score));
  }
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
