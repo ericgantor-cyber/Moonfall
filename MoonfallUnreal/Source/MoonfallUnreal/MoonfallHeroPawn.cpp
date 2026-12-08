@@ -4825,6 +4825,7 @@ void AMoonfallHeroPawn::MeleeAttack()
   GetWorld()->OverlapMultiByObjectType(CrowdHits,Position,FQuat::Identity,CrowdObjects,
       FCollisionShape::MakeSphere(CrowdReach+80.f),CrowdQuery);
   MoonfallOmniattack::FCrowd Crowd;
+  unsigned CrowdReachable=0;
   TSet<AMoonfallEnemy*> Seen;
   const FVector Right=FVector::CrossProduct(FVector::UpVector,Facing);
   for(const auto& Candidate:CrowdHits){
@@ -4838,10 +4839,20 @@ void AMoonfallHeroPawn::MeleeAttack()
    const FVector Direction=Offset.GetSafeNormal2D();
    if(Direction.IsNearlyZero())continue;
    Seen.Add(Target);
+   // Reuse this overlap candidate's cylinder; real sweeps still own contact.
+   if(ReachableAngles==0&&CrowdReachable!=15u){
+    const float Forward=static_cast<float>(FVector::DotProduct(Facing,Offset));
+    const float SideSquared=FMath::Max(0.f,static_cast<float>(Offset.SizeSquared2D())-Forward*Forward);
+    float Radius=0.f,HalfHeight=0.f;
+    Target->GetSimpleCollisionCylinder(Radius,HalfHeight);
+    CrowdReachable|=MoonfallOmniattack::ReachMask(MeleeAttackRange,Forward,SideSquared,Radius,
+        static_cast<float>(Offset.Z-65.f),HalfHeight,WeaponStyleIndex);
+   }
    Crowd.Add(static_cast<float>(FVector::DotProduct(Facing,Direction)),
        static_cast<float>(FVector::DotProduct(Right,Direction)));
    if(Crowd.Left==2u&&Crowd.Center==2u&&Crowd.Right==2u)break;
   }
+  ReachableAngles=MoonfallOmniattack::ContextReachMask(ReachableAngles,CrowdReachable);
   PreferAngle=MoonfallOmniattack::CrowdPreference(Crowd);
  }
  CurrentSwordAngle = MoonfallOmniattack::Next(SwordFlow,
