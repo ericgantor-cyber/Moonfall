@@ -91,6 +91,30 @@ inline constexpr const char* FormName(God G,int Phase){
  const int I=static_cast<int>(G)-1;
  return I>=0&&I<4?Names[I][Phase-1]:"";
 }
+// Original Moonfall relic identities; cosmetic progression follows existing
+// boss forms without granting damage, a new item, or extra phase transitions.
+inline constexpr const char* RelicName(God G){
+ return G==God::Z?"Nullstar Diadem":G==God::Nyra?"Eclipse Heart":
+     G==God::Morvella?"Crimson Soul Reliquary":G==God::Dom?"Crown of the Rift":"";
+}
+inline constexpr const char* RelicStage(God G,int Phase){
+ if(!IsKnownGod(G)||Phase<1||Phase>4)return "";
+ return Phase==1?"Dormant":Phase==2?"Awakened":Phase==3?"Sovereign":"Unbound";
+}
+inline constexpr float RelicEnergy(God G,int Phase){
+ if(!IsKnownGod(G)||Phase<1||Phase>4)return 0.f;
+ constexpr float Levels[4][4]={
+  {.18f,.38f,.68f,1.f},{.25f,.45f,.75f,1.f},
+  {.12f,.35f,.70f,1.f},{.30f,.55f,.80f,1.f}
+ };
+ return Levels[static_cast<int>(G)-1][Phase-1];
+}
+// Morvella is an adult goddess. The original Z/Nyra art is protected;
+// no other identity is eligible for this optional authored body morph.
+inline constexpr bool SupportsFullerBust(God G){return G==God::Morvella;}
+inline bool ValidBustWeight(God G,float Weight){
+ return SupportsFullerBust(G)&&std::isfinite(Weight)&&Weight>=0.f&&Weight<=1.f;
+}
 inline constexpr Move ZMoves[]={
  {"VoidJudgment","VOID JUDGMENT",false,300,0,1.7f,1.8f},
  {"VoidCollapse","VOID COLLAPSE",true,440,0,1.2f,1.8f},
