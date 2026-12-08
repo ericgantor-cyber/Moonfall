@@ -9209,5 +9209,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(changed.index("if(SlotIndex==0)SwordBuffer.Clear();"), changed.index("BindWornRuneInstance("))
 
 
+    def test_aaa_accepted_defensive_input_has_dispatch_priority(self):
+        tick = self.hero_cpp.split("// Replay one deliberately buffered dodge", 1)[1].split(
+            "// Keep one save slot forever", 1)[0]
+        guard = tick.split("const bool bCanDodge", 1)[1].split("DodgeBuffer.Consume(", 1)[0]
+        for condition in ("DodgeCooldown>0.f", "MaxStamina>0.f", "Stamina>=DodgeStaminaCost",
+                          "DodgeLaunchSpeed>0.f"):
+            self.assertIn(condition, guard)
+        consumed = tick.split("DodgeBuffer.Consume(", 1)[1].split("Dodge();", 1)[0]
+        self.assertIn("SwordBuffer.Clear();", consumed)
+        pending = tick.split("const bool bCanDispatchBufferedMelee", 1)[1].split("SwordBuffer.Consume(", 1)[0]
+        self.assertIn("!DodgeBuffer.HasPending()", pending)
+        queue = self.hero_cpp.split("void AMoonfallHeroPawn::RightHandAction()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(queue.index("DodgeBuffer.ValidAt(CombatNow)"), queue.index("SwordBuffer.Queue("))
+        melee = self.hero_cpp.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(melee.index("DodgeBuffer.ValidAt(Now)"), melee.index("Stamina = FMath::Clamp(Stamina - Cost"))
+
+
 if __name__ == "__main__":
     unittest.main()
