@@ -70,6 +70,22 @@ bool FMoonfallProfessionProgressTest::RunTest(const FString& Parameters)
   for(int Roll=0;Roll<100;++Roll)Preserved+=int(PreserveBait(Rank,Roll));
   TestEqual(TEXT("Exact bait preservation chance"),Preserved,BaitPreservationPercent(Rank));
  }
+ // Exhaustive small-batch parity across every profession and folio gate.
+ for(int Id=0;Id<TrackCount;++Id)for(int Found=0;Found<=10;++Found)
+  for(int Before=0;Before<=100;++Before)for(int Added=0;Added<=5;++Added){
+   const auto F=ForecastActivity(Id,Before,Added,Found);
+   const auto Old=Progress(Id,Before,Found),New=Progress(Id,Before+Added,Found);
+   if(!F.Valid||F.Actions!=Added||F.RankBefore!=Old.Rank||F.RankAfter!=New.Rank
+     ||F.ActionsToNext!=New.Remaining||F.Masteries!=MasteryGain(Old.Rank,New.Rank)
+     ||F.NeedsFolio!=New.RecipeRequired||F.NewlyNeedsFolio!=NewlyBanked(Id,Before,Before+Added,Found)){
+    AddError(TEXT("Activity forecast differs from committed progression"));return false;
+   }
+  }
+ TestFalse(TEXT("Overflowing activity rejected"),ForecastActivity(3,std::numeric_limits<int>::max(),1,9).Valid);
+ TestFalse(TEXT("Invalid track rejected"),ForecastActivity(-1,0,1,9).Valid);
+ TestFalse(TEXT("Negative actions rejected"),ForecastActivity(3,0,-1,9).Valid);
+ TestFalse(TEXT("Invalid discovery rejected"),ForecastActivity(3,0,1,-1).Valid);
+ TestTrue(TEXT("Zero-action max counter remains valid"),ForecastActivity(3,std::numeric_limits<int>::max(),0,9).Valid);
  TestEqual(TEXT("Repeated sources cannot duplicate recipes"),ExpeditionRecipes(3,3,63),10);
  TestEqual(TEXT("Invalid discovery bits ignored"),ExpeditionRecipes(4,4,64),0);
  TestEqual(TEXT("Banked actions advance after recipe discovery"),Progress(0,27,9).Rank,10);
