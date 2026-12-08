@@ -27,6 +27,21 @@ bool FMoonfallSupplyEscortTest::RunTest(const FString& Parameters)
  TestEqual(TEXT("Arrival clears stalls"),RoadStallCount(7,false,true),0);
  TestEqual(TEXT("Counter is bounded"),RoadStallCount(63,false,false),63);
  TestEqual(TEXT("Corrupt counter resets"),RoadStallCount(-1,false,false),1);
+ const auto Direct=RetreatGoal(100,0,0,0,1,0,0,6750,0);
+ TestTrue(TEXT("Flee directly away"),Direct.Valid&&Direct.X==450);
+ const auto Edge=RetreatGoal(6749,0,6649,0,1,0,0,6750,0);
+ TestTrue(TEXT("Flee laterally at province edge"),Edge.Valid&&Edge.X<6750&&std::hypot(Edge.X-6649,Edge.Y)>100);
+ const auto Alternate=RetreatGoal(100,0,0,0,1,0,0,6750,1);
+ TestTrue(TEXT("Blocked retreat tries another bearing"),Alternate.Valid&&Alternate.Y>0);
+ const auto Coincident=RetreatGoal(100,0,100,0,0,1,0,6750,0);
+ TestTrue(TEXT("Use facing when attacker overlaps"),Coincident.Valid&&Coincident.Y==350);
+ TestFalse(TEXT("Invalid bounds"),RetreatGoal(100,0,0,0,1,0,6750,0,0).Valid);
+ TestFalse(TEXT("Invalid attacker"),RetreatGoal(100,0,std::numeric_limits<double>::quiet_NaN(),0,1,0,0,6750,0).Valid);
+ for(int X=0;X<6750;X+=25)for(int Offset:{-200,0,200})for(int Retry=0;Retry<5;++Retry){
+  const auto Goal=RetreatGoal(X,0,X+Offset,0,1,0,0,6750,Retry);
+  TestTrue(TEXT("Bounded outward retreat"),Goal.Valid&&Goal.X>=0&&Goal.X<6750
+      &&std::hypot(Goal.X-X-Offset,Goal.Y)>std::abs(Offset));
+ }
  TestTrue(TEXT("Arrival within tolerance"),Arrived(40,150));
  TestFalse(TEXT("Wrong level"),Arrived(0,151));
  TestFalse(TEXT("Invalid destination distance"),Arrived(-1,0));
