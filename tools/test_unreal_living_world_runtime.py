@@ -516,7 +516,7 @@ int main(){
         movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
             "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("bool bInConversation=false",npc_h)
-        self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion)",movement)
+        self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion,double CelestialSeconds)",movement)
         self.assertIn("PauseResidentMotion(",movement)
         self.assertIn("bInConversation,bNearHero,bSheltering||bRegionalHome||bRoutineHome,bHoldPost||bRegionalWatch",movement)
         self.assertIn("if (MoonfallLivingSimulation::PauseResidentMotion(",movement)
@@ -1470,7 +1470,7 @@ int main(){
         self.assertIn("NextResidentPulseIndex,ResidentCountAtStart,",pulse)
         self.assertIn("LocalCombatAwareness(DistSq,ResidentPosition.Z-HeroLocation.Z)",pulse)
         self.assertIn("if(!LiveResidentPulse()||!LiveResident(NPC))return;",pulse)
-        self.assertLess(pulse.index("if(!LiveResidentPulse())return;",pulse.index("Bond,bGuide,bHold);")),pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
+        self.assertLess(pulse.index("if(!LiveResidentPulse())return;",pulse.index("Bond,bGuide,bHold,ResidentCelestialSeconds);")),pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
         self.assertNotIn("NextResidentPulseIndex,LivingResidents.Num()",pulse)
         self.assertIn("ResidentCountAtStart=PulseResidents.Num()",pulse)
         self.assertIn("DistSq<=FMath::Square(1600.f)",pulse)
