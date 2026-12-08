@@ -5,6 +5,9 @@
 #include "MoonfallPackTactics.h"
 #include "MoonfallGroundLoot.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Components/CapsuleComponent.h"
+#include "Misc/GuardValue.h"
 #include "EngineUtils.h"
 #include "Components/SceneComponent.h"
 #include "Components/BoxComponent.h"
@@ -533,19 +536,29 @@ void AMoonfallDungeonLayout::HandleFinalChamber(
  const FHitResult& SweepResult)
 {
  AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(OtherActor);
- if (bFinalChamberNotified || !IsValid(Hero) || !Hero->IsPlayerControlled()
+ if (bResolvingFinalChamber || !HasAuthority() || !GetWorld() || GetWorld()->IsPaused()
+     || IsActorBeingDestroyed() || Overlapped!=FinalChamberTrigger
+     || !IsValid(Hero) || Hero->IsActorBeingDestroyed() || Hero->GetWorld()!=GetWorld()
+     || UGameplayStatics::GetPlayerPawn(this,0)!=Hero || OtherComp!=Hero->GetCapsuleComponent()
+     || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
      || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen) return;
+ TGuardValue<bool> FinalGuard(bResolvingFinalChamber,true);
  // Invalid/uninitialized save state does not permit a final-room event.
  if (!Hero->HasDiscoveredDungeon(ZoneIndex, DungeonIndex)
      && !Hero->DiscoverDungeonEntrance(ZoneIndex, DungeonIndex)) return;
- // A failed spawn must not consume the final chamber event. Player can
- // retreat and retry when collision or the global population cap clears.
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
+    ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
+ // Keep the trigger available if a live boss is removed without a saved victory.
+ // A still-present boss (including its defeat presentation) owns the encounter.
  if (!Hero->HasDefeatedDungeonBoss(ZoneIndex, DungeonIndex)
-     && !StartFinalBossChamber(Hero)) return;
+     && !ActiveFinalBoss.IsValid() && !StartFinalBossChamber(Hero)) return;
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsValid(Hero)
+    ||Hero->IsActorBeingDestroyed()||UGameplayStatics::GetPlayerPawn(this,0)!=Hero)return;
+ if(bFinalChamberNotified)return;
  bFinalChamberNotified = true;
- FinalChamberTrigger->SetGenerateOverlapEvents(false);
  OnFinalChamberEntered(Hero);
 }
 
@@ -805,7 +818,9 @@ bool AMoonfallDungeonLayout::SpawnTreasureChamber(
 
 bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)
 {
- if (bFinalChamberNotified || !GetWorld() || !IsValid(Hero)
+ if (!HasAuthority() || ActiveFinalBoss.IsValid() || !GetWorld() || GetWorld()->IsPaused()
+     || IsActorBeingDestroyed() || !IsValid(Hero) || Hero->IsActorBeingDestroyed()
+     || Hero->GetWorld()!=GetWorld() || UGameplayStatics::GetPlayerPawn(this,0)!=Hero
      || !Hero->IsPlayerControlled() || !FMath::IsFinite(Hero->Health)
      || Hero->Health <= 0.f
      || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
@@ -847,6 +862,11 @@ bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)
   {TEXT("Eclipse"), TEXT("Eclipse Harbinger"), 510.f, 20.f, 195.f, 180.f, 1.3f, 165.f}
  };
  const FDungeonBossStyle& Style = Styles[ZoneIndex];
+ const auto LiveContext=[this,Hero](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()&&!GetWorld()->IsPaused()
+     &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==GetWorld()
+     &&UGameplayStatics::GetPlayerPawn(this,0)==Hero&&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f;
+ };
  const int32 Rank = DungeonIndex + 1;
  const float RankScale = 1.f + 0.12f * DungeonIndex;
  for (int32 Attempt = 0; Attempt < 3; ++Attempt) {
@@ -881,6 +901,7 @@ bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)
  Boss->Tags.AddUnique(FName(TEXT("MoonfallDungeonBoss")));
  Boss->Tags.AddUnique(FName(TEXT("MoonfallDungeonEncounter")));
  Boss->FinishSpawning(SpawnTransform);
+ if(!LiveContext()){if(IsValid(Boss)&&!Boss->IsActorBeingDestroyed())Boss->Destroy();return false;}
  if (!IsValid(Boss) || Boss->IsActorBeingDestroyed()) continue;
  if (!FMath::IsFinite(Boss->Health) || Boss->Health <= 0.f) {
   Boss->Destroy();
@@ -888,6 +909,7 @@ bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)
  }
  Boss->OnDungeonBossIdentityReady(
    Boss->DungeonBossFamily, Boss->DungeonBossTitle, Boss->DungeonBossRank);
+ if(!LiveContext()){if(IsValid(Boss)&&!Boss->IsActorBeingDestroyed())Boss->Destroy();return false;}
  // Blueprint identity events are synchronous and can destroy or kill the boss.
  // Keep the final room retryable if initialization invalidates the encounter.
  if (!IsValid(Boss) || Boss->IsActorBeingDestroyed()) return false;
@@ -896,6 +918,7 @@ bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)
   return false;
  }
  OnDungeonBossSpawned(Hero, ZoneIndex, DungeonIndex);
+ if(!LiveContext()){if(IsValid(Boss)&&!Boss->IsActorBeingDestroyed())Boss->Destroy();return false;}
  // Encounter callbacks can also invalidate a live boss synchronously.
  if (!IsValid(Boss) || Boss->IsActorBeingDestroyed()) return false;
  if (!FMath::IsFinite(Boss->Health) || Boss->Health <= 0.f) {
@@ -952,6 +975,12 @@ bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)
     else if (MoonfallPackTactics::IsRangedRole(MinionRole))
      Minion->Tags.AddUnique(FName(TEXT("MoonfallEnemyRole_Ranged")));
     Minion->FinishSpawning(MinionTransform);
+    if(!LiveContext()){
+     if(IsValid(Minion)&&!Minion->IsActorBeingDestroyed())Minion->Destroy();
+     RollbackBossMinions();
+     if(IsValid(Boss)&&!Boss->IsActorBeingDestroyed())Boss->Destroy();
+     return false;
+    }
     if (!IsValid(Minion)) continue;
     if (Minion->IsActorBeingDestroyed() || Minion->GetOwner()!=this
         || !FMath::IsFinite(Minion->Health) || Minion->Health<=0.f) {
@@ -978,6 +1007,12 @@ bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)
   RollbackBossMinions();
   return false;
  }
+ if(!LiveContext()||Boss->GetOwner()!=this){
+  RollbackBossMinions();
+  if(IsValid(Boss)&&!Boss->IsActorBeingDestroyed())Boss->Destroy();
+  return false;
+ }
+ ActiveFinalBoss=Boss;
  return true;
  }
  return false; // All collision-safe spawn positions were unavailable.
