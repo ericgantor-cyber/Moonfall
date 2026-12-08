@@ -2043,12 +2043,19 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);
   if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;
  }
- // Discover wrecks only while actually swimming through their open interiors.
+ // Resolve the dedicated preview once for both discovery and current input.
+ if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;
+ TWeakObjectPtr<UWorld> WaterPreviewWorld;
+ TWeakObjectPtr<AMoonfallNorthPreviewGameMode> WaterPreviewMode;
  if (bWaterSwimming && bValidWaterSurface && bPersistentSaveWritesBlocked
-     && IsLocallyControlled() && GetWorld()
      && SampledWaterVolume.IsValid() && GetPhysicsVolume()==SampledWaterVolume.Get()
      && UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")) {
-  if (auto* Preview = GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()) {
+  WaterPreviewWorld=GetWorld();
+  WaterPreviewMode=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+ }
+ // Discover wrecks only while actually swimming through their open interiors.
+ if (IsLocallyControlled() && WaterPreviewMode.IsValid()) {
+  if (auto* Preview = WaterPreviewMode.Get()) {
    const int32 Province=ResolveFishingProvince(GetPhysicsVolume());
    if(MoonfallRegionalFishing::Valid(Province)) Preview->DiscoverRegionalWater(Province);
    else {
@@ -2075,6 +2082,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   }
   }
  }
+ if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;
  const bool bNeedsBreath = bWaterSubmerged && !bInsideAirPocket;
  // Swim through native collision, never teleport or bypass the movement component.
  const bool bCanSteerWater=bWaterSwimming && bValidWaterSurface && SampledWaterVolume.IsValid()
@@ -2085,8 +2093,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  // Gentle horizontal flow only in the dedicated preview. Native movement
  // retains collision, acceleration limits and full player steering authority.
  if (bCanSteerWater && bPersistentSaveWritesBlocked
-     && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
-     && UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")) {
+     && WaterPreviewWorld.Get()==GetWorld() && WaterPreviewMode.IsValid()
+     && SampledWaterVolume.IsValid() && GetPhysicsVolume()==SampledWaterVolume.Get()) {
   const FVector Flow=MoonfallWaterCurrent::Input(WaterRelativePosition,WaterVerticalIntent>0,bInsideAirPocket);
   WaterCurrentStrength=float(Flow.Size());
   if (WaterCurrentStrength>0.f)
