@@ -13,6 +13,7 @@
 #include "CollisionShape.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallDivineCouncil.h"
 #include "MoonfallRegionalRecoveryPolicy.h"
 #include "MoonfallNpcDecisionPolicy.h"
 #include "MoonfallLivingWorldSubsystem.h"
@@ -853,6 +854,16 @@ EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(const AMoonfallHeroPawn* H
 }
 bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  if (!CanHeroInteract(Hero)) return false;
+ if(ActorHasTag(FName(TEXT("MoonfallDivineCouncil")))){
+  const auto* Council=Cast<AMoonfallDivineCouncil>(GetOwner());
+  if(!IsValid(Council))return false;
+  const FText Line=Council->TalkToGod(this,Hero);
+  if(Line.IsEmpty())return false;
+  LastSpokenLine=Line;
+  InteractionCount=FMath::Min(InteractionCount+1,1000000);
+  OnDialogueStarted(Hero,LastSpokenLine);
+  return true;
+ }
  if (ActorHasTag(FName(TEXT("MoonfallIslandPreview")))) {
   auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   if (!IsValid(Preview) || Hero->bWaterSwimming) return false;
