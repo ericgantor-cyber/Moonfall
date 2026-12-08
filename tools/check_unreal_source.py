@@ -4302,7 +4302,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Pending.Target = DefeatedLocation;", register)
         self.assertIn("PendingFinishers.Num()<MaxPendingFinishers", register)
         self.assertIn("Pending.ChainStep = ChainStep;", register)
-        self.assertIn("const int32 Style = bContextual ? ContextualFinisherStyle : ChainStep;", register)
+        self.assertIn("const int32 Style = bContextual ? ContextualFinisherStyle : (PeriodicStyle>0?PeriodicStyle:ChainStep);", register)
         self.assertNotIn('TEXT("GUARD BROKEN")', self.hud)
 
     def test_finisher_queue_preserves_rapid_kill_choreography(self):
@@ -4541,6 +4541,34 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(update.index("PlayExecutionImpactCue();"),update.index("CueEpoch!=ExecutionPresentationEpoch"))
         self.assertLess(update.index("CueEpoch!=ExecutionPresentationEpoch"),update.index("const float T = FMath::Clamp(Age / Duration"))
         self.assertIn("GetWorld()!=CueWorld.Get()",update)
+
+    def test_elemental_execution_provenance_and_presentation(self):
+        cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(",1)[1].split("void AMoonfallHeroPawn::CastLeft()",1)[0]
+        primary = cast.split("const float HealthBeforeSpell = Enemy->Health;",1)[1].split("const auto TargetUsable",1)[0]
+        self.assertIn("SchoolGuard(ContextualFinisherSchool,bEligibleSpell?School:INDEX_NONE)",primary)
+        self.assertIn("SecondaryGuard(bContextualFinisherSecondary,false)",primary)
+        self.assertLess(primary.index("InstanceGuard(ContextualFinisherWeaponInstance,CastWeaponInstance)"),primary.index("Enemy->TakeSpellDamage("))
+        splash = cast.split("for(const auto& Contact:SplashContacts)",1)[1]
+        self.assertLess(splash.index("TargetGuard(ContextualFinisherTarget,Contact.Target)"),splash.index("Extra->TakeSpellDamage(Damage)"))
+        self.assertLess(splash.index("SecondaryGuard(bContextualFinisherSecondary,true)"),splash.index("Extra->TakeSpellDamage(Damage)"))
+        self.assertIn("PeriodicSchoolGuard(PeriodicExecutionSchool,VictorySchool)",self.enemy_cpp)
+        self.assertIn("return bPeriodicDamageHit?PeriodicExecutionSchool:INDEX_NONE",self.enemy_h)
+        register = self.hero_cpp.split("int32 AMoonfallHeroPawn::RegisterFinisherKill(",1)[1].split("void AMoonfallHeroPawn::StartFinisherPresentation(",1)[0]
+        self.assertIn("DefeatedEnemy->GetPeriodicExecutionSchool()",register)
+        self.assertIn("Pending.School = bContextual?ContextualFinisherSchool:(PeriodicStyle>0?PeriodicSchool:INDEX_NONE)",register)
+        self.assertIn("Pending.bSecondary = bContextual?bContextualFinisherSecondary:PeriodicStyle>0",register)
+        start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(",1)[1].split("void AMoonfallHeroPawn::PlayExecutionImpactCue(",1)[0]
+        self.assertIn("NativeFinisherSchool=Pending.School;",start)
+        self.assertIn("!bReduceMotion&&GetMesh()&&NativeFinisherSchool==INDEX_NONE",start)
+        self.assertIn("OnSpellExecutionStarted(NativeFinisherSchool",start)
+        cue = self.hero_cpp.split("void AMoonfallHeroPawn::PlayExecutionImpactCue()",1)[1].split("void AMoonfallHeroPawn::CancelExecutionPresentation()",1)[0]
+        self.assertIn("OnSpellExecutionContact(NativeFinisherSchool",cue)
+        self.assertIn("SpellFinisherImpactSounds.IsValidIndex(NativeFinisherSchool)",cue)
+        self.assertIn("NativeFinisherSchool==INDEX_NONE&&FinisherImpactSounds.IsValidIndex(Slot)",cue)
+        update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(",1)[1].split("AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner",1)[0]
+        element = update.split("if(NativeFinisherSchool!=INDEX_NONE){",1)[1].split("// Snapshot facing",1)[0]
+        for token in ("FinisherSlashA->SetHiddenInGame(true)","FinisherSlashB->SetHiddenInGame(true)","FLinearColor(Element.R,Element.G,Element.B)","FinisherFlash->SetVisibility(ContactBlend>0.f)","return;"):
+            self.assertIn(token,element)
 
     def test_execution_impact_clock_is_shared(self):
         start = self.hero_cpp.split("void AMoonfallHeroPawn::StartFinisherPresentation(", 1)[1].split(
