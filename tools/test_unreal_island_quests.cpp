@@ -473,8 +473,10 @@ static void TestElementalReactions(){
                     FElementMark Mark{};
                     CommitElementMark(Mark,First,0.f,Boss);
                     const int Lo=First<Second?First:Second,Hi=First<Second?Second:First;
-                    const bool Pair=(Lo==0&&(Hi==1||Hi==4||Hi==5))
-                        ||(Lo==1&&Hi==4)||(Lo==2&&(Hi==4||Hi==5));
+                    // All ten unordered hostile school pairs; independent of ReactionPair.
+                    const bool Pair=(Lo==0&&(Hi==1||Hi==2||Hi==4||Hi==5))
+                        ||(Lo==1&&(Hi==2||Hi==4||Hi==5))
+                        ||(Lo==2&&(Hi==4||Hi==5))||(Lo==4&&Hi==5);
                     const auto Kind=ReactionPair(First,Second);
                     assert((Kind!=ReactionId::None)==Pair);
                     assert(Kind==ReactionPair(Second,First));
