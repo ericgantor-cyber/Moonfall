@@ -51,6 +51,14 @@ inline bool MayPlayPrioritizedImpactSound(float Now,float LastAny,float LastImpo
      ? ImpactGapElapsed(Now,LastAny,ImpactPriorityFloor)&&MayPlayImpactSound(Now,LastImportant)
      : ImpactGapElapsed(Now,LastAny,AmbientImpactGap)&&ImpactGapElapsed(Now,LastImportant,AmbientImpactGap);
 }
+// A timed execution contact may interrupt the ordinary cadence, but never
+// the shared minimum spacing. Subsequent ordinary contacts yield as usual.
+inline bool MayPlayExecutionImpactSound(float Now,float LastAny){
+ return ImpactGapElapsed(Now,LastAny,ImpactPriorityFloor);
+}
+inline bool ValidImpactAudio(float Volume,float Pitch){
+ return std::isfinite(Volume)&&Volume>0.f&&std::isfinite(Pitch)&&Pitch>0.f;
+}
 constexpr bool MayPlayHitSound(EResult Result) { return Result == EResult::Hit; }
 constexpr bool MayPlayParrySound(EResult Result) { return Result == EResult::Parry; }
 } // namespace MoonfallAttackOutcome
