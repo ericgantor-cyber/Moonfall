@@ -113,6 +113,7 @@ private:
  // Synchronous overlap and Blueprint callbacks cannot reenter either transaction.
  bool bBoardingTransaction = false;
  bool bStoppingVoyage = false;
+ bool bUpdatingVoyage = false;
  FVector OriginalBoardingLocation = FVector::ZeroVector;
  FRotator OriginalBoardingRotation = FRotator::ZeroRotator;
  FTransform OriginalShipTransform = FTransform::Identity;
