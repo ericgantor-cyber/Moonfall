@@ -350,6 +350,9 @@ private:
  FVector DefeatAnimationOrigin = FVector::ZeroVector;
  FRotator DefeatBodyRotation = FRotator::ZeroRotator;
  FVector DefeatBodyLocation = FVector::ZeroVector;
+ float DefeatReleaseAt = -1.f;
+ FRotator DefeatReleaseRotation = FRotator::ZeroRotator;
+ FVector DefeatReleaseLocation = FVector::ZeroVector;
  int32 DefeatAnimationStyle = 1;
  bool bDefeatAnimationShatter = false;
  bool bFinisherRewardClaimed = false;
@@ -440,6 +443,7 @@ public:
  int32 NextDamageHistorySlot = 0;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat") float Health = 80.f;
  UFUNCTION(BlueprintCallable, Category="Combat") void BeginFinisherDefeat(int32 Style);
+ void ReleaseFinisherDefeat();
  bool TryClaimFinisherReward();
  void SetFinisherDefeatWeapon(int32 WeaponStyle);
  UFUNCTION(BlueprintCallable, Category="Combat") void TakeSpellDamage(float Amount);
