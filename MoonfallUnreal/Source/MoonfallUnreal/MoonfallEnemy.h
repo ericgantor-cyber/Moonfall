@@ -372,7 +372,9 @@ private:
  void RefreshDivineEmbers(bool bActive,bool bReduceMotion,const MoonfallDivineCombatVisual::ParticlePose* Choreography=nullptr);
  void RefreshDivineTrails(bool bActive,bool bReduceMotion,const MoonfallDivineCombatVisual::ParticlePose* Choreography=nullptr);
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineTrails;
+ bool bDivineTrailsCreationFailed=false;
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineEmbers;
+ bool bDivineEmbersCreationFailed=false;
  void InitializeDivineWings();
  void RefreshDivineFeathers(bool bActive,bool bReduceMotion,float DeltaSeconds);
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineFeatherL;
