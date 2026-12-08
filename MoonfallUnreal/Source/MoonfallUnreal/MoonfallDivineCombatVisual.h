@@ -45,6 +45,26 @@ inline RecoveryPose SampleRecovery(God G,Move M,Outcome O,float Elapsed,bool Red
  P.Recoil*=Recoil[Index];
  return P;
 }
+// Geometry-specific anticipation sequencing uses the committed windup clock.
+// Multipliers are bounded and never increase the original silhouette budget.
+struct ShapeTiming { float Brace=1.f, Reach=1.f, Sweep=1.f, Lift=1.f; };
+inline ShapeTiming SequenceShape(Shape Geometry,float T){
+ if(!std::isfinite(T)||T<0.f||T>1.f)return {};
+ const float Early=1.f-Smooth((T-.20f)/.60f);
+ const float Late=Smooth((T-.20f)/.60f);
+ const float Middle=Smooth(T/.40f)*(1.f-Smooth((T-.60f)/.40f));
+ const auto Weight=[](float V){return .55f+.45f*V;};
+ switch(Geometry){
+  case Shape::Lane: return {Weight(Early),Weight(Late),Weight(Middle),Weight(Early)};
+  case Shape::Cross: return {Weight(Early),Weight(Middle),Weight(Late),Weight(Middle)};
+  case Shape::TwinLanes: return {Weight(Middle),Weight(Late),Weight(Middle),Weight(Early)};
+  case Shape::Prison: return {Weight(Late),Weight(Middle),Weight(Early),Weight(Late)};
+  case Shape::TripleBurst: return {Weight(Middle),Weight(Late),Weight(Early),Weight(Middle)};
+  case Shape::Fork: return {Weight(Early),Weight(Middle),Weight(Late),Weight(Early)};
+  case Shape::Radial: return {Weight(Early),Weight(Early),Weight(Middle),Weight(Late)};
+ }
+ return {};
+}
 inline Pose Sample(God G,Move M,float Remaining,float Duration,bool ReduceMotion) {
  const auto* Canonical=OwnedMove(G,M);
  if(ReduceMotion||!Canonical||!std::isfinite(Remaining)||!std::isfinite(Duration)
@@ -67,7 +87,9 @@ inline Pose Sample(God G,Move M,float Remaining,float Duration,bool ReduceMotion
   case Shape::Fork: Reach=0.95f;Sweep=1.f;break;
   case Shape::Radial: Sweep=M.Inner>0.f?0.75f:0.45f;break;
  }
- return {Envelope,Braces[Index]*Envelope,Reach*Envelope,Sweep*Envelope,Lifts[Index]*Envelope};
+ const auto Timing=SequenceShape(M.Geometry,T);
+ return {Envelope,Braces[Index]*Envelope*Timing.Brace,Reach*Envelope*Timing.Reach,
+         Sweep*Envelope*Timing.Sweep,Lifts[Index]*Envelope*Timing.Lift};
 }
 
 // Relic anticipation accent follows the existing envelope. Never add motion
