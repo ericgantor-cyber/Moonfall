@@ -555,11 +555,6 @@ void AMoonfallArena::BeginPlay() {
     FActorSpawnParameters Params;Params.Owner=this;
     Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     DivineCouncil=GetWorld()->SpawnActor<AMoonfallDivineCouncil>(AMoonfallDivineCouncil::StaticClass(),CouncilLocation,GetActorRotation(),Params);
-    if(auto* Council=DivineCouncil.Get();IsValid(Council)){
-     Council->AdultUnrelatedPairMask=CouncilAdultUnrelatedPairs;
-     Council->FirstInterestMask=CouncilFirstInterest;
-     Council->SecondInterestMask=CouncilSecondInterest;
-    }
    }
   }
  } else {
