@@ -3490,8 +3490,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split(
             "void AMoonfallHeroPawn::SetupPlayerInputComponent", 1)[0]
         self.assertIn("FMath::IsFinite(CameraBoom->TargetArmLength)", tick)
-        self.assertIn("FMath::FInterpTo(CurrentCameraDistance, TargetCameraDistance, SafeCameraDelta, 10.f)", tick)
-        self.assertIn("bReduceMotion ? 0.f : ImpactCameraOffset", tick)
+        self.assertIn("MoonfallImpactFeedback::AdvanceCamera(", tick)
+        self.assertIn("ImpactCameraOffset=CameraFrame.Offset;", tick)
+        self.assertIn("CameraBoom->TargetArmLength=CameraFrame.Distance;", tick)
 
     def test_guard_clears_held_sprint_before_entering_stance(self):
         guard = self.hero_cpp.split("void AMoonfallHeroPawn::BeginGuard()", 1)[1].split(
@@ -3797,7 +3798,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const float SafeCameraDelta = FMath::IsFinite(DeltaSeconds)", tick)
         self.assertIn("FMath::Clamp(DeltaSeconds, 0.f, 0.1f)", tick)
         self.assertIn("FMath::Clamp(ImpactCameraOffset, 0.f, 24.f)", tick)
-        self.assertIn("FMath::FInterpTo(", tick)
+        self.assertIn("MoonfallImpactFeedback::AdvanceCamera(", tick)
         self.assertLess(tick.index("if (!FMath::IsFinite(ImpactCameraOffset))"),
                         tick.index("CameraBoom->TargetArmLength"))
 
