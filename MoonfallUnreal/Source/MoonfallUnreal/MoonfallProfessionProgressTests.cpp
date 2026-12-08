@@ -104,6 +104,14 @@ bool FMoonfallProfessionProgressTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("Invalid mastery step"),MasteryRoadmap(0,0,10).Valid);
  TestFalse(TEXT("Invalid discovery ceiling"),MasteryRoadmap(0,5,11).Valid);
  TestEqual(TEXT("Maximum actions safely capped"),MasteryRoadmap(std::numeric_limits<int>::max(),5,1).BankedRanks,9);
+ // Outcome labels must never promise rank or mastery for supply-only batches.
+ TestTrue(TEXT("Zero actions are supply only"),Outcome(ForecastActivity(3,12,0,3))==ActivityOutcome::SupplyOnly);
+ TestTrue(TEXT("Normal progression"),Outcome(ForecastActivity(3,0,1,9))==ActivityOutcome::Progress);
+ TestTrue(TEXT("Banked actions"),Outcome(ForecastActivity(3,3,1,0))==ActivityOutcome::Banked);
+ TestTrue(TEXT("Rank gained"),Outcome(ForecastActivity(3,3,1,9))==ActivityOutcome::Rank);
+ TestTrue(TEXT("Mastery gained"),Outcome(ForecastActivity(3,11,1,9))==ActivityOutcome::Mastery);
+ TestTrue(TEXT("Maxed"),Outcome(ForecastActivity(3,36,1,9))==ActivityOutcome::Maxed);
+ TestTrue(TEXT("Invalid"),Outcome(ForecastActivity(-1,0,1,9))==ActivityOutcome::Invalid);
  TestFalse(TEXT("Overflowing activity rejected"),ForecastActivity(3,std::numeric_limits<int>::max(),1,9).Valid);
  TestFalse(TEXT("Invalid track rejected"),ForecastActivity(-1,0,1,9).Valid);
  TestFalse(TEXT("Negative actions rejected"),ForecastActivity(3,0,-1,9).Valid);
