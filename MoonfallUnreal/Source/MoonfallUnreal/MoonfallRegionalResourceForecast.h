@@ -6,7 +6,9 @@
 namespace MoonfallRegionalResourceForecast {
  struct FSnapshot {
   bool Valid=false;
-  unsigned ReadyMaterials=0;
+  unsigned ReadyMaterials=0,CappedMaterials=0;
+  // -1 = unavailable/invalid, 0 = ready, positive = seconds until renewal.
+  double MaterialSeconds[4]={-1.0,-1.0,-1.0,-1.0};
   double NextMaterialSeconds=-1.0,NextSchoolSeconds=-1.0;
   int SchoolStock=0;
  };
@@ -19,15 +21,13 @@ namespace MoonfallRegionalResourceForecast {
      !std::isfinite(Now+RespawnSeconds)||Now+RespawnSeconds<=Now)return Out;
   Out.Valid=true;
   for(int Type=0;Type<4;++Type){
-   if(C.Harvested[Type]>=MaxMaterialPerType)continue;
+   if(C.Harvested[Type]>=MaxMaterialPerType){Out.CappedMaterials|=1u<<Type;continue;}
    const int Id=RegionalNode(Province,Type);
-   const double At=C.ReadyAt[Id];
-   if(!std::isfinite(At)||At<0.0)continue;
-   if(C.Ready(Id,Now))Out.ReadyMaterials|=1u<<Type;
-   else if(At>Now){
-    const double Delay=At-Now;
-    if(Out.NextMaterialSeconds<0.0||Delay<Out.NextMaterialSeconds)Out.NextMaterialSeconds=Delay;
-   }
+   const double Delay=C.RemainingCooldown(Id,Now);
+   Out.MaterialSeconds[Type]=Delay;
+   if(Delay==0.0)Out.ReadyMaterials|=1u<<Type;
+   else if(Delay>0.0&&(Out.NextMaterialSeconds<0.0||Delay<Out.NextMaterialSeconds))
+    Out.NextMaterialSeconds=Delay;
   }
   if(C.CanCatch()){
    const auto Supply=MoonfallFishing::SchoolSupply(Banks[Province+1],Now);
