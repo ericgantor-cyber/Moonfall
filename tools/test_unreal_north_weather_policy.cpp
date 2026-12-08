@@ -18,7 +18,11 @@ static_assert(North::ValidWeatherPreview());
 static_assert(North::ValidPrecipitation());
 static_assert(North::ClimateFor(-1) == nullptr);
 static_assert(North::ClimateFor(North::ZoneCount) == nullptr);
-static_assert(North::PrecipitationInstanceCount == 18);
+static_assert(North::PrecipitationInstanceCount == 48);
+static_assert(North::PrecipitationBudget(0) == 6);
+static_assert(North::PrecipitationBudget(1) == 14);
+static_assert(North::PrecipitationBudget(2) == 28);
+static_assert(North::PrecipitationBudget(3) == 48);
 static_assert(North::WeatherPreviewSteps == 8);
 static_assert(North::PositiveMod(-5, 30) == 25);
 
@@ -81,7 +85,7 @@ int main() {
     assert(North::PreviewBrightness(-1, 0) == 0);
     assert(North::PreviewBrightness(0, -1) == 0);
     assert(North::PrecipitationAt(-1, 0, 0).Zcm == 0);
-    assert(North::PrecipitationAt(0, 18, 0).Zcm == 0);
+    assert(North::PrecipitationAt(0, North::PrecipitationInstanceCount, 0).Zcm == 0);
     assert(North::PrecipitationAt(0, 0, -1).Zcm == 0);
 
     // Weather only appears within bounded distances; 250cm exit hysteresis
@@ -93,6 +97,6 @@ int main() {
     assert(!North::WithinWeatherRange(false, 0.f, 799.f));
     assert(!North::WithinWeatherRange(false, 0.f, 8001.f));
     assert(!North::WithinWeatherRange(true, -1.f, 2500.f));
-    std::cout << "MOONFALL NORTHERN CLIMATE POLICY PASS (9 zones, 4860 precipitation frames)" << std::endl;
+    std::cout << "MOONFALL NORTHERN CLIMATE POLICY PASS (9 zones, 1728000 precipitation frames)" << std::endl;
     return 0;
 }
