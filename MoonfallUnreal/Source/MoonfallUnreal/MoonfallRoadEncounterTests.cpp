@@ -19,6 +19,27 @@ bool FMoonfallRoadEncounterTest::RunTest(const FString& Parameters)
   TestTrue(TEXT("Bounded offset"),Offset==600.f||Offset==-600.f);
   TestEqual(TEXT("No province crossing"),MoonfallLivingSimulation::RegionFromWorldX(float(X)+Offset),MoonfallLivingSimulation::RegionFromWorldX(float(X)));
  }
+ // Six distinct candidates in open road sections; repeat only after a
+ // complete cycle. At edges, skip every candidate outside the province.
+ for(int X=-20250;X<20250;X+=25)for(float V:{-100.f,0.f,100.f}){
+  const int Region=MoonfallLivingSimulation::RegionFromWorldX(float(X));
+  unsigned Expected=0,Seen=0;
+  const float Offsets[]={600.f,-600.f,900.f,-900.f,1200.f,-1200.f};
+  for(int I=0;I<6;++I)
+   if(MoonfallLivingSimulation::RegionFromWorldX(float(X)+Offsets[I])==Region)Expected|=1u<<I;
+  float Failed=0.f;
+  for(int Attempt=0;Attempt<6;++Attempt){
+   const float Offset=ChooseRetryOffset(float(X),V,Failed);
+   unsigned Bit=0;
+   for(int I=0;I<6;++I)if(Offsets[I]==Offset)Bit=1u<<I;
+   TestTrue(TEXT("Retry uses eligible offset"),Bit!=0&&(Expected&Bit)!=0);
+   if(Seen==Expected)Seen=0;
+   TestTrue(TEXT("Retry does not repeat before exhausting eligible offsets"),(Seen&Bit)==0);
+   Seen|=Bit;Failed=Offset;
+  }
+ }
+ TestEqual(TEXT("Invalid retry coordinate"),ChooseRetryOffset(20250,100,600),0.f);
+ TestEqual(TEXT("Invalid retry velocity"),ChooseRetryOffset(0,std::numeric_limits<float>::quiet_NaN(),600),0.f);
  return true;
 }
 #endif
