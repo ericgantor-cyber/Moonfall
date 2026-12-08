@@ -7,6 +7,7 @@ class USceneComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
 class UTextRenderComponent;
+class AMoonfallHeroPawn;
 
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallGroundLoot : public AActor
@@ -26,6 +27,7 @@ public:
  int32 GetItemCode() const { return ItemCode; }
  void SetPersistentDropId(const FGuid& InId);
  const FGuid& GetPersistentDropId() const { return PersistentDropId; }
+ bool IsReachableFrom(const AMoonfallHeroPawn* Hero) const;
  bool TryCollect();
 private:
  UPROPERTY(VisibleAnywhere) USceneComponent* SceneRoot;
