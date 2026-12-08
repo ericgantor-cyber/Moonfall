@@ -189,6 +189,47 @@ int main(){
   // Fishing supply recommendations respect explored banks and live cooldowns.
   {
    MoonfallFishing::FSchoolStock SupplyBanks[10]{};
+   const auto Multi=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,(1u<<3)|(1u<<4),40,4,1u|(1u<<4));
+   assert(Multi.Count==2&&Multi.Ready==40&&Multi.ExtraStops==0);
+   assert(Multi.Provinces[0]==-1&&Multi.Provinces[1]==3);
+   const auto Partial=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,0u,40,3,1u<<4);
+   assert(Partial.Count==1&&Partial.Ready==32&&Partial.ExtraStops==1);
+   const auto Shared=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,1u<<3,32,3,1u);
+   assert(Shared.Count==1&&Shared.Provinces[0]==-1&&Shared.ExtraStops==0);
+   const auto All=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,511u,321,3,1u);
+   assert(All.Count==10&&All.Ready==320&&All.ExtraStops==9);
+   const auto PreferredStop=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,511u,5,3,0u);
+   assert(PreferredStop.Count==1&&PreferredStop.Provinces[0]==3);
+   // Independent exhaustive objective check over four discovered banks.
+   for(unsigned Pattern=0;Pattern<256;++Pattern){
+    MoonfallFishing::FSchoolStock Banks[10]{};
+    int Stock[4]{};
+    for(int Slot=0;Slot<4;++Slot){
+     for(int I=0;I<MoonfallFishing::SchoolCount;++I){Banks[Slot].Used[I]=4;Banks[Slot].RecoverAt[I]=50;}
+     Stock[Slot]=int((Pattern>>(2*Slot))&3u);
+     Banks[Slot].Used[0]=4-Stock[Slot];
+    }
+    for(unsigned Route=0;Route<16;++Route)for(int Need=1;Need<=12;++Need){
+     int BestReady=-1,BestExtra=5,BestCount=5;
+     for(unsigned Mask=0;Mask<16;++Mask){
+      int Ready=0,Extra=0,Count=0;
+      for(int Slot=0;Slot<4;++Slot)if(Mask&(1u<<Slot)){Ready+=Stock[Slot];++Count;Extra+=int(!(Route&(1u<<Slot)));}
+      Ready=std::min(Ready,Need);
+      if(Ready>BestReady||(Ready==BestReady&&(Extra<BestExtra||(Extra==BestExtra&&Count<BestCount)))){
+       BestReady=Ready;BestExtra=Extra;BestCount=Count;
+      }
+     }
+     const auto P=MoonfallFishing::PlanFishingItinerary(Banks,0,7u,Need,2,Route);
+     assert(P.Ready==BestReady&&P.ExtraStops==BestExtra&&P.Count==BestCount);
+     int Sum=0;unsigned Seen=0;
+     for(int I=0;I<P.Count;++I){
+      const int Slot=P.Provinces[I]+1;
+      assert(Slot>=0&&Slot<4&&!(Seen&(1u<<Slot))&&P.Units[I]>0&&P.Units[I]<=Stock[Slot]);
+      Seen|=1u<<Slot;Sum+=P.Units[I];
+     }
+     assert(Sum==P.Ready);
+    }
+   }
    const auto Preferred=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2,3);
    assert(Preferred.Province==3&&Preferred.Ready==32);
    assert(MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,0u,2,3).Province==-1);
