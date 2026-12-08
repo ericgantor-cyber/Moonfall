@@ -2211,6 +2211,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_ground_loot_actor_enforces_reachability_before_destruction(self):
         actor = (ROOT / "MoonfallGroundLoot.cpp").read_text(encoding="utf-8")
         method = actor.split("bool AMoonfallGroundLoot::TryCollect()", 1)[1]
+        reach = actor.split("bool AMoonfallGroundLoot::IsReachableFrom(", 1)[1].split("bool AMoonfallGroundLoot::TryCollect()",1)[0]
+        self.assertLess(method.index("if(!IsReachableFrom(Hero))return false;"),method.index("Hero->CollectGroundEquipmentCode(ItemCode)"))
         hero_guard = method.split("if (!IsValid(Hero)", 1)[1].split("return false;", 1)[0]
         for guard in ("!GetWorld()", "Hero->GetWorld()!=GetWorld()", "!Hero->HasAuthority()",
                       "Hero->IsActorBeingDestroyed()", "!Hero->IsPlayerControlled()",
@@ -2219,21 +2221,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bCollectionInProgress || !HasAuthority() || !GetWorld() || GetWorld()->IsPaused()", method)
         self.assertLess(method.index("TGuardValue<bool> CollectionGuard"), method.index("Hero->CollectGroundEquipmentCode(ItemCode)"))
         self.assertLess(method.index("if (!bSaved) return false;"), method.index("Destroy();"))
-        self.assertIn("HeroPosition.ContainsNaN()", method)
-        self.assertIn("LootPosition.ContainsNaN()", method)
-        self.assertIn("if(!MoonfallLootPickup::TryReachDistance(Delta.X,Delta.Y,Delta.Z,DistanceSq))return false;", method)
+        self.assertIn("HeroPosition.ContainsNaN()", reach)
+        self.assertIn("LootPosition.ContainsNaN()", reach)
+        self.assertIn("if(!MoonfallLootPickup::TryReachDistance(Delta.X,Delta.Y,Delta.Z,DistanceSq))return false;", reach)
         policy = (ROOT / "MoonfallLootPickupPolicy.h").read_text(encoding="utf-8")
         for guard in ("ReachXY=250.0", "ReachZ=150.0", "!std::isfinite(DX)", "!std::isfinite(DY)", "!std::isfinite(DZ)", "std::abs(DZ)>ReachZ", "DistanceSq>ReachXY*ReachXY"):
             self.assertIn(guard, policy)
-        self.assertIn("SightParams.AddIgnoredActor(Hero);", method)
-        self.assertIn("SightParams.AddIgnoredActor(this);", method)
-        self.assertIn("GetWorld()->LineTraceSingleByChannel(SightHit,", method)
-        self.assertIn("ECC_Visibility, SightParams)) return false;", method)
+        self.assertIn("SightParams.AddIgnoredActor(Hero);", reach)
+        self.assertIn("SightParams.AddIgnoredActor(this);", reach)
+        self.assertIn("GetWorld()->LineTraceSingleByChannel(SightHit,", reach)
+        self.assertIn("ECC_Visibility, SightParams)) return false;", reach)
         self.assertIn("if (!bSaved) return false;", method)
-        self.assertLess(method.index("TryReachDistance("),
-                        method.index("Hero->CollectGroundEquipmentCode(ItemCode)"))
-        self.assertLess(method.index("GetWorld()->LineTraceSingleByChannel(SightHit,"),
-                        method.index("Hero->CollectGroundEquipmentCode(ItemCode)"))
+        self.assertLess(reach.index("TryReachDistance("),reach.index("GetWorld()->LineTraceSingleByChannel(SightHit,"))
+        self.assertLess(reach.index("GetWorld()->LineTraceSingleByChannel(SightHit,"),reach.index("return true;"))
         self.assertLess(method.index("Hero->CollectGroundEquipmentCode(ItemCode)"),
                         method.index("Destroy();"))
 
@@ -9016,7 +9016,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("!FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f", collect)
         self.assertIn("Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen", collect)
         self.assertLess(collect.index("Hero->bAtlasOpen"),
-                        collect.index("const FVector HeroPosition = Hero->GetActorLocation();"))
+                        collect.index("if(!IsReachableFrom(Hero))return false;"))
 
     def test_v19_editor_equipment_preview_is_isolated(self):
         policy = (ROOT / "MoonfallGearAdvisorPolicy.h").read_text(encoding="utf-8")
