@@ -2785,11 +2785,15 @@ int main(){
         retreat=mode.split("// A surviving raided trader retreats",1)[1].split("if(SupplyEscortOwner.IsValid())",1)[0]
         for token in ("Trader->bAmbientVisitor","Trader->bSupplyCaravan","Trader->bCaravanRaided",
                       "Trader->GetResidentCombatHealth()>0.f","MoonfallSupplyEscort::ShouldRetreat(",
-                      "(Position-HeroLocation).GetSafeNormal2D()","Position+Away*350.f,Now,25.f,100.f",
+                      "MoonfallSupplyEscort::RetreatGoal(","FVector(Goal.X,Goal.Y,Position.Z),Now,25.f,100.f",
+                      "RoadStallCount(ActiveSupplyStalls,bEscapedStep,false)",
                       "ActiveAmbientEncounter.Get()!=Trader"):
             self.assertIn(token,retreat)
         for token in ("Live(Now,Expiry)","DistanceSq<1000.0*1000.0","std::abs(Height)<=150.0"):
             self.assertIn(token,policy)
+        self.assertEqual(retreat.count("AdvanceFollowerToward("),1)
+        self.assertIn("RegionMin,RegionMin+6750.0,ActiveSupplyStalls",retreat)
+        self.assertIn("std::hypot(GX-HeroX,GY-HeroY)>Distance+1.0",policy)
         for forbidden in ("SpawnActor","SetTimer","ActiveAmbientExpiresAt=","AwardSupplyEscortCoins("):
             self.assertNotIn(forbidden,retreat)
         self.assertNotIn("CARAVAN ATTACKED | TRADER FLEEING",mode)
