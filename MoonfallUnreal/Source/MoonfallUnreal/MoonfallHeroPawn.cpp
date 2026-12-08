@@ -8456,7 +8456,8 @@ int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()
  if (!HasAuthority() || !bWorldProgressInitialized || bMerchantSaleInProgress
      || !GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bPersistentSaveWritesBlocked) return 0;
- if (bEquipmentCraftInProgress || bEquipBestInProgress || bWorldProgressLoadInProgress) return 0;
+ if (bEquipmentCraftInProgress || bEquipBestInProgress || bWorldProgressLoadInProgress
+     || !HasAlignedInventoryInstances() || GetWorld()->IsPaused() || bWorldProgressSaveInProgress) return 0;
  // Only a deliberate input while viewing inventory can change worn equipment.
  if (bTalentWebOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()
      || bCharacterStatsOpen || bSpellBookOpen || !FMath::IsFinite(Health)
@@ -8471,6 +8472,12 @@ int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()
  for (int32 Index = 0; Index < InventoryItemCodes.Num(); ++Index)
   Planner.Add(InventoryItemCodes[Index], Index);
  const auto Plan = Planner.Finish();
+ int64 PlannedInstances[MoonfallEquipmentLayout::SlotCount]{};
+ int64 InitialBindings[MoonfallEquipmentLayout::SlotCount]{};
+ for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
+  PlannedInstances[Slot]=GetBagItemInstanceId(Plan.Indices[Slot]);
+  InitialBindings[Slot]=WornRuneInstanceIds[Slot];
+ }
  // Blueprint equipment notifications may synchronously invoke Equip Best again.
  TGuardValue<bool> BatchGuard(bEquipBestInProgress, true);
  int32 UpgradesEquipped = 0;
@@ -8478,7 +8485,8 @@ int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()
   // A Blueprint callback may destroy this pawn or close the inventory.
   // Revalidate before reading combat state, equipment, or bag contents.
   if (!IsValid(this) || IsActorBeingDestroyed()) break;
-  if (!GetWorld() || !FMath::IsFinite(MaxHealth) || MaxHealth < 1.f) break;
+  if (!GetWorld() || !FMath::IsFinite(MaxHealth) || MaxHealth < 1.f
+      || GetWorld()->IsPaused() || !HasAlignedInventoryInstances() || bWorldProgressSaveInProgress) break;
   if (!bInventoryOpen || bOptionsOpen || bCharacterStatsOpen || bSpellBookOpen
       || bTalentWebOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()
       || !FMath::IsFinite(Health) || Health < 0.f || bPersistentSaveWritesBlocked
@@ -8486,16 +8494,16 @@ int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()
   // Recheck combat and exact ownership/index after any Blueprint callback.
   if (Slot != 0 && IsRecentlyInCombatForAmbientAI()) continue;
   // Do not overwrite an explicit gear change made by an earlier callback.
-  if (GetEquipmentSlotCode(Slot) != EquippedCodes[Slot]) continue;
+  if (GetEquipmentSlotCode(Slot) != EquippedCodes[Slot] || WornRuneInstanceIds[Slot]!=InitialBindings[Slot]) continue;
   const int32 PlannedIndex = Plan.Indices[Slot];
   if (PlannedIndex < 0 || Plan.Codes[Slot] <= 0) continue;
+  const int64 Instance=PlannedInstances[Slot];
+  if(Instance<=0)continue;
   int32 Index = PlannedIndex;
-  // A callback may shift bag entries. Recover only the originally planned
-  // exact item, never substitute a different item or re-equip retained gear.
-  if (!InventoryItemCodes.IsValidIndex(Index) || InventoryItemCodes[Index] != Plan.Codes[Slot])
-   Index = InventoryItemCodes.IndexOfByKey(Plan.Codes[Slot]);
+  // Recover the exact physical item, not another copy with different runes.
+  if(GetBagItemInstanceId(Index)!=Instance)Index=BagInstanceIds.Find(Instance);
   if (!InventoryItemCodes.IsValidIndex(Index)
-      || InventoryItemCodes[Index] != Plan.Codes[Slot]) continue;
+      || InventoryItemCodes[Index] != Plan.Codes[Slot] || GetBagItemInstanceId(Index)!=Instance) continue;
   if (EquipInventoryItem(Index)) ++UpgradesEquipped;
  }
  if (IsValid(this) && !IsActorBeingDestroyed()) OnBestLoadoutEquipped(UpgradesEquipped);
@@ -8508,6 +8516,7 @@ int32 AMoonfallHeroPawn::EquipBestExpandedLoadout()
  TGuardValue<bool> BatchGuard(bEquipBestInProgress,true);
  const auto CanContinue=[this](){
   return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()&&bInventoryOpen&&!bOptionsOpen
+   &&!GetWorld()->IsPaused()&&HasAlignedInventoryInstances()&&!bWorldProgressSaveInProgress
    &&!bCharacterStatsOpen&&!bSpellBookOpen&&!bTalentWebOpen&&!bAtlasOpen
    &&!bResidentContextOpen&&!FocusedResident.IsValid()&&FMath::IsFinite(Health)
    &&FMath::IsFinite(MaxHealth)&&MaxHealth>=1.f
@@ -8529,21 +8538,29 @@ int32 AMoonfallHeroPawn::EquipBestExpandedLoadout()
  MoonfallEquipmentLayout::FFullPlanner Fixed(Initial,IsRecentlyInCombatForAmbientAI(),MoonfallEquipmentLayout::ActiveSlotCount,true);
  for(int32 Index=0;Index<InventoryItemCodes.Num();++Index)Fixed.Add(InventoryItemCodes[Index],Index);
  const auto FixedPlan=Fixed.Finish();
+ int64 PlannedInstances[MoonfallEquipmentLayout::FullSlotCount]{};
+ int64 InitialBindings[MoonfallEquipmentLayout::FullSlotCount]{};
+ for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
+  PlannedInstances[Slot]=GetBagItemInstanceId(FixedPlan.Indices[Slot]);
+  InitialBindings[Slot]=WornRuneInstanceIds[Slot];
+ }
  int32 Applied=0;
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
   if(!CanContinue())break;
-  if(MoonfallEquipmentLayout::IsRingSlot(Slot)||GetRawEquipmentSlotCode(Slot)!=Initial[Slot])continue;
+  if(MoonfallEquipmentLayout::IsRingSlot(Slot)||GetRawEquipmentSlotCode(Slot)!=Initial[Slot]
+      ||WornRuneInstanceIds[Slot]!=InitialBindings[Slot])continue;
   if(Slot!=0&&IsRecentlyInCombatForAmbientAI())continue;
   const int32 PlannedIndex=FixedPlan.Indices[Slot];
   // A retained worn item has index -1. Never search the bag for a duplicate
   // and re-equip it; only recover indices originally assigned to bag candidates.
   if(PlannedIndex<0||FixedPlan.Codes[Slot]<=0)continue;
+  const int64 Instance=PlannedInstances[Slot];
+  if(Instance<=0)continue;
   int32 Index=PlannedIndex;
-  // Earlier equips can remove/insert inventory entries and shift later
-  // planner indices. Re-find the exact encoded item before skipping a valid upgrade.
-  if(!InventoryItemCodes.IsValidIndex(Index)||InventoryItemCodes[Index]!=FixedPlan.Codes[Slot])
-   Index=InventoryItemCodes.IndexOfByKey(FixedPlan.Codes[Slot]);
-  if(!InventoryItemCodes.IsValidIndex(Index)||InventoryItemCodes[Index]!=FixedPlan.Codes[Slot])continue;
+  // Preserve the exact planned physical copy and its attached runes.
+  if(GetBagItemInstanceId(Index)!=Instance)Index=BagInstanceIds.Find(Instance);
+  if(!InventoryItemCodes.IsValidIndex(Index)||InventoryItemCodes[Index]!=FixedPlan.Codes[Slot]
+      ||GetBagItemInstanceId(Index)!=Instance)continue;
   if(EquipInventoryItem(Index))++Applied;
  }
  // No Blueprint notifications occur while publishing ring references.
