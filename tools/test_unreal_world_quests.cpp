@@ -109,6 +109,25 @@ constexpr bool ManualTracking() {
 }
 static_assert(ManualTracking(), "100 accepted quests support seven independent tracking slots.");
 static_assert(J::CanAccept(99)&&!J::CanAccept(100)&&!J::CanAccept(-1));
+constexpr bool LocalTrackerReservation(){
+ int Seen[6]{},Won[6]{},States[J::ResidentCount]{};
+ for(int I=0;I<J::ResidentCount;++I)States[I]=1;
+ const auto Unready=J::Summarize(States,J::ResidentCount,0);
+ const auto Ready=J::Summarize(States,J::ResidentCount,30);
+ for(int Region=0;Region<6;++Region){
+  if(!J::HasLocalGoal(Seen,Won,Region))return false;
+  if(J::ResidentTrackingSlots(Unready,true)!=6||J::ResidentTrackingSlots(Ready,true)!=7)return false;
+  if(J::ResidentTrackingSlots(Unready,false)!=7)return false;
+  const auto Local=W::Select(Seen,Won,1,Region);
+  if(Local.Count!=1||Local.Indices[0]!=Region*2)return false;
+  Seen[Region]=5;Won[Region]=5;
+  if(J::HasLocalGoal(Seen,Won,Region))return false;
+  Won[Region]=4;
+  if(!J::HasLocalGoal(Seen,Won,Region))return false;
+ }
+ return !J::HasLocalGoal(Seen,Won,-1)&&!J::HasLocalGoal(Seen,Won,6);
+}
+static_assert(LocalTrackerReservation(),"Local quest slot preserves ready contracts and manual tracking.");
 constexpr bool HeaderButtonGeometry() {
  for(int Width=276;Width<=900;++Width) {
   const auto B=J::HeaderButtons(float(Width));
