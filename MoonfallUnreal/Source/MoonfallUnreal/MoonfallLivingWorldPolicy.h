@@ -523,6 +523,13 @@ inline double FollowerStepBudget(double remaining,double previousStep,double ela
  const double braking=std::fmin(maxStep,std::fmax(12.0,remaining*0.5));
  return std::fmin(remaining,std::fmin(braking,previous+24.0));
 }
+// Road events advance once per four-second director pulse, not the
+// 0.2-second follower animation pulse. Use the same full step cap assumed
+// by the escort deadline estimator, with an exact stop-distance brake.
+inline double RoadTravelStepBudget(double remaining,double maxStep){
+ if(!std::isfinite(remaining)||remaining<=0.0||!std::isfinite(maxStep)||maxStep<=0.0||maxStep>100.0)return 0.0;
+ return std::fmin(remaining,maxStep);
+}
 // Hysteresis keeps formation stable around the walk/idle threshold.
 inline bool CompanionTravelFormation(double speedSquared,double verticalSpeed,bool wasTraveling,bool inCombat){
  if(inCombat||!std::isfinite(speedSquared)||speedSquared<0.0||!std::isfinite(verticalSpeed)||std::fabs(verticalSpeed)>=100.0)return false;

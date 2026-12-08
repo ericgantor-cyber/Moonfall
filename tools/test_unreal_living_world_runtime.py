@@ -104,6 +104,18 @@ int main(){
  assert(MoonfallWorldPolicy::FollowerStepBudget(200,60,0.5)==24);
  assert(MoonfallWorldPolicy::FollowerStepBudget(40,60,0.2)==20);
  assert(MoonfallWorldPolicy::FollowerStepBudget(200,0,0.2,101)==0);
+ assert(MoonfallWorldPolicy::RoadTravelStepBudget(200,75)==75);
+ assert(MoonfallWorldPolicy::RoadTravelStepBudget(20,75)==20);
+ assert(MoonfallWorldPolicy::RoadTravelStepBudget(0,75)==0);
+ assert(MoonfallWorldPolicy::RoadTravelStepBudget(100,101)==0);
+ assert(MoonfallWorldPolicy::RoadTravelStepBudget(std::numeric_limits<double>::quiet_NaN(),75)==0);
+ // The unobstructed route must finish within the escort estimate.
+ for(int Distance=221;Distance<=2000;++Distance){
+  double Remaining=Distance-40.0;
+  int Pulses=0;
+  while(Remaining>0){Remaining-=MoonfallWorldPolicy::RoadTravelStepBudget(Remaining,75);++Pulses;}
+  assert(Pulses==int(std::ceil((Distance-40.0)/75.0)));
+ }
  assert(MoonfallWorldPolicy::CompanionTravelFormation(10000,0,true,false));
  assert(!MoonfallWorldPolicy::CompanionTravelFormation(10000,0,false,false));
  assert(!MoonfallWorldPolicy::CompanionTravelFormation(250000,0,true,true));
@@ -1256,7 +1268,8 @@ int main(){
         self.assertIn("!FMath::IsFinite(Scout->CompanionHealth)",mode)
         self.assertIn("&& !bFreshThreat".replace(" ",""),mode.replace(" ",""))
         self.assertIn("Distance<=StopDistance&&bSameFloor",npc)
-        self.assertIn("FMath::Abs(GetActorLocation().Z-Goal.Z)<=150.0",npc)
+        self.assertIn("FMath::Abs(Final.Z-Goal.Z)<=150.0",npc)
+        self.assertIn("!Final.ContainsNaN()&&FVector::Dist2D(Final,Goal)<=StopDistance",npc)
         self.assertIn("FMath::Max(0.0,Distance-StopDistance)",npc)
 
     def test_v27_guard_reports_remain_indirect_and_contextual(self):
@@ -3346,6 +3359,11 @@ int main(){
         self.assertEqual(move.count("LineTraceSingleByChannel("),3)
         self.assertEqual(move.count("FindPathToLocationSynchronously("),1)
         self.assertIn("FollowerStepBudget(Remaining,FollowerLastStep",move)
+        self.assertIn("RoadTravelStepBudget(Remaining,MaxStep)",move)
+        self.assertIn("bAmbientVisitor&&bSupplyCaravan",move)
+        self.assertIn("Ground.ImpactPoint.ContainsNaN()",move)
+        self.assertLess(move.index("AddActorWorldOffset(Move,true)"),move.index("if(!StillMoving())return false;"))
+        self.assertLess(move.index("if(!StillMoving())return false;"),move.index("FollowerLastStep=FMath::Min"))
         self.assertIn("FollowerBlockedSteps>=7?2:FollowerBlockedSteps+1",move)
         self.assertIn("FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f)",move)
         self.assertIn("CompanionTravelFormation(Velocity.SizeSquared2D()",mode)
