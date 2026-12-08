@@ -81,6 +81,7 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "Misc/ConfigCacheIni.h"
 #include "Interfaces/IPluginManager.h"
 #include "MoonfallEnemy.h"
+#include "MoonfallDivineAbilities.h"
 #include "MoonfallDungeonLayout.h"
 #include "MoonfallArena.h"
 #include "MoonfallWorldNPC.h"
@@ -9270,6 +9271,26 @@ int32 AMoonfallHeroPawn::GetClearedDungeonZoneCount() const
  return Cleared;
 }
 
+bool AMoonfallHeroPawn::HasDefeatedDivineGod(FName GodId) const
+{
+ using namespace MoonfallDivineAbilities;
+ return HasDefeat(DivineDefeatHistory,CatalogIdentity(TCHAR_TO_UTF8(*GodId.ToString())));
+}
+void AMoonfallHeroPawn::RecordDivineDefeat(const AMoonfallEnemy* DefeatedBoss)
+{
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!bWorldProgressInitialized
+    ||bWorldProgressLoadInProgress||IsMasteryCheckpointPreview()||GetNetMode()!=NM_Standalone
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this
+    ||!IsValid(DefeatedBoss)||DefeatedBoss->GetWorld()!=GetWorld()
+    ||!DefeatedBoss->IsConfirmedDivineDefeat())return;
+ if(GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>())return;
+ using namespace MoonfallDivineAbilities;
+ const auto GodId=EncounterIdentity(TCHAR_TO_UTF8(*DefeatedBoss->DivineBossId.ToString()),
+    DefeatedBoss->ActorHasTag(FName(TEXT("MoonfallDomEncounter"))));
+ DivineDefeatHistory=RecordDefeat(DivineDefeatHistory,GodId);
+ // The existing autosave and ordinary reward transactions publish this
+ // historical bit. Never issue a nested save from a death callback.
+}
 bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
 {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bMerchantSaleInProgress
@@ -10002,6 +10023,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   Save->SageDiscoveryBits=static_cast<int32>(SageDiscoveryBits);
   if(!MoonfallFirstlightTutorial::SageEncounterValid(SageEncounterBits))return false;
   Save->SageEncounterBits=static_cast<int64>(SageEncounterBits);
+  if(!MoonfallDivineAbilities::ValidDefeatHistory(DivineDefeatHistory))return false;
+  Save->DivineDefeatHistory=DivineDefeatHistory;
   const auto SavedTechnique=[this](int Id,int School){
    return MoonfallSpellBook::TechniqueSchool(Id)==School&&HasSageTechnique(Id)?Id:0;
   };
@@ -10034,6 +10057,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(!MoonfallDivineAbilities::ValidDefeatHistory(Save->DivineDefeatHistory)
+    ||(IsMasteryCheckpointPreview()&&Save->DivineDefeatHistory!=0)){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->ResolvedMoralityChoices.Num()>1024){bPersistentSaveWritesBlocked=true;return false;}
  for(const auto& Pair:Save->ResolvedMoralityChoices){
@@ -10670,6 +10697,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   else SageDiscoveryBits|=static_cast<unsigned>(Save->SageDiscoveryBits);
   if(!bWorldProgressInitialized)SageEncounterBits=static_cast<std::uint64_t>(Save->SageEncounterBits);
   else SageEncounterBits|=static_cast<std::uint64_t>(Save->SageEncounterBits);
+  if(!bWorldProgressInitialized)DivineDefeatHistory=Save->DivineDefeatHistory;
+  else DivineDefeatHistory|=Save->DivineDefeatHistory;
   if(!bWorldProgressInitialized)CampaignElementMastery=LoadedCampaignMastery;
   else for(int I=0;I<6;++I)
    CampaignElementMastery.ElementXP[I]=FMath::Max(CampaignElementMastery.ElementXP[I],LoadedCampaignMastery.ElementXP[I]);
