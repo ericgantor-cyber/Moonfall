@@ -99,6 +99,14 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("TryPlayBoundedSpellFX(Effect->Get(),Point,1.f,!bImportant,",feedback)
         self.assertIn("bImportant?EnemyImpactLifetime:EnemyAmbientImpactLifetime",feedback)
         self.assertNotIn("SpawnSystemAtLocation(",feedback)
+        self.assertIn("if(bPublishingEnemyContactFeedback||",feedback)
+        self.assertLess(feedback.index("TGuardValue<bool> FeedbackGuard"),feedback.index("PlaySoundAtLocation("))
+        self.assertLess(feedback.index("PlaySoundAtLocation("),feedback.index("AllowEnemyImpactVisual("))
+        self.assertLess(feedback.index("AllowEnemyImpactVisual("),feedback.index("EnemyImpactEffects.Find("))
+        self.assertIn("FVector::DistSquared(GetActorLocation(),Point)",feedback)
+        respawn=self.hero.split("// Presentation state is transient, including forced or failed respawns.",1)[1]
+        self.assertLess(respawn.index("LastEnemyImpactSoundAt=-100.f;"),respawn.index("ClearActiveSpellFX();"))
+        self.assertLess(respawn.index("LastImportantEnemyImpactSoundAt=-100.f;"),respawn.index("ClearActiveSpellFX();"))
         pool=self.hero.split("bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(",1)[1].split(
             "void AMoonfallHeroPawn::ClearActiveSpellFX(",1)[0]
         self.assertLess(pool.index("ActiveSpellImpactFX.RemoveAtSwap(I);"),pool.index("AllowSharedImpactFX("))
