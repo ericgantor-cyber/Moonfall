@@ -4,6 +4,11 @@
 #include <cstdint>
 
 namespace MoonfallPhysique {
+// Explicit authored adult female identity and fitted clothing are required.
+// No inference from names, voices, body shape, race or social role.
+inline bool CanApplyFullerBust(bool AdultFemale,bool FittedCostume,bool ProtectedArt,float Weight){
+ return AdultFemale&&FittedCostume&&!ProtectedArt&&std::isfinite(Weight)&&Weight>=0.f&&Weight<=1.f;
+}
 inline float Sanitize(float Value) {
  return std::isfinite(Value)?std::clamp(Value,0.f,1.f):0.f;
 }
