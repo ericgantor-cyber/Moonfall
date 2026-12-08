@@ -86,6 +86,25 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertNotIn("ApplyMoonfallDamage",melee)
         self.assertNotIn("OnEnemyAttack();",melee)
 
+    def test_enemy_contact_audio_and_fx_share_one_local_budget(self):
+        feedback=self.hero.split("void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(",1)[1].split(
+            "bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(",1)[0]
+        for token in ("IsLocallyControlled()", "NM_DedicatedServer", "FMath::Square(2200.0)",
+                      "EnemyImpactAttenuation.Get()", "EnemyImpactConcurrency.Get()",
+                      "MayPlayImpactSound(Now,LastEnemyImpactSoundAt)", "bReduceMotion"):
+            self.assertIn(token,feedback)
+        self.assertLess(feedback.index("LastEnemyImpactSoundAt=Now;"),feedback.index("PlaySoundAtLocation("))
+        self.assertIn("TryPlayBoundedSpellFX(Effect->Get(),Point,1.f);",feedback)
+        self.assertNotIn("SpawnSystemAtLocation(",feedback)
+        publish=self.enemy.split("void AMoonfallEnemy::PublishEnemyContact(",1)[1].split(
+            "void AMoonfallEnemy::TakeMeleeDamage",1)[0]
+        self.assertLess(publish.index("OnEnemyContactResolved("),publish.index("Viewer->TryPlayEnemyContactFeedback("))
+        self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)!=Viewer.Get()",publish)
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        self.assertEqual(projectile.count("Viewer->TryPlayEnemyContactFeedback("),4)
+        self.assertIn("FName(TEXT(\"Cover\")),Hit.ImpactPoint",projectile)
+        self.assertIn("FName(TEXT(\"Miss\")),EndPoint",projectile)
+
     def test_injury_interrupts_buffer_only_for_actual_health_loss(self):
         damage = self.hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
             "void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[0]
