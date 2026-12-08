@@ -1341,6 +1341,9 @@ private:
  int32 NativeFinisherWeapon = INDEX_NONE;
  float NativeFinisherDuration = 0.78f;
  TWeakObjectPtr<UAnimMontage> ActiveExecutionMontage;
+ bool ExecutionAlternateNext[40] = {};
+ int32 NativeFinisherWeaponCode = INDEX_NONE;
+ void CancelExecutionPresentation();
  bool IsFinisherPresentationBlocked() const;
  float LastFinisherKillAt = -100.f;
  float NativeFinisherStartedAt = -100.f;
@@ -1357,6 +1360,7 @@ private:
   int32 Style = 1;
   int32 ChainStep = 1;
   int32 WeaponStyle = INDEX_NONE;
+  int32 WeaponCode = INDEX_NONE;
   float RequestedAt = -1.f;
   FVector RequestedOrigin = FVector::ZeroVector;
   bool bShatter = false;
