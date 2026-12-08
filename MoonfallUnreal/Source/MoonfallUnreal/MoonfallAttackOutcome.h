@@ -59,6 +59,16 @@ inline bool MayPlayExecutionImpactSound(float Now,float LastAny){
 inline bool ValidImpactAudio(float Volume,float Pitch){
  return std::isfinite(Volume)&&Volume>0.f&&std::isfinite(Pitch)&&Pitch>0.f;
 }
+// A partial block is not an immunity/parry. Prefer guard break when
+// both occurred during one incoming hit. No extra parry/dodge cue here.
+enum class EGuardCue : unsigned char { None, Block, Break };
+inline EGuardCue GuardCue(float Blocked,bool Perfect,bool Broke){
+ if(Broke)return EGuardCue::Break;
+ return !Perfect&&std::isfinite(Blocked)&&Blocked>0.f?EGuardCue::Block:EGuardCue::None;
+}
+constexpr const char* GuardCueName(EGuardCue Cue){
+ return Cue==EGuardCue::Block?"Guard":Cue==EGuardCue::Break?"GuardBreak":"";
+}
 constexpr bool MayPlayHitSound(EResult Result) { return Result == EResult::Hit; }
 constexpr bool MayPlayParrySound(EResult Result) { return Result == EResult::Parry; }
 } // namespace MoonfallAttackOutcome
