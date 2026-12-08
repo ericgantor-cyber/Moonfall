@@ -9301,6 +9301,18 @@ bool AMoonfallHeroPawn::SetDivineFamilyRecord(const AMoonfallDivineCouncil* Coun
  if(DivineFamilyMemories.IsEmpty())DivineFamilyMemories.Init(0,6);
  DivineFamilyRecords[Index]=Record;DivineFamilyMemories[Index]=Memory;return true;
 }
+bool AMoonfallHeroPawn::RecordDivineTestimony(const AMoonfallDivineCouncil* Council,int32 Speaker)
+{
+ if(!HasAuthority()||GetNetMode()!=NM_Standalone||!GetWorld()||GetWorld()->IsPaused()||IsActorBeingDestroyed()
+    ||!IsCompanionPartyRestoreReady()||IsMasteryCheckpointPreview()||bWorldProgressSaveInProgress
+    ||!FMath::IsFinite(Health)||Health<=0.f||!IsPlayerControlled()||UGameplayStatics::GetPlayerPawn(this,0)!=this
+    ||GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
+    ||!IsValid(Council)||Council->GetWorld()!=GetWorld()||Council->IsActorBeingDestroyed()||!Council->HasAuthority()
+    ||!MoonfallCouncil::ValidTestimonyMask(DivineTestimonyMask))return false;
+ const int Next=MoonfallCouncil::HearTestimony(DivineTestimonyMask,static_cast<MoonfallDivineAbilities::God>(Speaker),DivineDefeatHistory);
+ if(Next==DivineTestimonyMask)return false;
+ DivineTestimonyMask=Next;return true;
+}
 void AMoonfallHeroPawn::RecordDivineDefeat(const AMoonfallEnemy* DefeatedBoss)
 {
  if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!bWorldProgressInitialized
@@ -10056,6 +10068,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   if(!DivineFamilyMemories.IsEmpty()&&(DivineFamilyMemories.Num()!=6||DivineFamilyRecords.Num()!=6))return false;
   for(int32 Memory:DivineFamilyMemories)if(!MoonfallCouncil::ValidFamilyMemory(Memory))return false;
   Save->DivineFamilyMemories=DivineFamilyMemories;
+  if(!MoonfallCouncil::ValidTestimonyMask(DivineTestimonyMask))return false;
+  Save->DivineTestimonyMask=DivineTestimonyMask;
   const auto SavedTechnique=[this](int Id,int School){
    return MoonfallSpellBook::TechniqueSchool(Id)==School&&HasSageTechnique(Id)?Id:0;
   };
@@ -10104,6 +10118,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked=true;return false;
  }
  for(int32 Memory:Save->DivineFamilyMemories)if(!MoonfallCouncil::ValidFamilyMemory(Memory)){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ if(!MoonfallCouncil::ValidTestimonyMask(Save->DivineTestimonyMask)||(IsMasteryCheckpointPreview()&&Save->DivineTestimonyMask!=0)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->ResolvedMoralityChoices.Num()>1024){bPersistentSaveWritesBlocked=true;return false;}
@@ -10744,7 +10761,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   if(!bWorldProgressInitialized)DivineDefeatHistory=Save->DivineDefeatHistory;
   else DivineDefeatHistory|=Save->DivineDefeatHistory;
   // Keep the newest in-memory family state on respawn, not a stale autosave.
-  if(!bWorldProgressInitialized){DivineFamilyRecords=Save->DivineFamilyRecords;DivineFamilyMemories=Save->DivineFamilyMemories;}
+  if(!bWorldProgressInitialized){DivineFamilyRecords=Save->DivineFamilyRecords;DivineFamilyMemories=Save->DivineFamilyMemories;DivineTestimonyMask=Save->DivineTestimonyMask;}
+  else DivineTestimonyMask|=Save->DivineTestimonyMask;
   if(!bWorldProgressInitialized)CampaignElementMastery=LoadedCampaignMastery;
   else for(int I=0;I<6;++I)
    CampaignElementMastery.ElementXP[I]=FMath::Max(CampaignElementMastery.ElementXP[I],LoadedCampaignMastery.ElementXP[I]);
