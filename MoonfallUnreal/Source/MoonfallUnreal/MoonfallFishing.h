@@ -60,13 +60,31 @@ namespace MoonfallFishing
         }
         return P;
     }
+    // Forecast one replenishment per depleted school, without assuming
+    // successful catches or repeated harvests of the same school.
+    inline double SchoolSupplyDeadline(const FSchoolStock& S,double Now,int Missing){
+        if(Missing<=0||!std::isfinite(Now)||Now<0.0)return -1.0;
+        const auto P=SchoolSupply(S,Now);
+        if(P.Ready>=Missing)return 0.0;
+        double Delays[SchoolCount]{};
+        int Count=0;
+        for(int I=0;I<SchoolCount;++I){
+            if(S.Used[I]!=SchoolCapacity||!std::isfinite(S.RecoverAt[I])||S.RecoverAt[I]<=Now)continue;
+            const double Delay=S.RecoverAt[I]-Now;
+            int Pos=Count++;
+            while(Pos>0&&Delays[Pos-1]>Delay){Delays[Pos]=Delays[Pos-1];--Pos;}
+            Delays[Pos]=Delay;
+        }
+        const int Needed=(Missing-P.Ready-1)/SchoolCapacity+1;
+        return Needed<=Count?Delays[Needed-1]:-1.0;
+    }
     struct FFishingSupplyAdvice {
         int Province=-2,Ready=0;
-        double NextSeconds=-1.0;
+        double NextSeconds=-1.0,CompleteSeconds=-1.0;
     };
     // Each bank describes school stock, not guaranteed landed fish.
     inline FFishingSupplyAdvice RecommendFishingSupply(const FSchoolStock (&Banks)[10],
-        double Now,unsigned Visited,int Missing,int Preferred=-2){
+        double Now,unsigned Visited,int Missing,int Preferred=-2,unsigned RouteMask=0u){
         FFishingSupplyAdvice Best{};
         if(Missing<=0||!std::isfinite(Now)||Now<0.0)return Best;
         for(int Slot=0;Slot<10;++Slot){
@@ -77,13 +95,129 @@ namespace MoonfallFishing
             const int Coverage=P.Ready<Missing?P.Ready:Missing;
             const int BestCoverage=Best.Ready<Missing?Best.Ready:Missing;
             const bool Here=Province==Preferred,There=Best.Province==Preferred;
+            const bool OnRoute=(RouteMask&(1u<<Slot))!=0;
+            const bool BestOnRoute=Best.Province>=-1&&(RouteMask&(1u<<(Best.Province+1)))!=0;
             const bool Better=Best.Province==-2||Coverage>BestCoverage||
                 (Coverage==BestCoverage&&(Coverage>0?
-                    (Here!=There?Here:P.Ready>Best.Ready):
-                    (P.NextSeconds<Best.NextSeconds||(P.NextSeconds==Best.NextSeconds&&Here&&!There))));
-            if(Better)Best={Province,P.Ready,P.NextSeconds};
+                    (OnRoute!=BestOnRoute?OnRoute:Here!=There?Here:P.Ready>Best.Ready):
+                    (P.NextSeconds<Best.NextSeconds||(P.NextSeconds==Best.NextSeconds&&(OnRoute!=BestOnRoute?OnRoute:Here&&!There)))));
+            const double Deadline=SchoolSupplyDeadline(Banks[Slot],Now,Missing);
+            const bool SameCoverage=Best.Province!=-2&&Coverage==BestCoverage&&Coverage<Missing;
+            const bool EarlierComplete=Deadline>=0.0&&(Best.CompleteSeconds<0.0||Deadline<Best.CompleteSeconds);
+            const bool LaterComplete=Best.CompleteSeconds>=0.0&&(Deadline<0.0||Deadline>Best.CompleteSeconds);
+            if(SameCoverage?(EarlierComplete||(!LaterComplete&&Better)):Better)
+                Best={Province,P.Ready,P.NextSeconds,Deadline};
         }
         return Best;
+    }
+    struct FFishingItinerary {
+        int Provinces[10]{},Units[10]{};
+        int Count=0,Ready=0,Missing=0,ExtraStops=0;
+    };
+    // Maximize immediate coverage, then minimize additional travel stops.
+    // Banks already on the material route have zero additional stop cost.
+    inline FFishingItinerary PlanFishingItinerary(const FSchoolStock (&Banks)[10],
+        double Now,unsigned Visited,int Missing,int Preferred=-2,unsigned RouteMask=0u){
+        FFishingItinerary P{};
+        if(Missing<=0||!std::isfinite(Now)||Now<0.0)return P;
+        P.Missing=Missing;
+        int Stock[10]{};
+        unsigned Eligible=0;
+        int Total=0,OnRouteTotal=0;
+        for(int Slot=0;Slot<10;++Slot){
+            if(Slot>0&&!(Visited&(1u<<(Slot-1))))continue;
+            Stock[Slot]=SchoolSupply(Banks[Slot],Now).Ready;
+            if(Stock[Slot]>0){
+                const unsigned Bit=1u<<Slot;
+                Eligible|=Bit;Total+=Stock[Slot];
+                if(RouteMask&Bit)OnRouteTotal+=Stock[Slot];
+            }
+        }
+        const int Target=Total<Missing?Total:Missing;
+        const unsigned PreferredBit=Preferred>=-1&&Preferred<9?1u<<(Preferred+1):0u;
+        unsigned Selected=0;
+        // Every positive-stock bank is necessary if all known stock is needed.
+        if(Total<=Missing)Selected=Eligible;
+        // If the existing material route covers the demand, no off-route
+        // combination can improve the optimum of zero additional stops.
+        if(OnRouteTotal>=Target&&Target>0)Eligible&=RouteMask;
+        int BestUnits=0,BestExtra=11,BestStops=11;
+        // A single sufficient on-route bank is globally optimal. The same
+        // holds for a single bank when there are no eligible shared stops.
+        if(!Selected&&Target>0){
+            for(int Slot=0;Slot<10;++Slot){
+                const unsigned Bit=1u<<Slot;
+                if(!(Eligible&Bit)||Stock[Slot]<Target)continue;
+                if(OnRouteTotal>0&&!(RouteMask&Bit))continue;
+                if(!Selected||Bit==PreferredBit)Selected=Bit;
+            }
+        }
+        if(!Selected)for(unsigned Mask=Eligible;Mask;Mask=(Mask-1u)&Eligible){
+            int Units=0,Extra=0,Stops=0;
+            for(int Slot=0;Slot<10;++Slot)if(Mask&(1u<<Slot)){
+                Units+=Stock[Slot];++Stops;
+                if(!(RouteMask&(1u<<Slot)))++Extra;
+            }
+            if(Units<Target)continue;
+            Units=Target;
+            const bool Here=(Mask&PreferredBit)!=0,There=(Selected&PreferredBit)!=0;
+            if(Units>BestUnits||(Units==BestUnits&&(Extra<BestExtra||(Extra==BestExtra&&
+                (Stops<BestStops||(Stops==BestStops&&(Here!=There?Here:Mask<Selected))))))){
+                Selected=Mask;BestUnits=Units;BestExtra=Extra;BestStops=Stops;
+            }
+        }
+        while(Selected&&P.Ready<Missing){
+            int Best=-1,Contribution=0;
+            for(int Slot=0;Slot<10;++Slot)if(Selected&(1u<<Slot)){
+                const int Units=Stock[Slot]<Missing-P.Ready?Stock[Slot]:Missing-P.Ready;
+                const bool OnRoute=(RouteMask&(1u<<Slot))!=0;
+                const bool BestOnRoute=Best>=0&&(RouteMask&(1u<<Best))!=0;
+                if(Best<0|| (OnRoute!=BestOnRoute?OnRoute:
+                    Units>Contribution||(Units==Contribution&&Slot-1==Preferred))){
+                    Best=Slot;Contribution=Units;
+                }
+            }
+            if(Best<0||Contribution<=0)break;
+            P.Provinces[P.Count]=Best-1;P.Units[P.Count++]=Contribution;
+            P.Ready+=Contribution;
+            if(!(RouteMask&(1u<<Best)))++P.ExtraStops;
+            Selected&=~(1u<<Best);
+        }
+        return P;
+    }
+    struct FFishingRenewal {
+        int Ready=0,Future=0,Missing=0;
+        double NextSeconds=-1.0,CompleteSeconds=-1.0;
+    };
+    // Aggregate each known school's current stock and its next existing
+    // recovery only. No assumed repeat harvests or guaranteed catches.
+    inline FFishingRenewal ForecastFishingRenewal(const FSchoolStock (&Banks)[10],
+        double Now,unsigned Visited,int Missing){
+        FFishingRenewal P{};
+        if(Missing<=0||!std::isfinite(Now)||Now<0.0)return P;
+        P.Missing=Missing;
+        double Delays[10*SchoolCount]{};
+        int Count=0;
+        for(int Slot=0;Slot<10;++Slot){
+            if(Slot>0&&!(Visited&(1u<<(Slot-1))))continue;
+            const auto& S=Banks[Slot];
+            P.Ready+=SchoolSupply(S,Now).Ready;
+            for(int I=0;I<SchoolCount;++I){
+                if(S.Used[I]!=SchoolCapacity||!std::isfinite(S.RecoverAt[I])||S.RecoverAt[I]<=Now)continue;
+                const double Delay=S.RecoverAt[I]-Now;
+                int Pos=Count++;
+                while(Pos>0&&Delays[Pos-1]>Delay){Delays[Pos]=Delays[Pos-1];--Pos;}
+                Delays[Pos]=Delay;
+            }
+        }
+        if(P.Ready>=Missing){P.Ready=Missing;P.CompleteSeconds=0.0;return P;}
+        const int Left=Missing-P.Ready;
+        const int Total=Count*SchoolCapacity;
+        P.Future=Total<Left?Total:Left;
+        if(Count>0)P.NextSeconds=Delays[0];
+        const int Needed=(Left-1)/SchoolCapacity+1;
+        if(Needed<=Count)P.CompleteSeconds=Delays[Needed-1];
+        return P;
     }
     // Trophy quality is a catch record, not a separate crafting item.
     constexpr int TrophyChance(int Catches,bool School,int Event,bool Bait=false) {

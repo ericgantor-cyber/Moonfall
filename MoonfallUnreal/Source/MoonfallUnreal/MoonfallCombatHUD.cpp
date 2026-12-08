@@ -1450,6 +1450,9 @@ void AMoonfallCombatHUD::DrawHUD()
    else if(bFormulaBrowser&&bFormulaLearned){
     FString Summary;
     if(Hero->ResidentContextSelection==6)Summary=IslandPreview->GetOceanMasterySummary(Hero->OceanGeneratedRecipe);
+    else if(Hero->ResidentContextSelection==5&&IslandPreview->GetOceanTrainingTarget(Hero->OceanGeneratedRecipe)==0
+      &&IslandPreview->GetDiscoveredProfessionRecipes()<9&&!bWorkshopCombatLocked)
+     Summary=IslandPreview->GetNextFolioSummary();
     else if(bWorkshopCombatLocked)Summary=TEXT("Cannot craft in combat");
     else if(!FormulaQuote.Ready())Summary=IslandPreview->GetOceanRecipeBlocker(Hero->OceanGeneratedRecipe,FormulaQuote,Hero->HasRegionalWaypoint()?Hero->RegionalWaypoint:-2);
     else{

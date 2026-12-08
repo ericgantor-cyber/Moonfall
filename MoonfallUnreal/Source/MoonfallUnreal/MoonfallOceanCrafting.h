@@ -1,9 +1,11 @@
 #pragma once
 #include "MoonfallOceanGathering.h"
 #include "MoonfallAquaticRewards.h"
+#include "MoonfallFishing.h"
 
 namespace MoonfallOceanCrafting
 {
+    constexpr int MaxBatchCrafts=5;
     constexpr int BaitCapacity=20;
     constexpr int BaitPerCraft=5;
     constexpr int RecipeCount=12; // authored catalog, stable IDs
@@ -137,47 +139,87 @@ namespace MoonfallOceanCrafting
     }
     static_assert(LearnedTreasureCount(10,1023u)==70);
     static_assert(LearnedTreasureCount(1,0u)==0);
-    // Five bounded candidate boxes; choose the cheapest available vector at a rank.
-    constexpr int AffordableRankFormula(int Family,int Rank,const int (&Stock)[4],const int* Owned=nullptr){
-        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return -1;
+    // Exact bounded ordinary-recipe search. Each mixed-radix box is clipped
+    // to the published catalog (and excludes the discovery-only treasure tail).
+    // Partition its valid ordinal prefix into at most five rectangular ranges,
+    // then minimize missing ingredients, total cost and stable recipe ID.
+    // No catalog scan, heap allocation or hidden treasure recipe selection.
+    constexpr int AffordableRankFormula(int Family,int Rank,const int (&Stock)[4],const int* Owned=nullptr,int Quantity=1){
+        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||Quantity<1||Quantity>MaxBatchCrafts)return -1;
+        for(int I=0;I<4;++I)
+            if(Stock[I]<0||(Owned&&(Owned[I]<0||Owned[I]>Stock[I])))return -1;
         const int Radix=LegacyRadix(Family),Mandatory=MandatoryMaterial(Family);
         const int Required=Rank==1?1:8*(Rank-1);
+        const int MaxCost=Rank==10?4*(ExpandedRadix-1)+1:Rank*8-1;
         int Best=-1,BestCost=1000,BestMissing=1000,Offset=0;
         for(int Box=-1;Box<4;++Box){
-            const int Minimum=1+(Box>=0?Radix:0);
-            const int Target=Minimum>Required?Minimum:Required;
-            const int ActualRank=Target>=72?10:1+Target/8;
-            int Left=Target-Minimum,Variant=0,Place=1;
-            int Base[4]{},Cap[4]{},Digits[4]{};
-            bool Fits=ActualRank==Rank;
+            const int Size=Box<0?LegacyFamilyCount(Family):BoxSize(Radix,Box);
+            const int Start=Offset;
+            Offset+=Size;
+            const int Remaining=FormulasPerProfession-TreasureSources-Start;
+            if(Remaining<=0)break;
+            const int Limit=(Size<Remaining?Size:Remaining)-1;
+            int Width[4]{},Base[4]{},MaxDigit[4]{},Rest=Limit;
             for(int I=0;I<4;++I){
+                Width[I]=BoxWidth(Radix,Box,I);
                 Base[I]=int(I==Mandatory)+(I==Box?Radix:0);
-                if(Stock[I]<Base[I]||(Owned&&(Owned[I]<0||Owned[I]>Stock[I]))){Fits=false;break;}
-                const int Width=BoxWidth(Radix,Box,I);
-                Cap[I]=Stock[I]-Base[I]<Width-1?Stock[I]-Base[I]:Width-1;
+                MaxDigit[I]=Rest%Width[I];Rest/=Width[I];
             }
-            // Spend owned stock before adding new gathering requirements.
-            if(Fits&&Owned)for(int I=0;I<4;++I){
-                const int Free=Owned[I]>Base[I]?Owned[I]-Base[I]:0;
-                const int Available=Free<Cap[I]?Free:Cap[I];
-                Digits[I]=Left<Available?Left:Available;
-                Left-=Digits[I];
+            // High digits equal the limit until the first smaller digit.
+            // Pivot -1 represents the single vector exactly at the limit.
+            for(int Pivot=3;Pivot>=-1;--Pivot){
+                int Digits[4]{},Cap[4]{},Minimum=0;
+                bool Fits=true;
+                for(int I=0;I<4;++I){
+                    Digits[I]=I>Pivot?MaxDigit[I]:0;
+                    const int Upper=I>Pivot?MaxDigit[I]:I==Pivot?MaxDigit[I]-1:Width[I]-1;
+                    const int Available=Stock[I]/Quantity-Base[I];
+                    Cap[I]=Available<Upper?Available:Upper;
+                    if(Cap[I]<Digits[I]){Fits=false;break;}
+                    Minimum+=Base[I]+Digits[I];
+                }
+                if(!Fits)continue;
+                const int Target=Minimum>Required?Minimum:Required;
+                if(Target>MaxCost)continue;
+                int Left=Target-Minimum;
+                if(Owned)for(int I=0;I<4;++I){
+                    const int Full=Owned[I]/Quantity;
+                    const int Free=Full>Base[I]+Digits[I]?Full-Base[I]-Digits[I]:0;
+                    const int Space=Cap[I]-Digits[I];
+                    const int Available=Free<Space?Free:Space;
+                    const int Add=Left<Available?Left:Available;
+                    Digits[I]+=Add;Left-=Add;
+                }
+                // Partial owned stacks still pay for part of a batch unit.
+                // Prefer the largest remaining saving before spending entirely
+                // new ingredients; equal savings favor the lower ordinal digit.
+                if(Owned)for(int Step=0;Step<4&&Left>0;++Step){
+                    int BestDigit=-1,Saving=0;
+                    for(int I=0;I<4;++I){
+                        if(Digits[I]>=Cap[I])continue;
+                        const int Remainder=Owned[I]-Quantity*(Base[I]+Digits[I]);
+                        if(Remainder>Saving&&Remainder<Quantity){BestDigit=I;Saving=Remainder;}
+                    }
+                    if(BestDigit<0)break;
+                    ++Digits[BestDigit];--Left;
+                }
+                int Missing=0,Variant=0,Place=1;
+                for(int I=0;I<4;++I){
+                    const int Available=Cap[I]-Digits[I];
+                    const int Add=Left<Available?Left:Available;
+                    Digits[I]+=Add;Left-=Add;
+                    Variant+=Digits[I]*Place;Place*=Width[I];
+                    const int Need=Quantity*(Base[I]+Digits[I]);
+                    if(Owned&&Need>Owned[I])Missing+=Need-Owned[I];
+                }
+                if(Left!=0)continue;
+                const int Id=FormulaId(Family,Start+Variant);
+                if(Id<0)continue;
+                if(Missing<BestMissing||(Missing==BestMissing&&(Target<BestCost||
+                    (Target==BestCost&&(Best<0||Id<Best))))){
+                    Best=Id;BestCost=Target;BestMissing=Missing;
+                }
             }
-            int Missing=0;
-            if(Fits)for(int I=0;I<4;++I){
-                const int Available=Cap[I]-Digits[I];
-                const int Extra=Left<Available?Left:Available;
-                Digits[I]+=Extra;Left-=Extra;
-                Variant+=Digits[I]*Place;Place*=BoxWidth(Radix,Box,I);
-                if(Owned&&Base[I]+Digits[I]>Owned[I])Missing+=Base[I]+Digits[I]-Owned[I];
-            }
-            const int Ordinal=Box<0?Variant:LegacyFamilyCount(Family)+Offset+Variant;
-            const int Id=FormulaId(Family,Ordinal);
-            if(Fits&&Left==0&&Id>=0&&(Box>=0||Variant<LegacyFamilyCount(Family))
-                &&(Missing<BestMissing||(Missing==BestMissing&&(Target<BestCost||(Target==BestCost&&(Best<0||Id<Best)))))){
-                Best=Id;BestCost=Target;BestMissing=Missing;
-            }
-            if(Box>=0)Offset+=BoxSize(Radix,Box);
         }
         return Best;
     }
@@ -301,7 +343,6 @@ namespace MoonfallOceanCrafting
     }
     constexpr int ArmorPiece(int Recipe){return Recipe==1?0:Recipe==2?1:Recipe==5?2:-1;}
     constexpr bool HuntUnlocked(int Recipe,int Rank){return ValidRecipe(Recipe)&&(Recipe!=5||Rank>=2);}
-    constexpr int MaxBatchCrafts=5;
     // Gear upgrades remain explicit single-rarity decisions.
     constexpr bool BatchRecipe(int Recipe) { return FieldFormula(Recipe)||TonicYield(Recipe)>0||MealYield(Recipe)>0||BaitYield(Recipe)>0; }
     constexpr int FirstBatchRow(int Recipe){return MealYield(Recipe)>0?4:3;}
@@ -873,8 +914,13 @@ namespace MoonfallOceanCrafting
     // missing materials can be gathered from currently known, ready nodes.
     inline int RecommendGatherableFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,
-        double Now,unsigned Visited,unsigned Discoveries){
+        double Now,unsigned Visited,unsigned Discoveries,const MoonfallFishing::FSchoolStock (*Banks)[10]=nullptr,int TrainingTarget=0,int* PlannedQuantity=nullptr){
+        if(PlannedQuantity)*PlannedQuantity=0;
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return -1;
+        const int CatchRoom=C.CanCatch()?MoonfallOceanGathering::MaxSessionCatches-C.Catches():0;
+        const int FishReady=Banks?MoonfallFishing::ForecastFishingRenewal(*Banks,Now,Visited,MaxBatchCrafts).Ready:MaxBatchCrafts;
+        const int FishSupply=FishReady<CatchRoom?FishReady:CatchRoom;
+        const bool Training=Family<=2&&TrainingTarget>0;
         int Supply[4]{},Owned[4]{};
         for(int I=0;I<4;++I){
             const int Stock=W.RemainingMaterial(I,C);
@@ -886,25 +932,47 @@ namespace MoonfallOceanCrafting
             Owned[I]=Stock;
             Supply[I]=Stock+(Ready<Capacity?Ready:Capacity);
         }
-        int Best=-1,BestMissing=1000,BestOutput=0;
+        int Best=-1,BestMissing=1000,BestOutput=0,BestTraining=0;
+        int Seen[10*MaxBatchCrafts+TreasureSources]{},SeenCount=0;
         const auto Consider=[&](int R){
             if(!Generated(R)||!FormulaKnown(R,Discoveries)||FormulaRank(R)>Rank)return;
             const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
             if(!Q.Valid||Q.Ready()||Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked||Q.OutputFull)return;
-            const auto Need=BatchRequirements(W,R,1,C);
-            if(!Need.Valid||(Need.FishMissing>0&&!C.CanCatch()))return;
-            int Missing=Need.FishMissing;
-            for(int I=0;I<4;++I){
-                if(Need.Required[I]>Supply[I])return;
-                Missing+=Need.Missing[I];
-            }
-            if(Missing<=0)return;
-            if(Missing<BestMissing||(Missing==BestMissing&&(Q.OutputPerCraft>BestOutput||
-                (Q.OutputPerCraft==BestOutput&&(Best<0||R<Best))))){
-                Best=R;BestMissing=Missing;BestOutput=Q.OutputPerCraft;
+            for(int I=0;I<SeenCount;++I)if(Seen[I]==R)return;
+            if(SeenCount>=10*MaxBatchCrafts+TreasureSources)return;
+            Seen[SeenCount++]=R;
+            const int Limit=Training?EmptyStorageBatchLimit(R):1;
+            for(int Quantity=1;Quantity<=Limit;++Quantity){
+                if(Training&&Quantity>TrainingTarget)break;
+                if(BatchRecipe(R)&&MissingBatchSpace(W,R,Quantity,Gear)!=0)break;
+                const auto Need=BatchRequirements(W,R,Quantity,C);
+                if(!Need.Valid||Need.FishMissing>FishSupply)break;
+                int Missing=Need.FishMissing;
+                bool Fits=true;
+                for(int I=0;I<4;++I){
+                    if(Need.Required[I]>Supply[I]){Fits=false;break;}
+                    Missing+=Need.Missing[I];
+                }
+                if(!Fits)break;
+                if(Missing<=0)continue;
+                const int Progress=Training?Quantity:0,Output=Q.OutputPerCraft*Quantity;
+                if(Progress>BestTraining||(Progress==BestTraining&&(Missing<BestMissing||
+                    (Missing==BestMissing&&(Output>BestOutput||(Output==BestOutput&&(Best<0||R<Best))))))){
+                    Best=R;BestTraining=Progress;BestMissing=Missing;BestOutput=Output;
+                    if(PlannedQuantity)*PlannedQuantity=Quantity;
+                }
             }
         };
-        for(int Tier=1;Tier<=Rank;++Tier)Consider(AffordableRankFormula(Family,Tier,Supply,Owned));
+        for(int Tier=1;Tier<=Rank;++Tier){
+            const int R=AffordableRankFormula(Family,Tier,Supply,Owned);
+            if(R<0)continue;
+            Consider(R);
+            if(!Training)continue;
+            const int Limit=EmptyStorageBatchLimit(R);
+            for(int Quantity=2;Quantity<=Limit&&Quantity<=TrainingTarget;++Quantity){
+                Consider(AffordableRankFormula(Family,Tier,Supply,Owned,Quantity));
+            }
+        }
         const unsigned Learned=LearnedTreasureMask(Family,Rank,Discoveries);
         for(int Source=0;Source<TreasureSources;++Source)
             if(Learned&(1u<<Source))Consider(TreasureFormula(Family,Source));
@@ -913,14 +981,16 @@ namespace MoonfallOceanCrafting
     struct FRenewingFormula {
         int Recipe=-1;
         double WaitSeconds=-1.0;
+        int Quantity=0;
     };
     // Explicit smart-selection fallback, evaluated only after immediate and
     // ready-node choices fail. Examine existing renewal deadlines in order.
     inline FRenewingFormula RecommendRenewingFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,
-        double Now,unsigned Visited,unsigned Discoveries){
+        double Now,unsigned Visited,unsigned Discoveries,const MoonfallFishing::FSchoolStock (*Banks)[10]=nullptr,int TrainingTarget=0){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return {};
-        double Times[MoonfallOceanGathering::NodeCount]{};
+        const int Target=Family<=2&&TrainingTarget>0?(TrainingTarget<MaxBatchCrafts?TrainingTarget:MaxBatchCrafts):1;
+        double Times[MoonfallOceanGathering::NodeCount+MaxBatchCrafts]{};
         int Count=0;
         for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id){
             const int Province=MoonfallOceanGathering::ResourceProvince(Id);
@@ -934,10 +1004,31 @@ namespace MoonfallOceanCrafting
             for(int I=Count;I>Pos;--I)Times[I]=Times[I-1];
             Times[Pos]=At;++Count;
         }
-        for(int I=0;I<Count;++I){
-            const int Recipe=RecommendGatherableFormula(Family,Rank,HuntRank,W,C,Gear,Times[I],Visited,Discoveries);
-            if(Recipe>=0)return {Recipe,Times[I]-Now};
+        const int OwnedFish=W.RemainingFish(C);
+        const int CatchRoom=C.CanCatch()?MoonfallOceanGathering::MaxSessionCatches-C.Catches():0;
+        if(Banks&&OwnedFish>=0&&OwnedFish<Target&&CatchRoom>0)
+        for(int Quantity=OwnedFish+1;Quantity<=Target&&Quantity-OwnedFish<=CatchRoom;++Quantity){
+            const auto Fish=MoonfallFishing::ForecastFishingRenewal(*Banks,Now,Visited,Quantity-OwnedFish);
+            const double At=Now+Fish.CompleteSeconds;
+            if(Fish.CompleteSeconds>0.0&&std::isfinite(At)&&At>Now){
+                int Pos=Count;
+                while(Pos>0&&Times[Pos-1]>At)--Pos;
+                if(Pos==0||Times[Pos-1]!=At){
+                    for(int I=Count;I>Pos;--I)Times[I]=Times[I-1];
+                    Times[Pos]=At;++Count;
+                }
+            }
         }
-        return {};
+        FRenewingFormula Best{};
+        for(int I=0;I<Count;++I){
+            int Quantity=0;
+            const int Recipe=RecommendGatherableFormula(Family,Rank,HuntRank,W,C,Gear,Times[I],Visited,Discoveries,Banks,TrainingTarget,&Quantity);
+            if(Recipe<0||Quantity<=0)continue;
+            if(Quantity>Best.Quantity)Best={Recipe,Times[I]-Now,Quantity};
+            // A full training target needs no further search. Non-training
+            // recommendations retain the earliest feasible single craft.
+            if(Best.Quantity>=Target)break;
+        }
+        return Best;
     }
 }
