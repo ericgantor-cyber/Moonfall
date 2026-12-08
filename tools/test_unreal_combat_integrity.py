@@ -153,6 +153,12 @@ class CombatIntegrityTests(unittest.TestCase):
                       "NextPathRefreshAt = 0.f;", "return;"):
             self.assertIn(token, guard)
         self.assertIn("!FMath::IsFinite(NextHeroCacheRefreshAt)", tick)
+        self.assertIn("Hero->GetWorld()!=GetWorld()", guard)
+        self.assertLess(guard.index("!IsValid(Hero)"), guard.index("Hero->GetWorld()!=GetWorld()"))
+        self.assertIn("if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;", tick)
+        self.assertIn("const auto VisualGod=bBoss&&bVisualEligible&&!DivineBossId.IsNone()", tick)
+        self.assertIn(":MoonfallDivineAbilities::God::None;", tick)
+        self.assertIn("!FMath::IsFinite(NextResourceVisualRefreshAt)", tick)
         self.assertIn("if (!FMath::IsFinite(NextAttackAt)) NextAttackAt = Now + 0.35f;", guard)
         for menu in ("bTalentWebOpen", "bInventoryOpen", "bAtlasOpen", "bOptionsOpen"):
             self.assertNotIn(menu, guard)
