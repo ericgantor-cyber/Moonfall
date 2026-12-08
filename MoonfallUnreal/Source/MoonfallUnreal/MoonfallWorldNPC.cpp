@@ -316,14 +316,21 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // Reset first: paused, obstructed and invalid updates never publish phantom motion.
  LastRoutineWorldDisplacement=FVector::ZeroVector;
  LastRoutineMotionAt=-1.0;
- if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
+ UWorld* World=GetWorld();
+ if (bResidentDefeated || bAmbientVisitor || !World || World->IsPaused() || IsActorBeingDestroyed() || !FMath::IsFinite(Now) || Now<0.f
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN())
   return;
+ const TWeakObjectPtr<UWorld> RoutineWorld(World);
+ const auto RoutineLive=[&](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&!bResidentDefeated
+      &&!bAmbientVisitor&&RoutineWorld.IsValid()&&GetWorld()==RoutineWorld.Get()&&!RoutineWorld->IsPaused();
+ };
  // Reuse the existing world pulse for authored rig budgets. Static-mesh
  // placeholder residents have no rig and require no presentation work.
  if (IsValid(CharacterRig) && CharacterRig->bRigAvailable)
   CharacterRig->UpdateVisualTierFromObserver(HeroLocation, bInConversation || bHoldCompanion);
+ if(!RoutineLive())return;
  // Compact authored-home offsets: no teleport, path solve or NPC Tick.
  const int Shift=(MoonfallLivingSimulation::Phase(Now,180.f)
      + static_cast<int>(GetTypeHash(ResidentId)%4u))%4;
@@ -343,6 +350,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    CharacterRig->SetRigMaterialScalar(WeatherControl, Wetness);
   }
  }
+ if(!RoutineLive())return;
  const bool bGuard=SocialRole==FName(TEXT("Guard"));
  const auto Alert=MoonfallLivingSimulation::ReactionFor(
       bGuard?MoonfallLivingSimulation::ERole::Guard
@@ -376,7 +384,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   static const FName ShelterControl(TEXT("Environment.SeekingShelter"));
   if (CharacterRig->MaterialScalars.Contains(AlertControl))
    CharacterRig->SetRigMaterialScalar(AlertControl,Alert==MoonfallLivingSimulation::EAlertReaction::Normal?0.f:1.f);
-  if (CharacterRig->MaterialScalars.Contains(ShelterControl))
+  if(!RoutineLive())return;
+  if (IsValid(CharacterRig)&&CharacterRig->MaterialScalars.Contains(ShelterControl))
    CharacterRig->SetRigMaterialScalar(ShelterControl,bSheltering?1.f:0.f);
  }
  // Clear routine gestures before any urgent or conversational presentation.
@@ -386,7 +395,9 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bRoutinePresentationAllowed=bUsePersonalityRoutines&&(bCitizenPresentation||bServicePresentation||bGuard||bScoutPresentation)
      &&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
      &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal&&!bWeatherPatrol;
+ if(!RoutineLive())return;
  if(!bRoutinePresentationAllowed)UpdateRoutinePresentation(NAME_None);
+ if(!RoutineLive())return;
  // Optional one-shot reactions on changes in danger or regional storm state.
  // Do not repeat a montage every world pulse or interrupt dialogue/companions.
  if (!bInConversation && !bCompanionDowned && !bHoldCompanion
@@ -409,6 +420,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  {
   LastEnvironmentPresentationCue=NAME_None;
  }
+ if(!RoutineLive())return;
  const bool bNearHero=MoonfallNpcPolicy::NearbyHero(
      FVector::DistSquared2D(HeroLocation,GetActorLocation()),
      HeroLocation.Z-GetActorLocation().Z);
@@ -594,36 +606,54 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   Target=AuthoredHomeLocation+Direction.GetSafeNormal2D()*FMath::Clamp(Distance-240.0,0.0,180.0);
   LivingIntent=TEXT("Guiding Nearby");
  }
+ if(!RoutineLive()||Target.ContainsNaN()||GetActorLocation().ContainsNaN())return;
+ if(!RoutineRetryTarget.Equals(Target,1.0)){RoutineRetryTarget=Target;RoutineBlockedPulses=0;}
+ const auto BlockRoutine=[&](){RoutineBlockedPulses=MoonfallLivingSimulation::RoutineRetryCount(RoutineBlockedPulses);};
  FVector Step=Target-GetActorLocation();
  Step.Z=0.f;
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
+  const FVector BeforePresentation=GetActorLocation();
   UpdateRoutinePresentation(NAME_None);
+  if(!RoutineLive()||!GetActorLocation().Equals(BeforePresentation,0.01))return;
   const float RoutineStep=MoonfallLivingSimulation::WeatherGuardStep(MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional),bWeatherPatrol);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
+  // Only detour while there is enough room to make forward progress.
+  const float RetryAngle=MoonfallLivingSimulation::RoutineRetryAngle(RoutineBlockedPulses,GetTypeHash(ResidentId));
+  const FVector RetryStep=SafeStep.RotateAngleAxis(RetryAngle,FVector::UpVector);
+  const FVector TravelStep=RetryAngle!=0.f&&Step.SizeSquared2D()>FMath::Square(12.0)
+      &&FVector::DistSquared2D(GetActorLocation()+RetryStep,Target)<Step.SizeSquared2D()
+      &&FVector::DistSquared2D(GetActorLocation()+RetryStep,AuthoredHomeLocation)
+          <=FMath::Max(FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation),FMath::Square(200.0))
+      ?RetryStep:SafeStep;
   const FVector MoveStart=GetActorLocation();
   FVector Move=SafeStep;
   if(bUsePersonalityRoutines||bSheltering||bHoldPost||bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
    // Validate ordinary personality routines and shelter/watch movement too.
    // Reuse the existing pulse and three-trace budget per moving resident.
    const FVector Start=GetActorLocation();
-   const FVector End=Start+SafeStep;
+   const FVector End=Start+TravelStep;
+   Move=TravelStep;
    FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallLocalGuide),false,this);
    FHitResult Hit;
-   if(GetWorld()->LineTraceSingleByChannel(Hit,Start+FVector(0,0,55),End+FVector(0,0,55),ECC_Visibility,Params))return;
+   if(GetWorld()->LineTraceSingleByChannel(Hit,Start+FVector(0,0,55),End+FVector(0,0,55),ECC_Visibility,Params)){BlockRoutine();return;}
    if(!GetWorld()->LineTraceSingleByChannel(Hit,End+FVector(0,0,120),End-FVector(0,0,120),ECC_Visibility,Params)
        ||Hit.ImpactPoint.ContainsNaN()||Hit.ImpactNormal.ContainsNaN()
-       ||Hit.ImpactNormal.Z<0.7)return;
+       ||!Hit.bBlockingHit||Hit.ImpactNormal.Z<0.7){BlockRoutine();return;}
    FHitResult ExistingGround;
    if(!GetWorld()->LineTraceSingleByChannel(ExistingGround,Start+FVector(0,0,120),Start-FVector(0,0,120),ECC_Visibility,Params)
        ||ExistingGround.ImpactPoint.ContainsNaN()||ExistingGround.ImpactNormal.ContainsNaN()
        ||ExistingGround.ImpactNormal.Z<0.7
-       ||FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0)return;
+       ||!ExistingGround.bBlockingHit||FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0){BlockRoutine();return;}
    // Preserve authored ground clearance as residents cross gentle grades.
    Move.Z=Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z;
   }
+  if(!RoutineLive()||Move.ContainsNaN()||!GetActorLocation().Equals(MoveStart,0.01))return;
   AddActorWorldOffset(Move,true);
-  if(!IsValid(this)||IsActorBeingDestroyed())return;
+  if(!RoutineLive())return;
   const FVector ActualMove=GetActorLocation()-MoveStart;
+  if(ActualMove.ContainsNaN()||ActualMove.SizeSquared2D()>FMath::Square(RoutineStep+1.0)||FMath::Abs(ActualMove.Z)>11.0){BlockRoutine();return;}
+  if(ActualMove.SizeSquared2D()>1.0&&FVector::DistSquared2D(GetActorLocation(),Target)<Step.SizeSquared2D())RoutineBlockedPulses=0;
+  else BlockRoutine();
   if(bUsePersonalityRoutines&&!ActualMove.ContainsNaN()&&ActualMove.SizeSquared2D()>1.0){
    if(GetNetMode()!=NM_DedicatedServer&&GetWorld()){
     LastRoutineWorldDisplacement=ActualMove;
@@ -638,6 +668,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    }
   }
  } else {
+  RoutineBlockedPulses=0;
   // Home-only gestures start after arrival, not during travel.
   const bool bAtHome=FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(1.0)
       && FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=10.0;

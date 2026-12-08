@@ -273,6 +273,10 @@ int main(){
   assert(ReactiveEncounter(EEvent::Dispute,EWeather::Clear,danger,0)==(danger>=35?EEvent::Patrol:EEvent::Dispute));
   assert(ReactiveEncounter(EEvent::Dispute,EWeather::Storm,danger,0)==EEvent::Rescue);
  }
+ assert(RoutineRetryCount(0)==1&&RoutineRetryCount(6)==1&&RoutineRetryCount(-1)==1);
+ assert(RoutineRetryAngle(1,0)==40.f&&RoutineRetryAngle(3,0)==-40.f);
+ assert(RoutineRetryAngle(2,0)==0.f&&RoutineRetryAngle(4,1)==0.f);
+ assert(RoutineRetryAngle(1,1)==-40.f&&RoutineRetryAngle(5,0)==65.f);
  assert(RegionalRoutineStepLimit(ERegionalRoutine::CautiousWork)==16.f);
  assert(RegionalRoutineStepLimit(ERegionalRoutine::GuardWatch)==32.f);
  assert(RegionalAllowsSocial(-1)&&RegionalAllowsSocial(101));
@@ -1858,7 +1862,11 @@ int main(){
         self.assertIn("if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}",move)
         self.assertIn("const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);",move)
         self.assertIn("if(bUsePersonalityRoutines||bSheltering||bHoldPost||bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
-        self.assertIn("const FVector End=Start+SafeStep;",move)
+        self.assertIn("const FVector End=Start+TravelStep;",move)
+        self.assertIn("RoutineRetryAngle(RoutineBlockedPulses,GetTypeHash(ResidentId))",move)
+        self.assertIn("Move=TravelStep;",move)
+        self.assertIn("if(!RoutineLive())return;",move)
+        self.assertIn("ActualMove.SizeSquared2D()>FMath::Square(RoutineStep+1.0)",move)
         self.assertIn("Hit.ImpactPoint.ContainsNaN()||Hit.ImpactNormal.ContainsNaN()",move)
         self.assertIn("ExistingGround.ImpactPoint.ContainsNaN()||ExistingGround.ImpactNormal.ContainsNaN()",move)
         self.assertIn("ExistingGround.ImpactNormal.Z<0.7",move)
