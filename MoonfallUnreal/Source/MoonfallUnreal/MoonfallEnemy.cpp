@@ -1435,8 +1435,8 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     OnBossPhaseChanged(BossPhase);
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
     if (bDivinePhase && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);
-    if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()&&FMath::IsFinite(Health)&&Health>0.f)
-     RefreshMorvellaBodyStyle();
+    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
+    if(Health>0.f) RefreshMorvellaBodyStyle();
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
    }
   }
