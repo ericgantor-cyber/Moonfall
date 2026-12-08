@@ -2021,7 +2021,10 @@ int main(){
         self.assertIn("SupplyEscortLastNearbyAt=-1.f",failure)
         self.assertIn("bActiveSupplyRelief=bReliefCaravan;",mode)
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady(",1)[0]
-        self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),3)
+        self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),4)
+        invalid_move=pulse.split("!MoonfallSupplyEscort::CreditableMove(",1)[1].split("const bool bForward=",1)[0]
+        self.assertIn("ResolveFailedSupplyRoute();",invalid_move)
+        self.assertIn("return;",invalid_move)
         self.assertIn("if (!IsValid(Active) || Active->IsActorBeingDestroyed()) {\n   ResolveFailedSupplyRoute();",pulse)
         retire=pulse.split("if (MoonfallLivingSimulation::ShouldRetireAmbient(",1)[1].split("Active->Destroy();",1)[0]
         self.assertIn("ResolveFailedSupplyRoute();",retire)
@@ -2131,7 +2134,9 @@ int main(){
             self.assertIn('Visitor->LivingIntent==TEXT("'+intent+'")?TEXT("'+label+'")',hint)
         self.assertIn("else if(RouteDanger>=65)",mode)
         self.assertIn("else if(MoonfallLivingSimulation::Severe(Weather))",mode)
-        self.assertIn("FVector::DistSquared2D(BeforeMove,AfterMove)<=1.0",mode)
+        self.assertIn("const bool bForward=MoonfallSupplyEscort::ForwardStep(",mode)
+        self.assertIn("RoadStallCount(ActiveSupplyStalls,bForward,bArrived)",mode)
+        self.assertIn('if(ActiveSupplyStalls>0)Trader->LivingIntent=TEXT("Road obstructed")',mode)
         movement=mode.split("const int32 MovingRegion=ActiveSupplyRegion;",1)[1].split("if(bArrived&&!AfterMove.ContainsNaN()",1)[0]
         for guard in ("ActiveSupplyRegion!=MovingRegion","ActiveSupplyRegion>=DungeonZoneCount",
                       "ActiveSupplyDestination!=MovingDestination","ActiveAmbientExpiresAt!=MovingExpiry",
