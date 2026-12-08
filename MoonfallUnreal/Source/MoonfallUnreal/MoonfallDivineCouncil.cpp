@@ -91,9 +91,11 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
   const Pair P=Pairs[Index];const Topic T=bNewLoss&&History?Topic::Remembrance:Agenda(Round,Index,History,Hero->GetMoralityAlignment());
   const FamilyState BeforeState=UnpackFamily(Hero->GetDivineFamilyRecord(Index));
   const FamilyBond Before=BondFor(BeforeState,false);
-  const FamilyEvent Event=SelectFamilyEvent(BeforeState,T,Round,Index,bNewLoss&&History!=0);
+  const auto BeforeMemory=UnpackMemory(Hero->GetDivineFamilyMemory(Index));
+  const FamilyEvent Event=RememberedEvent(BeforeState,BeforeMemory,T,Round,Index,bNewLoss&&History!=0);
+  const auto AfterMemory=RememberEvent(BeforeMemory,Event);
   const FamilyState AfterState=ResolveFamilyEvent(BeforeState,T,Event);
-  if(!Hero->SetDivineFamilyRecord(this,Index,PackFamily(AfterState)))return;
+  if(!Hero->SetDivineFamilyRecord(this,Index,PackFamily(AfterState),PackMemory(AfterMemory)))return;
   const FamilyBond After=BondFor(AfterState,false);
   // The actual event must be spoken instead of being hidden by a bond change.
   const char* EventLine=Event==FamilyEvent::Grief?Opening(P.A,Topic::Remembrance):EventOpening(P.A,Event);
@@ -104,6 +106,7 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
   CurrentExchange=FText::FromString(FString::Printf(TEXT("%s: %s\n%s: %s"),UTF8_TO_TCHAR(Name(P.A)),UTF8_TO_TCHAR(PersonalOpening[0]?PersonalOpening:Opening(P.A,T)),UTF8_TO_TCHAR(Name(P.B)),UTF8_TO_TCHAR(PersonalReply[0]?PersonalReply:Reply(P.B,T))));
   CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+GetPersonalBond(static_cast<int>(P.A),static_cast<int>(P.B)).ToString());
   if(EventName(Event)[0])CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+UTF8_TO_TCHAR(EventName(Event)));
+  if(MemorySummary(AfterMemory)[0])CurrentStanding=FText::FromString(CurrentStanding.ToString()+TEXT(" | ")+UTF8_TO_TCHAR(MemorySummary(AfterMemory)));
   const bool bWrapped=Index<NextIndex||Index==5;NextIndex=(Index+1)%6;if(bWrapped)Round=(Round+1)%12;
  }
  if(IsValid(CouncilText))CouncilText->SetText(FText::FromString(FString(TEXT("DIVINE COUNCIL\n"))+CurrentExchange.ToString()+TEXT("\n")+CurrentStanding.ToString()));
@@ -120,7 +123,10 @@ FText AMoonfallDivineCouncil::TalkToGod(const AMoonfallWorldNPC* Participant,con
   if(Reaction[0]){Line=UTF8_TO_TCHAR(Reaction);break;}
  }
  if(Line.IsEmpty())Line=TEXT("We are a family, even when we disagree.");
- for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom})if(Other!=Speaker)
+ for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom})if(Other!=Speaker){
   Line+=FString::Printf(TEXT("\n%s: %s | %s"),UTF8_TO_TCHAR(Name(Other)),UTF8_TO_TCHAR(Standing(GetRelationship(I+1,static_cast<int>(Other)))),*GetPersonalBond(I+1,static_cast<int>(Other)).ToString());
+  const auto Memory=UnpackMemory(Hero->GetDivineFamilyMemory(PairIndex(Speaker,Other)));
+  if(MemorySummary(Memory)[0])Line+=FString(TEXT(" | "))+UTF8_TO_TCHAR(MemorySummary(Memory));
+ }
  return FText::FromString(Line);
 }
