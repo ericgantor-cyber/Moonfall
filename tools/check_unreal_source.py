@@ -9151,7 +9151,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertLess(method.index("if(b" + component + "CreationFailed)return;"), method.index("NewObject<"))
             self.assertIn("b" + component + "CreationFailed=true;", method)
             self.assertIn(component + "->DestroyComponent();", method)
-            self.assertIn("if(" + component + "->GetInstanceCount()!=Count){" + component + "->ClearInstances();return;}", method)
+            self.assertIn("if(" + component + "->GetInstanceCount()!=Count){", method)
+            self.assertIn(component + "->ClearInstances();b" + component + "CreationFailed=true;return;", method)
+            self.assertIn("if(!bShow||b" + component + "CreationFailed||", method)
+
+
+    def test_divine_split_wing_registration_failure_hides_both_sides(self):
+        wings = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineWings(", 1)[1].split("\n}", 1)[0]
+        guard = wings.split("const bool bVisible=", 1)[0]
+        self.assertIn("DivineRightWing!=nullptr&&(!IsValid(DivineRightWing)||!DivineRightWing->IsRegistered())", guard)
+        self.assertIn("DivineWings->SetVisibility(false)", guard)
+        self.assertIn("DivineRightWing->SetVisibility(false)", guard)
+        self.assertIn("DisplayedDivineWingPhase=0", guard)
+        self.assertIn("RefreshDivineFeathers(false,true,0.f)", guard)
 
 
 if __name__ == "__main__":
