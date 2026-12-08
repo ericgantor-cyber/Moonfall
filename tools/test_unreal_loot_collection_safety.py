@@ -136,5 +136,22 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertNotIn("Last drop:", notice)
         self.assertNotIn("Upgrade +%d", notice)
         self.assertNotIn("Hero->InventoryItemCodes.Num() > 0", notice)
+    def test_underwater_claim_is_player_owned_and_callback_safe(self):
+        source=(SOURCE.parent / "MoonfallGrottoTreasure.cpp").read_text(encoding="utf-8")
+        claim=source.split("bool AMoonfallGrottoTreasure::TryClaim(",1)[1].split(
+            "void AMoonfallGrottoTreasure::ScheduleResourceRestore(",1)[0]
+        self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)!=Hero",claim)
+        self.assertIn("bResolvingClaim || bResourceDepleted",claim)
+        self.assertLess(claim.index("TGuardValue<bool> ClaimGuard"),claim.index("Mode->CollectOceanResource("))
+        self.assertLess(claim.index("DepletedResourceIndex=ClaimedResource"),claim.index("SetActorEnableCollision(false)"))
+        self.assertIn("if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;",claim)
+        restore=source.split("void AMoonfallGrottoTreasure::RestoreResource()",1)[1].split(
+            "void AMoonfallGrottoTreasure::EndPlay(",1)[0]
+        self.assertIn("TGuardValue<bool> RestoreGuard",restore)
+        mode=(SOURCE.parent / "MoonfallNorthPreviewGameMode.h").read_text(encoding="utf-8")
+        collect=mode.split("bool CollectOceanResource(",1)[1].split("int32 GetFieldKitStock(",1)[0]
+        self.assertNotIn("renewal %.0fs",collect)
+        self.assertIn("NextWorkshop.UseFieldKit(Kit)",collect)
+
 if __name__ == "__main__":
     unittest.main()
