@@ -3575,6 +3575,16 @@ void AMoonfallHeroPawn::TryJump()
   WaterVerticalIntent = CanSteerSwimming() && WaterVerticalIntent!=1 ? 1 : 0;
   return;
  }
+ // A genuine jump supersedes execution visuals; a rejected jump does not.
+ if(CanJump()&&!bResolvingCombatAction){
+  TGuardValue<bool> JumpAction(bResolvingCombatAction,true);
+  const TWeakObjectPtr<UWorld> JumpWorld=GetWorld();
+  const TWeakObjectPtr<AController> JumpController=Controller;
+  CancelExecutionPresentation();
+  if(!IsValid(this)||IsActorBeingDestroyed()||!JumpWorld.IsValid()||GetWorld()!=JumpWorld.Get()
+      ||Controller!=JumpController.Get()||GetWorld()->IsPaused()||IsFinisherPresentationBlocked()
+      ||bRespawnInProgress||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||!CanJump())return;
+ }
  Jump();
 }
 void AMoonfallHeroPawn::MoveForward(float Value)
@@ -3709,6 +3719,22 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  TWeakObjectPtr<UNiagaraSystem> AuthoredCastBurst;
  FName CastBurstSocket=NAME_None;
  const int32 CastWeaponCode=GetEquipmentSlotCode(0);
+ const int64 CastWeaponInstance=WornRuneInstanceIds[0];
+ const TWeakObjectPtr<UWorld> CastWorld=GetWorld();
+ const auto CastPresentationLive=[&](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&CastWorld.IsValid()&&GetWorld()==CastWorld.Get()
+      &&!GetWorld()->IsPaused()&&!IsFinisherPresentationBlocked()&&!bRespawnInProgress
+      &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
+      &&GetEquipmentSlotCode(0)==CastWeaponCode&&WornRuneInstanceIds[0]==CastWeaponInstance
+      &&GetEquippedWeaponMoveset()==CastWeaponStyle;
+ };
+ const auto ExecutionOwnsPresentation=[this](){
+  if(!GetWorld())return false;
+  const float Age=GetWorld()->GetTimeSeconds()-NativeFinisherStartedAt;
+  const float Duration=bReduceMotion?0.22f:NativeFinisherDuration;
+  return ActiveExecutionMontage.IsValid()||PendingFinishers.Num()>0
+      ||(FMath::IsFinite(Age)&&FMath::IsFinite(Duration)&&Age>=0.f&&Age<Duration);
+ };
  if(CastSlot>=0){
   if(const auto* Set=WeaponMontageSets.Find(CastWeaponStyle)){
    if(Set->CastMontages.Num()<=18&&Set->CastMontages.IsValidIndex(CastSlot))
@@ -3964,7 +3990,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
    // TakeSpellDamage. Never interrupt that finisher with a basic combo montage.
    // Nonlethal hits use their authored slot, without requiring every slot.
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
-   if (TargetUsable() && Enemy->Health > 0.f && !bReduceMotion && HitComboStage >= 1 && HitComboStage <= 12
+   if (TargetUsable() && Enemy->Health > 0.f && !bReduceMotion && CastPresentationLive()
+       && !ExecutionOwnsPresentation() && HitComboStage >= 1 && HitComboStage <= 12
        && ComboMontages.IsValidIndex(HitComboStage - 1) && GetMesh()) {
     if (UAnimInstance* Anim = GetMesh()->GetAnimInstance()) {
      // An idle animation instance can use the cast-specific asset after
@@ -4081,6 +4108,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  // One optional animation for a paid cast, including dual casts. Never
  // replace active finisher/combo montages or animate a changed weapon.
  if(!bResolvedKill&&!bReduceMotion&&GetNetMode()!=NM_DedicatedServer
+     &&CastPresentationLive()&&!ExecutionOwnsPresentation()
      &&FMath::IsFinite(Health)&&Health>0.f&&GetEquippedWeaponMoveset()==CastWeaponStyle
      &&!bOptionsOpen&&!bInventoryOpen&&!bAtlasOpen&&!bTalentWebOpen
      &&!bCharacterStatsOpen&&!bCharacterRacePageOpen&&!bCharacterRepPageOpen
@@ -4096,7 +4124,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
  // Impact effects get first use of the shared budget. A cast burst is
  // optional, once per committed cast, including Restoration and dual casts.
- if(AuthoredCastBurst.IsValid()&&!CastBurstSocket.IsNone()
+ if(AuthoredCastBurst.IsValid()&&!CastBurstSocket.IsNone()&&CastPresentationLive()
      &&GetEquipmentSlotCode(0)==CastWeaponCode&&GetEquippedWeaponMoveset()==CastWeaponStyle
      &&FMath::IsFinite(Health)&&Health>0.f&&!bOptionsOpen&&!bInventoryOpen
      &&!bAtlasOpen&&!bTalentWebOpen&&!bCharacterStatsOpen&&!bCharacterRacePageOpen
@@ -5249,6 +5277,16 @@ void AMoonfallHeroPawn::BeginGuard()
  const float GuardNow = GetWorld()->GetTimeSeconds();
  if (!FMath::IsFinite(GuardNow) || !FMath::IsFinite(DamageImmunityUntil)
      || !FMath::IsFinite(GuardBrokenUntil) || !FMath::IsFinite(NextParryAt)) return;
+ // Only an accepted guard can interrupt execution presentation.
+ TGuardValue<bool> GuardAction(bResolvingCombatAction,true);
+ const TWeakObjectPtr<UWorld> GuardWorld=GetWorld();
+ const TWeakObjectPtr<AController> GuardController=Controller;
+ CancelExecutionPresentation();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GuardWorld.IsValid()||GetWorld()!=GuardWorld.Get()
+    ||Controller!=GuardController.Get()||GetWorld()->IsPaused()||IsFinisherPresentationBlocked()
+    ||bRespawnInProgress||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bEquipmentCraftInProgress||bTalentAllocationInProgress||bGuarding
+    ||!FMath::IsFinite(Stamina)||Stamina<GuardStaminaCost)return;
  // Blocking/parrying supersedes queued actions.
  DodgeBuffer.Clear();
  BufferedDodgeDirection = FVector::ZeroVector;
@@ -7637,6 +7675,7 @@ void AMoonfallHeroPawn::PossessedBy(AController* NewController)
  SwordBuffer.Clear();
  DodgeBuffer.Clear();
  BufferedDodgeDirection = FVector::ZeroVector;
+ CancelExecutionPresentation();
  Super::PossessedBy(NewController);
  // The first player can possess an already initialized pawn after BeginPlay.
  // Defer until the controller's pawn and the local player identity are settled.
@@ -7653,6 +7692,7 @@ void AMoonfallHeroPawn::UnPossessed()
  SwordBuffer.Clear();
  DodgeBuffer.Clear();
  BufferedDodgeDirection = FVector::ZeroVector;
+ CancelExecutionPresentation();
  Super::UnPossessed();
 }
 bool AMoonfallHeroPawn::TeleportTo(const FVector& DestLocation, const FRotator& DestRotation, bool bIsATest, bool bNoCheck)
@@ -7669,6 +7709,9 @@ bool AMoonfallHeroPawn::TeleportTo(const FVector& DestLocation, const FRotator& 
  DodgeBuffer.Clear();
  BufferedDodgeDirection = FVector::ZeroVector;
  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);
+ const TWeakObjectPtr<UWorld> TravelWorld=GetWorld();
+ CancelExecutionPresentation();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!TravelWorld.IsValid()||GetWorld()!=TravelWorld.Get())return false;
  return Super::TeleportTo(DestLocation,DestRotation,bIsATest,bNoCheck);
 }
 void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps()
