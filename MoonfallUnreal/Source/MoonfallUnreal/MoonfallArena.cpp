@@ -881,7 +881,7 @@ void AMoonfallArena::BeginPlay() {
     Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Sign->SetGenerateOverlapEvents(false);
     Sign->SetCanEverAffectNavigation(false);
-    Sign->SetText(FText::FromString(TEXT("GATE OF DAMNATION\nDOM THE HELL KING")));
+    Sign->SetText(FText::FromString(FString(TEXT("GATE OF DAMNATION\nDOM THE HELL KING\n"))+GetDomEncounterStatus().ToString()));
     DomIdentitySign=Sign;
     Sign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
     Sign->SetWorldSize(44.f);
@@ -1135,10 +1135,11 @@ FText AMoonfallArena::GetDomEncounterStatus() const{
  return FText::FromString(UTF8_TO_TCHAR(MoonfallDivineAbilities::DuelStatusLabel(DomStatus)));
 }
 void AMoonfallArena::SetDomStatus(MoonfallDivineAbilities::DuelStatus Next){
+ if(DomStatus==Next)return;
  DomStatus=Next;
  if(IsValid(DomIdentitySign)){
   const FText Text=FText::FromString(FString(TEXT("GATE OF DAMNATION\nDOM THE HELL KING\n"))+GetDomEncounterStatus().ToString());
-  if(!DomIdentitySign->Text.EqualTo(Text))DomIdentitySign->SetText(Text);
+  DomIdentitySign->SetText(Text);
  }
 }
 void AMoonfallArena::NotifyDomDefeated(const AMoonfallEnemy* Enemy){
