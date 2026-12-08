@@ -98,6 +98,8 @@ public:
  void ApplyAquaticFrost(float Now);
  void ApplyAquaticStorm(float Now);
  float GetMaxHealthAtSpawn() const { return MaxHealthAtSpawn; }
+ // Only valid inside the authoritative periodic damage transaction.
+ int32 GetPeriodicExecutionSchool() const {return bPeriodicDamageHit?PeriodicExecutionSchool:INDEX_NONE;}
  MoonfallSpellBook::FStatusSnapshot GetElementalStatus(float Now) const;
  UPROPERTY(EditAnywhere, Category="Combat") float ChaseSpeed = 180.f;
  // -1: automatic native spawn, 0: standard, 1: aggressive, 2: flanker, 3: cautious.
@@ -274,6 +276,7 @@ private:
  bool bResolvingDamage = false;
  bool bArcaneDispelHit=false;
  bool bPeriodicDamageHit=false;
+ int32 PeriodicExecutionSchool=INDEX_NONE;
  bool bResolvingPosture = false;
  int32 CommittedSwordAngle = -1;
  void RefreshAttackTellMarker(float Now, bool bReduceMotion);
