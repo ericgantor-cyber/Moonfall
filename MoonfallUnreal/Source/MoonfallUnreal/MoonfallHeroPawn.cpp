@@ -5780,6 +5780,17 @@ bool AMoonfallHeroPawn::ApplyMoonfallDamageFromMeasured(float Amount,const FVect
  return ApplyMoonfallDamageFrom(Amount, SourceLocation);
 }
 
+bool AMoonfallHeroPawn::ApplyMoonfallDodgeOnlyDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage) {
+ ActualDamage=0.f;
+ TGuardValue<float*> ResultGuard(PendingIncomingDamageResult,&ActualDamage);
+ return ApplyMoonfallDodgeOnlyDamageFrom(Amount,SourceLocation);
+}
+bool AMoonfallHeroPawn::ApplyDirectionalSwordDamageFromMeasured(float Amount,const FVector& SourceLocation,int32 Angle,float& ActualDamage) {
+ ActualDamage=0.f;
+ TGuardValue<float*> ResultGuard(PendingIncomingDamageResult,&ActualDamage);
+ return ApplyDirectionalSwordDamageFrom(Amount,SourceLocation,Angle);
+}
+
 float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const
 {
  const int32 OwnedArmorCode = GetEquipmentSlotCode(1);
