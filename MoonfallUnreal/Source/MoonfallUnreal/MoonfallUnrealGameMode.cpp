@@ -1419,7 +1419,24 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  bool bPublishedCombat=false;
  bool bGuideBudgetUsed=false;
  bool bPursuitBudgetUsed=false;
- const int32 ResidentCountAtStart=LivingResidents.Num();
+ // Routine presentation may unregister residents or replace the pawn.
+ // Snapshot the bounded weak registry to keep indices stable during callbacks.
+ TArray<TWeakObjectPtr<AMoonfallWorldNPC>,TInlineAllocator<MoonfallLivingSimulation::ResidentRegistryBudget>> PulseResidents;
+ PulseResidents.Append(LivingResidents);
+ const TWeakObjectPtr<UWorld> ResidentWorld(World);
+ const auto LiveResidentPulse=[&](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&ResidentWorld.IsValid()
+      &&GetWorld()==ResidentWorld.Get()&&!ResidentWorld->IsPaused()
+      &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==ResidentWorld.Get()
+      &&UGameplayStatics::GetPlayerPawn(this,0)==Hero&&Hero->IsPlayerControlled()
+      &&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f
+      &&Hero->GetActorLocation().Equals(HeroLocation,50.f);
+ };
+ const auto LiveResident=[&](AMoonfallWorldNPC* NPC){
+  return IsValid(NPC)&&!NPC->IsActorBeingDestroyed()&&NPC->GetWorld()==ResidentWorld.Get()
+      &&!NPC->bAmbientVisitor;
+ };
+ const int32 ResidentCountAtStart=PulseResidents.Num();
  const int32 ResidentCursorAtStart=ResidentCountAtStart>0
      ? MoonfallLivingSimulation::ResidentWindowIndex(NextResidentPulseIndex,0,ResidentCountAtStart) : 0;
  int32 BlockedPursuitIndex=INDEX_NONE;
@@ -1430,34 +1447,39 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      &&!Hero->bCharacterRacePageOpen&&!Hero->bCharacterRepPageOpen
      &&!Hero->bCharacterProfessionsPageOpen&&!Hero->bQuestLogOpen;
  NextResidentPulseIndex=MoonfallLivingSimulation::ProcessNearbyResidents(
-     NextResidentPulseIndex,LivingResidents.Num(),
+     NextResidentPulseIndex,ResidentCountAtStart,
      [&](int Index) {
-      AMoonfallWorldNPC* NPC=LivingResidents[Index].Get();
-      if (!IsValid(NPC) || NPC->IsActorBeingDestroyed()) return false;
+      if(!LiveResidentPulse())return false;
+      AMoonfallWorldNPC* NPC=PulseResidents[Index].Get();
+      if (!LiveResident(NPC)) return false;
       const float DistSq=FVector::DistSquared2D(HeroLocation,NPC->GetActorLocation());
       return FMath::IsFinite(DistSq) && DistSq<=FMath::Square(1600.f);
      },
      [&](int Index) {
-      AMoonfallWorldNPC* NPC=LivingResidents[Index].Get();
-      if (!IsValid(NPC) || NPC->IsActorBeingDestroyed()) return;
-      const float DistSq=FVector::DistSquared2D(HeroLocation,NPC->GetActorLocation());
-      if (bCombatNearby && DistSq<FMath::Square(700.f)) {
+      if(!LiveResidentPulse())return;
+      AMoonfallWorldNPC* NPC=PulseResidents[Index].Get();
+      if (!LiveResident(NPC)) return;
+      const FVector ResidentPosition=NPC->GetActorLocation();
+      const double DistSq=FVector::DistSquared2D(HeroLocation,ResidentPosition);
+      if (bCombatNearby && MoonfallLivingSimulation::LocalCombatAwareness(DistSq,ResidentPosition.Z-HeroLocation.Z)) {
        NPC->WitnessNearbyDanger(Now);
-       if (Society && bNewCombatObservation && !NPC->ResidentId.IsNone())
+       if(!LiveResidentPulse()||!LiveResident(NPC))return;
+       if (IsValid(Society) && bNewCombatObservation && !NPC->ResidentId.IsNone())
         bPublishedCombat=Society->PublishObservation(NPC->ResidentId,CombatRumorId,HeroLocation,false,180.f)
             || bPublishedCombat;
       }
+      if(!LiveResidentPulse()||!LiveResident(NPC))return;
       const bool bTalking=Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC;
       const bool bRecruited=LocalCompanion.Get()==NPC&&IsLocalCompanionOwner(Hero);
       if(bRecruited||ReturningCompanion.Get()==NPC)return;
       const int32 Bond=NPC->GetBondWithHero(Hero);
       if(!bPursuitBudgetUsed&&!bTalking&&HasGuardPursuitEvidence(NPC)){
        if(TryAdvanceWantedGuard(NPC,Hero,bPursuitBudgetUsed)){
-        if(NPC->LivingIntent==TEXT("Confronting Suspect"))ConfrontedGuard=NPC;
+        if(LiveResidentPulse()&&LiveResident(NPC)&&NPC->LivingIntent==TEXT("Confronting Suspect"))ConfrontedGuard=NPC;
         return;
        }
        if(bPursuitBudgetUsed)BlockedPursuitIndex=Index;
-       if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;
+       if(!LiveResidentPulse()||!LiveResident(NPC))return;
       }
       const bool bStanceAllowsGuide=!LocalCompanion.IsValid()
           ||(bRecruited&&LocalCompanionStance==EMoonfallCompanionStance::Follow);
@@ -1472,9 +1494,11 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
              FVector::DistSquared(HeroLocation,NPC->GetActorLocation()),bGuideSafe,true);
       if(bGuide)bGuideBudgetUsed=true;
       NPC->RefreshLocalWelfare(Hero,Now);
+      if(!LiveResidentPulse()||!LiveResident(NPC))return;
       NPC->AdvanceLivingRoutine(Now,HeroLocation,
           Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC,
           Bond,bGuide,bHold);
+      if(!LiveResidentPulse()||!LiveResident(NPC))return;
       if (!bCombatNearby && !Hero->bResidentContextOpen && !bTalking && NPC->bUsePersonalityRoutines && !NPC->ResidentId.IsNone()
           && !NPC->SettlementId.IsNone()
           && MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,
@@ -1484,6 +1508,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           && MoonfallLivingSimulation::RegionalAllowsSocial(NPC->GetLocalRegionalDanger()))
        SocialCandidates.Add(NPC);
      });
+ if(!LiveResidentPulse())return;
  // A full registry pass normally returns to its starting cursor. Rotate
  // past a failed traced pursuit in that case so it cannot monopolize the
  // next pulse. Preserve the selector's normal continuation in crowded areas.
