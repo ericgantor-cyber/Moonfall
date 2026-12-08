@@ -29,6 +29,27 @@ int main() {
  }
  assert(I::SpellFXProfile(0).MaxActive<I::SpellFXProfile(3).MaxActive);
  assert(I::SpellFXProfile(0).Segments<I::SpellFXProfile(3).Segments);
+ // Equal elapsed time must produce the same recoil and arm position.
+ const auto Reference=I::AdvanceCamera(24.f,450.f,450.f,0.1f);
+ for(int Steps:{3,6,12,24}){
+  I::FCameraFrame Frame{24.f,450.f};
+  for(int K=0;K<Steps;++K)Frame=I::AdvanceCamera(Frame.Offset,Frame.Distance,450.f,0.1f/Steps);
+  assert(std::abs(Frame.Offset-Reference.Offset)<0.0001f);
+  assert(std::abs(Frame.Distance-Reference.Distance)<0.001f);
+ }
+ for(int FPS:{30,60,120,240}){
+  I::FCameraFrame Frame{24.f,250.f};
+  for(int K=0;K<FPS;++K)Frame=I::AdvanceCamera(Frame.Offset,Frame.Distance,850.f,1.f/FPS);
+  assert(Frame.Offset<0.001f&&std::abs(Frame.Distance-850.f)<0.1f);
+ }
+ const float Bad=std::numeric_limits<float>::quiet_NaN();
+ const auto InvalidCamera=I::AdvanceCamera(Bad,Bad,Bad,Bad);
+ assert(InvalidCamera.Offset==0.f&&InvalidCamera.Distance==450.f);
+ const auto Frozen=I::AdvanceCamera(12.f,500.f,450.f,-1.f);
+ assert(Frozen.Offset==12.f&&Frozen.Distance==500.f);
+ const auto Hitch=I::AdvanceCamera(24.f,450.f,450.f,10.f);
+ assert(Hitch.Offset==Reference.Offset&&Hitch.Distance==Reference.Distance);
+ assert(!I::ConfirmedHit(0.f,-100.f,-1.f,40.f,4,true,true,false,false).Triggered);
  const auto Base = I::ConfirmedHit(0.f, -100.f, 1.f, 40.f,
     1, false, false, false, false);
  assert(Base.Triggered && Base.Offset >= 3.f && Base.Offset <= 5.f);
