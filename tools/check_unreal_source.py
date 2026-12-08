@@ -2409,7 +2409,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("BuildArmorPrimary(MoonfallAttributes::BuildPrimary(Level,Tier(0),Tier(1),Tier(2))", self.hero_cpp)
         self.assertIn("Tier(3),Tier(4),Tier(6)", self.hero_cpp)
         extra = self.hero_cpp.split("float AMoonfallHeroPawn::GetExtraAffixBonus(", 1)[1].split("float AMoonfallHeroPawn::GetCriticalChance()", 1)[0]
-        self.assertIn("GetValidatedEquipmentCodes(Codes)", extra)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", extra)
         self.assertIn("IsRingSlot(Slot)", extra)
         self.assertIn("if(Item.Rarity==5)++LegendaryPieces", extra)
         self.assertIn("LegendaryAffixBps(LegendaryPieces)", extra)
@@ -2418,7 +2418,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for trait in (1,2,3): self.assertIn(f"GetExtraAffixBonus({trait})", self.hero_cpp)
         rings = self.hero_cpp.split("AMoonfallHeroPawn::GetNativeRingBonuses() const", 1)[1].split("float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
         self.assertIn("ActiveSlotCount<=MoonfallEquipmentLayout::LegacySlotCount", rings)
-        self.assertIn("GetValidatedEquipmentCodes(ValidatedCodes)", rings)
+        self.assertIn("RefreshValidatedEquipmentSnapshot();", rings)
         self.assertIn("ValidEquippedRarity(OwnedArmorCode, 1), GetVersatilityBonus(),", self.hero_cpp)
         self.assertIn("SafeVersatility*0.5f", armor_policy)
         self.assertIn("GetSetPieceCount(1)", hud)
@@ -9372,6 +9372,18 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         decoder = self.hero_cpp.split("bool DecodeEquippedItem(", 1)[1].split("\n}", 1)[0]
         self.assertIn("MoonfallEquipmentLayout::ValidFullItem(Code, ExpectedSlot)", decoder)
         self.assertIn("MoonfallEquipmentLayout::CanWearFullItem(Code,ExpectedSlot", decoder)
+
+
+    def test_core_read_only_stats_reuse_validated_equipment_storage(self):
+        for name in ("GetSetPieceCount", "GetPrimaryAttributes", "GetExtraAffixBonus",
+                     "GetWaterTraversalBonuses", "GetNativeRingBonuses"):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("RefreshValidatedEquipmentSnapshot();", body)
+            self.assertIn("=CachedValidatedEquipmentCodes;", body)
+            self.assertNotIn("GetValidatedEquipmentCodes(", body)
+        sets = self.hero_cpp.split("AMoonfallHeroPawn::GetSetPieceCount(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("Trait==Affix&&Rarity>=1", sets)
+        self.assertNotIn("GetEquipmentSlotCode(Slot)", sets)
 
 
 if __name__ == "__main__":
