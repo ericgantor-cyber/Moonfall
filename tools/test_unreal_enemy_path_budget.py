@@ -378,6 +378,21 @@ class EnemyPathBudgetTests(unittest.TestCase):
         self.assertIn("MoonfallAquatic::Profile(AquaticProfileId).Scale", self.source)
         self.assertIn("Body->GetRelativeScale3D().Equals(DesiredScale, KINDA_SMALL_NUMBER)", self.source)
         self.assertIn("Body->SetRelativeScale3D(DesiredScale);", self.source)
+    def test_swept_combat_movement_revalidates_lifetime_and_recovery(self):
+        tick = self.source.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
+        for sweep in ("AddActorWorldOffset(ChaseDirection * ChaseStep, true, &Hit);",
+                      "AddActorWorldOffset(Side * EscapeDistance, true, &EscapeHit);",
+                      "AddActorWorldOffset(StrafeStep, true, &StrafeHit);"):
+            after = tick.split(sweep, 1)[1].lstrip().split("return;", 1)[0]
+            self.assertTrue(after.startswith("if(!IsValid(this)"))
+            for guard in ("IsActorBeingDestroyed()", "!GetWorld()", "Hero->GetWorld()!=GetWorld()",
+                          "!Hero->IsPlayerControlled()", "!FMath::IsFinite(Hero->Health)", "Hero->Health<=0.f"):
+                self.assertIn(guard, after)
+        self.assertIn("!FMath::IsFinite(NextObstacleSidestepAt)", tick)
+        self.assertIn("!FMath::IsFinite(NextBlockedRepathAt)", tick)
+        self.assertIn("Side.ContainsNaN()||Side.IsNearlyZero()", tick)
+        self.assertIn("StrafeStep.ContainsNaN()", tick)
+
 
 if __name__ == "__main__":
     unittest.main()
