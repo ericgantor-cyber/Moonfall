@@ -1145,6 +1145,7 @@ void AMoonfallEnemy::CancelDivineSignature() {
  // Blueprint events are synchronous and may inspect this actor. Publish
  // inactive state first, then notify exactly once with the captured move.
  const FName InterruptedMove = ActiveDivineMoveId;
+ bCommittedRelicSurge=false;
  bDivineSignatureActive = false;
  CommittedDivineIndex=-1;
  ActiveDivineMoveId = NAME_None;
@@ -1426,6 +1427,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     bDivineSignatureActive = false;
     DivineSignatureInnerRadius = 0.f;
     DivineSignatureCastCount = 0;
+    bCommittedRelicSurge=false;
     bComboSecondHitPending = false;
     bComboSecondHitActive = false;
     bHasCachedNavigationWaypoint = false;
@@ -2548,6 +2550,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    MoonfallDivineAbilities::CommitForGod(MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),ActorHasTag(FName(TEXT("MoonfallDomEncounter")))),DivineRotation,BossPhase,CommittedDivineIndex);
    CommittedDivineIndex=-1;
    DivineSignatureCastCount = FMath::Min(DivineSignatureCastCount + 1, 100000);
+   bCommittedRelicSurge=false;
    bDivineSignatureActive = false;
    ActiveDivineMoveId = NAME_None;
    ClearDivineFootprint();
@@ -2806,7 +2809,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    const char* Label=MoonfallDivineAbilities::Label(TCHAR_TO_UTF8(*ActiveDivineMoveId.ToString()));
    if(Label)DrawDebugString(GetWorld(),DivineSignatureCenter+FVector(0.f,0.f,120.f),
-      UTF8_TO_TCHAR(Label),nullptr,FColor::White,0.12f,false);
+      bCommittedRelicSurge?FString(TEXT("RELIC SURGE | "))+UTF8_TO_TCHAR(Label):FString(UTF8_TO_TCHAR(Label)),
+      nullptr,FColor::White,0.12f,false);
   }
   DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f,0.f,160.f), BossSpecialMove == 5 ? TEXT("SKYFALL SLAM") : (BossSpecialMove == 4 ? TEXT("SPINNING SWEEP") : (BossSpecialMove == 3 ? TEXT("DASH STRIKE") : (bComboSecondHitActive ? TEXT("COMBO FOLLOW-UP") : (BossSpecialMove == 2 ? TEXT("ECLIPSE SLAM") : (BossSpecialMove == 1 ? TEXT("MOON CLEAVE") : (CurrentAttackMultiplier > 2.f ? (bBoss ? TEXT("BOSS CRUSH") : TEXT("ELITE CRUSH")) : (CurrentAttackMultiplier > 1.5f ? TEXT("HEAVY") : (CurrentAttackRangeMultiplier > 1.f ? TEXT("SWEEP") : TEXT("STRIKE"))))))))), nullptr, TellColor, 0.12f, false);
   return;
@@ -3438,6 +3442,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // No new actors, timers, animation allocations or pathfinding queries.
    ClearDivineRecoveryPose();
    bDivineSignatureActive = false;
+   bCommittedRelicSurge=false;
    DivineSignatureInnerRadius = 0.f;
    if(bBoss&&DivineGod!=MoonfallDivineAbilities::God::None&&AttackSequence%DivineSignatureInterval==0){
     const auto Move=PlannedDivineMove;
@@ -3451,8 +3456,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      DivineSignatureShape=Move.Geometry;
      DivineSignatureForward=(HeroPosition-GetActorLocation()).GetSafeNormal2D();
      if(DivineSignatureForward.IsNearlyZero())DivineSignatureForward=FVector::ForwardVector;
-     CurrentWindup=Move.Windup;
-     CurrentAttackMultiplier=Move.Damage;
+     const auto Surge=MoonfallDivineAbilities::RelicSurge(DivineGod,BossPhase,DivineSignatureCastCount,Move.Damage,Move.Windup);
+     bCommittedRelicSurge=Surge.Active&&!bSanctuaryPractice;
+     CurrentWindup=bCommittedRelicSurge?Surge.Warning:Move.Windup;
+     CurrentAttackMultiplier=bCommittedRelicSurge?Surge.Damage:Move.Damage;
      CurrentAttackRangeMultiplier=1.f;
      bComboSecondHitPending=false;
      ActiveDivineMoveId=FName(UTF8_TO_TCHAR(Move.Id));
@@ -3683,6 +3690,11 @@ FName AMoonfallEnemy::GetActiveDivineMove(float Now) const
     ||!FMath::IsFinite(Now)||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
     ||IsActorBeingDestroyed())return NAME_None;
  return ActiveDivineMoveId;
+}
+
+bool AMoonfallEnemy::IsDivineRelicSurgeActive(float Now) const
+{
+ return bCommittedRelicSurge&&!GetActiveDivineMove(Now).IsNone();
 }
 
 FMoonfallDivineBodyPose AMoonfallEnemy::GetDivineBodyPose(bool bReduceMotion) const
