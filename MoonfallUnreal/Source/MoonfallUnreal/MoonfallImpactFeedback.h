@@ -31,6 +31,15 @@ inline float SafeImpactLifetime(float Requested,float Default=MaxImpactLifetime)
  return !std::isfinite(Value)||Value<=0.f?MaxImpactLifetime
       :Value<.15f?.15f:Value>MaxImpactLifetime?MaxImpactLifetime:Value;
 }
+// Keep meaningful contacts at the full existing range on every graphics
+// setting. Only low-priority distant particles are culled; audio is separate.
+constexpr double EnemyImpactVisualRange(int Quality,bool bImportant){
+ return bImportant?2200.0:Quality<=0?650.0:Quality==1?900.0:Quality==2?1400.0:2200.0;
+}
+inline bool AllowEnemyImpactVisual(double DistanceSquared,int Quality,bool bImportant){
+ const double Radius=EnemyImpactVisualRange(Quality,bImportant);
+ return std::isfinite(DistanceSquared)&&DistanceSquared>=0.0&&DistanceSquared<=Radius*Radius;
+}
 inline bool AllowFallbackFX(float Now,float LastAt,FSpellFXProfile P){
  return std::isfinite(Now)&&Now>=0.f&&(!std::isfinite(LastAt)||Now<LastAt||Now-LastAt>=P.FallbackGap);
 }
