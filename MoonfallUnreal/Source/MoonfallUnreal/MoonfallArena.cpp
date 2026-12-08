@@ -854,6 +854,23 @@ void AMoonfallArena::BeginPlay() {
   CreateBlock(FVector(CoverOffset,-CoverOffset, 160.f), CoverScale);
   CreateBlock(FVector(-CoverOffset,-CoverOffset,160.f), CoverScale);
   if(bDomEncounter){
+   // Connected service annex outside the east combat wall. Its south
+   // walkway overlaps the continuous dungeon road; no teleport required.
+   CreateBlock(FVector(2250.f,0.f,-60.f),FVector(15.f,25.f,1.f));
+   CreateBlock(FVector(2250.f,-1650.f,-20.f),FVector(5.f,9.f,.4f));
+   UTextRenderComponent* AnnexSign=NewObject<UTextRenderComponent>(this,TEXT("DomServiceAnnex"));
+   if(IsValid(AnnexSign)){
+    AnnexSign->SetupAttachment(GetRootComponent());
+    AnnexSign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    AnnexSign->SetGenerateOverlapEvents(false);
+    AnnexSign->SetCanEverAffectNavigation(false);
+    AnnexSign->SetText(FText::FromString(TEXT("CROSSROADS SERVICES\nGATE OF DAMNATION APPROACH")));
+    AnnexSign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+    AnnexSign->SetWorldSize(32.f);
+    AnnexSign->SetTextRenderColor(FColor(180,225,245));
+    AnnexSign->SetRelativeLocation(FVector(2250.f,-1170.f,180.f));
+    AddInstanceComponent(AnnexSign);AnnexSign->RegisterComponent();
+   }
    // Static text identifies the selected preview without a new HUD or input.
    UTextRenderComponent* Sign=NewObject<UTextRenderComponent>(this,TEXT("DomArenaIdentity"));
    if(IsValid(Sign)){
@@ -875,16 +892,21 @@ void AMoonfallArena::BeginPlay() {
  // The player or an interaction UI calls TryTalk; the actor never ticks.
  const FVector GuidePosition = bEnableStartingSanctuary
    ? GetActorTransform().TransformPosition(FVector(260.f, 3320.f, 60.f))
-   : GetActorLocation() + FVector(-350.f, 650.f, 60.f);
- if (AMoonfallWorldNPC* Guide = GetWorld()->SpawnActor<AMoonfallWorldNPC>(
-     AMoonfallWorldNPC::StaticClass(), GuidePosition, FRotator::ZeroRotator)) {
+   : bDomEncounter?GetActorTransform().TransformPosition(FVector(2650.f,650.f,60.f))
+     : GetActorLocation() + FVector(-350.f, 650.f, 60.f);
+ const FTransform GuideTransform(bDomEncounter?GetActorRotation():FRotator::ZeroRotator,GuidePosition);
+ if (AMoonfallWorldNPC* Guide = HasAuthority()&&IsValid(GetWorld())&&!GuidePosition.ContainsNaN()
+     ? GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),GuideTransform,this,nullptr,
+          ESpawnActorCollisionHandlingMethod::AlwaysSpawn):nullptr;IsValid(Guide)) {
   Guide->RaceId = 2; // Wood Elf
   Guide->SettlementId = FName(TEXT("Crossroads"));
   Guide->ResidentId = FName(TEXT("CrossroadsGuide"));
   Guide->FactionId = FName(TEXT("Wanderers"));
   Guide->SocialRole = FName(TEXT("Guide"));
   Guide->DisplayName = FText::FromString(TEXT("Wandering Guide"));
-  Guide->Greeting = FText::FromString(TEXT("The Sanctuary is safe. Follow the southern gate to the Crossroads, then the road to all six regions."));
+  Guide->Greeting = FText::FromString(bDomEncounter?TEXT("The Gate of Damnation lies within the arena. Crossroads services are east, accessible from the southern road."):
+      TEXT("The Sanctuary is safe. Follow the southern gate to the Crossroads, then the road to all six regions."));
+  Guide->FinishSpawning(GuideTransform);
  }
  // Two stable, no-Tick sanctuary residents add role-based conversations
  // and use the existing resident contract/bond system without new save fields.
@@ -935,16 +957,25 @@ void AMoonfallArena::BeginPlay() {
   {TEXT("Ashscale"), 11, TEXT("AshenClans"), TEXT("Elder"), FVector(-600.f,1050.f,60.f)}
  };
  for (const FResident& Resident : Residents) {
-  if (AMoonfallWorldNPC* Person = GetWorld()->SpawnActor<AMoonfallWorldNPC>(
-      AMoonfallWorldNPC::StaticClass(), GetActorLocation() + Resident.Offset, FRotator::ZeroRotator)) {
+  if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed())break;
+  FVector Local=Resident.Offset;
+  Local.X=MoonfallDivineAbilities::DuelResidentX(Local.X,bDomEncounter);
+  const FVector Position=bDomEncounter?GetActorTransform().TransformPosition(Local):GetActorLocation()+Local;
+  if(Position.ContainsNaN()||Position.SizeSquared()>=1.0e14)continue;
+  const FTransform ResidentTransform(bDomEncounter?GetActorRotation():FRotator::ZeroRotator,Position);
+  if (AMoonfallWorldNPC* Person = GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(
+      AMoonfallWorldNPC::StaticClass(),ResidentTransform,this,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);IsValid(Person)) {
    Person->DisplayName = FText::FromString(Resident.Name);
    Person->ResidentId = FName(FString(Resident.Name).Replace(TEXT(" "), TEXT("")));
    Person->RaceId = Resident.Race;
    Person->FactionId = FName(Resident.Faction);
    Person->SettlementId = FName(TEXT("Crossroads"));
    Person->SocialRole = FName(Resident.Role);
+   // Registration sees final resident identity and authored home location.
+   Person->FinishSpawning(ResidentTransform);
   }
  }
+ if(!GetWorld()||IsActorBeingDestroyed())return;
  const int32 Count = MoonfallDivineAbilities::ArenaRosterCount(EnemyCount,bDomEncounter,HasAuthority());
  for (int32 i=0;i<Count;++i) {
   float Angle = 2.f * PI * i / FMath::Max(1,Count);
