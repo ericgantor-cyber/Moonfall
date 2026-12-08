@@ -16,8 +16,11 @@ class EnemyPathBudgetTests(unittest.TestCase):
         self.assertEqual(scan.count("Other->GetActorLocation()"), 1)
         self.assertIn("ScannedActors < 64 && ConsideredAllies < 32", scan)
         self.assertIn("const bool bSupportEligible=", scan)
-        self.assertIn("if(bSupportEligible\n         &&MoonfallPackTactics::SupportHeal", scan)
-        self.assertIn("if(bSupportEligible\n         &&MoonfallPackTactics::CanSupportWard", scan)
+        self.assertIn("if(bSupportEligible){", scan)
+        self.assertIn("const bool bHeal=MoonfallPackTactics::SupportHeal", scan)
+        self.assertIn("if(bBetterHeal||bBetterWard)", scan)
+        self.assertIn("const bool bWard=MoonfallPackTactics::CanSupportWard", scan)
+        self.assertIn("LineTraceSingleByChannel(TriageBlock,PackOrigin,AllyPosition", scan)
 
     def test_only_one_synchronous_path_query_still_cached(self):
         self.assertEqual(self.source.count("Nav->FindPathToLocationSynchronously("), 1)
