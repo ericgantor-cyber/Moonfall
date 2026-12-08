@@ -9438,5 +9438,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()", water)
 
 
+    def test_core_loot_revalidates_after_callbacks(self):
+        pickup = self.hero_cpp.split("void AMoonfallHeroPawn::PickupNearestGroundLoot()", 1)[1].split("\n}", 1)[0]
+        grotto = pickup.split("for (const auto& Candidate : ChestCandidates)", 1)[1].split("Chest->TryClaim", 1)[0]
+        ground = pickup.split("for (const FPickupCandidate& Candidate : NearbyLoot)", 1)[1].split("Loot->TryCollect", 1)[0]
+        self.assertIn("TArray<TWeakObjectPtr<AMoonfallGrottoTreasure>", pickup)
+        self.assertIn("GetWorld()!=ClaimWorld.Get()", grotto)
+        self.assertIn("GetWorld()!=PickupWorld", ground)
+        for dispatch in (grotto, ground):
+            for guard in ("!IsValid(this)", "IsActorBeingDestroyed()", "!HasAuthority()",
+                          "bWorldProgressLoadInProgress", "bWorldProgressSaveInProgress",
+                          "FocusedResident.IsValid()", "bInventoryOpen", "bSpellBookOpen",
+                          "bQuestLogOpen", "bCharacterProfessionsPageOpen"):
+                self.assertIn(guard, dispatch)
+        tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split("\n}", 1)[0]
+        self.assertIn("PickupNearestGroundLoot();\n   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;", tick)
+
+
 if __name__ == "__main__":
     unittest.main()
