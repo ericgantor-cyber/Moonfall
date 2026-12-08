@@ -9411,5 +9411,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Volume==SampledWaterVolume.Get()", water)
 
 
+    def test_core_air_pocket_queries_reuse_scratch_without_retaining_results(self):
+        tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split("\n}", 1)[0]
+        water = tick.split("bInsideAirPocket = false;", 1)[1].split("RefreshAirPocketGuide();", 1)[0]
+        for name, query in (("AirPocketActorScratch", "GetOverlappingActors(AirPocketActorScratch"),
+                            ("AirPocketOverlapScratch", "OverlapMultiByObjectType(AirPocketOverlapScratch")):
+            self.assertIn(name, self.hero_h)
+            self.assertLess(water.index(name + ".Reset();"), water.index(query))
+            self.assertIn(name + ".Reset();", water.split(query, 1)[1])
+            self.assertIn(name + ".Empty();", water)
+        self.assertIn("Pocket->ContainsEye(Eye)", water)
+        self.assertIn("NearbyAirPocketCandidates.AddUnique(TWeakObjectPtr<AMoonfallAirPocket>(Pocket))", water)
+        self.assertNotIn("TArray<AActor*> Pockets;", water)
+        self.assertNotIn("TArray<FOverlapResult> Hits;", water)
+
+
 if __name__ == "__main__":
     unittest.main()
