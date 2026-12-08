@@ -2092,7 +2092,8 @@ int main(){
         self.assertIn("RoadStallCount(ActiveSupplyStalls,bForward,bArrived)",move)
         self.assertIn("RetryRoadDetour(ActiveSupplyStalls)",move)
         self.assertIn("Trader->NextFollowerPathAt=Now+5.f;",move)
-        self.assertIn('TEXT("REROUTING")',mode)
+        self.assertNotIn('TEXT("REROUTING")',mode)
+        self.assertIn('Trader->LivingIntent=TEXT("Rerouting caravan")',mode)
         self.assertEqual(move.split("if (MoonfallLivingSimulation::ShouldRetireAmbient",1)[0].count("AdvanceFollowerToward("),0)
 
     def test_moving_supply_delivery_uses_existing_ambient_slot(self):
