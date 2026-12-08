@@ -786,7 +786,12 @@ int main() {
         self.assertIn("if (Health == 0.f) DefeatedEquipmentSelection[SlotIndex] = Code;", equip)
         self.assertIn("if (Health > 0.f) Health = FMath::Clamp", equip)
         self.assertIn("else Health = 0.f;", equip)
-        self.assertIn("if (!bInventoryOpen) {\n   DefeatElapsedSeconds += SafeTimerDelta;", hero)
+        defeat = hero.split("// Give players unlimited time to select equipment while defeated.", 1)[1].split("UpdateNativeFinisher", 1)[0]
+        self.assertIn("if (!bInventoryOpen) {", defeat)
+        self.assertIn("if(!FMath::IsFinite(DefeatElapsedSeconds)||DefeatElapsedSeconds<0.f)DefeatElapsedSeconds=0.f;", defeat)
+        self.assertIn("DefeatElapsedSeconds=FMath::Min(3.f,DefeatElapsedSeconds+SafeTimerDelta);", defeat)
+        self.assertLess(defeat.index("if (!bInventoryOpen) {"), defeat.index("DefeatElapsedSeconds=FMath::Min"))
+        self.assertIn("if (DefeatElapsedSeconds >= 3.f) RespawnAtCheckpoint();", defeat)
         self.assertIn("if (Health == 0.f && bInventoryOpen) { ToggleInventory(); return; }", hero)
         for slot in range(3):
             self.assertIn(f"InventoryItemCodes.Contains(DefeatedEquipmentSelection[{slot}])", hero)
