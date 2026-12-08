@@ -235,6 +235,10 @@ inline float DomRecovery(int Phase,float Recovery,bool Signature){
 // Dom's populated approach remains connected to the dungeon road, but
 // the central combat floor is reserved for the duel.
 inline constexpr float DuelResidentX(float X,bool Dom){return Dom?X+3000.f:X;}
+inline constexpr int MaxDomSpawnAttempts=6;
+inline constexpr bool CanAttemptDomSpawn(int Requested,bool Authority,bool Committed,int Attempts){
+ return Requested>0&&Authority&&!Committed&&Attempts>=0&&Attempts<MaxDomSpawnAttempts;
+}
 inline constexpr int ArenaRosterCount(int Requested,bool Dom,bool Authority){
  if(Requested<=0)return 0;
  if(Dom)return Authority?1:0;
