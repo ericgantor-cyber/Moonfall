@@ -811,5 +811,19 @@ int main() {
         self.assertFalse(any("\\n" in line for line in lines))
 
 
+    def test_committed_swing_preserves_physical_weapon_and_live_encounter(self):
+        hero=(SRC / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        melee=hero.split("void AMoonfallHeroPawn::MeleeAttack()",1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()",1)[0]
+        self.assertIn("SwingWeaponInstance=WornRuneInstanceIds[0]",melee)
+        self.assertIn("WornRuneInstanceIds[0]==SwingWeaponInstance",melee)
+        self.assertIn("GetWorld()==SwingWorld.Get()",melee)
+        self.assertIn("!GetWorld()->IsPaused()",melee)
+        self.assertIn("!Enemy->HasLiveEncounterParent()",melee)
+        self.assertIn("!Extra->HasLiveEncounterParent()",melee)
+        self.assertNotIn("CleaveDamageScale(ResolvedSwordAngle,SecondaryIndex++)",melee)
+        self.assertLess(melee.index("if(!FMath::IsFinite(SideDamage)||SideDamage<=0.f)continue;"),
+                        melee.index("++SecondaryIndex;"))
+
 if __name__ == "__main__":
     unittest.main()
