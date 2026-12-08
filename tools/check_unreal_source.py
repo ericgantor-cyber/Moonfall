@@ -4655,7 +4655,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("BreakGuard();", tick)
         self.assertLess(tick.index("Stamina - GuardDrain * StaminaDelta"),
                         tick.rindex("BreakGuard();"))
-        self.assertLess(tick.index("BreakGuard();"), tick.index("if (GetCharacterMovement()) {"))
+        self.assertLess(tick.index("BreakGuard();"), tick.index("if (IsValid(GetCharacterMovement())) {"))
         self.assertNotIn('TEXT("GUARD BROKEN")', self.hud)
 
     def test_guard_stance_stops_stamina_regen_and_release_delays_it(self):

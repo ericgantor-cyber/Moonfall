@@ -115,6 +115,20 @@ class CombatIntegrityTests(unittest.TestCase):
                       "FMath::IsFinite(GetCharacterMovement()->MaxWalkSpeed)"):
             self.assertIn(guard, tick)
         self.assertNotIn("SetGamePaused(", tick)
+        for state in ("bCharacterProfessionsPageOpen", "bWorldProgressLoadInProgress",
+                      "bWorldProgressSaveInProgress"):
+            self.assertIn(state, audit)
+            self.assertIn(state, combo)
+        for guard in ("ComboTarget->IsActorBeingDestroyed()", "ComboTarget->GetWorld()!=GetWorld()"):
+            self.assertLess(combo.index("!IsValid(ComboTarget)"), combo.index(guard))
+            self.assertLess(combo.index(guard), combo.index("ComboTarget->Health"))
+        movement = tick.split("TickPlayerPhysique(SafeTimerDelta,bSprinting);", 1)[1]
+        lifetime = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;"
+        self.assertTrue(movement.lstrip().startswith(lifetime))
+        for after in movement.split("BreakGuard();")[1:3]:
+            self.assertTrue(after.lstrip().startswith(lifetime))
+        self.assertIn("if (IsValid(GetCharacterMovement()))", movement)
+        self.assertIn("if (IsValid(CameraBoom))", tick)
 
     def test_xp_and_speed_reject_corrupted_inputs(self):
         xp = self.hero.split("void AMoonfallHeroPawn::AwardExperience(int32 Amount)", 1)[1].split(
