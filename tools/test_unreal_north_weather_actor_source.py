@@ -26,7 +26,9 @@ assert "MoonfallNorth::PrecipitationBudget" in source
 assert "GetVisualEffectQuality()" in source
 assert "Slot<Count;++Slot" in source
 assert "MoonfallNorth::PrecipitationAt(" in source
-assert "WeatherParticles->AddInstances(Transforms,false,false,false)" in source
+assert "if(bInitialBuild) WeatherParticles->AddInstances(Transforms,false,false,false);" in source
+assert "WeatherParticles->AddInstance(" not in source
+assert "WeatherParticles->SetCanEverAffectNavigation(false);" in source
 assert "0.2f,true" in source
 assert "ParticleStep%10==0" in source
 assert "if(!bWeatherActive || !bEnableWeatherPreview ||" in source
@@ -74,11 +76,14 @@ assert "ProvinceIndex=ClosestProvince" in source
 assert "ClosestProvince!=INDEX_NONE" in source
 
 assert "WeatherParticles->GetInstanceCount()" in source
-assert "WeatherParticles->BatchUpdateInstancesTransforms(0,Transforms,false,true,true)" in source
+assert "else WeatherParticles->BatchUpdateInstancesTransforms(0,Transforms,false,true,true);" in source
+assert "WeatherParticles->UpdateInstanceTransform(" not in source
+assert "WeatherParticles->GetInstanceCount()!=Count" in source
 assert "if(bInitialBuild) WeatherParticles->ClearInstances();" in source
 assert "if(bInitialBuild) WeatherParticles->AddInstances(" in source
 assert "Transforms.Reserve(Count)" in source
 assert "Transforms.Add(InstanceTransform)" in source
+assert source.index("Transforms.Add(InstanceTransform)") < source.index("WeatherParticles->AddInstances(")
 assert "GetWorldTimerManager().ClearTimer(WeatherTimer);" in source
 
 assert "DeactivateWeatherPreview()" in source
