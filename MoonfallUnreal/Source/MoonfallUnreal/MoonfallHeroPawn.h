@@ -589,6 +589,7 @@ public:
  int32 PendingCourtshipAction=INDEX_NONE;
  FName CourtshipResident=NAME_None;
  int32 CourtshipStage=0;
+ double LastCourtshipAdvanceAt=-1.0;
  bool CanOpenCourtship() const;
  int32 GetResidentBaseRowCount() const;
  int32 GetFocusedCourtshipStage() const;
