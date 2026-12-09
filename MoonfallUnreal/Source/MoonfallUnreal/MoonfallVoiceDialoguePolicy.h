@@ -116,7 +116,7 @@ namespace MoonfallVoiceDialogue
   if(Self)return {EDivineQuestion::Identity,0};
   return {};
  }
- constexpr unsigned AIHistoryTurns=3;
+ constexpr unsigned AIHistoryTurns=8;
  constexpr unsigned AITextLimit=512;
  constexpr bool ValidAITextSize(unsigned Length){return Length>0&&Length<=AITextLimit;}
  constexpr unsigned AIHistoryDrop(unsigned Existing){return Existing>=AIHistoryTurns?Existing-AIHistoryTurns+1:0;}
