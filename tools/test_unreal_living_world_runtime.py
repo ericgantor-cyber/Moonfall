@@ -23,12 +23,25 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertIn("LastCivicGrowthPhase=",restore)
         self.assertIn("bCivicGrowthInitialized=true",restore)
 
+    def test_civic_construction_is_bounded_and_independent(self):
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        visual=arena.split("void AMoonfallArena::UpdateCivicConstruction(",1)[1].split("void AMoonfallArena::UpdateWaystationWelfare(",1)[0]
+        for token in ("CivicPieceIndex", "CivicConstructionPose", "AppliedCivicConstruction[Zone]==Tier", "UpdateInstanceTransform", "CivicLotCount(Tier)"):
+            self.assertIn(token,visual)
+        for forbidden in ("SpawnActor","NewObject","SetTimer","Hero->","AddInstance","RemoveInstance"):
+            self.assertNotIn(forbidden,visual)
+        self.assertIn("RegionalCivicConstruction->SetCollisionEnabled(ECollisionEnabled::NoCollision)",arena)
+        self.assertIn("RegionalCivicConstruction->SetCanEverAffectNavigation(false)",arena)
+        self.assertLess(mode.index("LivingArena->UpdateCivicConstruction(this)"),mode.index("if (!bHeroReady) return;"))
+        self.assertIn("HOUSEHOLD CAPACITY %d",arena)
+
     def test_autonomous_civic_growth_runs_without_hero(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         arena=(SRC/"MoonfallArena.cpp").read_text()
         header=(SRC/"MoonfallArena.h").read_text()
         civic=mode.split("const int32 CivicPhase=",1)[1].split("// Retire old ambient actors",1)[0]
-        for token in ("ShouldAdvanceCivicGrowth", "Z<DungeonZoneCount", "StepCivicGrowth", "RegionalCivicDevelopment[Z]=Next.Development", "LastCivicGrowthPhase=CivicPhase"):
+        for token in ("ShouldAdvanceCivicGrowth", "Z<DungeonZoneCount", "StepCivicNetwork", "RegionalCivicDevelopment[Z]=Next.Development", "LastCivicGrowthPhase=CivicPhase"):
             self.assertIn(token,civic)
         for forbidden in ("Hero->","bHeroReady","bCampaignReady","SpawnActor","SetTimer"):
             self.assertNotIn(forbidden,civic)
@@ -90,6 +103,41 @@ int main(){
  assert(StepCivicGrowth({20,50},static_cast<EWeather>(99),0,0).Reserves==50);
  assert(!ShouldAdvanceCivicGrowth(8,8)&&!ShouldAdvanceCivicGrowth(8,7));
  assert(CivicGrowthVisualScale(3)>CivicGrowthVisualScale(0));
+ assert(StepCivicGrowth({100,70},EWeather::Clear,40,0).Reserves==74);
+ for(int Z=0;Z<RegionCount;++Z)for(int L=0;L<CivicConstructionLots;++L)
+  for(int P=0;P<CivicPiecesPerLot;++P)assert(CivicPieceIndex(Z,L,P)==Z*9+L*3+P);
+ int CivicDanger[RegionCount]{};
+ EWeather CivicWeather[RegionCount]{};
+ int CivicStrain[RegionCount]{};
+ for(int A=0;A<=100;++A)for(int B=0;B<=100;++B){
+  FCivicNetwork Net{};
+  Net.Regions[1].Reserves=A;Net.Regions[2].Reserves=B;
+  const auto Out=ExchangeCivicReserves(Net,CivicDanger,CivicWeather);
+  int BeforeTotal=0,AfterTotal=0;
+  for(int Z=0;Z<RegionCount;++Z){
+   BeforeTotal+=Net.Regions[Z].Reserves;AfterTotal+=Out.Regions[Z].Reserves;
+   assert(ValidCivicGrowth(Out.Regions[Z]));
+   assert(Net.Regions[Z].Development==Out.Regions[Z].Development);
+  }
+  assert(BeforeTotal==AfterTotal);
+ }
+ FCivicNetwork Surplus{};
+ Surplus.Regions[1].Reserves=65;Surplus.Regions[0].Reserves=20;Surplus.Regions[2].Reserves=20;
+ const auto Distributed=ExchangeCivicReserves(Surplus,CivicDanger,CivicWeather);
+ assert(Distributed.Regions[1].Reserves==60&&Distributed.Regions[0].Reserves==25&&Distributed.Regions[2].Reserves==20);
+ CivicDanger[1]=65;
+ assert(ExchangeCivicReserves(Surplus,CivicDanger,CivicWeather).Regions[1].Reserves==65);
+ CivicDanger[1]=0;CivicWeather[1]=EWeather::Storm;
+ assert(ExchangeCivicReserves(Surplus,CivicDanger,CivicWeather).Regions[1].Reserves==65);
+ CivicWeather[1]=EWeather::Clear;
+ assert(ValidCivicGrowth(StepCivicNetwork(Surplus,CivicDanger,CivicWeather,CivicStrain).Regions[1]));
+ const auto OfflineNet=CatchUpCivicGrowthNetwork(Surplus,3600,90000);
+ const auto CappedNet=CatchUpCivicGrowthNetwork(Surplus,3600,999999);
+ for(int Z=0;Z<RegionCount;++Z){
+  assert(ValidCivicGrowth(OfflineNet.Regions[Z]));
+  assert(OfflineNet.Regions[Z].Development==CappedNet.Regions[Z].Development);
+  assert(OfflineNet.Regions[Z].Reserves==CappedNet.Regions[Z].Reserves);
+ }
  for(int D=0;D<=100;++D)for(int R=0;R<=100;++R){
   const int Packed=PackCivicGrowth({D,R});
   assert(ValidCivicRecord(Packed));
