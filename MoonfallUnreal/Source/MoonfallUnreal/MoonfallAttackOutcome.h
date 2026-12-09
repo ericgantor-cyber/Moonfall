@@ -39,6 +39,18 @@ inline bool MayPlayImpactSound(float Now,float Last) {
  return std::isfinite(Now)&&Now>=0.f
      &&(!std::isfinite(Last)||Now<Last||Now-Last>=ImpactSoundGap);
 }
+// Ambient contacts yield to important hits, parries and dodges.
+inline constexpr float ImpactPriorityFloor=.06f;
+inline constexpr float AmbientImpactGap=.24f;
+inline bool ImpactGapElapsed(float Now,float Last,float Gap) {
+ return std::isfinite(Now)&&Now>=0.f
+     &&(!std::isfinite(Last)||Now<Last||Now-Last>=Gap);
+}
+inline bool MayPlayPrioritizedImpactSound(float Now,float LastAny,float LastImportant,bool Important) {
+ return Important
+     ? ImpactGapElapsed(Now,LastAny,ImpactPriorityFloor)&&MayPlayImpactSound(Now,LastImportant)
+     : ImpactGapElapsed(Now,LastAny,AmbientImpactGap)&&ImpactGapElapsed(Now,LastImportant,AmbientImpactGap);
+}
 constexpr bool MayPlayHitSound(EResult Result) { return Result == EResult::Hit; }
 constexpr bool MayPlayParrySound(EResult Result) { return Result == EResult::Parry; }
 } // namespace MoonfallAttackOutcome

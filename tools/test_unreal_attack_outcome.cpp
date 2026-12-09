@@ -39,6 +39,19 @@ int main(){
  assert(!MayPlayImpactSound(-1.f,0.f));
  assert(!MayPlayImpactSound(std::numeric_limits<float>::infinity(),0.f));
  assert(MayPlayImpactSound(1.f,std::numeric_limits<float>::quiet_NaN()));
+ // A miss cannot monopolize the normal important-outcome cadence.
+ assert(MayPlayPrioritizedImpactSound(0.f,-100.f,-100.f,false));
+ assert(!MayPlayPrioritizedImpactSound(.03f,0.f,-100.f,true));
+ assert(MayPlayPrioritizedImpactSound(.08f,0.f,-100.f,true));
+ assert(!MayPlayPrioritizedImpactSound(.10f,.08f,.08f,true));
+ assert(!MayPlayPrioritizedImpactSound(.20f,.08f,.08f,false));
+ assert(MayPlayPrioritizedImpactSound(.21f,.08f,.08f,true));
+ assert(MayPlayPrioritizedImpactSound(.50f,.21f,.21f,false));
+ assert(!MayPlayPrioritizedImpactSound(.51f,.50f,.21f,true));
+ assert(MayPlayPrioritizedImpactSound(.57f,.50f,.21f,true));
+ assert(MayPlayPrioritizedImpactSound(0.f,20.f,19.f,true));
+ assert(!MayPlayPrioritizedImpactSound(-1.f,0.f,0.f,true));
+ assert(!MayPlayPrioritizedImpactSound(std::numeric_limits<float>::quiet_NaN(),0.f,0.f,false));
  assert(FiniteHealthLoss(12.5f)==12.5f);
  assert(FiniteHealthLoss(0.f)==0.f);
  assert(FiniteHealthLoss(-1.f)==0.f);
