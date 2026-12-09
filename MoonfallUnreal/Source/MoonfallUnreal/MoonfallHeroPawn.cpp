@@ -4322,16 +4322,20 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||FeedbackWorld->IsPaused()
      ||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||bReduceMotion)return;
  if(const auto* Effect=EnemyImpactEffects.Find(Outcome);Effect&&IsValid(Effect->Get()))
-  TryPlayBoundedSpellFX(Effect->Get(),Point,1.f,!bImportant);
+  TryPlayBoundedSpellFX(Effect->Get(),Point,1.f,!bImportant,
+      MoonfallImpactFeedback::SafeImpactLifetime(bImportant?EnemyImpactLifetime:EnemyAmbientImpactLifetime,
+       bImportant?MoonfallImpactFeedback::DefaultEnemyImpactLifetime:MoonfallImpactFeedback::DefaultAmbientImpactLifetime));
 }
 
-bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier,bool bAmbientContact)
+bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier,bool bAmbientContact,float LifetimeSeconds)
 {
  if(!IsValid(System)||!bEnableAuthoredSpellVFX||bReduceMotion||IsActorBeingDestroyed()
-     ||bClearingSpellFX||bSpawningSpellFX||!GetWorld()||GetNetMode()==NM_DedicatedServer||Point.ContainsNaN()
+     ||bClearingSpellFX||bSpawningSpellFX||!GetWorld()||GetWorld()->IsPaused()||GetNetMode()==NM_DedicatedServer||Point.ContainsNaN()
      ||!FMath::IsFinite(Multiplier)||Multiplier<=0.f)return false;
  TGuardValue<bool> SpawnGuard(bSpawningSpellFX,true);
  const uint32 SpawnEpoch=SpellFXEpoch;
+ UWorld* const SpawnWorld=GetWorld();
+ const float CleanupDelay=MoonfallImpactFeedback::SafeImpactLifetime(LifetimeSeconds);
  for(int32 I=ActiveSpellImpactFX.Num()-1;I>=0;--I){
   if(ActiveSpellImpactFX[I].Component.IsValid())continue;
   GetWorld()->GetTimerManager().ClearTimer(ActiveSpellImpactFX[I].Cleanup);
@@ -4351,7 +4355,9 @@ bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVect
  if (!IsValid(FX)) return false;
  // Niagara activation can synchronously notify external code. Do not
  // retain a component or schedule a cleanup timer on a torn-down caster.
- if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || bReduceMotion || !bEnableAuthoredSpellVFX || SpawnEpoch!=SpellFXEpoch) {
+ if (!IsValid(this) || IsActorBeingDestroyed() || GetWorld()!=SpawnWorld || !IsValid(SpawnWorld)
+     || SpawnWorld->IsPaused() || FX->GetWorld()!=SpawnWorld
+     || bReduceMotion || !bEnableAuthoredSpellVFX || SpawnEpoch!=SpellFXEpoch) {
   FX->DestroyComponent();
   return false;
  }
@@ -4361,9 +4367,9 @@ bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVect
  Entry.Component=FX;
  Entry.bAmbientContact=bAmbientContact;
  const TWeakObjectPtr<UNiagaraComponent> WeakFX(FX);
- GetWorld()->GetTimerManager().SetTimer(Entry.Cleanup,FTimerDelegate::CreateLambda([WeakFX](){
+ SpawnWorld->GetTimerManager().SetTimer(Entry.Cleanup,FTimerDelegate::CreateLambda([WeakFX](){
   if (UNiagaraComponent* Component=WeakFX.Get()) Component->DestroyComponent();
- }),2.f,false);
+ }),CleanupDelay,false);
  ActiveSpellImpactFX.Add(Entry);
  return true;
 }
