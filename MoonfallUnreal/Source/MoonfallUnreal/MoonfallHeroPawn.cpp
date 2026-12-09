@@ -8234,6 +8234,7 @@ bool AMoonfallHeroPawn::IsFishingWaterValid(bool bCheckSight) const {
  const auto* Volume=FishingWaterVolume.Get();
  if (!IsValid(Volume)||Volume->IsActorBeingDestroyed()||!Volume->bWaterVolume
      ||Volume->GetWorld()!=GetWorld()||FishingBobber.ContainsNaN()) return false;
+ if(!MoonfallFishingCastPolicy::SameCastProvince(FishingProvince,ResolveFishingProvince(Volume)))return false;
  const FBox B=Volume->GetComponentsBoundingBox(true);
  if (!B.IsValid||B.Min.ContainsNaN()||B.Max.ContainsNaN()
      ||!MoonfallFishing::OnCastSurface(FishingBobber.X,FishingBobber.Y,FishingBobber.Z,
@@ -8261,7 +8262,7 @@ bool AMoonfallHeroPawn::CanContinueFishing() const {
      && IsValid(Movement) && Movement->IsMovingOnGround() && !bWaterSwimming
      && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen
      && !bCharacterStatsOpen && !bSpellBookOpen && !bQuestLogOpen
-     && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
+     && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress && !bRespawnInProgress
      && !bResidentContextOpen && !FocusedResident.IsValid()
      && !IsRecentlyInCombatForAmbientAI()
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
@@ -8511,6 +8512,9 @@ bool AMoonfallHeroPawn::TryFishingAction() {
   }
  }
  if(BestSchoolId>=0) {
+  if(!IsValid(BestVolume)||BestVolume->IsActorBeingDestroyed()||!BestVolume->bWaterVolume
+      ||BestVolume->GetWorld()!=GetWorld()||!MoonfallFishingCastPolicy::SameCastProvince(BestProvince,ResolveFishingProvince(BestVolume))
+      ||!Preview->IsFishingSchoolAvailable(BestSchoolId,BestProvince))return false;
   if(!Fishing.Start(Now,MoonfallFishing::SchoolWait(MoonfallFishing::CastWait(FMath::FRand(),Preview->GetEffectiveProfessionActions(0))),Preview->GetEffectiveProfessionActions(0))) return false;
   FishingSchoolId=BestSchoolId; FishingProvince=BestProvince; FishingOrigin=GetActorLocation(); FishingBobber=BestSchool; FishingWaterVolume=BestVolume; FishingNoticeUntil=0.f; FishingEndNotice=MoonfallFishing::EEndNotice::None;
   SyncFishingPresentation();
