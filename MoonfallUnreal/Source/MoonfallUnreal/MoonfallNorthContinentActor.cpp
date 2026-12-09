@@ -223,12 +223,13 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
  }
  // Optional bounded reference silhouettes; no collision or actor ticks.
  if(bEnableReferenceScenery){
+  const bool bDense=bEnableReferenceTerrain&&bExpandReferenceTerrain&&IsValid(ReferenceTerrain);
   for(int Zone=0;Zone<2;++Zone){
    auto* Group=Zone==0?CoastalRockPreview.Get():AutumnTreePreview.Get();
    if(!IsValid(Group)||!Group->GetStaticMesh())continue;
    const auto& Center=MoonfallNorth::ContinentCenters[Zone];
-   for(int I=0;I<MoonfallNorth::ScenicCount;++I){
-    const auto P=MoonfallNorth::ScenicAt(Zone,I);
+   for(int I=0;I<MoonfallNorth::ReferenceScenicCount(bDense);++I){
+    const auto P=MoonfallNorth::ScenicAt(Zone,I,bDense);
     Group->AddInstance(FTransform(FRotator(0.f,static_cast<float>(I*47%360),0.f),
       FVector(Center.Xcm+P.X,Center.Ycm+P.Y,P.Height*.5f+(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)?MoonfallNorth::TerrainHeight(Zone,P.X,P.Y,bExpandReferenceTerrain)+4:0)),
       FVector(P.Radius*.70f/50.f,P.Radius*.70f/50.f,P.Height/100.f)));
