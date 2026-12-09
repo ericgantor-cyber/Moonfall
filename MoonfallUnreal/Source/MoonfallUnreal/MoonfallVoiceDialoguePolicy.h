@@ -9,6 +9,10 @@ namespace MoonfallVoiceDialogue
   return X>=ButtonLeft&&X<=ButtonLeft+ButtonWidth&&Y>=ButtonTop&&Y<=ButtonTop+ButtonHeight;
  }
  enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell, Identity, Place, Mood, Thanks, Repeat, FollowUp, Recall, Forget, Help, SaveRecall };
+ constexpr double AIRequestSeconds=25.0;
+ inline bool AIRequestExpired(double Now,double Started){
+  return !std::isfinite(Now)||!std::isfinite(Started)||Started<0.0||Now<Started||Now-Started>=AIRequestSeconds;
+ }
  constexpr double MaxPlaybackSeconds=60.0;
  constexpr double PlaybackTailSeconds=0.25;
  inline bool PlaybackExpired(double Now,double Started){
