@@ -8,6 +8,9 @@ namespace MoonfallGeminiIntelligence {
  constexpr EModel SelectModel(unsigned QuestionLength,unsigned PriorTurns,bool Audio,bool Image,bool Divine){
   return Audio||Image||Divine||QuestionLength>=120||PriorTurns>=3?EModel::Advanced:EModel::Fast;
  }
+ // Avoid the unavailable model on subsequent user-initiated turns.
+ constexpr double ModelCooldown(unsigned HttpCode){return HttpCode==404?300.0:HttpCode>=500&&HttpCode<=599?60.0:0.0;}
+ constexpr EModel AvailableModel(EModel Preferred,bool bAdvancedReady){return bAdvancedReady?Preferred:EModel::Fast;}
  constexpr unsigned OutputBudget(EModel Model){return Model==EModel::Advanced?1024:256;}
  constexpr double SpeechCooldown(unsigned ConsecutiveFailures){
   return ConsecutiveFailures==0?0.0:ConsecutiveFailures==1?15.0:ConsecutiveFailures==2?30.0:60.0;

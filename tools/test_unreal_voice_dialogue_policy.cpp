@@ -149,6 +149,10 @@ int main(){
  assert(OutputBudget(EModel::Advanced)==1024&&OutputBudget(EModel::Fast)==256);
  assert(FailureCount(3)==3&&SpeechCooldown(1)==15&&SpeechCooldown(2)==30&&SpeechCooldown(3)==60);
  assert(!SpeechReady(9.99,10)&&SpeechReady(10,10));
+ assert(ModelCooldown(404)==300&&ModelCooldown(503)==60);
+ assert(ModelCooldown(429)==0&&ModelCooldown(403)==0&&ModelCooldown(200)==0);
+ assert(AvailableModel(EModel::Advanced,false)==EModel::Fast);
+ assert(AvailableModel(EModel::Advanced,true)==EModel::Advanced);
  assert(!ValidAITextSize(0)&&ValidAITextSize(512)&&!ValidAITextSize(513));
  assert(!AIRequestExpired(34.9,10));
  assert(AIRequestExpired(35,10));

@@ -9,6 +9,13 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallGeminiContractTest,"Moonfall.Accessibility.GeminiTextContract",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  FString Payload,Reply;
+ // Synthetic fixtures only; never read or mutate actual credentials in tests.
+ TestTrue(TEXT("Valid opaque key format"),FMoonfallGeminiClient::IsCredentialFormatValid(FString::ChrN(32,'x')));
+ TestFalse(TEXT("Empty key rejected"),FMoonfallGeminiClient::IsCredentialFormatValid(FString()));
+ TestFalse(TEXT("Short key rejected"),FMoonfallGeminiClient::IsCredentialFormatValid(TEXT("short")));
+ TestFalse(TEXT("Oversized key rejected"),FMoonfallGeminiClient::IsCredentialFormatValid(FString::ChrN(257,'x')));
+ TestFalse(TEXT("Header injection rejected"),FMoonfallGeminiClient::IsCredentialFormatValid(FString::ChrN(32,'x')+TEXT("\r\n")));
+ TestFalse(TEXT("Whitespace rejected"),FMoonfallGeminiClient::IsCredentialFormatValid(FString::ChrN(32,'x')+TEXT(" ")));
  TArray<FMoonfallGeminiTurn> History;
  for(int32 I=0;I<10;++I){
   FMoonfallGeminiTurn Turn;
@@ -35,6 +42,8 @@ bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  TestTrue(TEXT("Advanced thinking for contextual request"),Payload.Contains(TEXT("low")));
  TestTrue(TEXT("Short fast request"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT("Hello"),{},Payload));
  TestTrue(TEXT("Fast thinking level"),Payload.Contains(TEXT("minimal")));
+ TestTrue(TEXT("Force fast during advanced outage"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT("Question"),History,Payload,{},{},true,true));
+ TestTrue(TEXT("Fallback thinking matches selected model"),Payload.Contains(TEXT("minimal")));
  TestFalse(TEXT("Reject oversize question"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),FString::ChrN(513,'x'),History,Payload));
  TestFalse(TEXT("Reject empty question"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT(" "),History,Payload));
  TestTrue(TEXT("Extract visible response"),FMoonfallGeminiClient::ParseReply(TEXT("{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{\"thought\":true,\"text\":\"private\"},{\"text\":\"Hello, traveler.\"}]}}]}"),Reply));

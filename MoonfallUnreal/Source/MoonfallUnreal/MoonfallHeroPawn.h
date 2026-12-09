@@ -43,6 +43,7 @@ class UPointLightComponent;
 class UNiagaraSystem;
 class UNiagaraComponent;
 class SWidget;
+class SEditableTextBox;
 class UGameViewportClient;
 class AMoonfallDivineCouncil;
 class FMoonfallLocalVoice;
@@ -537,6 +538,9 @@ public:
  void BeginResidentConversationTicker();
  void HandleResidentPhrase(const FString& Phrase,TArray<uint8> AudioWav);
  void SubmitResidentText(const FString& Text);
+ void OpenResidentGeminiSetup();
+ bool bResidentGeminiSetup=false;
+ TWeakPtr<SEditableTextBox> ResidentGeminiSecretEditor;
  void CloseResidentTextOverlay();
  TSharedPtr<SWidget> ResidentTextOverlay;
  TWeakObjectPtr<UGameViewportClient> ResidentTextViewport;

@@ -11937,6 +11937,9 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
       }
       return FText::GetEmpty();
      })]
+     +SVerticalBox::Slot().AutoHeight().Padding(0.f,4.f)
+     [SNew(SButton).Text(FText::FromString(TEXT("Gemini setup"))).ContentPadding(FMargin(8.f,10.f))
+      .OnClicked_Lambda([WeakThis](){if(auto* Hero=WeakThis.Get())Hero->OpenResidentGeminiSetup();return FReply::Handled();})]
      +SVerticalBox::Slot().AutoHeight()
      [
       SNew(SHorizontalBox)
@@ -11962,8 +11965,86 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
  PC->SetInputMode(Mode);PC->bShowMouseCursor=true;
  BeginResidentConversationTicker();
 }
+void AMoonfallHeroPawn::OpenResidentGeminiSetup(){
+ if(bResidentGeminiSetup||!ResidentTextOverlay.IsValid()||!ResidentVoice||!ResidentVoice->IsTyped()||ResidentVoiceAI
+    ||!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this))return;
+ auto* PC=Cast<APlayerController>(Controller);
+ auto* Viewport=GetWorld()->GetGameViewport();
+ if(!IsValid(PC)||!IsValid(Viewport))return;
+ CloseResidentTextOverlay();
+ bResidentGeminiSetup=true;
+ ResidentTextNotice=FMoonfallGeminiClient::HasCredential()?TEXT("A local key is stored."):TEXT("No valid-format local key is stored.");
+ const TWeakObjectPtr<AMoonfallHeroPawn> WeakThis(this);
+ // Dedicated password control, never reused as a dialogue prompt.
+ const TSharedRef<SEditableTextBox> Secret=SNew(SEditableTextBox)
+  .IsPassword(true)
+  .HintText(FText::FromString(TEXT("Paste a replacement Gemini key")))
+  .OnTextCommitted_Lambda([WeakThis](const FText&,ETextCommit::Type Commit){
+   if(Commit==ETextCommit::OnCleared)if(auto* Hero=WeakThis.Get())Hero->StopResidentVoice();
+  });
+ ResidentGeminiSecretEditor=Secret;
+ const TWeakPtr<SEditableTextBox> WeakSecret(Secret);
+ ResidentTextOverlay=SNew(SOverlay)
+  +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+  [
+   SNew(SBox).WidthOverride(400.f)
+   [
+    SNew(SBorder).Padding(FMargin(16.f))
+    [
+     SNew(SVerticalBox)
+     +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,8.f)
+     [SNew(STextBlock).Text(FText::FromString(TEXT("Gemini personal key")))]
+     +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,8.f)
+     [SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Stored in Windows Credential Manager for this Windows account. Never send a key in an NPC message. Saving does not verify API access. Google charges may apply.")))]
+     +SVerticalBox::Slot().AutoHeight()[Secret]
+     +SVerticalBox::Slot().AutoHeight().Padding(0.f,6.f)
+     [SNew(STextBlock).AutoWrapText(true).Text_Lambda([WeakThis](){
+      if(auto* Hero=WeakThis.Get())return FText::FromString(Hero->ResidentTextNotice);
+      return FText::GetEmpty();
+     })]
+     +SVerticalBox::Slot().AutoHeight().Padding(2.f)
+     [SNew(SButton).Text(FText::FromString(TEXT("Save replacement key"))).ContentPadding(FMargin(8.f,12.f))
+      .OnClicked_Lambda([WeakThis,WeakSecret](){
+       auto* Hero=WeakThis.Get();auto Box=WeakSecret.Pin();
+       if(!Hero||!Box.IsValid()||!Hero->bResidentGeminiSetup||!Hero->CanUseResidentVoice())return FReply::Handled();
+       FString Key=Box->GetText().ToString();
+       Box->SetText(FText::GetEmpty());
+       const bool bValid=FMoonfallGeminiClient::IsCredentialFormatValid(Key);
+       const bool bSaved=bValid&&FMoonfallGeminiClient::SavePersonalCredential(Key);
+       if(!Key.IsEmpty())FMemory::Memzero(Key.GetCharArray().GetData(),Key.Len()*sizeof(TCHAR));
+       Hero->ResidentTextNotice=bSaved?TEXT("Saved locally. API access will be checked when you ask a question."):
+           bValid?TEXT("Could not save. A request may still be finishing. Try again."):TEXT("Invalid key format; paste a replacement key without spaces.");
+       if(bSaved)Hero->ResidentGeminiStatus=EMoonfallGeminiStatus::Ready;
+       return FReply::Handled();
+      })]
+     +SVerticalBox::Slot().AutoHeight().Padding(2.f)
+     [SNew(SButton).Text(FText::FromString(TEXT("Remove local key"))).ContentPadding(FMargin(8.f,12.f))
+      .OnClicked_Lambda([WeakThis,WeakSecret](){
+       if(auto Box=WeakSecret.Pin())Box->SetText(FText::GetEmpty());
+       if(auto* Hero=WeakThis.Get())if(Hero->bResidentGeminiSetup&&Hero->CanUseResidentVoice()){
+        const bool bRemoved=FMoonfallGeminiClient::RemovePersonalCredential();
+        Hero->ResidentTextNotice=bRemoved?TEXT("Local key removed. Revoke it in Google AI Studio if needed."):TEXT("Could not remove key; try again after any request finishes.");
+        if(bRemoved)Hero->ResidentGeminiStatus=EMoonfallGeminiStatus::MissingKey;
+       }
+       return FReply::Handled();
+      })]
+     +SVerticalBox::Slot().AutoHeight().Padding(2.f)
+     [SNew(SButton).Text(FText::FromString(TEXT("Back to chat"))).ContentPadding(FMargin(8.f,12.f))
+      .OnClicked_Lambda([WeakThis,WeakSecret](){
+       if(auto Box=WeakSecret.Pin())Box->SetText(FText::GetEmpty());
+       if(auto* Hero=WeakThis.Get())if(Hero->bResidentGeminiSetup){Hero->StopResidentVoice();Hero->OpenResidentTextDialogue();}
+       return FReply::Handled();
+      })]
+    ]
+   ]
+  ];
+ ResidentTextViewport=Viewport;ResidentTextController=PC;
+ Viewport->AddViewportWidgetContent(ResidentTextOverlay.ToSharedRef(),100);
+ FInputModeUIOnly Mode;Mode.SetWidgetToFocus(Secret);
+ PC->SetInputMode(Mode);PC->bShowMouseCursor=true;
+}
 void AMoonfallHeroPawn::SubmitResidentText(const FString& Text){
- if(!ResidentTextOverlay.IsValid()||!ResidentVoice||!ResidentVoice->IsTyped())return;
+ if(bResidentGeminiSetup||!ResidentTextOverlay.IsValid()||!ResidentVoice||!ResidentVoice->IsTyped())return;
  if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this)){
   StopResidentVoice();return;
  }
@@ -11975,6 +12056,9 @@ void AMoonfallHeroPawn::SubmitResidentText(const FString& Text){
  HandleResidentPhrase(Phrase,{}); // Never attach microphone audio to typed input.
 }
 void AMoonfallHeroPawn::CloseResidentTextOverlay(){
+ bResidentGeminiSetup=false;
+ if(auto Secret=ResidentGeminiSecretEditor.Pin())Secret->SetText(FText::GetEmpty());
+ ResidentGeminiSecretEditor.Reset();
  if(!ResidentTextOverlay.IsValid())return;
  const auto Overlay=ResidentTextOverlay;ResidentTextOverlay.Reset();
  auto* Viewport=ResidentTextViewport.Get();auto* PC=ResidentTextController.Get();
