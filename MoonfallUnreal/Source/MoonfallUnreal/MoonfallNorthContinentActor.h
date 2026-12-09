@@ -30,6 +30,12 @@ public:
  // Turn off to compare the original greybox or if authored materials replace it.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
  bool bEnableBiomeSurfacePreview=true;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
+ bool bEnableReferenceScenery=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
+ TObjectPtr<UInstancedStaticMeshComponent> CoastalRockPreview;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
+ TObjectPtr<UInstancedStaticMeshComponent> AutumnTreePreview;
  // One nonblocking region/hub sign per province, generated in editor.
  // Names identify built locations, never hidden quest or divine lore.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
