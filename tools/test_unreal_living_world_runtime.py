@@ -142,6 +142,7 @@ int main(){
  FCivicNetwork Family{};
  Family.Regions[1]={85,90,4};
  int FamilyStrain[RegionCount]{};
+ MigrationDanger[0]=0;
  const auto Formed=StepCivicNetwork(Family,MigrationDanger,MigrationWeather,FamilyStrain);
  assert(Formed.Regions[1].Households==5);
  MigrationWeather[0]=EWeather::Storm;
