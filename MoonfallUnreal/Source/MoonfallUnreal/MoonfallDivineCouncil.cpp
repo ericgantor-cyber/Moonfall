@@ -1,5 +1,6 @@
 #include "MoonfallDivineCouncil.h"
 #include "MoonfallCouncilPolicy.h"
+#include "MoonfallVoiceDialoguePolicy.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallHeroPawn.h"
 #include "Components/SceneComponent.h"
@@ -134,6 +135,33 @@ void AMoonfallDivineCouncil::AdvanceCouncil(){
   // The cursor was committed atomically with this exchange.
  }
  if(IsValid(CouncilText))CouncilText->SetText(FText::FromString(FString(TEXT("DIVINE COUNCIL\n"))+CurrentExchange.ToString()+TEXT("\n")+CurrentStanding.ToString()));
+}
+int32 AMoonfallDivineCouncil::GetVoiceGod(const AMoonfallWorldNPC* Participant,const AMoonfallHeroPawn* Hero) const{
+ if(!IsValid(Participant)||!IsValid(Hero)||!GetWorld()||IsActorBeingDestroyed()
+    ||Participant->IsActorBeingDestroyed()||Hero->IsActorBeingDestroyed()
+    ||Participant->GetOwner()!=this||Participant->GetWorld()!=GetWorld()||Hero->GetWorld()!=GetWorld()
+    ||!HasAuthority()||UGameplayStatics::GetPlayerPawn(this,0)!=Hero
+    ||!Hero->IsCompanionPartyRestoreReady()||!Participant->CanHeroInteract(Hero))return 0;
+ const int History=Hero->GetDivineDefeatHistory();
+ if(!ValidDefeatHistory(History))return 0;
+ for(int I=0;I<4&&I<Participants.Num();++I)
+  if(Participants[I].Get()==Participant&&!HasDefeat(History,static_cast<God>(I+1)))return I+1;
+ return 0;
+}
+FString AMoonfallDivineCouncil::GetVoiceLore(const AMoonfallWorldNPC* Participant,const AMoonfallHeroPawn* Hero) const{
+ const int Id=GetVoiceGod(Participant,Hero);
+ if(!Id)return FString();
+ const auto Speaker=static_cast<God>(Id);
+ const int History=Hero->GetDivineDefeatHistory();
+ FString Lore=UTF8_TO_TCHAR(MoonfallVoiceDialogue::DivineStyle(Id));
+ Lore+=TEXT(" The four gods are relatives. ");
+ for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom})if(Other!=Speaker){
+  const auto* Loss=DefeatReaction(Speaker,Other,History);
+  Lore+=FString::Printf(TEXT("%s %s. "),UTF8_TO_TCHAR(Loss[0]?Loss:RecognitionLine(Speaker,Other)),
+      *GetPersonalBond(Id,static_cast<int>(Other)).ToString());
+ }
+ // Do not include undiscovered testimony, encounter rewards, or hidden lore.
+ return Lore.Left(650);
 }
 FText AMoonfallDivineCouncil::TalkToGod(const AMoonfallWorldNPC* Participant,AMoonfallHeroPawn* Hero) const{
  if(!IsValid(Participant)||Participant->IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Participant->GetOwner()!=this||Hero->GetWorld()!=GetWorld()||IsActorBeingDestroyed())return FText::GetEmpty();
