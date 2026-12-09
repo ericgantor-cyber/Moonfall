@@ -11682,6 +11682,7 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
  ResidentVoiceCaption.Empty();
  ResidentVoiceConversation={};
  bResidentVoiceUnavailable=false;
+ ResidentGeminiStatus=FMoonfallGeminiClient::HasCredential()?EMoonfallGeminiStatus::Ready:EMoonfallGeminiStatus::MissingKey;
  auto Session=MakeShared<FMoonfallLocalVoice>();
  const auto* Resident=FocusedResident.Get();
  // Council actors have no authored resident ID. Use their verified god ID
@@ -11727,7 +11728,21 @@ FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
  if(!CanUseResidentVoice())return FString();
  if(bResidentVoiceUnavailable)return TEXT("MIC UNAVAILABLE | retry");
  if(ResidentVoiceAI)return TEXT("MIC PAUSED | GEMINI");
- if(ResidentVoice)return ResidentVoice->IsSpeaking()?TEXT("MIC PAUSED | SPEAKING"):TEXT("MIC ON | GEMINI TEXT");
+ if(ResidentVoice){
+  if(ResidentVoice->IsSpeaking())return TEXT("MIC PAUSED | SPEAKING");
+  switch(ResidentGeminiStatus){
+   case EMoonfallGeminiStatus::MissingKey:return TEXT("MIC ON | ADD KEY");
+   case EMoonfallGeminiStatus::Auth:return TEXT("MIC ON | CHECK KEY");
+   case EMoonfallGeminiStatus::Quota:return TEXT("MIC ON | AI LIMIT");
+   case EMoonfallGeminiStatus::Busy:
+   case EMoonfallGeminiStatus::CoolingDown:return TEXT("MIC ON | AI WAIT");
+   case EMoonfallGeminiStatus::Unavailable:
+   case EMoonfallGeminiStatus::Timeout:
+   case EMoonfallGeminiStatus::Rejected:
+   case EMoonfallGeminiStatus::InvalidReply:return TEXT("MIC ON | LOCAL REPLY");
+   default:return TEXT("MIC ON | GEMINI TEXT");
+  }
+ }
  return TEXT("F12: Gemini (cloud text)");
 }
 void AMoonfallHeroPawn::TickResidentVoice(){
@@ -11743,6 +11758,7 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   }
   FString Generated;
   if(!ResidentVoiceAI->Poll(Generated))return;
+  ResidentGeminiStatus=ResidentVoiceAI->GetStatus();
   ResidentVoiceAI.Reset();
   const bool bGenerated=!Generated.IsEmpty();
   ResidentVoiceCaption=bGenerated?Generated:TEXT("I am not sure how to answer. Ask me about my work, news, or quests.");
@@ -11819,7 +11835,9 @@ void AMoonfallHeroPawn::TickResidentVoice(){
       *Resident->Greeting.ToString().Left(180));
   }
   auto LocalAI=MakeShared<FMoonfallLocalDialogueAI>();
-  if(LocalAI->Start(Facts,Phrase,ResidentAIHistory)){
+  const bool bStarted=LocalAI->Start(Facts,Phrase,ResidentAIHistory);
+  ResidentGeminiStatus=LocalAI->GetStatus();
+  if(bStarted){
    if(!ResidentVoice->PauseForReply()){
     LocalAI->Cancel();StopResidentVoice();bResidentVoiceUnavailable=true;return;
    }
