@@ -1211,11 +1211,19 @@ TArray<FString> AMoonfallUnrealGameMode::GetRegionalCivicLineages(int32 Region) 
  using namespace MoonfallLivingSimulation;
  for(int Id=0;Id<CivicFamilyLimit;++Id)if(CivicFamilies.Home[Id]==Region+1){
   const int Link=CivicFamilies.Lineage[Id],Parent=CivicParentHouse(Link),Slot=CivicParentSlot(Link);
-  const FString Founder=Link?CivicOffspringName(CivicFamilies,Parent,Slot):TEXT("FOUNDING HOUSE");
+  const FString Founder=Link?CivicOffspringName(CivicFamilies,Parent,Slot):FString(TEXT("FOUNDING HOUSE"));
   Rows.Add(FString::Printf(TEXT("%s | HOUSE %d | GENERATION %d | %s"),
     *CivicSurname(CivicFamilies,Id),Id+1,CivicGeneration(CivicFamilies,Id),*Founder));
  }
  return Rows;
+}
+int32 AMoonfallUnrealGameMode::GetRegionalCivicGeneration(int32 Region) const {
+ if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return 0;
+ using namespace MoonfallLivingSimulation;
+ int32 Generation=0;
+ for(int Id=0;Id<CivicFamilyLimit;++Id)
+  if(CivicFamilies.Home[Id]==Region+1)Generation=FMath::Max(Generation,CivicGeneration(CivicFamilies,Id));
+ return Generation;
 }
 int32 AMoonfallUnrealGameMode::GetRegionalCivicBabies(int32 Region) const {
  if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return 0;
