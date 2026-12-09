@@ -126,6 +126,7 @@ internal sealed class LocalAiSetup : Form
             if (!IsDisposed && !Disposing) check.Enabled = install.Enabled = download.Enabled = test.Enabled = true;
         }
         if (recheck && !IsDisposed && !Disposing) await RunAsync(false);
+        else if (!IsDisposed && !Disposing) OpenOfficialDownload();
     }
 
     // A synthetic prompt verifies real local generation, not merely the presence
