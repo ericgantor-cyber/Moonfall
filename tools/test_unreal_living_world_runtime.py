@@ -3265,7 +3265,7 @@ int main(){
         self.assertLess(activity.index('return TEXT("On Alert")'),activity.index('return TEXT("Investigating Crime")'))
         self.assertLess(activity.index('return TEXT("Seeking Shelter")'),activity.index('return TEXT("Investigating Crime")'))
         helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
-        banter=helper.split("if(!bHasNews&&(bPriorityTurn",1)[1].split("const int32 Tier=",1)[0]
+        banter=helper.split("if(!bHasNews&&((bPriorityTurn",1)[1].split("const int32 Tier=",1)[0]
         for duty in ("Weather Patrol","Investigating Crime","Reviewing Reports","Regional Watch","Overseer Watch"):
             for actor in ("Speaker","Other"):
                 self.assertIn(actor+'->LivingIntent==TEXT("'+duty+'")',banter)
