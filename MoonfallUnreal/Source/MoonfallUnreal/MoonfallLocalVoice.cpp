@@ -187,7 +187,7 @@ bool FMoonfallLocalVoice::Start(unsigned Identity,int Rate,bool bCloudAudio){
 }
 void FMoonfallLocalVoice::Stop(){
  check(IsInGameThread());
- Impl.Reset();
+ Impl.Reset();bTyped=false;
 }
 bool FMoonfallLocalVoice::IsSpeaking() const {
 #if PLATFORM_WINDOWS
@@ -198,6 +198,7 @@ bool FMoonfallLocalVoice::IsSpeaking() const {
 }
 bool FMoonfallLocalVoice::Poll(FString& Phrase){
  check(IsInGameThread());Phrase.Empty();
+ if(bTyped)return true;
 #if PLATFORM_WINDOWS
  if(!Impl)return false;
  bool QueueEmpty=false;
@@ -232,6 +233,7 @@ TArray<uint8> FMoonfallLocalVoice::TakeRecognizedAudio(){
 }
 bool FMoonfallLocalVoice::PauseForReply(){
  check(IsInGameThread());
+ if(bTyped)return true;
 #if PLATFORM_WINDOWS
  if(!Impl||Impl->bSpeaking||Impl->bWaitingForReply||!Impl->Mute())return false;
  Impl->bWaitingForReply=true;
@@ -242,6 +244,7 @@ bool FMoonfallLocalVoice::PauseForReply(){
 }
 bool FMoonfallLocalVoice::Speak(const FString& Reply){
  check(IsInGameThread());
+ if(bTyped)return !Reply.IsEmpty();
 #if PLATFORM_WINDOWS
  if(!Impl||Impl->bSpeaking||Reply.IsEmpty()||(!Impl->bWaitingForReply&&!Impl->Mute()))return false;
  Impl->bWaitingForReply=false;
