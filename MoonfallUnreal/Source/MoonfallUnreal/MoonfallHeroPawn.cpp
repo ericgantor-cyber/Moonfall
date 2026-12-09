@@ -8660,7 +8660,7 @@ void AMoonfallHeroPawn::RefreshFishingSchools(float Now) {
 }
 
 bool AMoonfallHeroPawn::CanUseBackpackPointer() const {
- return IsLocallyControlled()&&IsPlayerControlled()&&GetWorld()&&!GetWorld()->IsPaused()&&!IsActorBeingDestroyed()
+ return IsLocallyControlled()&&GetWorld()&&!GetWorld()->IsPaused()&&!IsActorBeingDestroyed()
   &&FMath::IsFinite(Health)&&Health>0.f&&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
   &&!bOptionsOpen&&!bInventoryOpen&&!bAtlasOpen&&!bTalentWebOpen&&!bResidentContextOpen
   &&!bCharacterStatsOpen&&!bCharacterRacePageOpen&&!bCharacterRepPageOpen&&!bCharacterProfessionsPageOpen
@@ -11591,7 +11591,7 @@ AMoonfallWorldNPC* AMoonfallHeroPawn::GetNearestResidentNPC() const {
 bool AMoonfallHeroPawn::CanUseResidentVoice() const {
 #if PLATFORM_WINDOWS
  const auto* Resident=FocusedResident.Get();
- return IsLocallyControlled()&&GetWorld()&&!GetWorld()->IsPaused()
+ return IsLocallyControlled()&&IsPlayerControlled()&&GetWorld()&&!GetWorld()->IsPaused()
      &&!IsActorBeingDestroyed()&&FMath::IsFinite(Health)&&Health>0.f
      &&FPlatformApplicationMisc::IsThisApplicationForeground()
      &&!bRespawnInProgress&&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
