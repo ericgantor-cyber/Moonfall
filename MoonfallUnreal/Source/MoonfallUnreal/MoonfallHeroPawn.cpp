@@ -11836,6 +11836,12 @@ void AMoonfallHeroPawn::TickResidentVoice(){
    Reply=IsValid(DivineCouncil)?TEXT("Ask about Z, Nyra, Morvella, Dom, my family or the council. Say tell me more, repeat, or goodbye."):
       TEXT("Ask about my name, home, feelings, work, news, trust, or quests. Say repeat, tell me more, remember this conversation, or goodbye.");break;
   case ETopic::SaveRecall:{
+   // Durable recall only stores authored resident topic codes. Never claim
+   // that a generated exchange or divine lore question was saved.
+   if(bResidentLastReplyGenerated||ResidentLastDivineQuestion.Kind!=EDivineQuestion::None){
+    Reply=TEXT("I can remember ordinary topics such as work or news, but I cannot save this conversation.");
+    break;
+   }
    const auto Memory=FindResidentVoiceRecall(Resident);
    Reply=!Rememberable(Memory.Last)?TEXT("We have not discussed a topic to remember yet."):
       UpdateSavedResidentVoiceTopic(Resident,Memory.Last)?TEXT("I will remember this topic when you return."):
