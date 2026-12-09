@@ -84,6 +84,21 @@ int main(){
  using MoonfallNpcDialogueContext::PublicIdentity;
  using namespace MoonfallNpcDialogueContext;
  assert(ValidCourtship("",0)&&!ValidCourtship("",1));
+ for(int Packed=0;Packed<4096;++Packed)for(int Agreement=0;Agreement<16;++Agreement){
+  int Count=0;unsigned Active=0;bool StagesValid=true;
+  for(int I=0;I<4;++I){const int S=(Packed>>(I*3))&7;StagesValid&=S<=4;if(S){++Count;Active|=1u<<I;}}
+  const bool Valid=StagesValid&&(Count<=1||(Active&unsigned(Agreement))==Active);
+  assert(ValidPolyLedger(Packed,Agreement)==Valid);
+  for(int I=0;I<4;++I){
+   const unsigned Required=Active|(1u<<I);
+   assert(CanStartPartner(Packed,Agreement,I)==(Valid&&!(Active&(1u<<I))&&(Count==0||(Required&unsigned(Agreement))==Required)));
+   assert(CanWithdrawAgreement(Packed,Agreement,I)==(Valid&&(Agreement&(1<<I))&&!(Count>1&&(Active&(1u<<I)))));
+  }
+ }
+ assert(!ValidPolyLedger(-1,0)&&!ValidPolyLedger(0,16));
+ assert(CourtshipSlot("Alden")==-1&&CourtshipSlot("Geargrin")==0);
+ assert(SetPartnerStage(SetPartnerStage(0,0,4),1,2)==20);
+ assert(ValidPolyLedger(20,3)&&!ValidPolyLedger(20,1));
  for(auto Id:{"Geargrin","Silverwatch","Mossfang","Birchroot"})for(int S=1;S<=4;++S)assert(ValidCourtship(Id,S));
  for(auto Id:{"Alden","Anvilkeeper","Starweaver","Duskveil","Leafwhisper",""})assert(!ValidCourtship(Id,1));
  for(int S=0;S<=4;++S)for(int B=-101;B<=101;++B){

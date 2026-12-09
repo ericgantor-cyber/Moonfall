@@ -10418,10 +10418,10 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->ResolvedMoralityChoices=ResolvedMoralityChoices;
  Save->FactionReputation = FactionReputation;
  Save->ResidentBonds = ResidentBonds;
- const FTCHARToUTF8 CourtshipId(*(CourtshipResident.IsNone()?FString():CourtshipResident.ToString()));
- if(!MoonfallNpcDialogueContext::ValidCourtship(CourtshipId.Get(),CourtshipStage)
-     ||(IsMasteryCheckpointPreview()&&CourtshipStage!=0))return false;
- Save->CourtshipResident=CourtshipResident;Save->CourtshipStage=CourtshipStage;
+ if(!MoonfallNpcDialogueContext::ValidPolyLedger(CourtshipPackedStages,CourtshipAgreementMask)
+     ||(IsMasteryCheckpointPreview()&&(CourtshipPackedStages!=0||CourtshipAgreementMask!=0)))return false;
+ Save->CourtshipLedgerVersion=1;Save->CourtshipPackedStages=CourtshipPackedStages;
+ Save->CourtshipAgreementMask=CourtshipAgreementMask;
  if(!IsMasteryCheckpointPreview()){
   if(ResidentVoiceSavedTopics.Num()>int32(MoonfallVoiceDialogue::RecallCapacity))return false;
   for(const auto& Pair:ResidentVoiceSavedTopics)
@@ -10566,9 +10566,14 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
  }
- const FTCHARToUTF8 LoadedCourtshipId(*(Save->CourtshipResident.IsNone()?FString():Save->CourtshipResident.ToString()));
- if(!MoonfallNpcDialogueContext::ValidCourtship(LoadedCourtshipId.Get(),Save->CourtshipStage)
-     ||(IsMasteryCheckpointPreview()&&Save->CourtshipStage!=0)){bPersistentSaveWritesBlocked=true;return false;}
+ int32 LoadedCourtshipPacked=Save->CourtshipPackedStages,LoadedCourtshipAgreement=Save->CourtshipAgreementMask;
+ if(Save->CourtshipLedgerVersion==0){
+  const FTCHARToUTF8 LoadedCourtshipId(*(Save->CourtshipResident.IsNone()?FString():Save->CourtshipResident.ToString()));
+  if(LoadedCourtshipPacked!=0||LoadedCourtshipAgreement!=0||!MoonfallNpcDialogueContext::ValidCourtship(LoadedCourtshipId.Get(),Save->CourtshipStage)){bPersistentSaveWritesBlocked=true;return false;}
+  if(Save->CourtshipStage>0)LoadedCourtshipPacked=MoonfallNpcDialogueContext::SetPartnerStage(0,MoonfallNpcDialogueContext::CourtshipSlot(LoadedCourtshipId.Get()),Save->CourtshipStage);
+ }else if(Save->CourtshipLedgerVersion!=1||!Save->CourtshipResident.IsNone()||Save->CourtshipStage!=0){bPersistentSaveWritesBlocked=true;return false;}
+ if(!MoonfallNpcDialogueContext::ValidPolyLedger(LoadedCourtshipPacked,LoadedCourtshipAgreement)
+     ||(IsMasteryCheckpointPreview()&&(LoadedCourtshipPacked!=0||LoadedCourtshipAgreement!=0))){bPersistentSaveWritesBlocked=true;return false;}
  if(!MoonfallDivineAbilities::ValidDefeatHistory(Save->DivineDefeatHistory)
     ||(IsMasteryCheckpointPreview()&&Save->DivineDefeatHistory!=0)){
   bPersistentSaveWritesBlocked=true;return false;
@@ -11042,7 +11047,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
      ResidentVoiceSavedTopics.Add(Pair.Key,Pair.Value);
   }
  }
- CourtshipResident=Save->CourtshipResident;CourtshipStage=Save->CourtshipStage;LastCourtshipAdvanceAt=-1.0;
+ CourtshipPackedStages=LoadedCourtshipPacked;CourtshipAgreementMask=LoadedCourtshipAgreement;
+ for(double& Time:LastCourtshipAdvanceAt)Time=-1.0;
  bResidentCourtshipMenu=false;PendingCourtshipAction=INDEX_NONE;
  ResidentBonds.Reset();
  if (Save->Version >= 5) {
@@ -12172,7 +12178,8 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
    const FTCHARToUTF8 IdentitySettlement(*(Resident->bAmbientVisitor?FString():Resident->SettlementId.ToString()));
    const auto Identity=PublicIdentity(IdentitySettlement.Get(),OutlookId.Get());
    const int32 PlayerStage=GetFocusedCourtshipStage();
-   const FString PublicRelationship=PlayerStage>0?FString::Printf(TEXT("Current relationship with the player: %s."),UTF8_TO_TCHAR(CourtshipLabel(PlayerStage))):FString(UTF8_TO_TCHAR(Identity.Relationship));
+   const int Slot=GetFocusedCourtshipSlot();
+   const FString PublicRelationship=PlayerStage>0?FString::Printf(TEXT("Current relationship with the player: %s. Open relationship agreement: %s."),UTF8_TO_TCHAR(CourtshipLabel(PlayerStage)),Slot>=0&&(CourtshipAgreementMask&(1<<Slot))?TEXT("agreed"):TEXT("not agreed")):FString(UTF8_TO_TCHAR(Identity.Relationship));
    const int32 DangerLevel=Resident->GetLocalRegionalDanger();
    const bool bKnownResident=!Resident->bAmbientVisitor&&SupportsResidentContract(Resident->ResidentId);
    const bool bDeedsKnown=bKnownResident&&IsCompanionPartyRestoreReady();
@@ -12290,7 +12297,8 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
    const FTCHARToUTF8 Settlement(*(Resident->bAmbientVisitor||IsValid(DivineCouncil)?FString():Resident->SettlementId.ToString()));
    const auto Profile=MoonfallNpcDialogueContext::PublicIdentity(Settlement.Get(),Id.Get());
    if(Kind==ETopic::Relationship&&GetFocusedCourtshipStage()>0){
-    Reply=FString::Printf(TEXT("Our relationship is: %s."),UTF8_TO_TCHAR(MoonfallNpcDialogueContext::CourtshipLabel(GetFocusedCourtshipStage())));break;
+    const int Slot=GetFocusedCourtshipSlot();
+    Reply=FString::Printf(TEXT("Our relationship is: %s. %s"),UTF8_TO_TCHAR(MoonfallNpcDialogueContext::CourtshipLabel(GetFocusedCourtshipStage())),Slot>=0&&(CourtshipAgreementMask&(1<<Slot))?TEXT("We have agreed that other consenting partners are welcome."):TEXT("We have not agreed to an open relationship."));break;
    }
    Reply=UTF8_TO_TCHAR(Kind==ETopic::Pronouns?Profile.Pronouns:Kind==ETopic::PersonalIdentity?Profile.Identity:
        Kind==ETopic::PersonalStory||(Kind==ETopic::Relationship&&bFollowUp)?MoonfallNpcDialogueContext::PersonalStory(Settlement.Get(),Id.Get()):Profile.Relationship);
@@ -13046,20 +13054,32 @@ bool AMoonfallHeroPawn::CanOpenCourtship() const {
  const FTCHARToUTF8 Id(*R->ResidentId.ToString());
  return MoonfallNpcDialogueContext::CourtshipCandidate(Id.Get());
 }
-int32 AMoonfallHeroPawn::GetFocusedCourtshipStage() const {
+int32 AMoonfallHeroPawn::GetFocusedCourtshipSlot() const {
  const auto* R=FocusedResident.Get();
- return IsValid(R)&&R->ResidentId==CourtshipResident?CourtshipStage:0;
+ if(!IsValid(R)||R->bAmbientVisitor||R->SettlementId!=FName(TEXT("Crossroads")))return -1;
+ const FTCHARToUTF8 Id(*R->ResidentId.ToString());
+ return MoonfallNpcDialogueContext::CourtshipSlot(Id.Get());
+}
+int32 AMoonfallHeroPawn::GetFocusedCourtshipStage() const {
+ return MoonfallNpcDialogueContext::PartnerStage(CourtshipPackedStages,GetFocusedCourtshipSlot());
 }
 FString AMoonfallHeroPawn::GetCourtshipStatus() const {
- if(CourtshipResident.IsNone())return TEXT("Single");
- return FString::Printf(TEXT("%s | %s"),UTF8_TO_TCHAR(MoonfallNpcDialogueContext::CourtshipLabel(CourtshipStage)),*CourtshipResident.ToString());
+ using namespace MoonfallNpcDialogueContext;
+ const int Slot=GetFocusedCourtshipSlot();
+ const bool bAgreed=Slot>=0&&(CourtshipAgreementMask&(1<<Slot));
+ return FString::Printf(TEXT("%s | %d relationships | %s"),UTF8_TO_TCHAR(CourtshipLabel(GetFocusedCourtshipStage())),PartnerCount(CourtshipPackedStages),bAgreed?TEXT("Open agreed"):TEXT("No open agreement"));
 }
 FString AMoonfallHeroPawn::GetCourtshipRowLabel(int32 Row) const {
  if(!bResidentCourtshipMenu)return CanOpenCourtship()&&Row==GetResidentBaseRowCount()?TEXT("Relationships"):FString();
- if(PendingCourtshipAction!=INDEX_NONE)return Row==0?(PendingCourtshipAction==1?TEXT("Confirm separation"):TEXT("Confirm proposal")):TEXT("Cancel");
+ if(PendingCourtshipAction!=INDEX_NONE){
+  const int Slot=GetFocusedCourtshipSlot();
+  const bool bAgreed=Slot>=0&&(CourtshipAgreementMask&(1<<Slot));
+  return Row==0?(PendingCourtshipAction==1?TEXT("Confirm separation"):PendingCourtshipAction==2?(bAgreed?TEXT("Confirm withdrawal"):TEXT("Agree to other consenting partners")):TEXT("Confirm proposal")):TEXT("Cancel");
+ }
  if(Row==0)return UTF8_TO_TCHAR(MoonfallNpcDialogueContext::CourtshipActionLabel(GetFocusedCourtshipStage()));
  if(Row==1)return TEXT("End relationship");
- if(Row==2)return TEXT("Back");
+ if(Row==2){const int Slot=GetFocusedCourtshipSlot();return Slot>=0&&(CourtshipAgreementMask&(1<<Slot))?TEXT("Discuss withdrawing open agreement"):TEXT("Discuss polyamory");}
+ if(Row==3)return TEXT("Back");
  return FString();
 }
 bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
@@ -13068,35 +13088,54 @@ bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
     ||!GetWorld()||GetWorld()->IsPaused()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bRespawnInProgress||IsRecentlyInCombatForAmbientAI())return false;
  auto Feedback=[&](const TCHAR* Message,bool Ok){ResidentFeedbackMessage=Message;ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;return Ok;};
+ using namespace MoonfallNpcDialogueContext;
+ const int32 Slot=GetFocusedCourtshipSlot();
+ if(Slot<0||!ValidPolyLedger(CourtshipPackedStages,CourtshipAgreementMask))return false;
  const int32 Stage=GetFocusedCourtshipStage();
  if(PendingCourtshipAction!=INDEX_NONE){
   if(Choice==1){PendingCourtshipAction=INDEX_NONE;ResidentContextSelection=0;return true;}
   if(Choice!=0)return false;
   Choice=PendingCourtshipAction;PendingCourtshipAction=INDEX_NONE;ResidentContextSelection=0;
  }else{
-  if(Choice==2){bResidentCourtshipMenu=false;ResidentContextSelection=0;return true;}
+  if(Choice==3){bResidentCourtshipMenu=false;ResidentContextSelection=0;return true;}
   if(Choice==1&&Stage==0)return Feedback(TEXT("We are not in a relationship."),false);
-  if(Choice==1||(Choice==0&&Stage==3)){PendingCourtshipAction=Choice;ResidentContextSelection=1;return true;}
+  if(Choice==1||Choice==2||(Choice==0&&Stage==3)){PendingCourtshipAction=Choice;ResidentContextSelection=1;return true;}
  }
- if(Choice!=0&&Choice!=1)return false;
- if(!CourtshipResident.IsNone()&&CourtshipResident!=R->ResidentId)return Feedback(TEXT("You already have a partner or romantic interest."),false);
+ if(Choice<0||Choice>2)return false;
  const double Now=GetWorld()->GetTimeSeconds();
  if(!FMath::IsFinite(Now)||Now<0.0)return false;
- if(Choice==0&&LastCourtshipAdvanceAt>=0.0&&Now-LastCourtshipAdvanceAt<10.0)return Feedback(TEXT("Let us take our time."),false);
- const FName OldId=CourtshipResident;const int32 OldStage=CourtshipStage;
- if(Choice==1){if(Stage==0)return false;CourtshipResident=NAME_None;CourtshipStage=0;}
- else {
+ if(Choice==0&&LastCourtshipAdvanceAt[Slot]>=0.0&&Now-LastCourtshipAdvanceAt[Slot]<10.0)return Feedback(TEXT("Let us take our time."),false);
+ const int32 OldPacked=CourtshipPackedStages,OldAgreement=CourtshipAgreementMask;
+ int32 Next=Stage;
+ const bool bWasAgreed=(OldAgreement&(1<<Slot))!=0;
+ if(Choice==1){
+  if(Stage==0)return false;
+  CourtshipPackedStages=SetPartnerStage(OldPacked,Slot,0);
+  CourtshipAgreementMask=OldAgreement&~(1<<Slot);
+ }else if(Choice==2){
+  if(bWasAgreed){
+   if(!CanWithdrawAgreement(OldPacked,OldAgreement,Slot))return Feedback(TEXT("We cannot promise exclusivity while other relationships continue. We can end our relationship if our needs differ."),false);
+   CourtshipAgreementMask=OldAgreement&~(1<<Slot);
+  }else{
+   if(!PolyWilling(Slot)||R->GetBondWithHero(this)<30||R->GetSocialDisposition(this)==TEXT("Hostile"))return Feedback(TEXT("I am not ready to agree to an open relationship."),false);
+   CourtshipAgreementMask=OldAgreement|(1<<Slot);
+  }
+ }else{
+  if(Stage==0&&!CanStartPartner(OldPacked,OldAgreement,Slot))return Feedback(TEXT("Everyone involved must agree to an open relationship first."),false);
   if(Stage==4)return Feedback(TEXT("I am glad to share this time with you."),true);
-  const int32 Next=MoonfallNpcDialogueContext::AdvanceCourtship(Stage,R->GetBondWithHero(this),true,R->GetSocialDisposition(this)!=TEXT("Hostile"));
+  Next=AdvanceCourtship(Stage,R->GetBondWithHero(this),true,R->GetSocialDisposition(this)!=TEXT("Hostile"));
   if(Next==Stage)return Feedback(TEXT("I am not ready. Let us get to know each other better."),false);
-  CourtshipResident=R->ResidentId;CourtshipStage=Next;
+  CourtshipPackedStages=SetPartnerStage(OldPacked,Slot,Next);
  }
- if(!SaveWorldProgress()){CourtshipResident=OldId;CourtshipStage=OldStage;return Feedback(TEXT("Relationship change could not be saved."),false);}
- LastCourtshipAdvanceAt=Choice==1?-1.0:Now;
- return Feedback(Choice==1?TEXT("We have agreed to part ways."):CourtshipStage==1?TEXT("I would like to get to know you better."):CourtshipStage==2?TEXT("I enjoyed sharing that moment."):CourtshipStage==3?TEXT("Yes, let us be partners."):TEXT("Yes, I would love to marry you."),true);
+ if(!ValidPolyLedger(CourtshipPackedStages,CourtshipAgreementMask)||!SaveWorldProgress()){
+  CourtshipPackedStages=OldPacked;CourtshipAgreementMask=OldAgreement;return Feedback(TEXT("Relationship change could not be saved."),false);
+ }
+ if(Choice==1)LastCourtshipAdvanceAt[Slot]=-1.0;
+ else if(Choice==0)LastCourtshipAdvanceAt[Slot]=Now;
+ return Feedback(Choice==2?(bWasAgreed?TEXT("I have withdrawn my open relationship agreement."):TEXT("I agree that we may have other consenting partners.")):Choice==1?TEXT("We have agreed to part ways."):Next==1?TEXT("I would like to get to know you better."):Next==2?TEXT("I enjoyed sharing that moment."):Next==3?TEXT("Yes, let us be partners."):TEXT("Yes, I would love to marry you."),true);
 }
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
- if(bResidentCourtshipMenu)return PendingCourtshipAction!=INDEX_NONE?2:3;
+ if(bResidentCourtshipMenu)return PendingCourtshipAction!=INDEX_NONE?2:4;
  return GetResidentBaseRowCount()+(CanOpenCourtship()?1:0);
 }
 int32 AMoonfallHeroPawn::GetResidentBaseRowCount() const {
