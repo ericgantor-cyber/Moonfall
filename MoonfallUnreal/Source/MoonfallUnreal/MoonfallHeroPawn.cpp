@@ -2376,6 +2376,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   }
  }
+ TickLiveCourtshipMoment();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
  if(PendingVaultCode!=0&&!IsVaultConfirmationCurrent())ClearMerchantConfirmation();
  if(PendingBagUpgradeCapacity!=0&&!IsBagUpgradeConfirmationCurrent())ClearMerchantConfirmation();
  // Combat or changed equipment invalidates a pending trade even if the menu stays open.
@@ -7295,6 +7297,7 @@ void AMoonfallHeroPawn::UpdateRecoverySnapshot(double Now) {
  if (Files.FileExists(*Temp)) Files.Delete(*Temp,false,true,true);
 }
 void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+ CancelLiveCourtshipMoment();
  ClearResidentVoiceRecall();
  ++CombatLifecycleEpoch;
  ClearActiveSpellFX();
@@ -11051,6 +11054,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
      ResidentVoiceSavedTopics.Add(Pair.Key,Pair.Value);
   }
  }
+ CancelLiveCourtshipMoment();
  CourtshipPackedStages=LoadedCourtshipPacked;CourtshipAgreementMask=LoadedCourtshipAgreement;
  CourtshipSharedMoments=Save->CourtshipSharedMoments;
  for(double& Time:LastCourtshipAdvanceAt)Time=-1.0;
@@ -12368,6 +12372,7 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
  RememberResidentVoiceTopic(Resident,Kind);
 }
 void AMoonfallHeroPawn::CloseResidentContext() {
+ CancelLiveCourtshipMoment();
  StopResidentVoice();
  // Never depend on actor lifetime for menu cleanup: streaming or destruction
  // can invalidate the NPC pointer without closing the active input modal.
@@ -13083,6 +13088,7 @@ FString AMoonfallHeroPawn::GetCourtshipRowLabel(int32 Row) const {
   return FString::Printf(TEXT("%s | %s | %s | %d/3"),UTF8_TO_TCHAR(CourtshipId(Row)),UTF8_TO_TCHAR(CourtshipLabel(PartnerStage(CourtshipPackedStages,Row))),(CourtshipAgreementMask&(1<<Row))?TEXT("Open agreed"):TEXT("No agreement"),MomentCount(SharedMoments(CourtshipSharedMoments,Row)));
  }
  if(CourtshipPage==2){
+  if(LiveCourtshipMoment!=INDEX_NONE)return Row==0?TEXT("Cancel shared activity"):FString();
   if(Row==3)return TEXT("Back");
   if(Row<0||Row>=3)return FString();
   const bool bDone=(SharedMoments(CourtshipSharedMoments,GetFocusedCourtshipSlot())&(1<<Row))!=0;
@@ -13101,7 +13107,55 @@ FString AMoonfallHeroPawn::GetCourtshipRowLabel(int32 Row) const {
  if(Row==5)return TEXT("Shared moments");
  return FString();
 }
+void AMoonfallHeroPawn::CancelLiveCourtshipMoment(){
+ using namespace MoonfallNpcDialogueContext;
+ if(LiveCourtshipMoment==INDEX_NONE)return;
+ const FName Cue(UTF8_TO_TCHAR(MomentCue(LiveCourtshipMoment)));
+ auto* R=LiveCourtshipResident.Get();
+ LiveCourtshipMoment=INDEX_NONE;LiveCourtshipStartedAt=-1.0;NextLiveCourtshipCheckAt=-1.0;LiveCourtshipResident.Reset();
+ ResidentContextSelection=0;
+ if(IsValid(R)&&!R->IsActorBeingDestroyed()&&!IsActorBeingDestroyed())R->OnRelationshipMomentEnded(this,Cue,false);
+}
+void AMoonfallHeroPawn::TickLiveCourtshipMoment(){
+ using namespace MoonfallNpcDialogueContext;
+ if(LiveCourtshipMoment==INDEX_NONE)return;
+ auto* R=LiveCourtshipResident.Get();
+ const double Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.0;
+ const int32 Slot=GetFocusedCourtshipSlot(),Moment=LiveCourtshipMoment;
+ const bool bSafe=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&bResidentCourtshipMenu&&CourtshipPage==2
+    &&IsValid(R)&&R==FocusedResident.Get()&&!R->IsActorBeingDestroyed()&&CanOpenCourtship()
+    &&FMath::IsFinite(Health)&&Health>0.f&&!bRespawnInProgress&&!bWorldProgressLoadInProgress
+    &&!bWorldProgressSaveInProgress&&!IsRecentlyInCombatForAmbientAI()
+    &&CanShareMoment(CourtshipPackedStages,CourtshipSharedMoments,Slot,Moment,R->GetBondWithHero(this),R->GetSocialDisposition(this)!=TEXT("Hostile"));
+ const auto State=LiveMomentState(Moment,LiveCourtshipStartedAt,Now,bSafe);
+ if(State==ELiveMoment::Cancel){CancelLiveCourtshipMoment();return;}
+ if(State==ELiveMoment::Wait&&Now<NextLiveCourtshipCheckAt)return;
+ NextLiveCourtshipCheckAt=Now+0.25;
+ if(!R->CanHeroInteract(this)){CancelLiveCourtshipMoment();return;}
+ if(State==ELiveMoment::Wait){
+  const FVector Direction=GetActorLocation()-R->GetActorLocation();
+  if(!Direction.ContainsNaN()&&Direction.SizeSquared2D()>1.0){
+   FRotator Facing=R->GetActorRotation();
+   if(!Facing.ContainsNaN()){Facing.Yaw=FMath::FixedTurn(Facing.Yaw,Direction.Rotation().Yaw,30.0);R->SetActorRotation(Facing);}
+  }
+  return;
+ }
+ // Revalidate and clear transient ownership before committing. No partial
+ // activity is saved, and a failed save does not award a memory.
+ const FName Cue(UTF8_TO_TCHAR(MomentCue(Moment)));
+ LiveCourtshipMoment=INDEX_NONE;LiveCourtshipStartedAt=-1.0;NextLiveCourtshipCheckAt=-1.0;LiveCourtshipResident.Reset();
+ ResidentContextSelection=0;
+ const int32 Old=CourtshipSharedMoments;
+ CourtshipSharedMoments=RecordMoment(Old,Slot,Moment);
+ const bool bSaved=SaveWorldProgress();
+ if(!bSaved)CourtshipSharedMoments=Old;
+ else LastCourtshipAdvanceAt[Slot]=Now;
+ ResidentFeedbackMessage=bSaved?FString(UTF8_TO_TCHAR(MomentReply(Slot,Moment))):FString(TEXT("Shared moment could not be saved."));
+ ResidentFeedbackUntil=Now+8.0;
+ if(IsValid(R)&&!R->IsActorBeingDestroyed()&&IsValid(this)&&!IsActorBeingDestroyed())R->OnRelationshipMomentEnded(this,Cue,bSaved);
+}
 bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
+ if(LiveCourtshipMoment!=INDEX_NONE){if(Choice==0){CancelLiveCourtshipMoment();return true;}return false;}
  auto* R=FocusedResident.Get();
  if(!CanOpenCourtship()||!IsValid(R)||!R->CanHeroInteract(this)||!HasAuthority()||!IsPlayerControlled()
     ||!GetWorld()||GetWorld()->IsPaused()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
@@ -13123,11 +13177,13 @@ bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
    return Feedback((SharedMoments(CourtshipSharedMoments,Slot)&(1<<Choice))?TEXT("I remember that moment fondly."):TEXT("I am not ready to share that moment."),false);
   const double Now=GetWorld()->GetTimeSeconds();
   if(!FMath::IsFinite(Now)||Now<0.0||(LastCourtshipAdvanceAt[Slot]>=0.0&&Now-LastCourtshipAdvanceAt[Slot]<10.0))return Feedback(TEXT("Let us take our time."),false);
-  const int32 Old=CourtshipSharedMoments;
-  CourtshipSharedMoments=RecordMoment(Old,Slot,Choice);
-  if(!SaveWorldProgress()){CourtshipSharedMoments=Old;return Feedback(TEXT("Shared moment could not be saved."),false);}
-  LastCourtshipAdvanceAt[Slot]=Now;
-  return Feedback(UTF8_TO_TCHAR(MomentReply(Slot,Choice)),true);
+  if(LiveMomentState(Choice,Now,Now,true)!=ELiveMoment::Wait)return false;
+  LiveCourtshipMoment=Choice;LiveCourtshipStartedAt=Now;NextLiveCourtshipCheckAt=Now;
+  LiveCourtshipResident=R;ResidentContextSelection=0;
+  Feedback(TEXT("Sharing a moment together. You may cancel at any time."),true);
+  ResidentFeedbackUntil=Now+MomentDuration(Choice);
+  R->OnRelationshipMomentStarted(this,FName(UTF8_TO_TCHAR(MomentCue(Choice))));
+  return true;
  }
  if(PendingCourtshipAction!=INDEX_NONE){
   if(Choice==1){PendingCourtshipAction=INDEX_NONE;ResidentContextSelection=0;return true;}
@@ -13174,7 +13230,7 @@ bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
  return Feedback(Choice==2?(bWasAgreed?TEXT("I have withdrawn my open relationship agreement."):TEXT("I agree that we may have other consenting partners.")):Choice==1?TEXT("We have agreed to part ways."):Next==1?TEXT("I would like to get to know you better."):Next==2?TEXT("I enjoyed sharing that moment."):Next==3?TEXT("Yes, let us be partners."):TEXT("Yes, I would love to marry you."),true);
 }
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
- if(bResidentCourtshipMenu)return CourtshipPage==1?5:CourtshipPage==2?4:PendingCourtshipAction!=INDEX_NONE?2:6;
+ if(bResidentCourtshipMenu)return LiveCourtshipMoment!=INDEX_NONE?1:CourtshipPage==1?5:CourtshipPage==2?4:PendingCourtshipAction!=INDEX_NONE?2:6;
  return GetResidentBaseRowCount()+(CanOpenCourtship()?1:0);
 }
 int32 AMoonfallHeroPawn::GetResidentBaseRowCount() const {
