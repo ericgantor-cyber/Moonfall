@@ -10382,6 +10382,10 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  UMoonfallPersistentSave* Save = Cast<UMoonfallPersistentSave>(
      UGameplayStatics::CreateSaveGameObject(UMoonfallPersistentSave::StaticClass()));
  if (!Save) return false;
+ MoonfallJourneySave::FWords JourneyWords{};
+ if(!MoonfallJourneySave::Encode(JourneyProgress,JourneyWords))return false;
+ Save->JourneyRewardVersion=MoonfallJourneySave::Version;
+ for(const auto Word:JourneyWords)Save->JourneyRewardWords.Add(static_cast<int64>(Word));
  if(!MoonfallLivingSimulation::ValidCelestialSave(CelestialSavedPhase)||CelestialSavedPhase<0.0||
     !FMath::IsFinite(CelestialSessionAnchor)||CelestialSessionAnchor<0.0||
     !FMath::IsFinite(GetWorld()->GetTimeSeconds())||GetWorld()->GetTimeSeconds()<CelestialSessionAnchor)return false;
@@ -10561,6 +10565,16 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ MoonfallJourney::FProgress LoadedJourney{};
+ MoonfallJourneySave::FWords JourneyWords{};
+ const int32 JourneyCount=Save->JourneyRewardWords.Num();
+ if(JourneyCount!=0&&JourneyCount!=MoonfallJourneySave::WordCount){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ for(int32 I=0;I<JourneyCount;++I)JourneyWords[I]=Save->JourneyRewardWords[I];
+ if(!MoonfallJourneySave::Decode(Save->JourneyRewardVersion,JourneyWords.data(),JourneyCount,LoadedJourney)){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(!MoonfallDivineAbilities::ValidDefeatHistory(Save->DivineDefeatHistory)
     ||(IsMasteryCheckpointPreview()&&Save->DivineDefeatHistory!=0)){
@@ -10981,6 +10995,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   return false;
  }
  bPersistentSaveWritesBlocked = false;
+ JourneyProgress=LoadedJourney;
  RespawnCheckpointLocation = ResolvedCheckpoint;
  bHasRespawnCheckpointLocation = true;
  ActiveShrineId = Save->Version >= 7 ? Save->ActiveShrineId : NAME_None;
