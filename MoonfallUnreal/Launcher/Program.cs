@@ -14,7 +14,9 @@ internal static class Program
             return;
         }
         ApplicationConfiguration.Initialize();
-        Application.Run(new LaunchWindow());
+        if (args.Length == 1 && args[0] == "--local-ai-setup")
+            Application.Run(new LocalAiSetup());
+        else Application.Run(new LaunchWindow());
     }
 }
 
@@ -120,7 +122,12 @@ internal sealed class LaunchWindow : Form
             Anchor = AnchorStyles.Bottom | AnchorStyles.Right, Visible = false,
             AccessibleName = "Cancel Moonfall update download", TabIndex = 7 };
         cancelDownload.Click += (_, _) => downloadCancellation?.Cancel();
-        Controls.AddRange([title, subtitle, play, rendererLabel, rendererChoice, status, exit, folder, retry, help, logs, updates, downloadProgress, cancelDownload]);
+        var localAi = new Button { Text = "LOCAL NPC AI", Bounds = new Rectangle(655, 447, 180, 58),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Right, FlatStyle = FlatStyle.Flat,
+            ForeColor = Color.WhiteSmoke, BackColor = Color.FromArgb(49, 35, 68), TabIndex = 9,
+            AccessibleName = "Set up local NPC AI", AccessibleDescription = "Check or download the offline dialogue model without an API key" };
+        localAi.Click += (_, _) => { using var dialog = new LocalAiSetup(); dialog.ShowDialog(this); };
+        Controls.AddRange([localAi, title, subtitle, play, rendererLabel, rendererChoice, status, exit, folder, retry, help, logs, updates, downloadProgress, cancelDownload]);
         rendererChoice.SelectedIndexChanged += (_, _) => UpdateStatus();
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { UpdateStatus(); e.Handled = true; } };
