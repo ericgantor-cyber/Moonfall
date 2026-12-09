@@ -11629,9 +11629,10 @@ void AMoonfallHeroPawn::StopResidentVoice(){
  bResidentVoiceUnavailable=false;
 }
 FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
- if(bResidentVoiceUnavailable)return TEXT("MIC UNAVAILABLE");
+ if(!CanUseResidentVoice())return FString();
+ if(bResidentVoiceUnavailable)return TEXT("MIC UNAVAILABLE | retry");
  if(ResidentVoice)return ResidentVoice->IsSpeaking()?TEXT("MIC PAUSED | SPEAKING"):TEXT("MIC ON | LISTENING");
- return CanUseResidentVoice()?TEXT("F12: start voice"):FString();
+ return TEXT("F12: start voice");
 }
 void AMoonfallHeroPawn::TickResidentVoice(){
  if(!ResidentVoice)return;
@@ -13046,6 +13047,7 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
  return true;
 }
 bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
+ StopResidentVoice();
  AMoonfallWorldNPC* Resident = FocusedResident.Get();
  if (!bResidentContextOpen || !IsValid(Resident) || !Resident->CanHeroInteract(this)) {
   CloseResidentContext();
