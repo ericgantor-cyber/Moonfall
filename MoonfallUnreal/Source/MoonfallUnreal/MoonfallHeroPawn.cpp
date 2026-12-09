@@ -11874,7 +11874,11 @@ void AMoonfallHeroPawn::TickResidentVoice(){
    StopResidentVoice();bResidentVoiceUnavailable=true;return;
   }
   FString Generated;
-  if(!ResidentVoiceAI->Poll(Generated))return;
+  if(!ResidentVoiceAI->Poll(Generated)){
+   if(ResidentVoiceAI->IsSynthesizing()&&!ResidentVoiceAI->GetPendingCaption().IsEmpty())
+    ResidentVoiceCaption=ResidentVoiceAI->GetPendingCaption();
+   return;
+  }
   if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this)){
    StopResidentVoice();return;
   }
@@ -11977,7 +11981,7 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase,TArray<uint8>
   const int GodId=IsValid(DivineCouncil)?DivineCouncil->GetVoiceGod(Resident,this):0;
   const unsigned VoiceIdentity=GodId>0?static_cast<unsigned>(GodId):
       GetTypeHash(Resident->ResidentId.IsNone()?Resident->DisplayName.ToString():Resident->ResidentId.ToString());
-  const bool bStarted=(!bSceneRequest||!SceneJpeg.IsEmpty())&&LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg,VoiceIdentity,static_cast<int>(Mood),!ResidentVoice->IsTyped());
+  const bool bStarted=(!bSceneRequest||!SceneJpeg.IsEmpty())&&LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg,VoiceIdentity,static_cast<int>(Mood),!ResidentVoice->IsTyped(),IsValid(DivineCouncil));
   if(!bSceneRequest||!SceneJpeg.IsEmpty())ResidentGeminiStatus=LocalAI->GetStatus();
   if(bStarted){
    ResidentAIPendingQuestion=Phrase;
