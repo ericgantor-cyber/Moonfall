@@ -3,6 +3,16 @@
 
 namespace MoonfallSocialContact
 {
+ // Ordinary rotation and priority cadence are independent. An urgent
+ // messenger never consumes the ordinary resident's reserved turn.
+ constexpr int SpeakerIndex(int Cursor,int Count){
+  return Count>0?(Cursor>=0?Cursor%Count:0):0;
+ }
+ constexpr int NextSpeaker(int Selected,int Count){
+  return Count>0?(SpeakerIndex(Selected,Count)+1)%Count:0;
+ }
+ constexpr bool PriorityPulse(unsigned Phase){return Phase%4u==0u;}
+ constexpr unsigned NextPulse(unsigned Phase){return (Phase%4u+1u)%4u;}
  constexpr double ObstructedRetrySeconds=120.0;
  constexpr int ObstructionSlots=4;
  // Refresh an existing pair first, then prefer an expired/empty slot.
