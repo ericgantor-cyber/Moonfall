@@ -11,7 +11,7 @@ constexpr int MinTerrain(int A,int B){return A<B?A:B;}
 constexpr int MaxTerrain(int A,int B){return A>B?A:B;}
 constexpr int TerrainHeight(int Zone,int X,int Y,bool Expanded=false){
  const int Extent=ReferenceExtent(Expanded);
- if((Zone!=0&&Zone!=1)||X< -Extent||X>Extent||Y< -Extent||Y>Extent)return 0;
+ if(!ValidZone(Zone)||X< -Extent||X>Extent||Y< -Extent||Y>Extent)return 0;
  // Flat pad boundary and central square; conservative extra clearance around roads.
  int Clearance=MinTerrain(Extent-AbsTerrain(X),Extent-AbsTerrain(Y));
  Clearance=MinTerrain(Clearance,MaxTerrain(AbsTerrain(X),AbsTerrain(Y))-650);
@@ -25,17 +25,18 @@ constexpr int TerrainHeight(int Zone,int X,int Y,bool Expanded=false){
    AbsTerrain(X*DY-Y*DX)/(AbsTerrain(DX)+AbsTerrain(DY));
   Clearance=MinTerrain(Clearance,Distance-RoadHalfWidthCm-150);
  }
- const int Cap=Expanded?(Zone==0?320:380):(Zone==0?100:140);
+ constexpr int Caps[ZoneCount]={320,380,180,280,240,520,210,360,440};
+ const int Cap=Expanded?Caps[Zone]:(Zone==0?100:140);
  return MaxTerrain(0,MinTerrain(Cap,Clearance/4));
 }
 constexpr bool ValidTerrain(bool Expanded=false){
  const int Extent=ReferenceExtent(Expanded),Step=Expanded?ExpandedTerrainStep:TerrainStep;
- for(int Z=0;Z<2;++Z){
+ for(int Z=0;Z<ZoneCount;++Z){
   bool Elevated=false;
   for(int Y=-Extent;Y<=Extent;Y+=Step)for(int X=-Extent;X<=Extent;X+=Step){
    const int H=TerrainHeight(Z,X,Y,Expanded);
    Elevated=Elevated||H>0;
-   if(H<0||H>(Expanded?380:140))return false;
+   if(H<0||H>(Expanded?520:140))return false;
    if((AbsTerrain(X)==Extent||AbsTerrain(Y)==Extent||MaxTerrain(AbsTerrain(X),AbsTerrain(Y))<=650)&&H!=0)return false;
    if(X<Extent&&AbsTerrain(H-TerrainHeight(Z,X+Step,Y,Expanded))>Step/4)return false;
    if(X<Extent&&Y<Extent&&AbsTerrain(H-TerrainHeight(Z,X+Step,Y+Step,Expanded))>Step/2)return false;
