@@ -33,7 +33,7 @@ bool FMoonfallLocalDialogueAI::Start(const FString& CharacterContext,const FStri
  Add(TEXT("user"),Question);
  Root->SetArrayField(TEXT("messages"),Messages);
  FString Payload;
- if(!FJsonSerializer::Serialize(Root.ToSharedRef(),TJsonWriterFactory<>::Create(&Payload)))return false;
+ if(!FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Payload)))return false;
  Request=FHttpModule::Get().CreateRequest();
  Request->SetURL(TEXT("http://127.0.0.1:11434/api/chat"));
  Request->SetVerb(TEXT("POST"));
