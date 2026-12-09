@@ -1,4 +1,5 @@
 #include "MoonfallVoiceDialoguePolicy.h"
+#include "../MoonfallUnreal/Plugins/MoonfallGemini/Source/MoonfallGemini/Public/MoonfallGeminiStatus.h"
 #include "../MoonfallUnreal/Plugins/MoonfallGemini/Source/MoonfallGemini/Public/MoonfallGeminiIntelligence.h"
 #include "../MoonfallUnreal/Plugins/MoonfallGemini/Source/MoonfallGemini/Public/MoonfallGeminiMedia.h"
 #include <cassert>
@@ -171,6 +172,15 @@ int main(){
  assert(AIRequestExpired(35,10));
  assert(AIRequestExpired(9,10));
  assert(AIRequestExpired(std::numeric_limits<double>::quiet_NaN(),10));
+ using S=EMoonfallGeminiStatus;
+ assert(MoonfallGeminiPolicy::LocalHttpStatus(404)==S::ModelMissing);
+ assert(MoonfallGeminiPolicy::LocalHttpStatus(429)==S::Busy);
+ assert(MoonfallGeminiPolicy::LocalHttpStatus(503)==S::Busy);
+ assert(MoonfallGeminiPolicy::LocalHttpStatus(408)==S::Timeout);
+ assert(MoonfallGeminiPolicy::LocalHttpStatus(504)==S::Timeout);
+ assert(MoonfallGeminiPolicy::LocalHttpStatus(500)==S::Unavailable);
+ assert(MoonfallGeminiPolicy::Cooldown(S::RuntimeOffline)==10.0);
+ assert(MoonfallGeminiPolicy::Cooldown(S::ModelMissing)==10.0);
  assert(!PlaybackExpired(69.9,10));
  assert(PlaybackExpired(70,10));
  assert(PlaybackExpired(9,10));
