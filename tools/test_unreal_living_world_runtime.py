@@ -3345,6 +3345,9 @@ int main(){
         self.assertIn("case ETopic::Forget:{",tick)
         self.assertIn("case ETopic::SaveRecall:{",tick)
         self.assertIn("UpdateSavedResidentVoiceTopic(Resident,Memory.Last)",tick)
+        save_recall=tick.split("case ETopic::SaveRecall:",1)[1].split("case ETopic::Forget:",1)[0]
+        self.assertLess(save_recall.index("bResidentLastReplyGenerated||ResidentLastDivineQuestion.Kind!=EDivineQuestion::None"),save_recall.index("UpdateSavedResidentVoiceTopic(Resident,Memory.Last)"))
+
         self.assertIn("UpdateSavedResidentVoiceTopic(Resident,ETopic::Unknown)",tick)
         save_topic=pawn.split("bool AMoonfallHeroPawn::UpdateSavedResidentVoiceTopic(",1)[1].split("MoonfallVoiceDialogue::FRecall AMoonfallHeroPawn::FindResidentVoiceRecall",1)[0]
         self.assertIn("if(!CanPersistResidentVoice(Resident))return false;",save_topic)
