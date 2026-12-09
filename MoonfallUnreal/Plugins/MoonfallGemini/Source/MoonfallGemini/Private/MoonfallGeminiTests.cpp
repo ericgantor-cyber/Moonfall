@@ -37,6 +37,22 @@ bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  TestTrue(TEXT("Local scene payload"),FMoonfallGeminiClient::BuildLocalPayload(TEXT("NPC"),TEXT("Look around"),History,Payload,Jpeg));
  TestTrue(TEXT("Local image attached"),Payload.Contains(TEXT("images"))&&Payload.Contains(FBase64::Encode(Jpeg)));
  TestFalse(TEXT("No cloud envelope"),Payload.Contains(TEXT("inlineData")));
+ Root.Reset();
+ TestTrue(TEXT("Vision JSON valid"),FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Payload),Root)&&Root.IsValid());
+ if(Root.IsValid()){
+  const auto& Messages=Root->GetArrayField(TEXT("messages"));
+  TestEqual(TEXT("Vision reserves context with three pairs"),Messages.Num(),8);
+  if(Messages.Num()==8)TestEqual(TEXT("Vision retains latest turns"),Messages[1]->AsObject()->GetStringField(TEXT("content")),FString(TEXT("Question 7")));
+ }
+ TArray<FMoonfallGeminiTurn> Large;
+ for(int32 I=0;I<6;++I)Large.Add({FString::ChrN(512,'a'),FString::ChrN(512,'b')});
+ TestTrue(TEXT("Long history fits by dropping older pairs"),FMoonfallGeminiClient::BuildLocalPayload(FString::ChrN(1000,'s'),TEXT("Question"),Large,Payload));
+ Root.Reset();
+ if(FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Payload),Root)&&Root.IsValid())
+  TestEqual(TEXT("Three complete long pairs"),Root->GetArrayField(TEXT("messages")).Num(),8);
+ else AddError(TEXT("Long history JSON failed"));
+ TestTrue(TEXT("Fresh facts preserved despite history budget"),Payload.Contains(FString::ChrN(1000,'s')));
+
  const TArray<uint8> BadJpeg={0,1,2,3};
  TestFalse(TEXT("Reject malformed local image"),FMoonfallGeminiClient::BuildLocalPayload(TEXT("NPC"),TEXT("Look"),History,Payload,BadJpeg));
  TestTrue(TEXT("Invalid payload cleared"),Payload.IsEmpty());
