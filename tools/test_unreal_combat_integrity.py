@@ -104,7 +104,7 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("FeedbackEpoch!=SpellFXEpoch",feedback)
         self.assertIn("const bool bRelicContact=bDivineSignatureActive&&bCommittedRelicSurge;",self.enemy)
         self.assertIn("HeroPosition,bRelicContact,RelicProfile,GuardFeedback);",self.enemy)
-        self.assertIn("Viewer->TryPlayEnemyContactFeedback(bUseGuard?GuardFeedback:Outcome,ImpactPoint,bRelicContact,RelicProfile,bUseGuard?Outcome:NAME_None);",self.enemy)
+        self.assertIn("Viewer->TryPlayEnemyContactFeedback(Outcome,ImpactPoint,bRelicContact,RelicProfile,GuardFeedback);",self.enemy)
         self.assertIn("bImportant?EnemyImpactLifetime:EnemyAmbientImpactLifetime",feedback)
         self.assertNotIn("SpawnSystemAtLocation(",feedback)
         self.assertIn("if(bPublishingEnemyContactFeedback||",feedback)
@@ -145,6 +145,12 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)!=Viewer.Get()",publish)
         projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
         self.assertEqual(projectile.count("Viewer->TryPlayEnemyContactFeedback("),4)
+        self.assertIn("ApplyMoonfallDamageFromMeasured(Damage,DamageSource,ActualDamage,false,0,&GuardFeedback)",projectile)
+        self.assertIn("ImpactPoint,false,0,GuardFeedback);",projectile)
+        self.assertIn("ApplyMoonfallDamageFromMeasured(Move.Damage, Position, ActualDamage,false,0,&GuardFeedback)",self.enemy)
+        self.assertIn("Target,false,0,GuardFeedback);",self.enemy)
+        self.assertIn('const FName FallbackOutcome=bUseGuard?Outcome:NAME_None;',feedback)
+        self.assertLess(feedback.index("if(bUseGuard)Outcome=GuardFeedback;"),feedback.index("EnemyImpactSounds.Find(Outcome)"))
         self.assertIn("FName(TEXT(\"Cover\")),Hit.ImpactPoint",projectile)
         self.assertIn("FName(TEXT(\"Miss\")),EndPoint",projectile)
 
@@ -217,7 +223,7 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("if(GuardFeedbackResult)*GuardFeedbackResult=FName(",damage)
         self.assertIn("else TryPlayEnemyContactFeedback(",damage)
         self.assertIn("ActualDamage,&GuardFeedback)",self.enemy)
-        self.assertIn("const bool bUseGuard=",self.enemy)
+        self.assertIn("const bool bUseGuard=",self.hero)
         self.assertIn('FallbackOutcome==FName(TEXT("Hit"))',self.hero)
 
         self.assertLess(damage.index("Health = FMath::Max(0.f, Health - DamageAfterGuard);"),
