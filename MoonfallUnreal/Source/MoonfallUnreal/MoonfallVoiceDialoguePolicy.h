@@ -9,6 +9,15 @@ namespace MoonfallVoiceDialogue
   return X>=ButtonLeft&&X<=ButtonLeft+ButtonWidth&&Y>=ButtonTop&&Y<=ButtonTop+ButtonHeight;
  }
  enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell, Identity, Place, Mood, Thanks, Repeat, FollowUp, Recall, Forget, Help, SaveRecall };
+ constexpr unsigned AIHistoryTurns=3;
+ constexpr unsigned AITextLimit=512;
+ constexpr bool ValidAITextSize(unsigned Length){return Length>0&&Length<=AITextLimit;}
+ constexpr unsigned AIHistoryDrop(unsigned Existing){return Existing>=AIHistoryTurns?Existing-AIHistoryTurns+1:0;}
+ // Exact native commands and authoritative topics never go to the model.
+ constexpr bool UseAI(ETopic Requested,ETopic Resolved,bool LastGenerated){
+  return (Requested==ETopic::Unknown&&Resolved==ETopic::Unknown)
+      ||(Requested==ETopic::FollowUp&&LastGenerated);
+ }
  constexpr double AIRequestSeconds=25.0;
  inline bool AIRequestExpired(double Now,double Started){
   return !std::isfinite(Now)||!std::isfinite(Started)||Started<0.0||Now<Started||Now-Started>=AIRequestSeconds;

@@ -63,6 +63,12 @@ bool FMoonfallVoiceDialogueTest::RunTest(const FString& Parameters){
  TestTrue(TEXT("Negated topic save rejected"),Topic("Do not remember this conversation")!=ETopic::SaveRecall);
  for(int Code=1;Code<=7;++Code)TestEqual(TEXT("Durable topic code round trip"),SavedTopic(LoadTopic(Code)),Code);
  TestTrue(TEXT("Invalid durable topic ignored"),LoadTopic(8)==ETopic::Unknown);
+ TestTrue(TEXT("Generated follow-up routed to model"),UseAI(ETopic::FollowUp,ETopic::News,true));
+ TestFalse(TEXT("Native topic follow-up stays native"),UseAI(ETopic::FollowUp,ETopic::News,false));
+ TestFalse(TEXT("Forget never reaches model"),UseAI(ETopic::Forget,ETopic::Forget,true));
+ TestFalse(TEXT("Quest remains authoritative"),UseAI(ETopic::Quest,ETopic::Quest,true));
+ TestEqual(TEXT("Bounded three-turn eviction"),AIHistoryDrop(3),1u);
+ TestFalse(TEXT("Oversize history text rejected"),ValidAITextSize(513));
  return true;
 }
 #endif

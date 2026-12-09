@@ -11861,9 +11861,15 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
   return SessionId.IsValid()&&SessionId.Pin()==ResidentVoice;
  }),0.1f);
 }
+void AMoonfallHeroPawn::ClearResidentAIContext(){
+ ResidentAIHistory.Reset();
+ ResidentAIPendingQuestion.Empty();
+ bResidentLastReplyGenerated=false;
+}
 void AMoonfallHeroPawn::StopResidentVoice(){
  if(ResidentVoiceAI)ResidentVoiceAI->Cancel();
  ResidentVoiceAI.Reset();
+ ClearResidentAIContext();
  if(ResidentVoice)ResidentVoice->Stop();
  ResidentVoice.Reset();
  VoiceResident.Reset();
@@ -11888,10 +11894,21 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   FString Generated;
   if(!ResidentVoiceAI->Poll(Generated))return;
   ResidentVoiceAI.Reset();
-  ResidentVoiceCaption=Generated.IsEmpty()?TEXT("I am not sure how to answer. Ask me about my work, news, or quests."):Generated;
+  const bool bGenerated=!Generated.IsEmpty();
+  ResidentVoiceCaption=bGenerated?Generated:TEXT("I am not sure how to answer. Ask me about my work, news, or quests.");
   if(!ResidentVoice->Speak(ResidentVoiceCaption)){
-   StopResidentVoice();bResidentVoiceUnavailable=true;
+   StopResidentVoice();bResidentVoiceUnavailable=true;return;
   }
+  bResidentLastReplyGenerated=bGenerated;
+  if(bGenerated&&MoonfallVoiceDialogue::ValidAITextSize(ResidentAIPendingQuestion.Len())){
+   const int32 Drop=int32(MoonfallVoiceDialogue::AIHistoryDrop(ResidentAIHistory.Num()));
+   if(Drop>0)ResidentAIHistory.RemoveAt(0,Drop);
+   FMoonfallLocalDialogueTurn Turn;
+   Turn.Question=MoveTemp(ResidentAIPendingQuestion);
+   Turn.Reply=Generated;
+   ResidentAIHistory.Add(MoveTemp(Turn));
+  }
+  ResidentAIPendingQuestion.Empty();
   return;
  }
  FString Phrase;
@@ -11909,15 +11926,16 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  const auto Mood=Resident->GetEmotionalState(this);
  // Only unmatched conversational questions reach the explicitly enabled
  // local model. Deterministic game facts and commands remain native.
- if(Kind==ETopic::Unknown&&Requested==ETopic::Unknown&&FMoonfallLocalDialogueAI::Enabled()){
-  const FString Facts=FString::Printf(TEXT("Name: %s. Role: %s. Disposition: %s. Activity: %s. Greeting: %s."),
+ if(UseAI(Requested,Kind,bResidentLastReplyGenerated)&&FMoonfallLocalDialogueAI::Enabled()){
+  const FString Facts=FString::Printf(TEXT("Name: %s. Role: %s. Disposition: %s. Activity: %s. Mood index: %d. Greeting: %s."),
       *Resident->DisplayName.ToString(),*Resident->SocialRole.ToString(),
-      *Resident->GetSocialDisposition(this),*Resident->GetCurrentActivity(),*Resident->Greeting.ToString());
+      *Resident->GetSocialDisposition(this),*Resident->GetCurrentActivity(),static_cast<int>(Mood),*Resident->Greeting.ToString());
   auto LocalAI=MakeShared<FMoonfallLocalDialogueAI>();
-  if(LocalAI->Start(Facts,Phrase)){
+  if(LocalAI->Start(Facts,Phrase,ResidentAIHistory)){
    if(!ResidentVoice->PauseForReply()){
     LocalAI->Cancel();StopResidentVoice();bResidentVoiceUnavailable=true;return;
    }
+   ResidentAIPendingQuestion=Phrase;
    ResidentVoiceAI=MoveTemp(LocalAI);
    return;
   }
@@ -11935,6 +11953,7 @@ void AMoonfallHeroPawn::TickResidentVoice(){
    break;
   }
   case ETopic::Forget:{
+   ClearResidentAIContext();
    const bool bHadSaved=!Resident->bAmbientVisitor&&SupportsResidentContract(Resident->ResidentId)
        &&ResidentVoiceSavedTopics.Contains(Resident->ResidentId);
    const bool bForgot=!bHadSaved||UpdateSavedResidentVoiceTopic(Resident,ETopic::Unknown);
@@ -12016,6 +12035,7 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   StopResidentVoice();bResidentVoiceUnavailable=true;
   return;
  }
+ if(Kind!=ETopic::Repeat)bResidentLastReplyGenerated=false;
  ResidentVoiceConversation.Record(Kind);
  RememberResidentVoiceTopic(Resident,Kind);
 }
