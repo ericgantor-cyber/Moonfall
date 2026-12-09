@@ -12,6 +12,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/EngineTypes.h"
 #include "GameFramework/SpringArmComponent.h"
 
 AMoonfallCharacterPreviewActor::AMoonfallCharacterPreviewActor()
@@ -313,4 +314,41 @@ int32 AMoonfallCharacterPreviewActor::PreviewMarkings(AMoonfallHeroPawn* Hero,co
  }
  if(Mask)RefreshPreview();
  return Mask;
+}
+
+bool AMoonfallCharacterPreviewActor::PrepareCustomCreatorStage(AMoonfallHeroPawn* Hero){
+ if(!IsInGameThread()||!IsValid(Hero)||!Hero->HasCustomPlayerPhysique()||!Hero->IsLocallyControlled()||
+    !IsValid(CharacterMesh)||CharacterMesh==Hero->GetMesh()||!IsValid(Capture)||!IsValid(CameraArm))return false;
+ USkeletalMesh* Body=Hero->GetMesh()->GetSkeletalMeshAsset();
+ if(!IsValid(Body))return false;
+ // An authored preview rig may provide modular attachments, but may never
+ // replace the live custom mesh or import a different original hero.
+ if(IsValid(CharacterMesh->GetSkeletalMeshAsset())&&CharacterMesh->GetSkeletalMeshAsset()!=Body)return false;
+ CharacterMesh->ComponentTags.AddUnique(FName(TEXT("Moonfall.CustomPlayerPreview")));
+ if(!CharacterMesh->GetSkeletalMeshAsset())CharacterMesh->SetSkeletalMesh(Body,true);
+ if(CharacterMesh->GetSkeletalMeshAsset()!=Body)return false;
+ const TCHAR* LiveTags[]={TEXT("Moonfall.CustomCommittedShape"),TEXT("Moonfall.CustomCommittedShape"),TEXT("Moonfall.CustomCommittedColors"),TEXT("Moonfall.CustomMarkings")};
+ const TCHAR* PreviewTags[]={TEXT("Moonfall.CustomFacePreview"),TEXT("Moonfall.CustomProportionPreview"),TEXT("Moonfall.CustomColorPreview"),TEXT("Moonfall.CustomMarkingsPreview")};
+ for(int32 I=0;I<4;++I)if(Hero->GetMesh()->ComponentHasTag(FName(LiveTags[I])))CharacterMesh->ComponentTags.AddUnique(FName(PreviewTags[I]));
+ // This automatic path never adds the separate adult preview opt-in tag.
+ Capture->PrimitiveRenderMode=ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
+ Capture->ShowOnlyActorComponents(this);
+ Capture->bCaptureEveryFrame=false;Capture->bCaptureOnMovement=false;
+ CameraArm->PrimaryComponentTick.bTickEvenWhenPaused=true;
+ if(!IsValid(PreviewRenderTarget)){
+  UTextureRenderTarget2D* Target=NewObject<UTextureRenderTarget2D>(this,NAME_None,RF_Transient);
+  if(!IsValid(Target))return false;
+  Target->ClearColor=FLinearColor(.025f,.035f,.065f,1.f);
+  Target->InitAutoFormat(768,1024);
+  PreviewRenderTarget=Target;
+ }
+ // Native camera framing follows authored bounds without changing the mesh.
+ const FBoxSphereBounds Bounds=Body->GetBounds();
+ if(!Bounds.Origin.ContainsNaN()&&FMath::IsFinite(Bounds.BoxExtent.Z)&&Bounds.BoxExtent.Z>0.f){
+  CameraArm->SetRelativeLocation(FVector(0,0,Bounds.Origin.Z));
+  CameraArm->TargetArmLength=FMath::Clamp(static_cast<float>(Bounds.BoxExtent.Z)*3.5f,180.f,900.f);
+ }
+ SetPreviewRenderTarget(PreviewRenderTarget);
+ Hero->ApplyPlayerPhysiqueToPreview(CharacterMesh);
+ RefreshPreview();return true;
 }
