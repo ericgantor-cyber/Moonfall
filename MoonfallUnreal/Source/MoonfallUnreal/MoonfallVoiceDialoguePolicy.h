@@ -31,6 +31,47 @@ namespace MoonfallVoiceDialogue
    case 3:return "Vigilant";case 4:return "Wary";case 5:return "Resentful";
    case 6:return "Warm";case 7:return "Loyal";default:return "Unknown";}
  }
+ enum class EDivineQuestion { None, Identity, Family, Relative, Loss, Council };
+ struct FDivineQuestion { EDivineQuestion Kind=EDivineQuestion::None; int Relative=0; };
+ // Bounded word parsing, not name substrings. Multiple named gods are
+ // handled by the family overview rather than attributing a claim to one.
+ inline FDivineQuestion DivineQuestion(std::string_view Text){
+  if(Text.empty()||Text.size()>512)return {};
+  unsigned Names=0;bool Ask=false,Family=false,Loss=false,Council=false,Self=false;
+  char Word[32]{};unsigned Len=0;bool Long=false;
+  const auto Finish=[&](){
+   if(!Long&&Len){
+    const std::string_view W(Word,Len);
+    if(W=="z"||W=="zee"||W=="zed")Names|=1;
+    if(W=="nyra")Names|=2;
+    if(W=="morvella")Names|=4;
+    if(W=="dom")Names|=8;
+    if(W=="who"||W=="what"||W=="how"||W=="tell"||W=="know"||W=="about"||W=="relationship"||W=="feel"||W=="is"||W=="are")Ask=true;
+    if(W=="family"||W=="kin"||W=="relatives"||W=="relationship"||W=="relationships")Family=true;
+    if(W=="fallen"||W=="fell"||W=="defeated"||W=="loss"||W=="mourning"||W=="died")Loss=true;
+    if(W=="council")Council=true;
+    if(W=="yourself"||W=="identity"||W=="name")Self=true;
+   }
+   Len=0;Long=false;
+  };
+  for(char C:Text){
+   if(C>='A'&&C<='Z')C=char(C-'A'+'a');
+   if(C>='a'&&C<='z'){
+    if(Len<sizeof(Word))Word[Len++]=C;else Long=true;
+   }else Finish();
+  }
+  Finish();
+  if(!Ask)return {};
+  if(Names&&(Names&(Names-1))==0){
+   int Id=1;while((Names>>=1)!=0)++Id;
+   return {EDivineQuestion::Relative,Id};
+  }
+  if(Loss)return {EDivineQuestion::Loss,0};
+  if(Family||Names)return {EDivineQuestion::Family,0};
+  if(Council)return {EDivineQuestion::Council,0};
+  if(Self)return {EDivineQuestion::Identity,0};
+  return {};
+ }
  constexpr unsigned AIHistoryTurns=3;
  constexpr unsigned AITextLimit=512;
  constexpr bool ValidAITextSize(unsigned Length){return Length>0&&Length<=AITextLimit;}
