@@ -1768,7 +1768,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   LearnedDefense = {};
   AdaptiveSweepReadyUntil = -1.f;
   NextAdaptiveSweepAllowedAt = 0.f;
+  // Clear the committed attack clock before notifying authored interruption callbacks.
+  WindupEndsAt=-1.f;
+  BossWarningEndTime=-1.f;
   CancelDivineSignature();
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   // Target loss/switch must not replay the previous target's interruption.
   ClearDivineRecoveryPose();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
@@ -2075,6 +2079,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     }
    } else if (WindupEndsAt >= 0.f) {
     if (Now >= WindupEndsAt) {
+     if(!IsValid(Hero)||!Hero->IsCombatLifecycleCurrent(TargetCombatEpoch))return;
      WindupEndsAt = -1.f;
      const auto Move = MoonfallAquatic::Move(AquaticProfileId, AquaticCommittedMove);
      const bool bHitEnvelope=MoonfallAquatic::Hits(Move, Target-Position, LockedAttackDirection);
@@ -2379,6 +2384,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  if (WindupEndsAt > 0.f && Now >= WindupEndsAt) {
+  if(!IsValid(Hero)||!Hero->IsCombatLifecycleCurrent(TargetCombatEpoch))return;
   const int32 ResolvedOpenerPhase = BossPhase;
   UWorld* const ResolvedAttackWorld=GetWorld();
   const uint32 ResolvedCombatEpoch=TargetCombatEpoch;
