@@ -4226,7 +4226,7 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
      bHasMix?EnemyImpactAttenuation.Get():nullptr,bHasMix?EnemyImpactConcurrency.Get():nullptr);
 }
 
-void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact,int32 RelicProfile)
+void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact,int32 RelicProfile,FName FallbackOutcome)
 {
  // All enemy audio and Niagara share this local viewer, never per-attacker pools.
  if(bPublishingEnemyContactFeedback||!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
@@ -4262,6 +4262,8 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
    }
   }
  }
+ if((!Sound||!IsValid(Sound->Get()))&&bDefended&&FallbackOutcome==FName(TEXT("Hit")))
+  Sound=EnemyImpactSounds.Find(FallbackOutcome);
  if(Sound&&IsValid(Sound->Get()))
   TryPlayCombatImpactSound(Sound->Get(),Point,bImportant,Now,1.f,
       MoonfallImpactFeedback::RelicFallbackPitch(bRelicContact,bHit,bDefended,bHasRelicVariant));
@@ -4280,6 +4282,8 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
    if(const auto* Variant=EnemyImpactEffects.Find(IndividualKey);Variant&&IsValid(Variant->Get()))Effect=Variant;
   }
  }
+ if((!Effect||!IsValid(Effect->Get()))&&bDefended&&FallbackOutcome==FName(TEXT("Hit")))
+  Effect=EnemyImpactEffects.Find(FallbackOutcome);
  if(Effect&&IsValid(Effect->Get()))
   TryPlayBoundedSpellFX(Effect->Get(),Point,MoonfallImpactFeedback::RelicContactScale(bRelicContact,
       Outcome==FName(TEXT("Hit")),Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Guard"))||Outcome==FName(TEXT("GuardBreak"))),!bImportant,
