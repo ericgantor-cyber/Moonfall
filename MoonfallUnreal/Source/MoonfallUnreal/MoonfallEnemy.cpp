@@ -1121,9 +1121,10 @@ void AMoonfallEnemy::ClearDivineRecoveryPose()
  LastDivineVisualMove=NAME_None;
  LastDivineVisualOutcome=EMoonfallDivineVisualOutcome::None;
  LastDivineVisualAt=-1.f;
+ bLastDivineVisualRelicSurge=false;
 }
 
-void AMoonfallEnemy::RecordDivineRecoveryPose(FName Move, EMoonfallDivineVisualOutcome Outcome)
+void AMoonfallEnemy::RecordDivineRecoveryPose(FName Move, EMoonfallDivineVisualOutcome Outcome, bool bRelicSurge)
 {
  ClearDivineRecoveryPose();
  if(Move.IsNone()||!GetWorld()||GetNetMode()==NM_DedicatedServer||
@@ -1134,6 +1135,7 @@ void AMoonfallEnemy::RecordDivineRecoveryPose(FName Move, EMoonfallDivineVisualO
  LastDivineVisualMove=Move;
  LastDivineVisualOutcome=Outcome;
  LastDivineVisualAt=Now;
+ bLastDivineVisualRelicSurge=bRelicSurge;
 }
 
 void AMoonfallEnemy::ClearCommittedSupportAction() {
@@ -1149,11 +1151,12 @@ void AMoonfallEnemy::CancelDivineSignature() {
  // Blueprint events are synchronous and may inspect this actor. Publish
  // inactive state first, then notify exactly once with the captured move.
  const FName InterruptedMove = ActiveDivineMoveId;
+ const bool bInterruptedRelic=bCommittedRelicSurge;
  bCommittedRelicSurge=false;
  bDivineSignatureActive = false;
  CommittedDivineIndex=-1;
  ActiveDivineMoveId = NAME_None;
- RecordDivineRecoveryPose(InterruptedMove,EMoonfallDivineVisualOutcome::Interrupted);
+ RecordDivineRecoveryPose(InterruptedMove,EMoonfallDivineVisualOutcome::Interrupted,bInterruptedRelic);
  OnDivineAttackInterrupted(InterruptedMove);
 }
 
@@ -2563,11 +2566,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    MoonfallDivineAbilities::CommitForGod(MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),ActorHasTag(FName(TEXT("MoonfallDomEncounter")))),DivineRotation,BossPhase,CommittedDivineIndex);
    CommittedDivineIndex=-1;
    DivineSignatureCastCount = FMath::Min(DivineSignatureCastCount + 1, 100000);
+   const bool bResolvedRelic=bCommittedRelicSurge;
    bCommittedRelicSurge=false;
    bDivineSignatureActive = false;
    ActiveDivineMoveId = NAME_None;
    ClearDivineFootprint();
-   RecordDivineRecoveryPose(ResolvedMove,bWithinDivineMarker?EMoonfallDivineVisualOutcome::ResolvedInside:EMoonfallDivineVisualOutcome::ResolvedOutside);
+   RecordDivineRecoveryPose(ResolvedMove,bWithinDivineMarker?EMoonfallDivineVisualOutcome::ResolvedInside:EMoonfallDivineVisualOutcome::ResolvedOutside,bResolvedRelic);
    OnDivineAttackResolved(ResolvedMove, ResolvedCenter, bWithinDivineMarker);
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
       ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
@@ -3787,7 +3791,9 @@ FMoonfallDivineRecoveryPose AMoonfallEnemy::GetDivineRecoveryPose(bool bReduceMo
  }
  const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
  const auto Move=MoonfallDivineAbilities::Find(TCHAR_TO_UTF8(*LastDivineVisualMove.ToString()));
- const auto Pose=MoonfallDivineCombatVisual::SampleRecovery(God,Move,Outcome,Now-LastDivineVisualAt,false);
+ const auto Pose=MoonfallDivineCombatVisual::AccentRelicRecovery(God,
+    MoonfallDivineCombatVisual::SampleRecovery(God,Move,Outcome,Now-LastDivineVisualAt,false),
+    bLastDivineVisualRelicSurge,false);
  if(Pose.Release<=0.f&&Pose.Settle<=0.f&&Pose.Recoil<=0.f)return Result;
  Result.MoveId=LastDivineVisualMove;
  Result.Outcome=LastDivineVisualOutcome;
