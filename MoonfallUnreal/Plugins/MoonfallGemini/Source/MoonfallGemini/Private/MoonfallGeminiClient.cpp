@@ -11,7 +11,6 @@
 #include "Windows/AllowWindowsPlatformTypes.h"
 #include <winhttp.h>
 #include <wincred.h>
-#include "Windows/HideWindowsPlatformTypes.h"
 #endif
 
 namespace {
@@ -36,6 +35,7 @@ namespace {
   if(Credential->CredentialBlob&&Credential->CredentialBlobSize>0
       &&Credential->CredentialBlobSize<=512&&Credential->CredentialBlobSize%sizeof(WCHAR)==0){
    Key=FString(int32(Credential->CredentialBlobSize/sizeof(WCHAR)),reinterpret_cast<const TCHAR*>(Credential->CredentialBlob));
+   while(Key.Len()>0&&Key[Key.Len()-1]==0)Key.LeftChopInline(1);
    Key=Key.TrimStartAndEnd();
   }
   CredFree(Credential);
@@ -93,6 +93,9 @@ namespace {
  FString ReadPersonalKey(){return {};}
 #endif
 }
+#if PLATFORM_WINDOWS
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
 
 bool FMoonfallGeminiClient::BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload){
  Payload.Empty();
@@ -137,8 +140,8 @@ bool FMoonfallGeminiClient::ParseReply(const FString& Json,FString& Reply){
   bool bThought=false;(*Object)->TryGetBoolField(TEXT("thought"),bThought);
   FString Text;
   if(!bThought&&(*Object)->TryGetStringField(TEXT("text"),Text)){
-   if(!Reply.IsEmpty())Reply+=TEXT(" ");
-   Reply+=Text.Left(MaxText-Reply.Len());
+   if(!Reply.IsEmpty()&&Reply.Len()<MaxText)Reply+=TEXT(" ");
+   Reply+=Text.Left(FMath::Max(0,MaxText-Reply.Len()));
    if(Reply.Len()>=MaxText)break;
   }
  }
