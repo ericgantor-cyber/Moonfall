@@ -12,6 +12,8 @@
 #include "Components/PanelWidget.h"
 #include "Components/Image.h"
 #include "Components/ScrollBox.h"
+#include "Components/ScaleBox.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Components/TextBlock.h"
@@ -69,6 +71,18 @@ void UMoonfallRaceChoiceButton::HandleChoiceClicked()
  OnRaceActivated.Broadcast(ChoiceRaceId);
 }
 
+bool UMoonfallCharacterCreationWidget::ShowFullscreenCreator(){
+ APlayerController* Controller=GetOwningPlayer();
+ if(!IsValid(Controller)||!Controller->IsLocalController()||GetParent())return false;
+ if(!IsInViewport())AddToViewport(100);
+ if(!IsInViewport())return false;
+ SetAnchorsInViewport(FAnchors(0.f,0.f,1.f,1.f));
+ SetAlignmentInViewport(FVector2D::ZeroVector);
+ SetPositionInViewport(FVector2D::ZeroVector,false);
+ SetDesiredSizeInViewport(FVector2D::ZeroVector);
+ return true;
+}
+
 void UMoonfallCharacterCreationWidget::NativeConstruct()
 {
  Super::NativeConstruct();
@@ -124,11 +138,24 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
   return;
 
  UBorder* Frame = WidgetTree->ConstructWidget<UBorder>();
- Frame->SetBrushColor(FLinearColor(0.025f, 0.035f, 0.065f, 0.97f));
- Frame->SetPadding(FMargin(24.f));
- UHorizontalBox* Root = WidgetTree->ConstructWidget<UHorizontalBox>();
- Frame->AddChild(Root);
- WidgetTree->RootWidget = Frame;
+ Frame->SetBrushColor(FLinearColor(0.025f, 0.035f, 0.065f, 1.f));
+ Frame->SetPadding(FMargin(16.f));
+ UVerticalBox* Screen=WidgetTree->ConstructWidget<UVerticalBox>();
+ Frame->AddChild(Screen);
+ WidgetTree->RootWidget=Frame;
+ AddLabel(WidgetTree,Screen,TEXT("MOONFALL  |  CHARACTER CREATION"),26);
+ UHorizontalBox* Root=WidgetTree->ConstructWidget<UHorizontalBox>();
+ Screen->AddChildToVerticalBox(Root)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+ UVerticalBox* Footer=WidgetTree->ConstructWidget<UVerticalBox>();
+ Screen->AddChildToVerticalBox(Footer);
+ UHorizontalBox* FooterActions=WidgetTree->ConstructWidget<UHorizontalBox>();
+ Footer->AddChildToVerticalBox(FooterActions);
+ const auto RowButton=[&](UHorizontalBox* Row,const FString& Name){
+  UVerticalBox* Cell=WidgetTree->ConstructWidget<UVerticalBox>();
+  UHorizontalBoxSlot* Slot=Row->AddChildToHorizontalBox(Cell);
+  Slot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));Slot->SetPadding(FMargin(3.f,0.f));
+  return AddAction(WidgetTree,Cell,Name);
+ };
 
  UVerticalBox* Left = WidgetTree->ConstructWidget<UVerticalBox>();
  UVerticalBox* Center = WidgetTree->ConstructWidget<UVerticalBox>();
@@ -160,16 +187,19 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,ReviewPanel,TEXT("Return to customization"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCancelReview);
  ReviewPanel->SetVisibility(ESlateVisibility::Collapsed);
  UHorizontalBoxSlot* RightSlot = Root->AddChildToHorizontalBox(RightScroll);
- LeftSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
- CenterSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
- RightSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+ FSlateChildSize LeftWidth(ESlateSizeRule::Fill);LeftWidth.Value=0.22f;
+ FSlateChildSize PreviewWidth(ESlateSizeRule::Fill);PreviewWidth.Value=0.50f;
+ FSlateChildSize RightWidth(ESlateSizeRule::Fill);RightWidth.Value=0.28f;
+ LeftSlot->SetSize(LeftWidth);CenterSlot->SetSize(PreviewWidth);RightSlot->SetSize(RightWidth);
  // Preview needs more space than either navigation rail, especially at 1080p.
  LeftSlot->SetPadding(FMargin(0.f, 0.f, 12.f, 0.f));
  CenterSlot->SetPadding(FMargin(8.f, 0.f));
  RightSlot->SetPadding(FMargin(12.f, 0.f, 0.f, 0.f));
 
  UVerticalBox* CategoryMenu=WidgetTree->ConstructWidget<UVerticalBox>();
- Left->AddChildToVerticalBox(CategoryMenu);
+ CreatorCategoryScroll=WidgetTree->ConstructWidget<UScrollBox>();
+ CreatorCategoryScroll->AddChild(CategoryMenu);
+ Left->AddChildToVerticalBox(CreatorCategoryScroll)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
  AddLabel(WidgetTree,CategoryMenu,TEXT("CUSTOMIZATION"),20);
  CreatorCategoryButtons.Reset();
  for(int32 I=0;I<MoonfallCreatorPages::Count;++I){
@@ -191,32 +221,38 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  UVerticalBoxSlot* RaceSlot = Left->AddChildToVerticalBox(RaceList);
  RaceSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
- AddLabel(WidgetTree, Center, TEXT("MOONFALL"), 30);
  AddLabel(WidgetTree, Center, TEXT("CHOOSE YOUR HERO"), 22);
  PreviewImage = WidgetTree->ConstructWidget<UImage>();
  // Reserve a usable interaction region before a portrait or render target loads.
  PreviewImage->SetDesiredSizeOverride(FVector2D(480.f, 600.f));
- UVerticalBoxSlot* PortraitSlot = Center->AddChildToVerticalBox(PreviewImage);
+ UScaleBox* PreviewScale=WidgetTree->ConstructWidget<UScaleBox>();
+ PreviewScale->SetStretch(EStretch::ScaleToFit);
+ PreviewScale->AddChild(PreviewImage);
+ UVerticalBoxSlot* PortraitSlot=Center->AddChildToVerticalBox(PreviewScale);
  PortraitSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
  PreviewCaption = AddLabel(WidgetTree, Center, TEXT("Original Moonfall preview supplied by game"), 16);
  AddLabel(WidgetTree, Center, TEXT("Drag to rotate | Mouse wheel to zoom | R to reset"), 15);
- UButton* PreviousRace = AddAction(WidgetTree, Center, TEXT("Previous Race"));
- UButton* NextRace = AddAction(WidgetTree, Center, TEXT("Next Race"));
+ UHorizontalBox* RaceActions=WidgetTree->ConstructWidget<UHorizontalBox>();
+ Center->AddChildToVerticalBox(RaceActions);
+ UButton* PreviousRace=RowButton(RaceActions,TEXT("Previous Race"));
+ UButton* NextRace=RowButton(RaceActions,TEXT("Next Race"));
  PreviousRace->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandlePreviousRace);
  NextRace->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleNextRace);
- ConfirmButton = AddAction(WidgetTree, Center, TEXT("REVIEW ANCESTRY"));
+ ConfirmButton=RowButton(FooterActions,TEXT("REVIEW ANCESTRY"));
  ConfirmLabel = Cast<UTextBlock>(ConfirmButton->GetChildAt(0));
  ConfirmButton->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleConfirmRace);
- CancelReviewButton = AddAction(WidgetTree, Center, TEXT("CANCEL REVIEW"));
+ CancelReviewButton=RowButton(FooterActions,TEXT("CANCEL REVIEW"));
  CancelReviewButton->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleCancelReview);
- ConfirmationStatus = AddLabel(WidgetTree, Center,
+ ConfirmationStatus = AddLabel(WidgetTree, Footer,
    TEXT("Race not saved. Confirm a compatible gameplay lineage."),14);
- UButton* ResetView = AddAction(WidgetTree, Center, TEXT("RESET VIEW"));
+ UHorizontalBox* CameraActions=WidgetTree->ConstructWidget<UHorizontalBox>();
+ Center->AddChildToVerticalBox(CameraActions);
+ UButton* ResetView=RowButton(CameraActions,TEXT("RESET VIEW"));
  ResetView->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleResetPreview);
- AddAction(WidgetTree, Center, TEXT("Rotate Left"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRotateLeft);
- AddAction(WidgetTree, Center, TEXT("Rotate Right"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRotateRight);
- AddAction(WidgetTree, Center, TEXT("Zoom In"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleZoomIn);
- AddAction(WidgetTree, Center, TEXT("Zoom Out"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleZoomOut);
+ RowButton(CameraActions,TEXT("Rotate Left"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRotateLeft);
+ RowButton(CameraActions,TEXT("Rotate Right"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRotateRight);
+ RowButton(CameraActions,TEXT("Zoom In"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleZoomIn);
+ RowButton(CameraActions,TEXT("Zoom Out"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleZoomOut);
  RefreshReviewState();
 
  IdentityPanel=WidgetTree->ConstructWidget<UVerticalBox>();
@@ -241,7 +277,7 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,CreatorPages[2],TEXT("Apply Starting Physique to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPhysiqueBaseline);
  AddAction(WidgetTree,IdentityPanel,TEXT("Restore Saved Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRestoreAppearanceDraft);
  AddAction(WidgetTree,IdentityPanel,TEXT("Restore Current Player Appearance"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRestoreCommittedAppearance);
- AppearanceDraftStatus=AddLabel(WidgetTree,Center,TEXT("Saved drafts restore creator settings only."),15);
+ AppearanceDraftStatus=AddLabel(WidgetTree,Footer,TEXT("Saved drafts restore creator settings only."),15);
  RefreshIdentity();
  AddLabel(WidgetTree,CreatorPages[2], TEXT("CUSTOM BODY PREVIEW"), 20);
  BodyPreviewStatus=AddLabel(WidgetTree,CreatorPages[2],TEXT("Current physique (preview only)"),15);
@@ -337,6 +373,8 @@ void UMoonfallCharacterCreationWidget::SetPreviewTexture(UTexture2D* ExistingMoo
  if (PreviewTexture)
  {
   PreviewImage->SetBrushFromTexture(PreviewTexture);
+  if(PreviewTexture->GetSizeX()>0&&PreviewTexture->GetSizeY()>0)
+   PreviewImage->SetDesiredSizeOverride(FVector2D(480.f,480.f*PreviewTexture->GetSizeY()/PreviewTexture->GetSizeX()));
   PreviewImage->SetVisibility(ESlateVisibility::Visible);
  }
  else
@@ -368,6 +406,8 @@ void UMoonfallCharacterCreationWidget::SetPreviewRenderTarget(
  FSlateBrush Brush;
  Brush.SetResourceObject(PreviewTarget);
  Brush.ImageSize = FVector2D(PreviewTarget->SizeX, PreviewTarget->SizeY);
+ if(PreviewTarget->SizeX>0&&PreviewTarget->SizeY>0)
+  PreviewImage->SetDesiredSizeOverride(FVector2D(480.f,480.f*PreviewTarget->SizeY/PreviewTarget->SizeX));
  PreviewImage->SetBrush(Brush);
  PreviewImage->SetVisibility(ESlateVisibility::Visible);
  if (PreviewCaption)
@@ -1217,6 +1257,7 @@ void UMoonfallCharacterCreationWidget::RefreshCreatorPage(bool bResetScroll){
  for(int32 I=0;I<CreatorPages.Num();++I)if(CreatorPages[I])
   CreatorPages[I]->SetVisibility(I==CreatorPage?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
  if(CreatorCategoryMenu)CreatorCategoryMenu->SetVisibility(Custom&&!bReviewPending?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+ if(CreatorCategoryScroll)CreatorCategoryScroll->SetVisibility(Custom&&!bReviewPending?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
  const bool ShowRace=CreatorPage==0&&!bReviewPending;
  if(RaceListHeading)RaceListHeading->SetVisibility(ShowRace?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
  if(RaceList)RaceList->SetVisibility(ShowRace?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
