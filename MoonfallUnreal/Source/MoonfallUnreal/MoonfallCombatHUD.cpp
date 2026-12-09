@@ -4978,7 +4978,7 @@ void AMoonfallCombatHUD::DrawHUD()
     bBossPostureBroken ? FLinearColor(1.f,0.84f,0.48f) : FLinearColor(0.85f,0.79f,1.f),
     X,Y+35.f,nullptr,0.78f);
   const float WarningRemaining = Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds();
-  if (FMath::IsFinite(WarningRemaining) && WarningRemaining > 0.f) {
+  if (FMath::IsFinite(WarningRemaining) && WarningRemaining > 0.f && Boss->HasCurrentCombatTarget()) {
    // Draw a concrete countdown, not just a vague warning. It uses the
    // authoritative attack clock and remains readable in reduced-motion mode.
    const float Seconds = FMath::Clamp(WarningRemaining, 0.f, 10.f);
