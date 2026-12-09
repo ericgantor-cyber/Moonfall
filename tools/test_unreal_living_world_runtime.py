@@ -2160,6 +2160,14 @@ int main(){
             "bool AMoonfallUnrealGameMode::IsSupplyEscortActive",1)[0]
         self.assertIn("ContinuousPosition(",offer)
 
+    def test_profession_readability_preserves_action_and_meal_details(self):
+        mode=(SRC/"MoonfallNorthPreviewGameMode.h").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        summary=mode.split("FString GetOceanAdvancementSummary(",1)[1].split("FString GetOceanMasterySummary(",1)[0]
+        self.assertIn('TEXT("R%d: %d actions left")',summary)
+        self.assertIn('TEXT("R%d: %d actions + folio")',summary)
+        self.assertIn('TEXT(" | +%d%% HP | meals %d"),Preview->GetProvisionHealPercent(),Preview->GetProvisions()',hud)
+
     def test_moving_supply_delivery_uses_existing_ambient_slot(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
