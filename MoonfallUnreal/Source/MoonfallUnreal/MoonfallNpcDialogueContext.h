@@ -21,6 +21,24 @@ namespace MoonfallNpcDialogueContext {
    default:return "values caution and careful evidence";
   }
  }
+ // Authored public self-descriptions of fictional adult Crossroads residents.
+ // Never derive gender, attraction or partnerships from race, model or hash.
+ struct FPublicIdentity {const char* Pronouns;const char* Identity;const char* Relationship;};
+ constexpr FPublicIdentity PublicIdentity(std::string_view Settlement,std::string_view Id){
+  if(Settlement=="Crossroads"){
+   if(Id=="Alden")return {"I use he and him.","I am a gay man.","Anvilkeeper is my husband."};
+   if(Id=="Anvilkeeper")return {"I use he and him.","I am a gay man.","Alden is my husband."};
+   if(Id=="Starweaver")return {"I use she and her.","I am a lesbian.","I prefer to keep my love life private."};
+   if(Id=="Duskveil")return {"I use she and her.","I am a transgender woman.","I prefer to keep my love life private."};
+   if(Id=="Geargrin")return {"I use they and them.","I am nonbinary.","I prefer to keep my love life private."};
+   if(Id=="Silverwatch")return {"I use she and her.","I am bisexual.","I prefer to keep my love life private."};
+   if(Id=="Leafwhisper")return {"I use they and them.","I am asexual.","I prefer to keep my love life private."};
+  }
+  return {"I have not shared my pronouns.","I prefer not to discuss my identity in those terms.","I prefer to keep my love life private."};
+ }
+ static_assert(std::string_view(PublicIdentity("Crossroads","Alden").Relationship)=="Anvilkeeper is my husband.");
+ static_assert(std::string_view(PublicIdentity("Crossroads","Anvilkeeper").Relationship)=="Alden is my husband.");
+ static_assert(std::string_view(PublicIdentity("Other","Alden").Identity)!="I am a gay man.");
  constexpr const char* Bond(int value){
   return value < -100 || value > 100 ? "unknown" : value<=-50?"deep distrust":value<=-15?"guarded":value>=50?"strong trust":value>=15?"friendly":"neutral";
  }
