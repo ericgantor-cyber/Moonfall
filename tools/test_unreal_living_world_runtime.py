@@ -3384,6 +3384,16 @@ int main(){
         stop=pawn.split("void AMoonfallHeroPawn::StopResidentVoice()",1)[1].split("FString AMoonfallHeroPawn::GetResidentVoiceStatus()",1)[0]
         self.assertIn("ResidentVoiceAI->Cancel()",stop)
         self.assertIn("ResidentVoiceAI.Reset()",stop)
+        self.assertIn("GetVoiceGod(Resident,this)>0",gate)
+        self.assertIn("Council->GetVoiceLore(Resident,this)",tick)
+        self.assertIn("ResidentStyle(std::string_view",tick)
+        council=(SRC/"MoonfallDivineCouncil.cpp").read_text()
+        lore=council.split("FString AMoonfallDivineCouncil::GetVoiceLore(",1)[1].split("FText AMoonfallDivineCouncil::TalkToGod(",1)[0]
+        self.assertIn("GetVoiceGod(Participant,Hero)",lore)
+        self.assertIn("DefeatReaction(Speaker,Other,History)",lore)
+        self.assertIn("GetPersonalBond(Id,static_cast<int>(Other))",lore)
+        for forbidden in ("RecordDivineTestimony(", "SealedTestimony(", "SetDivineFamilyRecord(", "SaveWorldProgress("):
+            self.assertNotIn(forbidden,lore)
         self.assertIn("ClearResidentAIContext();",stop)
         self.assertIn("LocalAI->Start(Facts,Phrase,ResidentAIHistory)",tick)
         self.assertIn("ResidentAIHistory.RemoveAt(0,Drop)",tick)
