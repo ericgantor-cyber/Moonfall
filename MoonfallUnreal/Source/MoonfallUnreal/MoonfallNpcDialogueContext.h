@@ -30,8 +30,10 @@ namespace MoonfallNpcDialogueContext {
    if(Id=="Anvilkeeper")return {"I use he and him.","I am a gay man.","Alden is my husband."};
    if(Id=="Starweaver")return {"I use she and her.","I am a lesbian.","Duskveil is my wife."};
    if(Id=="Duskveil")return {"I use she and her.","I am a transgender woman and a lesbian.","Starweaver is my wife."};
-   if(Id=="Geargrin")return {"I use they and them.","I am nonbinary.","I prefer to keep my love life private."};
-   if(Id=="Silverwatch")return {"I use she and her.","I am bisexual.","I prefer to keep my love life private."};
+   if(Id=="Geargrin")return {"I use they and them.","I am nonbinary and pansexual.","I am open to getting to know someone."};
+   if(Id=="Silverwatch")return {"I use she and her.","I am bisexual.","I am open to getting to know someone."};
+   if(Id=="Mossfang")return {"I use he and him.","I am bisexual.","I am open to getting to know someone."};
+   if(Id=="Birchroot")return {"I use they and them.","I am pansexual.","I am open to getting to know someone."};
    if(Id=="Leafwhisper")return {"I use they and them.","I am asexual.","I prefer to keep my love life private."};
   }
   return {"I have not shared my pronouns.","I prefer not to discuss my identity in those terms.","I prefer to keep my love life private."};
@@ -55,6 +57,23 @@ namespace MoonfallNpcDialogueContext {
  }
  static_assert(std::string_view(PublicIdentity("Crossroads","Starweaver").Relationship)=="Duskveil is my wife.");
  static_assert(std::string_view(PublicIdentity("Crossroads","Duskveil").Relationship)=="Starweaver is my wife.");
+ // Explicit adult candidates welcome any hero gender; existing spouses are excluded.
+ constexpr bool CourtshipCandidate(std::string_view Id){
+  return Id=="Geargrin"||Id=="Silverwatch"||Id=="Mossfang"||Id=="Birchroot";
+ }
+ constexpr bool ValidCourtship(std::string_view Id,int Stage){
+  return (Id.empty()&&Stage==0)||(CourtshipCandidate(Id)&&Stage>=1&&Stage<=4);
+ }
+ constexpr int AdvanceCourtship(int Stage,int Trust,bool Safe,bool Willing){
+  if(!Safe||!Willing||Stage<0||Stage>=4||Trust<-100||Trust>100)return Stage;
+  return Trust>=(Stage==0?15:Stage==1?30:Stage==2?60:80)?Stage+1:Stage;
+ }
+ constexpr const char* CourtshipLabel(int Stage){
+  return Stage==1?"Mutual interest":Stage==2?"Dating":Stage==3?"Partners":Stage==4?"Married":"Single";
+ }
+ constexpr const char* CourtshipActionLabel(int Stage){
+  return Stage==0?"Express romantic interest":Stage==1?"Share a personal moment":Stage==2?"Ask to become partners":Stage==3?"Propose marriage":"Share time together";
+ }
  constexpr const char* Bond(int value){
   return value < -100 || value > 100 ? "unknown" : value<=-50?"deep distrust":value<=-15?"guarded":value>=50?"strong trust":value>=15?"friendly":"neutral";
  }

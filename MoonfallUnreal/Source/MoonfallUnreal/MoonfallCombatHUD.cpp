@@ -1173,7 +1173,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const int32 ContractCost=bNoContract?0:Resident->GetContractSalvageCost();
    const auto QuestReward=MoonfallQuestXP::Preview(ContractCost,Hero->Level,
        Hero->Experience,Hero->ExperienceToNextLevel);
-   const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;
+   const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentCourtshipMenu && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;
    const auto* IslandPreview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
    const bool bIslandTrader=IsValid(IslandPreview) && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
        && Resident->ResidentId==FName(TEXT("MoonwatchTrader"));
@@ -1320,6 +1320,10 @@ void AMoonfallCombatHUD::DrawHUD()
      else if(Mode->IsSupplyEscortActive(Resident))Names[3]=TEXT("Escort underway");
     }
    }
+   for(int32 Row=0;Row<Hero->GetResidentContextRowCount()&&Row<UE_ARRAY_COUNT(Names);++Row){
+    const FString RelationshipLabel=Hero->GetCourtshipRowLabel(Row);
+    if(!RelationshipLabel.IsEmpty())Names[Row]=RelationshipLabel;
+   }
    // Mouse hover and gamepad selection share row geometry.
    float CursorX = -1.f, CursorY = -1.f;
    bool bCursorInMenu = false;
@@ -1340,7 +1344,7 @@ void AMoonfallCombatHUD::DrawHUD()
      DrawSelectionRail(X,Y,ActionH);
     DrawHoverFrame(X,Y,ActionW,ActionH);
     const int32 BatchOption=bRecipeDetail?MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Row):0;
-    DrawText(Names[Row], (bFormulaBrowser&&Row==0&&!bFormulaLearned) || (bProvisionRow&&Row==3&&ProvisionState!=MoonfallOceanCrafting::ProvisionReadiness::Ready) || (bRecipeDetail && ((Row==0 && !bRecipeReady)||(BatchOption>0&&(bWorkshopCombatLocked||BatchOption>DetailQuote.Available)))) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
+    DrawText(Names[Row], (bFormulaBrowser&&Row==0&&!bFormulaLearned) || (bProvisionRow&&Row==3&&ProvisionState!=MoonfallOceanCrafting::ProvisionReadiness::Ready) || (bRecipeDetail && ((Row==0 && !bRecipeReady)||(BatchOption>0&&(bWorkshopCombatLocked||BatchOption>DetailQuote.Available)))) || (!Hero->bResidentCourtshipMenu && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
         ? FLinearColor(0.64f,0.66f,0.72f) : FLinearColor::White,
         X + 11.f, Y + 4.f, nullptr, ActionW<225.f?0.62f:Pitch<40.f?0.75f:1.f);
    }
@@ -1363,7 +1367,8 @@ void AMoonfallCombatHUD::DrawHUD()
     }
    }
    if(bRecipeDetail) DisplayContext=FString::Printf(TEXT("%s | %s"),MoonfallOceanCrafting::Generated(RecipePage)?*FormulaName(RecipePage):RecipeNames[RecipePage],bRecipeReady?TEXT("READY"):TEXT("UNAVAILABLE"));
-   if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):MoralTransition.IsEmpty()?TEXT("REVIEW | This decision is permanent"):FString::Printf(TEXT("Permanent | %s"),*MoralTransition);
+   if(Hero->bResidentCourtshipMenu)DisplayContext=Hero->GetCourtshipStatus();
+   else if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):MoralTransition.IsEmpty()?TEXT("REVIEW | This decision is permanent"):FString::Printf(TEXT("Permanent | %s"),*MoralTransition);
    const bool bShowLocalWelfare=!bNoContract&&!bIslandTrader&&!Resident->bAmbientVisitor
       &&Resident->bUsePersonalityRoutines&&!Hero->bResidentMoralMenu&&!Hero->bResidentMerchantMenu
       &&!Hero->bResidentCompanionMenu&&DisplayContext==ContextStatus;
