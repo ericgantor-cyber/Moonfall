@@ -1,0 +1,51 @@
+name: Moonfall Discord offline validation
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/moonfall-discord-notifications.yml'
+      - '.github/workflows/moonfall-discord-offline-check.yml'
+  push:
+    paths:
+      - '.github/workflows/moonfall-discord-notifications.yml'
+      - '.github/workflows/moonfall-discord-offline-check.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run notification dry-run with network prohibited
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, sys, textwrap
+          from pathlib import Path
+
+          source = Path(".github/workflows/moonfall-discord-notifications.yml").read_text(encoding="utf-8")
+          start = "          python3 - <<'PY'\n"
+          end = "\n          PY"
+          assert source.count(start) == 1
+          body, remainder = source.split(start, 1)[1].split(end, 1)
+          assert not remainder.strip()
+          program = compile(textwrap.dedent(body), "discord-notification-dry-run", "exec")
+          # No inherited webhook, GitHub token or external event data.
+          os.environ.clear()
+          os.environ.update(GITHUB_EVENT_NAME="workflow_dispatch", DRY_RUN="true",
+                            NOTIFICATION="digest", DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/123/synthetic-token")
+          def audit(event, args):
+              if event.startswith("socket.") or event in ("subprocess.Popen", "os.system"):
+                  raise RuntimeError("Network or subprocess access forbidden in dry run")
+          sys.addaudithook(audit)
+          try:
+              exec(program, {"__name__": "__main__"})
+          except SystemExit as result:
+              if result.code != 0:
+                  raise
+          else:
+              raise AssertionError("Dry run did not exit before delivery")
+          print("Offline workflow assertions passed; no network or subprocess used.")
+          PY
