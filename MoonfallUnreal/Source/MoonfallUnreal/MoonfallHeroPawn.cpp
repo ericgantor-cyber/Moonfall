@@ -12173,9 +12173,10 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
     Weather=UTF8_TO_TCHAR(MoonfallLivingSimulation::WeatherName(MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f))));
    // Qualitative facts only; avoid exposing internal IDs, numerical reputation,
    // private player data, hidden quests or unauthored world events.
-   Facts=FString::Printf(TEXT("Name: %s. Role: %s. Public self-description: %s %s %s Style: %s. Personal outlook: %s. Mood: %s. Faction disposition: %s. Personal bond: %s. Known past deed: %s. Personal contract: %s. Local danger: %s. Regional weather: %s. Activity: %s. Home: %s."),
+   Facts=FString::Printf(TEXT("Name: %s. Role: %s. Public self-description: %s %s %s Personal story: %s Style: %s. Personal outlook: %s. Mood: %s. Faction disposition: %s. Personal bond: %s. Known past deed: %s. Personal contract: %s. Local danger: %s. Regional weather: %s. Activity: %s. Home: %s."),
       *Resident->DisplayName.ToString().Left(64),*Role.Left(32),
       UTF8_TO_TCHAR(Identity.Pronouns),UTF8_TO_TCHAR(Identity.Identity),UTF8_TO_TCHAR(Identity.Relationship),
+      UTF8_TO_TCHAR(PersonalStory(IdentitySettlement.Get(),OutlookId.Get())),
       UTF8_TO_TCHAR(ResidentStyle(std::string_view(RoleUtf8.Get(),RoleUtf8.Length()))),
       UTF8_TO_TCHAR(Outlook(std::string_view(OutlookId.Get(),OutlookId.Length()))),
       UTF8_TO_TCHAR(MoodName(static_cast<int>(Mood))),*Resident->GetSocialDisposition(this).Left(32),
@@ -12215,11 +12216,11 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
  switch(Kind){
   case ETopic::Help:
    Reply=IsValid(DivineCouncil)?TEXT("Ask about Z, Nyra, Morvella, Dom, my family or the council. Say tell me more, repeat, or goodbye."):
-      TEXT("Ask about my name, pronouns, identity, partner, home, feelings, work, news, trust, or quests. Say repeat, tell me more, remember this conversation, or goodbye.");break;
+      TEXT("Ask about my name, pronouns, identity, partner, personal story, home, feelings, work, news, trust, or quests. Say repeat, tell me more, remember this conversation, or goodbye.");break;
   case ETopic::SaveRecall:{
    // Durable recall only stores authored resident topic codes. Never claim
    // that a generated exchange or divine lore question was saved.
-   if(bResidentLastReplyGenerated||ResidentLastDivineQuestion.Kind!=EDivineQuestion::None){
+   if(bResidentLastReplyGenerated||ResidentLastDivineQuestion.Kind!=EDivineQuestion::None||PersonalTopic(ResidentVoiceConversation.Last)){
     Reply=TEXT("I can remember ordinary topics such as work or news, but I cannot save this conversation.");
     break;
    }
@@ -12272,11 +12273,13 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
    break;
   case ETopic::Pronouns:
   case ETopic::PersonalIdentity:
-  case ETopic::Relationship:{
+  case ETopic::Relationship:
+  case ETopic::PersonalStory:{
    const FTCHARToUTF8 Id(*(Resident->bAmbientVisitor?FString():Resident->ResidentId.ToString()));
    const FTCHARToUTF8 Settlement(*(Resident->bAmbientVisitor||IsValid(DivineCouncil)?FString():Resident->SettlementId.ToString()));
    const auto Profile=MoonfallNpcDialogueContext::PublicIdentity(Settlement.Get(),Id.Get());
-   Reply=UTF8_TO_TCHAR(Kind==ETopic::Pronouns?Profile.Pronouns:Kind==ETopic::PersonalIdentity?Profile.Identity:Profile.Relationship);
+   Reply=UTF8_TO_TCHAR(Kind==ETopic::Pronouns?Profile.Pronouns:Kind==ETopic::PersonalIdentity?Profile.Identity:
+       Kind==ETopic::PersonalStory||(Kind==ETopic::Relationship&&bFollowUp)?MoonfallNpcDialogueContext::PersonalStory(Settlement.Get(),Id.Get()):Profile.Relationship);
    break;
   }
   case ETopic::Place:
@@ -12333,7 +12336,7 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
  }
  // Courtesy, help, recall, repeat and unrecognized speech preserve the
  // last substantive source; explicit forgetting clears all context above.
- if(Rememberable(Kind)||Kind==ETopic::Pronouns||Kind==ETopic::PersonalIdentity||Kind==ETopic::Relationship){bResidentLastReplyGenerated=false;ResidentLastDivineQuestion={};}
+ if(Rememberable(Kind)||PersonalTopic(Kind)){bResidentLastReplyGenerated=false;ResidentLastDivineQuestion={};}
  ResidentVoiceConversation.Record(Kind);
  RememberResidentVoiceTopic(Resident,Kind);
 }
