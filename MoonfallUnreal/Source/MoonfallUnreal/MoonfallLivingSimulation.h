@@ -140,17 +140,24 @@ constexpr const char* WeatherName(EWeather w) {
 constexpr bool Severe(EWeather w){return w==EWeather::Storm||w==EWeather::Snow;}
 // A nocturnal road hunter uses the existing monster slot, never an extra
 // spawn. Civilian events, weather rescues and liberated regions stay intact.
-struct FRoadMonsterProfile {float Health=35.f;float Damage=4.f;bool Nocturnal=false;};
+struct FRoadMonsterProfile {
+ float Health=35.f;float Damage=4.f;bool Nocturnal=false;
+ float ChaseSpeed=180.f;float AttackCooldown=1.3f;
+};
 constexpr bool RoadNight(int Minute){return Minute>=0&&Minute<1440&&(Minute<360||Minute>=1200);}
 constexpr FRoadMonsterProfile RoadMonsterProfile(int Minute,EWeather Weather,int Danger,int Victories){
  if(!RoadNight(Minute)||Severe(Weather)||Danger<0||Danger>100||Victories<0||Victories>=5)return {};
- return Danger>=65?FRoadMonsterProfile{45.f,5.f,true}:FRoadMonsterProfile{42.f,4.5f,true};
+ return Danger>=65?FRoadMonsterProfile{45.f,5.f,true,220.f,1.1f}:FRoadMonsterProfile{42.f,4.5f,true,205.f,1.2f};
 }
 static_assert(!RoadMonsterProfile(360,EWeather::Clear,40,0).Nocturnal);
 static_assert(RoadMonsterProfile(1200,EWeather::Clear,40,0).Health==42.f);
 static_assert(RoadMonsterProfile(0,EWeather::Fog,65,0).Damage==5.f);
 static_assert(!RoadMonsterProfile(0,EWeather::Storm,80,0).Nocturnal);
 static_assert(!RoadMonsterProfile(0,EWeather::Clear,40,5).Nocturnal);
+static_assert(RoadMonsterProfile(1200,EWeather::Clear,40,0).ChaseSpeed==205.f);
+static_assert(RoadMonsterProfile(0,EWeather::Fog,65,0).AttackCooldown==1.1f);
+static_assert(RoadMonsterProfile(360,EWeather::Clear,65,0).ChaseSpeed==180.f);
+static_assert(RoadMonsterProfile(0,EWeather::Storm,65,0).AttackCooldown==1.3f);
 
 constexpr EActivity ActivityFor(ERole role,int phase,EWeather weather) {
  const int shift=phase<0?0:phase%4;

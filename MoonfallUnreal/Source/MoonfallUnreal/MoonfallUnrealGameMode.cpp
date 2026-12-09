@@ -1692,6 +1692,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    Enemy->Health=NightProfile.Health;
    Enemy->AttackDamage=NightProfile.Damage;
    if(NightProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")));
+   // Preserve native daytime movement and attack cadence; only night hunters
+   // acquire faster pursuit and shorter recovery before the next attack.
+   if(NightProfile.Nocturnal){
+    Enemy->ChaseSpeed=NightProfile.ChaseSpeed;
+    Enemy->AttackCooldown=NightProfile.AttackCooldown;
+   }
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallAmbientEncounter")));
    if(SupplyEvent!=Event)Enemy->Tags.AddUnique(FName(TEXT("MoonfallRegionalConflict")));
    Enemy->FinishSpawning(SpawnTransform);
