@@ -13,6 +13,7 @@
 #include "Components/SceneComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Components/TextBlock.h"
+#include "Components/EditableTextBox.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
@@ -97,6 +98,7 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  RefreshProportionStatus(true);
  RefreshColorStatus(true);
  RefreshAnatomyStatus(true);
+ RefreshIdentity();
 }
 
 void UMoonfallCharacterCreationWidget::BuildLayout()
@@ -160,6 +162,22 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree, Center, TEXT("Zoom Out"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleZoomOut);
  RefreshReviewState();
 
+ IdentityPanel=WidgetTree->ConstructWidget<UVerticalBox>();
+ Right->AddChildToVerticalBox(IdentityPanel);
+ AddLabel(WidgetTree,IdentityPanel,TEXT("CHARACTER IDENTITY"),20);
+ AddLabel(WidgetTree,IdentityPanel,TEXT("First name"),16);
+ GivenNameInput=WidgetTree->ConstructWidget<UEditableTextBox>();
+ GivenNameInput->SetHintText(FText::FromString(TEXT("Required, up to 32 characters")));
+ IdentityPanel->AddChildToVerticalBox(GivenNameInput);
+ AddLabel(WidgetTree,IdentityPanel,TEXT("Surname (optional)"),16);
+ SurnameInput=WidgetTree->ConstructWidget<UEditableTextBox>();
+ SurnameInput->SetHintText(FText::FromString(TEXT("Up to 32 characters")));
+ IdentityPanel->AddChildToVerticalBox(SurnameInput);
+ BackgroundLabel=AddLabel(WidgetTree,IdentityPanel,TEXT("Background: Wanderer"),16);
+ AddAction(WidgetTree,IdentityPanel,TEXT("Next Background"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextBackground);
+ AddAction(WidgetTree,IdentityPanel,TEXT("Save Identity"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSaveIdentity);
+ IdentityStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Names and background are cosmetic."),15);
+ RefreshIdentity();
  AddLabel(WidgetTree, Right, TEXT("CUSTOM BODY PREVIEW"), 20);
  BodyPreviewStatus=AddLabel(WidgetTree,Right,TEXT("Current physique (preview only)"),15);
  AddAction(WidgetTree,Right,TEXT("Next Body Preset"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextBodyPreview);
@@ -651,6 +669,8 @@ void UMoonfallCharacterCreationWidget::HandleConfirmRace()
 FReply UMoonfallCharacterCreationWidget::NativeOnKeyDown(
  const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
+ if((GivenNameInput&&GivenNameInput->HasKeyboardFocus())||(SurnameInput&&SurnameInput->HasKeyboardFocus()))
+  return Super::NativeOnKeyDown(InGeometry,InKeyEvent);
  const FKey Key = InKeyEvent.GetKey();
  if (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom)
  { if(!InKeyEvent.IsRepeat()) HandleConfirmRace(); return FReply::Handled(); }
@@ -839,4 +859,36 @@ void UMoonfallCharacterCreationWidget::HandleChestChoice(){
 void UMoonfallCharacterCreationWidget::HandleGroinChoice(){
  if(!BoundPreviewActor.IsValid()||!(BoundPreviewActor->GetAdultAnatomyChoiceMask(ConfirmationHero.Get())&2))return;
  AnatomyChoices[1]=(AnatomyChoices[1]+1)%3;RefreshAnatomyStatus(true);
+}
+
+namespace {
+ const TCHAR* CreatorBackgrounds[]={TEXT("Wanderer"),TEXT("Scholar"),TEXT("Artisan"),TEXT("Hunter"),TEXT("Merchant"),TEXT("Outcast")};
+}
+void UMoonfallCharacterCreationWidget::RefreshIdentity(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ const bool Eligible=IsValid(Hero)&&Hero->UsesCustomPlayerSaveSlot()&&Hero->HasCustomPlayerPhysique();
+ if(IdentityPanel)IdentityPanel->SetVisibility(Eligible?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+ if(!Eligible)return;
+ IdentityBackground=FMath::Clamp(Hero->GetCustomPlayerBackground(),0,5);
+ if(GivenNameInput)GivenNameInput->SetText(FText::FromString(Hero->GetCustomPlayerGivenName()));
+ if(SurnameInput)SurnameInput->SetText(FText::FromString(Hero->GetCustomPlayerSurname()));
+ if(BackgroundLabel)BackgroundLabel->SetText(FText::FromString(FString::Printf(TEXT("Background: %s"),CreatorBackgrounds[IdentityBackground])));
+}
+void UMoonfallCharacterCreationWidget::HandleNextBackground(){
+ IdentityBackground=(IdentityBackground+1)%6;
+ if(BackgroundLabel)BackgroundLabel->SetText(FText::FromString(FString::Printf(TEXT("Background: %s"),CreatorBackgrounds[IdentityBackground])));
+ if(IdentityStatus)IdentityStatus->SetText(FText::FromString(TEXT("Identity not yet saved.")));
+}
+void UMoonfallCharacterCreationWidget::HandleSaveIdentity(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ if(!IsValid(Hero)||!GivenNameInput||!SurnameInput)return;
+ const FString Given=GivenNameInput->GetText().ToString().TrimStartAndEnd();
+ const FString Surname=SurnameInput->GetText().ToString().TrimStartAndEnd();
+ if(Given.IsEmpty()||!AMoonfallHeroPawn::ValidCustomPlayerIdentity(Given,Surname,IdentityBackground)){
+  if(IdentityStatus)IdentityStatus->SetText(FText::FromString(TEXT("Enter a valid first name; use letters, single spaces, hyphens or apostrophes.")));
+  return;
+ }
+ const bool Saved=Hero->SaveCustomPlayerIdentity(Given,Surname,IdentityBackground);
+ if(Saved)RefreshIdentity();
+ if(IdentityStatus)IdentityStatus->SetText(FText::FromString(Saved?TEXT("Identity saved."):TEXT("Identity not saved. Previous identity retained.")));
 }

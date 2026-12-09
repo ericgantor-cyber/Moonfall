@@ -14,6 +14,7 @@ class USpringArmComponent;
 class UImage;
 class UScrollBox;
 class UTextBlock;
+class UEditableTextBox;
 class UTexture2D;
 class UVerticalBox;
 
@@ -148,6 +149,15 @@ private:
  UFUNCTION() void HandleResetAnatomy();
  void ChangeAnatomy(int32 Delta);
  void RefreshAnatomyStatus(bool bApply);
+ void RefreshIdentity();
+ UFUNCTION() void HandleNextBackground();
+ UFUNCTION() void HandleSaveIdentity();
+ int32 IdentityBackground=0;
+ UPROPERTY(Transient) TObjectPtr<UEditableTextBox> GivenNameInput;
+ UPROPERTY(Transient) TObjectPtr<UEditableTextBox> SurnameInput;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> BackgroundLabel;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> IdentityStatus;
+ UPROPERTY(Transient) TObjectPtr<UVerticalBox> IdentityPanel;
  UFUNCTION() void HandleChestChoice();
  UFUNCTION() void HandleGroinChoice();
  int32 AnatomyChoices[2]={0,0};
