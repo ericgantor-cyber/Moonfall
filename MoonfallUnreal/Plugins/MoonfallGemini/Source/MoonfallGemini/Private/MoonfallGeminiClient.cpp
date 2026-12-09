@@ -1,0 +1,182 @@
+#include "MoonfallGeminiClient.h"
+#include "Async/Async.h"
+#include "HAL/PlatformTime.h"
+#include "HAL/ThreadSafeCounter.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <winhttp.h>
+#include <wincred.h>
+#endif
+
+namespace {
+ constexpr int32 MaxText=512,MaxHistory=3,MaxResponse=65536;
+ FThreadSafeCounter InFlight;
+ bool ValidText(const FString& S,int32 Max){return !S.TrimStartAndEnd().IsEmpty()&&S.Len()<=Max;}
+ TSharedRef<FJsonObject> TextPart(const FString& Text){
+  auto Part=MakeShared<FJsonObject>();Part->SetStringField(TEXT("text"),Text);
+  return Part;
+ }
+ TSharedRef<FJsonObject> Content(const FString& Role,const FString& Text){
+  auto Item=MakeShared<FJsonObject>();
+  if(!Role.IsEmpty())Item->SetStringField(TEXT("role"),Role);
+  TArray<TSharedPtr<FJsonValue>> Parts;Parts.Add(MakeShared<FJsonValueObject>(TextPart(Text)));
+  Item->SetArrayField(TEXT("parts"),Parts);return Item;
+ }
+#if PLATFORM_WINDOWS
+ FString ReadPersonalKey(){
+  PCREDENTIALW Credential=nullptr;
+  if(!CredReadW(L"Moonfall/Gemini",CRED_TYPE_GENERIC,0,&Credential)||!Credential)return {};
+  FString Key;
+  if(Credential->CredentialBlob&&Credential->CredentialBlobSize>0
+      &&Credential->CredentialBlobSize<=512&&Credential->CredentialBlobSize%sizeof(WCHAR)==0){
+   Key=FString(int32(Credential->CredentialBlobSize/sizeof(WCHAR)),reinterpret_cast<const TCHAR*>(Credential->CredentialBlob));
+   while(Key.Len()>0&&Key[Key.Len()-1]==0)Key.LeftChopInline(1);
+   Key=Key.TrimStartAndEnd();
+  }
+  CredFree(Credential);
+  if(Key.Len()<16||Key.Len()>256)return {};
+  for(TCHAR C:Key)if(!((C>='a'&&C<='z')||(C>='A'&&C<='Z')||(C>='0'&&C<='9')||C=='-'||C=='_'||C=='.'))return {};
+  return Key;
+ }
+ struct FInternetHandle {
+  HINTERNET Handle=nullptr;
+  explicit FInternetHandle(HINTERNET Value):Handle(Value){}
+  ~FInternetHandle(){if(Handle)WinHttpCloseHandle(Handle);}
+  FInternetHandle(const FInternetHandle&)=delete;
+  FInternetHandle& operator=(const FInternetHandle&)=delete;
+ };
+ FString CallGoogle(const FString& Key,const FString& Payload,const FThreadSafeBool& Cancelled){
+  const double Begin=FPlatformTime::Seconds();
+  auto Expired=[&](){return bool(Cancelled)||FPlatformTime::Seconds()-Begin>=24.0;};
+  if(Expired())return {};
+  FInternetHandle Session(WinHttpOpen(L"MoonfallGemini/1.0",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
+  if(!Session.Handle||!WinHttpSetTimeouts(Session.Handle,5000,5000,8000,8000))return {};
+  FInternetHandle Connection(WinHttpConnect(Session.Handle,L"generativelanguage.googleapis.com",INTERNET_DEFAULT_HTTPS_PORT,0));
+  if(!Connection.Handle||Expired())return {};
+  FInternetHandle Request(WinHttpOpenRequest(Connection.Handle,L"POST",
+      L"/v1beta/models/gemini-3.5-flash-lite:generateContent",nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE));
+  if(!Request.Handle)return {};
+  DWORD Redirect=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+  DWORD Disabled=WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION;
+  if(!WinHttpSetOption(Request.Handle,WINHTTP_OPTION_REDIRECT_POLICY,&Redirect,sizeof(Redirect))
+      ||!WinHttpSetOption(Request.Handle,WINHTTP_OPTION_DISABLE_FEATURE,&Disabled,sizeof(Disabled)))return {};
+  const FString Headers=TEXT("Content-Type: application/json\r\nx-goog-api-key: ")+Key+TEXT("\r\n");
+  const FTCHARToUTF8 Utf8(*Payload);
+  if(Expired()||!WinHttpSendRequest(Request.Handle,*Headers,DWORD(-1),
+      const_cast<ANSICHAR*>(Utf8.Get()),DWORD(Utf8.Length()),DWORD(Utf8.Length()),0)
+      ||Expired()||!WinHttpReceiveResponse(Request.Handle,nullptr))return {};
+  DWORD Code=0,Size=sizeof(Code);
+  if(!WinHttpQueryHeaders(Request.Handle,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
+      WINHTTP_HEADER_NAME_BY_INDEX,&Code,&Size,WINHTTP_NO_HEADER_INDEX)||Code!=200)return {};
+  TArray<uint8> Bytes;
+  while(!Expired()){
+   uint8 Chunk[4096];DWORD Read=0;
+   if(!WinHttpReadData(Request.Handle,Chunk,sizeof(Chunk),&Read))return {};
+   if(Read==0){
+    if(Bytes.IsEmpty()||Expired())return {};
+    const FUTF8ToTCHAR Decoded(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()),Bytes.Num());
+    FString Reply;
+    FMoonfallGeminiClient::ParseReply(FString(Decoded.Length(),Decoded.Get()),Reply);
+    return Reply;
+   }
+   if(Read>DWORD(MaxResponse-Bytes.Num()))return {};
+   Bytes.Append(Chunk,int32(Read));
+  }
+  return {};
+ }
+#else
+ FString ReadPersonalKey(){return {};}
+#endif
+}
+#if PLATFORM_WINDOWS
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
+
+bool FMoonfallGeminiClient::BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload){
+ Payload.Empty();
+ if(!ValidText(SystemInstruction,2048)||!ValidText(Question,MaxText))return false;
+ auto Root=MakeShared<FJsonObject>();
+ Root->SetObjectField(TEXT("systemInstruction"),Content(FString(),SystemInstruction));
+ TArray<TSharedPtr<FJsonValue>> Contents;
+ for(int32 I=FMath::Max(0,History.Num()-MaxHistory);I<History.Num();++I){
+  const auto& Turn=History[I];
+  if(!ValidText(Turn.Question,MaxText)||!ValidText(Turn.Reply,MaxText))continue;
+  Contents.Add(MakeShared<FJsonValueObject>(Content(TEXT("user"),Turn.Question)));
+  Contents.Add(MakeShared<FJsonValueObject>(Content(TEXT("model"),Turn.Reply)));
+ }
+ Contents.Add(MakeShared<FJsonValueObject>(Content(TEXT("user"),Question)));
+ Root->SetArrayField(TEXT("contents"),Contents);
+ auto Config=MakeShared<FJsonObject>();
+ Config->SetNumberField(TEXT("maxOutputTokens"),256);
+ auto Thinking=MakeShared<FJsonObject>();Thinking->SetStringField(TEXT("thinkingLevel"),TEXT("minimal"));
+ Config->SetObjectField(TEXT("thinkingConfig"),Thinking);
+ Root->SetObjectField(TEXT("generationConfig"),Config);
+ return FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Payload))&&Payload.Len()<=32768;
+}
+bool FMoonfallGeminiClient::ParseReply(const FString& Json,FString& Reply){
+ Reply.Empty();
+ if(Json.IsEmpty()||Json.Len()>MaxResponse)return false;
+ TSharedPtr<FJsonObject> Root;
+ const auto Reader=TJsonReaderFactory<>::Create(Json);
+ if(!FJsonSerializer::Deserialize(Reader,Root)||!Root.IsValid())return false;
+ const TArray<TSharedPtr<FJsonValue>>* Candidates=nullptr;
+ if(!Root->TryGetArrayField(TEXT("candidates"),Candidates)||!Candidates||Candidates->IsEmpty())return false;
+ const TSharedPtr<FJsonObject>* Candidate=nullptr;
+ if(!(*Candidates)[0].IsValid()||!(*Candidates)[0]->TryGetObject(Candidate)||!Candidate||!Candidate->IsValid())return false;
+ FString Finish;
+ if(!(*Candidate)->TryGetStringField(TEXT("finishReason"),Finish)||Finish!=TEXT("STOP"))return false;
+ const TSharedPtr<FJsonObject>* Body=nullptr;
+ const TArray<TSharedPtr<FJsonValue>>* Parts=nullptr;
+ if(!(*Candidate)->TryGetObjectField(TEXT("content"),Body)||!Body||!Body->IsValid()
+     ||!(*Body)->TryGetArrayField(TEXT("parts"),Parts)||!Parts)return false;
+ for(const auto& Part:*Parts){
+  const TSharedPtr<FJsonObject>* Object=nullptr;
+  if(!Part.IsValid()||!Part->TryGetObject(Object)||!Object||!Object->IsValid())continue;
+  bool bThought=false;(*Object)->TryGetBoolField(TEXT("thought"),bThought);
+  FString Text;
+  if(!bThought&&(*Object)->TryGetStringField(TEXT("text"),Text)){
+   if(!Reply.IsEmpty()&&Reply.Len()<MaxText)Reply+=TEXT(" ");
+   Reply+=Text.Left(FMath::Max(0,MaxText-Reply.Len()));
+   if(Reply.Len()>=MaxText)break;
+  }
+ }
+ Reply.ReplaceInline(TEXT("\r"),TEXT(" "));Reply.ReplaceInline(TEXT("\n"),TEXT(" "));
+ Reply=Reply.Left(MaxText).TrimStartAndEnd();
+ return !Reply.IsEmpty();
+}
+FMoonfallGeminiClient::~FMoonfallGeminiClient(){Cancel();}
+bool FMoonfallGeminiClient::HasCredential(){return !ReadPersonalKey().IsEmpty();}
+bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History){
+ check(IsInGameThread());
+ if(Pending.IsValid())return false;
+#if PLATFORM_WINDOWS
+ const FString Key=ReadPersonalKey();
+ FString Payload;
+ if(Key.IsEmpty()||!BuildPayload(SystemInstruction,Question,History,Payload))return false;
+ if(InFlight.Increment()!=1){InFlight.Decrement();return false;}
+ Cancelled=MakeShared<FThreadSafeBool,ESPMode::ThreadSafe>(false);
+ const auto Flag=Cancelled;
+ Pending=Async(EAsyncExecution::ThreadPool,[Key,Payload,Flag](){
+  struct FRelease {~FRelease(){InFlight.Decrement();}} Release;
+  return CallGoogle(Key,Payload,*Flag);
+ });
+ return true;
+#else
+ return false;
+#endif
+}
+bool FMoonfallGeminiClient::Poll(FString& Reply){
+ check(IsInGameThread());Reply.Empty();
+ if(!Pending.IsValid())return true;
+ if(!Pending.IsReady())return false;
+ Reply=Pending.Get();Pending=TFuture<FString>();Cancelled.Reset();return true;
+}
+void FMoonfallGeminiClient::Cancel(){
+ if(Cancelled)*Cancelled=true;
+ Pending=TFuture<FString>();Cancelled.Reset();
+}

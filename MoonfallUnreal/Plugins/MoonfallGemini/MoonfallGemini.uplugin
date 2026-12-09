@@ -1,0 +1,17 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "1.0",
+  "FriendlyName": "Moonfall Gemini",
+  "Description": "Default Gemini NPC text conversation provider. Windows personal credentials; no cloud speech recognition.",
+  "Category": "Moonfall",
+  "EnabledByDefault": true,
+  "CanContainContent": false,
+  "Modules": [
+    {
+      "Name": "MoonfallGemini",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}
