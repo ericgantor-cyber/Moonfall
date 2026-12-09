@@ -615,6 +615,18 @@ constexpr WatchPoint RegionalWatchSector(unsigned residentHash){
 static_assert(RegionalWatchSector(0u)==WatchPoint::West&&RegionalWatchSector(1u)==WatchPoint::East,"distributed horizontal watch");
 static_assert(RegionalWatchSector(2u)==WatchPoint::North&&RegionalWatchSector(3u)==WatchPoint::South,"distributed vertical watch");
 static_assert(RegionalWatchSector(4u)==RegionalWatchSector(0u),"stable bounded sector");
+// Calm night watches rotate through existing authored offsets in two-hour
+// celestial shifts. A malformed clock or daytime preserves the static post.
+constexpr WatchPoint NightWatchSector(unsigned residentHash,float hour){
+ if(!(hour>=0.f&&hour<24.f&&(hour<6.f||hour>=20.f)))return RegionalWatchSector(residentHash);
+ const unsigned shift=hour>=20.f?static_cast<unsigned>((hour-20.f)/2.f):2u+static_cast<unsigned>(hour/2.f);
+ return RegionalWatchSector(residentHash%4u+shift%4u);
+}
+static_assert(NightWatchSector(0u,20.f)==WatchPoint::West);
+static_assert(NightWatchSector(0u,22.f)==WatchPoint::East);
+static_assert(NightWatchSector(0u,0.f)==WatchPoint::North);
+static_assert(NightWatchSector(0u,2.f)==WatchPoint::South);
+static_assert(NightWatchSector(0u,6.f)==WatchPoint::West);
 // 0 unknown, 1 available, 2 active, 3 completed. Only explicit host approval advances state.
 inline bool CanTransition(int from,int to,bool repeatable,bool cooldownElapsed){
  return (from==0&&to==1)||(from==1&&to==2)||(from==2&&(to==1||to==3))||(from==3&&to==1&&repeatable&&cooldownElapsed);
