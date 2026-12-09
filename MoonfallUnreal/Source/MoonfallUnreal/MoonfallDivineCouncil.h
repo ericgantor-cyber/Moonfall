@@ -3,6 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "TimerManager.h"
 #include "MoonfallCouncilPolicy.h"
+#include "MoonfallVoiceDialoguePolicy.h"
 #include "MoonfallDivineCouncil.generated.h"
 class AMoonfallWorldNPC;
 class AMoonfallHeroPawn;
@@ -18,6 +19,7 @@ public:
  // Read-only voice identity and public family context; never awards testimony.
  int32 GetVoiceGod(const AMoonfallWorldNPC* Participant,const AMoonfallHeroPawn* Hero) const;
  FString GetVoiceLore(const AMoonfallWorldNPC* Participant,const AMoonfallHeroPawn* Hero) const;
+ FString AnswerVoiceLore(const AMoonfallWorldNPC* Participant,const AMoonfallHeroPawn* Hero,MoonfallVoiceDialogue::FDivineQuestion Question,bool bDetail=false) const;
  UFUNCTION(BlueprintPure,Category="Moonfall|Divine Council") int32 GetRelationship(int32 First,int32 Second) const;
  UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category="Moonfall|Divine Council") FText CurrentExchange;
  UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category="Moonfall|Divine Council") FText CurrentStanding;
