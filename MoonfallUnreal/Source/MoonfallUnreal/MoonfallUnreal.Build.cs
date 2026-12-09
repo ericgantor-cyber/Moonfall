@@ -14,6 +14,7 @@ public class MoonfallUnreal : ModuleRules
         PrivateDependencyModuleNames.Add("Json");
         PrivateDependencyModuleNames.Add("ApplicationCore");
         PrivateDependencyModuleNames.Add("HTTP");
+        PrivateDependencyModuleNames.Add("ImageWrapper");
         PublicDependencyModuleNames.Add("MoonfallGemini");
         if (Target.Platform == UnrealTargetPlatform.Win64)
             PublicSystemLibraries.AddRange(new[] { "sapi.lib", "ole32.lib" });
