@@ -527,6 +527,7 @@ public:
  void ClearResidentVoiceRecall();
  MoonfallVoiceDialogue::FRecall FindResidentVoiceRecall(const AMoonfallWorldNPC* Resident) const;
  bool bResidentVoiceUnavailable=false;
+ EMoonfallGeminiStatus ResidentGeminiStatus=EMoonfallGeminiStatus::Ready;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC") void OnResidentContextOpened(AMoonfallWorldNPC* Resident, FText ResidentName, int32 QuestState, int32 SalvageCost);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC") void OnResidentContextClosed();
  UFUNCTION(BlueprintCallable, Category="Moonfall|NPC") void TalkToNearestNPC();
