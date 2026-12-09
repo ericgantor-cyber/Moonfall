@@ -40,6 +40,34 @@ inline bool AllowEnemyImpactVisual(double DistanceSquared,int Quality,bool bImpo
  const double Radius=EnemyImpactVisualRange(Quality,bImportant);
  return std::isfinite(DistanceSquared)&&DistanceSquared>=0.0&&DistanceSquared<=Radius*Radius;
 }
+// Only measured health loss earns a native sword contact cue.
+enum class EMeleeCue : unsigned char { None, Hit, Heavy, Critical, Riposte, Kill, Cleave };
+inline EMeleeCue MeleeCue(float Damage,int Angle,bool Critical,bool Riposte,bool Kill,bool Secondary){
+ if(!std::isfinite(Damage)||Damage<=0.f||Angle<0||Angle>3)return EMeleeCue::None;
+ return Kill?EMeleeCue::Kill:Riposte?EMeleeCue::Riposte:Critical?EMeleeCue::Critical:
+     Secondary?EMeleeCue::Cleave:Angle==0?EMeleeCue::Heavy:EMeleeCue::Hit;
+}
+constexpr const char* MeleeCueName(EMeleeCue Cue){
+ switch(Cue){
+ case EMeleeCue::Hit:return "Hit";
+ case EMeleeCue::Heavy:return "Heavy";
+ case EMeleeCue::Critical:return "Critical";
+ case EMeleeCue::Riposte:return "Riposte";
+ case EMeleeCue::Kill:return "Kill";
+ case EMeleeCue::Cleave:return "Cleave";
+ default:return "";
+ }
+}
+constexpr float MeleeCueScale(EMeleeCue Cue){
+ switch(Cue){
+ case EMeleeCue::Kill:return 1.35f;
+ case EMeleeCue::Riposte:return 1.25f;
+ case EMeleeCue::Critical:return 1.2f;
+ case EMeleeCue::Heavy:return 1.15f;
+ case EMeleeCue::Cleave:return .85f;
+ default:return 1.f;
+ }
+}
 inline bool AllowFallbackFX(float Now,float LastAt,FSpellFXProfile P){
  return std::isfinite(Now)&&Now>=0.f&&(!std::isfinite(LastAt)||Now<LastAt||Now-LastAt>=P.FallbackGap);
 }

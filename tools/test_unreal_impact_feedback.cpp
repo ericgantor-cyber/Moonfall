@@ -11,6 +11,18 @@
 
 namespace I = MoonfallImpactFeedback;
 int main() {
+ using Cue=I::EMeleeCue;
+ for(int Angle=-1;Angle<=4;++Angle)
+  for(float Damage:{-1.f,0.f,1.f,100.f,std::numeric_limits<float>::infinity(),std::numeric_limits<float>::quiet_NaN()})
+   for(int Flags=0;Flags<16;++Flags){
+    const bool Crit=Flags&1,Riposte=Flags&2,Kill=Flags&4,Secondary=Flags&8;
+    const auto Actual=I::MeleeCue(Damage,Angle,Crit,Riposte,Kill,Secondary);
+    const auto Expected=Angle<0||Angle>3||!std::isfinite(Damage)||Damage<=0.f?Cue::None:
+       Kill?Cue::Kill:Riposte?Cue::Riposte:Crit?Cue::Critical:Secondary?Cue::Cleave:Angle==0?Cue::Heavy:Cue::Hit;
+    assert(Actual==Expected);
+    assert(I::MeleeCueScale(Actual)>=.85f&&I::MeleeCueScale(Actual)<=1.35f);
+    assert((I::MeleeCueName(Actual)[0]=='\0')==(Actual==Cue::None));
+   }
  for(int Q=-2;Q<=5;++Q){
   const double ExpectedAmbient=Q<=0?650.0:Q==1?900.0:Q==2?1400.0:2200.0;
   assert(I::EnemyImpactVisualRange(Q,false)==ExpectedAmbient);

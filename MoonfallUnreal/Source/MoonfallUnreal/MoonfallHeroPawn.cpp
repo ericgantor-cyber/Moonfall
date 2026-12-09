@@ -4296,6 +4296,19 @@ bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(int32 School, const FVector& 
      || School<0 || School>=6 || School==3 || !SpellImpactSystems.IsValidIndex(School)) return false;
  return TryPlayBoundedSpellFX(SpellImpactSystems[School].Get(),Point,Multiplier);
 }
+void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector& Point,bool bImportant,float Now)
+{
+ // Player sword and enemy contacts share the existing local audio budget.
+ if(!IsValid(Sound)||!IsValid(EnemyImpactAttenuation.Get())||!IsValid(EnemyImpactConcurrency.Get())
+     ||!MoonfallAttackOutcome::MayPlayPrioritizedImpactSound(Now,LastEnemyImpactSoundAt,LastImportantEnemyImpactSoundAt,bImportant))return;
+ if(Now<LastEnemyImpactSoundAt||Now<LastImportantEnemyImpactSoundAt)
+  LastImportantEnemyImpactSoundAt=-100.f;
+ LastEnemyImpactSoundAt=Now;
+ if(bImportant)LastImportantEnemyImpactSoundAt=Now;
+ UGameplayStatics::PlaySoundAtLocation(this,Sound,Point,1.f,1.f,0.f,
+     EnemyImpactAttenuation.Get(),EnemyImpactConcurrency.Get());
+}
+
 void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point)
 {
  // All enemy audio and Niagara share this local viewer, never per-attacker pools.
@@ -4309,17 +4322,8 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
  UWorld* const FeedbackWorld=GetWorld();
  const float Now=FeedbackWorld->GetTimeSeconds();
  const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"));
- const auto* Sound=EnemyImpactSounds.Find(Outcome);
- if(Sound&&IsValid(Sound->Get())&&IsValid(EnemyImpactAttenuation.Get())&&IsValid(EnemyImpactConcurrency.Get())
-     &&MoonfallAttackOutcome::MayPlayPrioritizedImpactSound(Now,LastEnemyImpactSoundAt,LastImportantEnemyImpactSoundAt,bImportant)){
-  // Reset both clocks if world time has restarted.
-  if(Now<LastEnemyImpactSoundAt||Now<LastImportantEnemyImpactSoundAt)
-   LastImportantEnemyImpactSoundAt=-100.f;
-  LastEnemyImpactSoundAt=Now;
-  if(bImportant)LastImportantEnemyImpactSoundAt=Now;
-  UGameplayStatics::PlaySoundAtLocation(this,Sound->Get(),Point,1.f,1.f,0.f,
-      EnemyImpactAttenuation.Get(),EnemyImpactConcurrency.Get());
- }
+ if(const auto* Sound=EnemyImpactSounds.Find(Outcome))
+  TryPlayCombatImpactSound(Sound->Get(),Point,bImportant,Now);
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!IsValid(FeedbackWorld)||FeedbackWorld->IsPaused()
      ||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||bReduceMotion||!bEnableAuthoredSpellVFX)return;
  const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
@@ -4331,6 +4335,32 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
   TryPlayBoundedSpellFX(Effect->Get(),Point,1.f,!bImportant,
       MoonfallImpactFeedback::SafeImpactLifetime(bImportant?EnemyImpactLifetime:EnemyAmbientImpactLifetime,
        bImportant?MoonfallImpactFeedback::DefaultEnemyImpactLifetime:MoonfallImpactFeedback::DefaultAmbientImpactLifetime));
+}
+
+void AMoonfallHeroPawn::TryPlayPlayerMeleeFeedback(int32 Angle,const FVector& Point,float Damage,bool bCritical,bool bRiposte,bool bKill,bool bSecondary)
+{
+ const auto Cue=MoonfallImpactFeedback::MeleeCue(Damage,Angle,bCritical,bRiposte,bKill,bSecondary);
+ if(Cue==MoonfallImpactFeedback::EMeleeCue::None||bPublishingEnemyContactFeedback||!IsValid(this)
+     ||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()||GetNetMode()==NM_DedicatedServer
+     ||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||Point.ContainsNaN()
+     ||!MoonfallImpactFeedback::AllowEnemyImpactVisual(FVector::DistSquared(GetActorLocation(),Point),2,true))return;
+ TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
+ UWorld* const FeedbackWorld=GetWorld();
+ const uint32 FeedbackEpoch=SpellFXEpoch;
+ const FName Key(UTF8_TO_TCHAR(MoonfallImpactFeedback::MeleeCueName(Cue)));
+ const FName Fallback(TEXT("Hit"));
+ const auto* Sound=PlayerMeleeImpactSounds.Find(Key);
+ if(!Sound||!IsValid(Sound->Get()))Sound=PlayerMeleeImpactSounds.Find(Fallback);
+ if(Sound)TryPlayCombatImpactSound(Sound->Get(),Point,true,FeedbackWorld->GetTimeSeconds());
+ if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!IsValid(FeedbackWorld)
+     ||FeedbackWorld->IsPaused()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
+     ||bReduceMotion||!bEnableAuthoredSpellVFX||FeedbackEpoch!=SpellFXEpoch
+     ||!MoonfallImpactFeedback::AllowEnemyImpactVisual(FVector::DistSquared(GetActorLocation(),Point),2,true))return;
+ const auto* Effect=PlayerMeleeImpactEffects.Find(Key);
+ if(!Effect||!IsValid(Effect->Get()))Effect=PlayerMeleeImpactEffects.Find(Fallback);
+ if(Effect&&IsValid(Effect->Get()))
+  TryPlayBoundedSpellFX(Effect->Get(),Point,MoonfallImpactFeedback::MeleeCueScale(Cue),false,
+      MoonfallImpactFeedback::SafeImpactLifetime(PlayerMeleeImpactLifetime,.75f));
 }
 
 bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier,bool bAmbientContact,float LifetimeSeconds)
@@ -4849,11 +4879,17 @@ void AMoonfallHeroPawn::ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,floa
  const float Damage=(18.f+Tier*1.15f)*DamageScale;
  bool bLethal=false;
  const FVector ConfirmedPoint=ImpactPoint;
+ const TWeakObjectPtr<UWorld> ContactWorld=GetWorld();
+ const uint32 ContactEpoch=SpellFXEpoch;
  const float Applied=CommitResidentCombatDamage(Resident,Damage,bLethal);
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
  OnMeleeSwing(Angle,Applied>0.f);
- if(Applied>0.f&&IsValid(this)&&!IsActorBeingDestroyed()&&!ConfirmedPoint.ContainsNaN())
+ if(Applied>0.f&&IsValid(this)&&!IsActorBeingDestroyed()&&!ConfirmedPoint.ContainsNaN()){
   OnMeleeImpact(Angle,ConfirmedPoint,Applied,false,bLethal);
+  if(IsValid(this)&&!IsActorBeingDestroyed()&&ContactWorld.IsValid()&&GetWorld()==ContactWorld.Get()
+      &&ContactEpoch==SpellFXEpoch)
+   TryPlayPlayerMeleeFeedback(Angle,ConfirmedPoint,Applied,false,false,bLethal,false);
+ }
 }
 
 namespace {
@@ -5288,6 +5324,8 @@ void AMoonfallHeroPawn::MeleeAttack()
   return;
  }
  const TWeakObjectPtr<AMoonfallEnemy> PrimaryReactionTarget(Enemy);
+ const TWeakObjectPtr<UWorld> ContactFeedbackWorld=GetWorld();
+ const uint32 ContactFeedbackEpoch=SpellFXEpoch;
  const float HealthBefore = Enemy->Health;
  const int32 ResolvedSwordAngle = CurrentSwordAngle;
  const FVector ResolvedSwordImpact = Hit.ImpactPoint;
@@ -5350,6 +5388,10 @@ void AMoonfallHeroPawn::MeleeAttack()
  };
  const bool bEmitSwordImpact = bConnected && FMath::IsFinite(Dealt)
      && !ResolvedSwordImpact.ContainsNaN() && MoonfallOmniattack::ValidAngle(ResolvedSwordAngle);
+ // One native cue per swing: prefer primary, otherwise first measured cleave.
+ FVector CuePoint=ResolvedSwordImpact;
+ float CueDamage=bEmitSwordImpact?Dealt:0.f;
+ bool bCueSecondary=false,bCueKill=bResolvedSwordKill;
  if (bConnected) {
   RecentCompanionAssistTarget=Enemy;RecentCompanionAssistHitAt=Now;
   // Shared spell/sword riposte is consumed only by actual damage.
@@ -5439,8 +5481,13 @@ void AMoonfallHeroPawn::MeleeAttack()
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
    Extra=Contact.Target.Get();
    if(IsValid(Extra)&&!Extra->IsActorBeingDestroyed()&&FMath::IsFinite(Extra->Health)
-       &&!Contact.Hit.ImpactPoint.ContainsNaN())
+       &&!Contact.Hit.ImpactPoint.ContainsNaN()){
+    if(CueDamage<=0.f&&FMath::IsFinite(SideDealt)){
+     CuePoint=Contact.Hit.ImpactPoint;CueDamage=SideDealt;
+     bCueSecondary=true;bCueKill=Extra->Health<=0.f;
+    }
     OnMeleeImpact(ResolvedSwordAngle,Contact.Hit.ImpactPoint,SideDealt,false,Extra->Health<=0.f);
+   }
   }
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health) || Health<=0.f) return;
@@ -5455,6 +5502,10 @@ void AMoonfallHeroPawn::MeleeAttack()
  if (bEmitSwordImpact && IsValid(this) && !IsActorBeingDestroyed() && GetWorld())
   OnMeleeImpact(ResolvedSwordAngle, ResolvedSwordImpact, Dealt,
     bResolvedSwordRiposte, bResolvedSwordKill);
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&ContactFeedbackWorld.IsValid()
+     &&GetWorld()==ContactFeedbackWorld.Get()&&ContactFeedbackEpoch==SpellFXEpoch&&CueDamage>0.f)
+  TryPlayPlayerMeleeFeedback(ResolvedSwordAngle,CuePoint,CueDamage,bCriticalMelee&&!bCueSecondary,
+      bResolvedSwordRiposte&&!bCueSecondary,bCueKill,bCueSecondary);
 }
 
 void AMoonfallHeroPawn::BreakGuard()
