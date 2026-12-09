@@ -12160,6 +12160,8 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
    using namespace MoonfallNpcDialogueContext;
    const FString StableId=Resident->bAmbientVisitor||Resident->ResidentId.IsNone()?FString():Resident->ResidentId.ToString();
    const FTCHARToUTF8 OutlookId(*StableId);
+   const FTCHARToUTF8 IdentitySettlement(*(Resident->bAmbientVisitor?FString():Resident->SettlementId.ToString()));
+   const auto Identity=PublicIdentity(IdentitySettlement.Get(),OutlookId.Get());
    const int32 DangerLevel=Resident->GetLocalRegionalDanger();
    const bool bKnownResident=!Resident->bAmbientVisitor&&SupportsResidentContract(Resident->ResidentId);
    const bool bDeedsKnown=bKnownResident&&IsCompanionPartyRestoreReady();
@@ -12171,8 +12173,9 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
     Weather=UTF8_TO_TCHAR(MoonfallLivingSimulation::WeatherName(MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f))));
    // Qualitative facts only; avoid exposing internal IDs, numerical reputation,
    // private player data, hidden quests or unauthored world events.
-   Facts=FString::Printf(TEXT("Name: %s. Role: %s. Style: %s. Personal outlook: %s. Mood: %s. Faction disposition: %s. Personal bond: %s. Known past deed: %s. Personal contract: %s. Local danger: %s. Regional weather: %s. Activity: %s. Home: %s."),
+   Facts=FString::Printf(TEXT("Name: %s. Role: %s. Public self-description: %s %s %s Style: %s. Personal outlook: %s. Mood: %s. Faction disposition: %s. Personal bond: %s. Known past deed: %s. Personal contract: %s. Local danger: %s. Regional weather: %s. Activity: %s. Home: %s."),
       *Resident->DisplayName.ToString().Left(64),*Role.Left(32),
+      UTF8_TO_TCHAR(Identity.Pronouns),UTF8_TO_TCHAR(Identity.Identity),UTF8_TO_TCHAR(Identity.Relationship),
       UTF8_TO_TCHAR(ResidentStyle(std::string_view(RoleUtf8.Get(),RoleUtf8.Length()))),
       UTF8_TO_TCHAR(Outlook(std::string_view(OutlookId.Get(),OutlookId.Length()))),
       UTF8_TO_TCHAR(MoodName(static_cast<int>(Mood))),*Resident->GetSocialDisposition(this).Left(32),
@@ -12212,7 +12215,7 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
  switch(Kind){
   case ETopic::Help:
    Reply=IsValid(DivineCouncil)?TEXT("Ask about Z, Nyra, Morvella, Dom, my family or the council. Say tell me more, repeat, or goodbye."):
-      TEXT("Ask about my name, home, feelings, work, news, trust, or quests. Say repeat, tell me more, remember this conversation, or goodbye.");break;
+      TEXT("Ask about my name, pronouns, identity, partner, home, feelings, work, news, trust, or quests. Say repeat, tell me more, remember this conversation, or goodbye.");break;
   case ETopic::SaveRecall:{
    // Durable recall only stores authored resident topic codes. Never claim
    // that a generated exchange or divine lore question was saved.
@@ -12267,6 +12270,15 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
   case ETopic::Identity:
    Reply=FString::Printf(TEXT("I am %s, a %s."),*Resident->DisplayName.ToString(),*Resident->SocialRole.ToString());
    break;
+  case ETopic::Pronouns:
+  case ETopic::PersonalIdentity:
+  case ETopic::Relationship:{
+   const FTCHARToUTF8 Id(*(Resident->bAmbientVisitor?FString():Resident->ResidentId.ToString()));
+   const FTCHARToUTF8 Settlement(*(Resident->bAmbientVisitor||IsValid(DivineCouncil)?FString():Resident->SettlementId.ToString()));
+   const auto Profile=MoonfallNpcDialogueContext::PublicIdentity(Settlement.Get(),Id.Get());
+   Reply=UTF8_TO_TCHAR(Kind==ETopic::Pronouns?Profile.Pronouns:Kind==ETopic::PersonalIdentity?Profile.Identity:Profile.Relationship);
+   break;
+  }
   case ETopic::Place:
    Reply=Resident->SettlementId.IsNone()?TEXT("I am traveling at present."):FString::Printf(TEXT("My home is %s."),*Resident->SettlementId.ToString());
    break;
@@ -12321,7 +12333,7 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
  }
  // Courtesy, help, recall, repeat and unrecognized speech preserve the
  // last substantive source; explicit forgetting clears all context above.
- if(Rememberable(Kind)){bResidentLastReplyGenerated=false;ResidentLastDivineQuestion={};}
+ if(Rememberable(Kind)||Kind==ETopic::Pronouns||Kind==ETopic::PersonalIdentity||Kind==ETopic::Relationship){bResidentLastReplyGenerated=false;ResidentLastDivineQuestion={};}
  ResidentVoiceConversation.Record(Kind);
  RememberResidentVoiceTopic(Resident,Kind);
 }
