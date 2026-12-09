@@ -137,6 +137,16 @@ private:
  UFUNCTION() void HandleResetProportions();
  void ChangeProportion(int32 Delta);
  void RefreshProportionStatus(bool bApply);
+ UFUNCTION() void HandleNextColorChannel();
+ UFUNCTION() void HandleNextColor();
+ UFUNCTION() void HandlePreviousColor();
+ UFUNCTION() void HandleResetColors();
+ void RefreshColorStatus(bool bApply);
+ void ChangeColor(int32 Delta);
+ int32 ColorChannel=0;
+ int32 ColorChoices[3]={0,0,0};
+ int32 ColorMask=0;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> ColorStatus;
  int32 ProportionChannel=0;
  int32 ProportionValues[5]={0,0,0,0,0};
  UPROPERTY(Transient) TObjectPtr<UTextBlock> ProportionStatus;
