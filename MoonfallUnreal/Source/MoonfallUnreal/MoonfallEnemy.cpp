@@ -1799,6 +1799,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      BossPhaseMessageUntil-Now,MoonfallBossPhase::TransitionSeconds,false).Energy:0.f;
   ParticleMotion=MoonfallDivineCombatVisual::SampleParticles(God,
      {A.Charge,A.Brace,A.Reach,A.Sweep,A.Lift},{R.Release,R.Settle,R.Recoil},Energy,false);
+  ParticleMotion=MoonfallDivineCombatVisual::AccentRelicParticles(God,ParticleMotion,A.Charge,
+      !bTransition&&IsDivineRelicSurgeActive(Now),false);
  }
  RefreshDivineEmbers(true,Hero->bReduceMotion,&ParticleMotion);
  RefreshDivineTrails(true,Hero->bReduceMotion,&ParticleMotion);
@@ -3748,7 +3750,9 @@ FMoonfallDivineCombatPose AMoonfallEnemy::GetDivineCombatPose(bool bReduceMotion
  const auto Move=MoonfallDivineAbilities::Find(TCHAR_TO_UTF8(*MoveId.ToString()));
  if(!Move.Id||Move.Geometry!=DivineSignatureShape||!MoonfallDivineCombatVisual::OwnedMove(God,Move)||
     WindupEndsAt-Now>CurrentWindup)return Result;
- const auto Pose=MoonfallDivineCombatVisual::Sample(God,Move,WindupEndsAt-Now,CurrentWindup,false);
+ const auto Pose=MoonfallDivineCombatVisual::AccentRelicPose(God,
+     MoonfallDivineCombatVisual::Sample(God,Move,WindupEndsAt-Now,CurrentWindup,false),
+     IsDivineRelicSurgeActive(Now),false);
  Result.MoveId=MoveId;
  Result.Charge=Pose.Charge;
  Result.Brace=Pose.Brace;

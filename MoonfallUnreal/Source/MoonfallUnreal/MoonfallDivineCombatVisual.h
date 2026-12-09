@@ -70,6 +70,24 @@ inline Pose Sample(God G,Move M,float Remaining,float Duration,bool ReduceMotion
  return {Envelope,Braces[Index]*Envelope,Reach*Envelope,Sweep*Envelope,Lifts[Index]*Envelope};
 }
 
+// Relic anticipation accent follows the existing envelope. Never add motion
+// at the beginning/end of the windup or in reduced-motion mode.
+inline Pose AccentRelicPose(God G,Pose P,bool Active,bool ReduceMotion){
+ if(ReduceMotion)return {};
+ if(!Active||!Moves(G))return P;
+ for(float V:{P.Charge,P.Brace,P.Reach,P.Sweep,P.Lift})
+  if(!std::isfinite(V)||V<0.f||V>1.f)return {};
+ constexpr float Bias[4][4]={
+  {.12f,.16f,.08f,.06f}, // Z: deliberate reach
+  {.06f,.08f,.14f,.18f}, // Nyra: expansive lift
+  {.18f,.10f,.14f,.06f}, // Morvella: reaper brace
+  {.14f,.14f,.18f,.16f}  // Dom: broad release
+ };
+ const auto& B=Bias[static_cast<int>(G)-1];
+ const auto Accent=[&](float V,float Gain){return V+Gain*P.Charge*(1.f-V);};
+ return {P.Charge,Accent(P.Brace,B[0]),Accent(P.Reach,B[1]),
+         Accent(P.Sweep,B[2]),Accent(P.Lift,B[3])};
+}
 // Secondary ornament motion: bounded offsets only, never a combat transform.
 inline bool ValidOrnamentLayers(Pose A,RecoveryPose R){
  for(float V:{A.Charge,A.Brace,A.Reach,A.Sweep,A.Lift,R.Release,R.Settle,R.Recoil})
@@ -113,6 +131,20 @@ inline CrownPose SampleCrown(God G,Pose A,RecoveryPose R,bool ReduceMotion){
 // existing cosmetic instances. No phase-dependent clock speed changes,
 // which would otherwise cause particles to jump when energy changes.
 struct ParticlePose { float TrailLength=1.f, TrailSize=1.f, EmberRadius=1.f, EmberRise=1.f, EmberSize=1.f; };
+// Same particle count and clock. Only accent the already-present particles.
+inline ParticlePose AccentRelicParticles(God G,ParticlePose P,float Charge,bool Active,bool ReduceMotion){
+ if(ReduceMotion)return {};
+ if(!Active||!Moves(G)||!std::isfinite(Charge)||Charge<=0.f||Charge>1.f)return P;
+ for(float V:{P.TrailLength,P.TrailSize,P.EmberRadius,P.EmberRise,P.EmberSize})
+  if(!std::isfinite(V)||V<=0.f)return {};
+ constexpr float Trail[]={.18f,.22f,.14f,.25f};
+ constexpr float Ember[]={.12f,.18f,.16f,.22f};
+ const int I=static_cast<int>(G)-1;
+ const auto Cap=[](float V){return V>1.8f?1.8f:V;};
+ return {Cap(P.TrailLength+Trail[I]*Charge),Cap(P.TrailSize+.10f*Charge),
+         Cap(P.EmberRadius+.10f*Charge),Cap(P.EmberRise+Ember[I]*Charge),
+         Cap(P.EmberSize+.12f*Charge)};
+}
 inline ParticlePose SampleParticles(God G,Pose A,RecoveryPose R,float TransitionEnergy,bool ReduceMotion){
  if(ReduceMotion||!Moves(G)||!ValidOrnamentLayers(A,R)||
     !std::isfinite(TransitionEnergy)||TransitionEnergy<0.f||TransitionEnergy>1.f)return {};
