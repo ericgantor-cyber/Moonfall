@@ -15,6 +15,7 @@
 #include "Components/ScaleBox.h"
 #include "GameFramework/PlayerController.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Components/TextBlock.h"
 #include "Components/EditableTextBox.h"
@@ -782,7 +783,7 @@ void UMoonfallCharacterCreationWidget::HandleConfirmRace()
  }
  // Missing custom assets must not route a custom save through the stock hero
  // ancestry-only path, which could permanently lock incomplete creation.
- if(Hero->UsesCustomPlayerSaveSlot()&&!Hero->HasCustomPlayerPhysique()){
+ if(Hero->UsesCustomPlayerSaveSlot()&&(!Hero->HasCustomPlayerPhysique()||!IsValid(Hero->GetMesh())||!IsValid(Hero->GetMesh()->GetSkeletalMeshAsset()))){
   bReviewPending=false;ReviewedRace=NAME_None;ReviewedHero.Reset();RefreshReviewState();
   if(ConfirmationStatus)ConfirmationStatus->SetText(FText::FromString(TEXT("Custom player body unavailable. Assign a compatible body before finalizing.")));
   return;
