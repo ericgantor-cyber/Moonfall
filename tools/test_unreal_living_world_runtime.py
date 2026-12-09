@@ -3400,7 +3400,6 @@ int main(){
         self.assertIn("GetRelationship(Id,Question.Relative)",answer)
         self.assertLess(tick.index("DivineCouncil->AnswerVoiceLore("),tick.index("UseAI(Requested,Kind,bResidentLastReplyGenerated)"))
         self.assertIn("Question=ResidentLastDivineQuestion;",tick)
-        self.assertIn("ResidentLastDivineQuestion={};",clear_ai)
         for forbidden in ("RecordDivineTestimony(", "SealedTestimony(", "SetDivineFamilyRecord(", "SaveWorldProgress("):
             self.assertNotIn(forbidden,answer)
         for forbidden in ("RecordDivineTestimony(", "SealedTestimony(", "SetDivineFamilyRecord(", "SaveWorldProgress("):
@@ -3413,6 +3412,7 @@ int main(){
         self.assertIn('Add(TEXT("assistant"),Turn.Reply)',ai)
         clear_ai=pawn.split("void AMoonfallHeroPawn::ClearResidentAIContext()",1)[1].split("void AMoonfallHeroPawn::StopResidentVoice()",1)[0]
         self.assertIn("ResidentAIHistory.Reset()",clear_ai)
+        self.assertIn("ResidentLastDivineQuestion={};",clear_ai)
         self.assertIn("ResidentAIPendingQuestion.Empty()",clear_ai)
         self.assertIn("case ETopic::Forget:{\n   ClearResidentAIContext();",tick)
 
