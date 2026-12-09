@@ -32,6 +32,13 @@ public:
  bool bEnableBiomeSurfacePreview=true;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
  bool bEnableReferenceScenery=false;
+ // Decorative relief only: existing walkable pads and roads remain flat.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
+ bool bEnableReferenceRelief=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
+ TObjectPtr<UInstancedStaticMeshComponent> CoastalReliefPreview;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
+ TObjectPtr<UInstancedStaticMeshComponent> WoodlandReliefPreview;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  TObjectPtr<UInstancedStaticMeshComponent> CoastalRockPreview;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
