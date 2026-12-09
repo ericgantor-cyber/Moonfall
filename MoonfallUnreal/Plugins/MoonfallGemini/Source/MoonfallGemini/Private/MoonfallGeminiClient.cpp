@@ -80,6 +80,72 @@ namespace {
   FInternetHandle(const FInternetHandle&)=delete;
   FInternetHandle& operator=(const FInternetHandle&)=delete;
  };
+
+ // Fixed loopback transport: never sends raw microphone data, images or credentials.
+ FMoonfallGeminiResult CallLocal(const FString& System,const FString& Question,
+      const TArray<FMoonfallGeminiTurn>& History,const FThreadSafeBool& Cancelled){
+  const double Begin=FPlatformTime::Seconds();
+  auto Expired=[&](){return bool(Cancelled)||FPlatformTime::Seconds()-Begin>=22.0;};
+  auto Root=MakeShared<FJsonObject>();
+  Root->SetStringField(TEXT("model"),TEXT("gemma3:4b"));
+  Root->SetBoolField(TEXT("stream"),false);
+  Root->SetStringField(TEXT("keep_alive"),TEXT("30s"));
+  auto Options=MakeShared<FJsonObject>();
+  Options->SetNumberField(TEXT("num_predict"),128);
+  Options->SetNumberField(TEXT("num_ctx"),4096);
+  Root->SetObjectField(TEXT("options"),Options);
+  TArray<TSharedPtr<FJsonValue>> Messages;
+  auto Add=[&](const TCHAR* Role,const FString& Value){
+   auto M=MakeShared<FJsonObject>();
+   M->SetStringField(TEXT("role"),Role);M->SetStringField(TEXT("content"),Value);
+   Messages.Add(MakeShared<FJsonValueObject>(M));
+  };
+  Add(TEXT("system"),System);
+  for(int32 I=FMath::Max(0,History.Num()-6);I<History.Num();++I){
+   if(!ValidText(History[I].Question,MaxText)||!ValidText(History[I].Reply,MaxText))continue;
+   Add(TEXT("user"),History[I].Question);Add(TEXT("assistant"),History[I].Reply);
+  }
+  Add(TEXT("user"),Question);
+  Root->SetArrayField(TEXT("messages"),Messages);
+  FString Payload;
+  if(!FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Payload))||Payload.Len()>32768||Expired())return {};
+  FInternetHandle Session(WinHttpOpen(L"MoonfallLocal/1.0",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
+  if(!Session.Handle||!WinHttpSetTimeouts(Session.Handle,1000,1000,2000,18000))return {};
+  DWORD Retries=0;
+  if(!WinHttpSetOption(Session.Handle,WINHTTP_OPTION_CONNECT_RETRIES,&Retries,sizeof(Retries)))return {};
+  FInternetHandle Connection(WinHttpConnect(Session.Handle,L"127.0.0.1",11434,0));
+  if(!Connection.Handle||Expired())return {};
+  FInternetHandle Request(WinHttpOpenRequest(Connection.Handle,L"POST",L"/api/chat",nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,0));
+  if(!Request.Handle)return {};
+  DWORD Redirect=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+  DWORD Disabled=WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION;
+  if(!WinHttpSetOption(Request.Handle,WINHTTP_OPTION_REDIRECT_POLICY,&Redirect,sizeof(Redirect))||
+     !WinHttpSetOption(Request.Handle,WINHTTP_OPTION_DISABLE_FEATURE,&Disabled,sizeof(Disabled)))return {};
+  const FTCHARToUTF8 Utf8(*Payload);
+  if(Expired()||!WinHttpSendRequest(Request.Handle,L"Content-Type: application/json\r\n",DWORD(-1),
+       const_cast<ANSICHAR*>(Utf8.Get()),DWORD(Utf8.Length()),DWORD(Utf8.Length()),0)||
+       Expired()||!WinHttpReceiveResponse(Request.Handle,nullptr))return {};
+  DWORD Code=0,Size=sizeof(Code);
+  if(!WinHttpQueryHeaders(Request.Handle,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
+      WINHTTP_HEADER_NAME_BY_INDEX,&Code,&Size,WINHTTP_NO_HEADER_INDEX)||Code!=200)return {};
+  TArray<uint8> Bytes;
+  while(!Expired()){
+   uint8 Chunk[4096];DWORD Read=0;
+   if(!WinHttpReadData(Request.Handle,Chunk,sizeof(Chunk),&Read))return {};
+   if(Read==0){
+    if(Bytes.IsEmpty()||Expired())return {};
+    const FUTF8ToTCHAR Decoded(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()),Bytes.Num());
+    FString Reply;
+    if(!FMoonfallGeminiClient::ParseLocalReply(FString(Decoded.Length(),Decoded.Get()),Reply))
+     return {FString(),EMoonfallGeminiStatus::InvalidReply};
+    return {MoveTemp(Reply),EMoonfallGeminiStatus::Answered};
+   }
+   if(Read>DWORD(MaxResponse-Bytes.Num()))return {};
+   Bytes.Append(Chunk,int32(Read));
+  }
+  return {};
+ }
+
  FMoonfallGeminiResult CallGoogle(const FString& Key,const FString& Payload,const FThreadSafeBool& Cancelled,bool bSpeech=false,bool bAdvanced=false){
   const double Begin=FPlatformTime::Seconds();
   auto Expired=[&](){return bool(Cancelled)||FPlatformTime::Seconds()-Begin>=24.0;};
@@ -201,6 +267,25 @@ bool FMoonfallGeminiClient::ParseReply(const FString& Json,FString& Reply){
  Reply=Reply.Left(MaxText).TrimStartAndEnd();
  return !Reply.IsEmpty();
 }
+
+bool FMoonfallGeminiClient::ParseLocalReply(const FString& Json,FString& Reply){
+ Reply.Empty();
+ if(Json.IsEmpty()||Json.Len()>MaxResponse)return false;
+ TSharedPtr<FJsonObject> Root;
+ if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Root)||!Root.IsValid())return false;
+ bool Done=false;
+ const TSharedPtr<FJsonObject>* Message=nullptr;
+ FString Role,Text;
+ if(!Root->TryGetBoolField(TEXT("done"),Done)||!Done||
+    !Root->TryGetObjectField(TEXT("message"),Message)||!Message||!Message->IsValid()||
+    !(*Message)->TryGetStringField(TEXT("role"),Role)||Role!=TEXT("assistant")||
+    !(*Message)->TryGetStringField(TEXT("content"),Text))return false;
+ Text=Text.Left(MaxText);
+ for(TCHAR& Ch:Text)if(Ch<32||Ch==127)Ch=TEXT(' ');
+ Reply=Text.TrimStartAndEnd();
+ return !Reply.IsEmpty();
+}
+
 FMoonfallGeminiClient::~FMoonfallGeminiClient(){Cancel();}
 bool FMoonfallGeminiClient::IsCredentialFormatValid(const FString& Key){
  if(Key.Len()<16||Key.Len()>256)return false;
@@ -252,7 +337,23 @@ bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString
  bSpeechEntitled=false;
 #if PLATFORM_WINDOWS
  const FString Key=ReadPersonalKey();
- if(Key.IsEmpty()){Status=EMoonfallGeminiStatus::MissingKey;return false;}
+ bPendingLocal=false;
+ if(Key.IsEmpty()){
+  if(!ValidText(SystemInstruction,2048)||!ValidText(Question,MaxText)||!SceneJpeg.IsEmpty()){
+   Status=EMoonfallGeminiStatus::Rejected;return false;
+  }
+  if(!MoonfallGeminiPolicy::CanStart(FPlatformTime::Seconds(),NextRequestAt)){Status=EMoonfallGeminiStatus::CoolingDown;return false;}
+  if(InFlight.Increment()!=1){InFlight.Decrement();Status=EMoonfallGeminiStatus::Busy;return false;}
+  bPendingLocal=true;bPendingAdvanced=false;
+  Status=EMoonfallGeminiStatus::Thinking;NextRequestAt=FPlatformTime::Seconds()+2.0;
+  Cancelled=MakeShared<FThreadSafeBool,ESPMode::ThreadSafe>(false);
+  const auto Flag=Cancelled;
+  Pending=Async(EAsyncExecution::ThreadPool,[SystemInstruction,Question,History,Flag](){
+   struct FRelease {~FRelease(){InFlight.Decrement();}} Release;
+   return CallLocal(SystemInstruction,Question,History,*Flag);
+  });
+  return true;
+ }
  if(!ValidText(SystemInstruction,2048)||!ValidText(Question,MaxText)
      ||AudioWav.Num()>int32(MoonfallGeminiMedia::MaxPcmBytes+MoonfallGeminiMedia::WavHeaderBytes)
      ||SceneJpeg.Num()>MaxJpeg){Status=EMoonfallGeminiStatus::Rejected;return false;}
@@ -289,11 +390,13 @@ bool FMoonfallGeminiClient::Poll(FString& Reply){
  }
  bPendingAdvanced=false;
  Status=Result.Status;Reply=MoveTemp(Result.Reply);
- bSpeechEntitled=Status==EMoonfallGeminiStatus::Answered&&!Reply.IsEmpty();
+ bSpeechEntitled=!bPendingLocal&&Status==EMoonfallGeminiStatus::Answered&&!Reply.IsEmpty();
+ bPendingLocal=false;
  NextRequestAt=FMath::Max(NextRequestAt,FPlatformTime::Seconds()+MoonfallGeminiPolicy::Cooldown(Status));
  return true;
 }
 void FMoonfallGeminiClient::Cancel(){
+ bPendingLocal=false;
  bPendingAdvanced=false;
  bSpeechEntitled=false;
  if(Cancelled)*Cancelled=true;
