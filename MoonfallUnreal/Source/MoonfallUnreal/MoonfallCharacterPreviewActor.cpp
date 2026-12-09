@@ -134,3 +134,33 @@ bool AMoonfallCharacterPreviewActor::PreviewFaceSculpt(AMoonfallHeroPawn* Hero,c
  for(int32 I=0;I<6;++I)if(Mask&(1<<I))CharacterMesh->SetMorphTarget(FaceSculptMorphs[I],Values[I]);
  RefreshPreview();return true;
 }
+
+namespace {
+ const FName ProportionPositive[]={FName(TEXT("MF_HeightTall")),FName(TEXT("MF_ShouldersWide")),FName(TEXT("MF_TorsoLong")),FName(TEXT("MF_LegsLong")),FName(TEXT("MF_ArmsLong"))};
+ const FName ProportionNegative[]={FName(TEXT("MF_HeightShort")),FName(TEXT("MF_ShouldersNarrow")),FName(TEXT("MF_TorsoShort")),FName(TEXT("MF_LegsShort")),FName(TEXT("MF_ArmsShort"))};
+}
+int32 AMoonfallCharacterPreviewActor::GetProportionMask(AMoonfallHeroPawn* Hero) const
+{
+ if(!IsValid(Hero)||!Hero->HasCustomPlayerPhysique()||!IsValid(Hero->GetMesh())||
+    !IsValid(CharacterMesh)||CharacterMesh==Hero->GetMesh()||
+    !CharacterMesh->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerPreview")))||
+    !CharacterMesh->ComponentHasTag(FName(TEXT("Moonfall.CustomProportionPreview"))))return 0;
+ const USkeletalMesh* Asset=CharacterMesh->GetSkeletalMeshAsset();
+ if(!IsValid(Asset)||Asset!=Hero->GetMesh()->GetSkeletalMeshAsset())return 0;
+ int32 Mask=0;
+ for(int32 I=0;I<5;++I)
+  if(Asset->FindMorphTarget(ProportionPositive[I])&&Asset->FindMorphTarget(ProportionNegative[I]))Mask|=1<<I;
+ return Mask;
+}
+bool AMoonfallCharacterPreviewActor::PreviewBodyProportions(AMoonfallHeroPawn* Hero,const TArray<float>& Values)
+{
+ if(Values.Num()!=5)return false;
+ for(float Value:Values)if(!FMath::IsFinite(Value)||Value<-1.f||Value>1.f)return false;
+ const int32 Mask=GetProportionMask(Hero);
+ if(!Mask)return false;
+ for(int32 I=0;I<5;++I)if(Mask&(1<<I)){
+  CharacterMesh->SetMorphTarget(ProportionPositive[I],FMath::Max(0.f,Values[I]));
+  CharacterMesh->SetMorphTarget(ProportionNegative[I],FMath::Max(0.f,-Values[I]));
+ }
+ RefreshPreview();return true;
+}

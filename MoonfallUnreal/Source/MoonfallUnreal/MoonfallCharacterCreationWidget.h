@@ -131,6 +131,15 @@ private:
  UFUNCTION() void HandleResetFace();
  void ChangeFaceSculpt(int32 Delta);
  void RefreshFaceStatus(bool bApply);
+ UFUNCTION() void HandleNextProportion();
+ UFUNCTION() void HandleProportionLess();
+ UFUNCTION() void HandleProportionMore();
+ UFUNCTION() void HandleResetProportions();
+ void ChangeProportion(int32 Delta);
+ void RefreshProportionStatus(bool bApply);
+ int32 ProportionChannel=0;
+ int32 ProportionValues[5]={0,0,0,0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> ProportionStatus;
  int32 FaceChannel=0;
  int32 FaceValues[6]={0,0,0,0,0,0};
  UPROPERTY(Transient) TObjectPtr<UTextBlock> FaceStatus;

@@ -85,8 +85,11 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  bCustomSculpt=false;
  for(int32& Value:FaceValues)Value=0;
  FaceChannel=0;
+ for(int32& Value:ProportionValues)Value=0;
+ ProportionChannel=0;
  RefreshBoundCustomPhysique();
  RefreshFaceStatus(true);
+ RefreshProportionStatus(true);
 }
 
 void UMoonfallCharacterCreationWidget::BuildLayout()
@@ -164,6 +167,12 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,Right,TEXT("Face: Decrease 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleFaceLess);
  AddAction(WidgetTree,Right,TEXT("Face: Increase 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleFaceMore);
  AddAction(WidgetTree,Right,TEXT("Reset Face Preview"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetFace);
+ AddLabel(WidgetTree,Right,TEXT("BODY PROPORTIONS"),20);
+ ProportionStatus=AddLabel(WidgetTree,Right,TEXT("Compatible proportion morphs required"),16);
+ AddAction(WidgetTree,Right,TEXT("Next Proportion"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextProportion);
+ AddAction(WidgetTree,Right,TEXT("Proportion: Decrease 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleProportionLess);
+ AddAction(WidgetTree,Right,TEXT("Proportion: Increase 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleProportionMore);
+ AddAction(WidgetTree,Right,TEXT("Reset Proportions"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetProportions);
  AddLabel(WidgetTree, Right, TEXT("RACE DETAILS"), 24);
  AddLabel(WidgetTree, Right, TEXT("PgUp/PgDn: race | D-pad: race/family | Enter / A: continue"), 15);
  AddLabel(WidgetTree, Right, TEXT("Q/E or shoulder buttons: family | Mouse wheel: character zoom"), 15);
@@ -266,6 +275,7 @@ void UMoonfallCharacterCreationWidget::BindPreviewActor(
   OnRacePreviewRequested(Selection.RaceId);
  RefreshBoundCustomPhysique();
  RefreshFaceStatus(true);
+ RefreshProportionStatus(true);
 }
 
 void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
@@ -282,6 +292,7 @@ void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
   BodyPreviewStatus->SetText(FText::FromString(bApplied?FString::Printf(TEXT("%s (preview only)"),bCustomSculpt?TEXT("Custom sculpt"):Names[BodyPreviewPreset]):FString(TEXT("Compatible custom preview required"))));
  }
  RefreshFaceStatus(false);
+ RefreshProportionStatus(false);
  if(SculptStatus){
   const TCHAR* Channels[]={TEXT("Upper body"),TEXT("Core"),TEXT("Legs"),TEXT("Conditioning")};
   SculptStatus->SetText(FText::FromString(FString::Printf(TEXT("SCULPT: %s | %s"),Channels[SculptChannel],bCustomSculpt?*FString::Printf(TEXT("%d%%"),SculptValues[SculptChannel]):TEXT("Adjust to customize"))));
@@ -414,6 +425,7 @@ void UMoonfallCharacterCreationWidget::RefreshSelection()
   OnRacePreviewRequested(Next.RaceId);
   RefreshBoundCustomPhysique();
   RefreshFaceStatus(true);
+  RefreshProportionStatus(true);
  }
  if (RaceTitle)
   RaceTitle->SetText(Next.Profile.DisplayName);
@@ -689,4 +701,32 @@ void UMoonfallCharacterCreationWidget::ChangeFaceSculpt(int32 Delta){
 void UMoonfallCharacterCreationWidget::HandleResetFace(){
  for(int32& Value:FaceValues)Value=0;
  RefreshFaceStatus(true);
+}
+
+void UMoonfallCharacterCreationWidget::RefreshProportionStatus(bool bApply){
+ const int32 Mask=BoundPreviewActor.IsValid()?BoundPreviewActor->GetProportionMask(ConfirmationHero.Get()):0;
+ if(bApply&&Mask){
+  TArray<float> Values;Values.Reserve(5);
+  for(int32 Value:ProportionValues)Values.Add(Value/100.f);
+  BoundPreviewActor->PreviewBodyProportions(ConfirmationHero.Get(),Values);
+ }
+ if(!ProportionStatus)return;
+ const TCHAR* Labels[]={TEXT("Height"),TEXT("Shoulder width"),TEXT("Torso length"),TEXT("Leg length"),TEXT("Arm length")};
+ ProportionStatus->SetText(FText::FromString(!Mask?FString(TEXT("Compatible proportion morphs required")):
+  (Mask&(1<<ProportionChannel))?FString::Printf(TEXT("%s: %+d%% (preview only)"),Labels[ProportionChannel],ProportionValues[ProportionChannel]):
+  FString::Printf(TEXT("%s: unavailable on this model"),Labels[ProportionChannel])));
+}
+void UMoonfallCharacterCreationWidget::HandleNextProportion(){
+ ProportionChannel=(ProportionChannel+1)%5;RefreshProportionStatus(false);
+}
+void UMoonfallCharacterCreationWidget::HandleProportionLess(){ChangeProportion(-5);}
+void UMoonfallCharacterCreationWidget::HandleProportionMore(){ChangeProportion(5);}
+void UMoonfallCharacterCreationWidget::ChangeProportion(int32 Delta){
+ if(!BoundPreviewActor.IsValid()||!(BoundPreviewActor->GetProportionMask(ConfirmationHero.Get())&(1<<ProportionChannel)))return;
+ ProportionValues[ProportionChannel]=FMath::Clamp(ProportionValues[ProportionChannel]+Delta,-100,100);
+ RefreshProportionStatus(true);
+}
+void UMoonfallCharacterCreationWidget::HandleResetProportions(){
+ for(int32& Value:ProportionValues)Value=0;
+ RefreshProportionStatus(true);
 }

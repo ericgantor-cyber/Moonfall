@@ -50,6 +50,11 @@ public:
  int32 GetFaceSculptMask(AMoonfallHeroPawn* Hero) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
  bool PreviewFaceSculpt(AMoonfallHeroPawn* Hero,const TArray<float>& Values);
+ // Authored signed morph pairs, preview-only, no capsule or movement changes.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Preview")
+ int32 GetProportionMask(AMoonfallHeroPawn* Hero) const;
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
+ bool PreviewBodyProportions(AMoonfallHeroPawn* Hero,const TArray<float>& Values);
 
  // Explicit opt-in: a tagged empty custom preview may adopt the live custom
  // player's mesh. Never replace a pre-existing preview or original art.
