@@ -5,6 +5,7 @@
 class USceneComponent;
 class UInstancedStaticMeshComponent;
 class UTextRenderComponent;
+class UProceduralMeshComponent;
 
 // Optional editor-placeable one-piece connected Northern Expanse greybox.
 // No combat actors, travel teleporters, level streaming or save changes.
@@ -35,6 +36,11 @@ public:
  // Decorative relief only: existing walkable pads and roads remain flat.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
  bool bEnableReferenceRelief=false;
+ // Opt-in shallow walkable terrain for the two reference provinces.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
+ bool bEnableReferenceTerrain=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
+ TObjectPtr<UProceduralMeshComponent> ReferenceTerrain;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  TObjectPtr<UInstancedStaticMeshComponent> CoastalReliefPreview;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
