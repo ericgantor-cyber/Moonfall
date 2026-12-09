@@ -23,6 +23,9 @@ class MOONFALLGEMINI_API FMoonfallGeminiClient
 public:
  ~FMoonfallGeminiClient();
  static bool HasCredential();
+ static bool IsCredentialFormatValid(const FString& Key);
+ static bool SavePersonalCredential(const FString& Key);
+ static bool RemovePersonalCredential();
  EMoonfallGeminiStatus GetStatus() const {return Status;}
  void Timeout();
  void SpeechTimeout();
