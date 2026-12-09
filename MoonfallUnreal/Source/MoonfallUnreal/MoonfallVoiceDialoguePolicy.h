@@ -218,6 +218,16 @@ namespace MoonfallVoiceDialogue
    if(Turns<1000u)++Turns;
   }
  };
+ // Explicit opinion requests take precedence over loose keyword matching.
+ // Exact native questions and controls are still resolved first.
+ inline bool OpinionQuestion(std::string_view Text){
+  char Buffer[512]{};
+  const auto S=NormalizePhrase(Text,Buffer);
+  for(const auto Prefix:{std::string_view("what do you think about "),std::string_view("what do you think of "),std::string_view("what is your opinion on "),std::string_view("what is your opinion of "),std::string_view("how do you feel about "),std::string_view("do you believe "),std::string_view("do you agree with "),std::string_view("would you rather ")}){
+   if(S.size()>Prefix.size()&&S.substr(0,Prefix.size())==Prefix)return true;
+  }
+  return false;
+ }
  // Explicit tokens only: speech is never a gameplay command, trade,
  // purchase, quest acceptance, reputation change or arbitrary execution.
  inline ETopic Topic(std::string_view Text){
@@ -226,6 +236,7 @@ namespace MoonfallVoiceDialogue
   if(Cmd!=ETopic::Unknown)return Cmd;
   const auto Natural=NaturalQuestion(Text);
   if(Natural!=ETopic::Unknown)return Natural;
+  if(OpinionQuestion(Text))return ETopic::Unknown;
   char Word[32]{};
   unsigned Len=0;
   bool TooLong=false;
