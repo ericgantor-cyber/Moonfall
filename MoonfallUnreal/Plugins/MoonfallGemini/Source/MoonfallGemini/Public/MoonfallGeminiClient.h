@@ -39,6 +39,7 @@ public:
  void Cancel();
  // Pure JSON contracts used by runtime and automation tests.
  static bool BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={},bool bDivine=false,bool bForceFast=false);
+ static bool BuildLocalPayload(const FString& System,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& SceneJpeg={});
  static bool ParseLocalReply(const FString& Json,FString& Reply);
  static bool ParseReply(const FString& Json,FString& Reply);
 private:
