@@ -538,6 +538,7 @@ public:
  TArray<FMoonfallLocalDialogueTurn> ResidentAIHistory;
  FString ResidentAIPendingQuestion;
  bool bResidentLastReplyGenerated=false;
+ MoonfallVoiceDialogue::FDivineQuestion ResidentLastDivineQuestion;
  void ClearResidentAIContext();
  TWeakObjectPtr<AMoonfallWorldNPC> VoiceResident;
  FString ResidentVoiceCaption;

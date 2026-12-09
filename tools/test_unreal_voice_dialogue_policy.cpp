@@ -47,6 +47,18 @@ int main(){
    assert(std::string_view(DivineStyle(God))!=DivineStyle(Other));
  }
  assert(std::string_view(DivineStyle(0)).empty());
+ assert(DivineQuestion("Tell me about Nyra").Kind==EDivineQuestion::Relative);
+ assert(DivineQuestion("How is Dom?").Relative==4);
+ assert(DivineQuestion("Do you know Zee?").Relative==1);
+ assert(DivineQuestion("What about Morvella?").Relative==3);
+ assert(DivineQuestion("Tell me about your family").Kind==EDivineQuestion::Family);
+ assert(DivineQuestion("Who has fallen?").Kind==EDivineQuestion::Loss);
+ assert(DivineQuestion("What is the council?").Kind==EDivineQuestion::Council);
+ assert(DivineQuestion("Tell me about yourself").Kind==EDivineQuestion::Identity);
+ assert(DivineQuestion("Tell me about Z and Nyra").Kind==EDivineQuestion::Family);
+ assert(DivineQuestion("What is freedom?").Kind==EDivineQuestion::None);
+ assert(DivineQuestion("Nyra").Kind==EDivineQuestion::None);
+ assert(DivineQuestion(std::string(513,'a')).Kind==EDivineQuestion::None);
  assert(UseAI(ETopic::Unknown,ETopic::Unknown,false));
  assert(UseAI(ETopic::FollowUp,ETopic::News,true));
  assert(!UseAI(ETopic::FollowUp,ETopic::News,false));

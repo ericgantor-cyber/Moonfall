@@ -3417,10 +3417,20 @@ int main(){
         self.assertIn("Council->GetVoiceLore(Resident,this)",tick)
         self.assertIn("ResidentStyle(std::string_view",tick)
         council=(SRC/"MoonfallDivineCouncil.cpp").read_text()
-        lore=council.split("FString AMoonfallDivineCouncil::GetVoiceLore(",1)[1].split("FText AMoonfallDivineCouncil::TalkToGod(",1)[0]
+        lore=council.split("FString AMoonfallDivineCouncil::GetVoiceLore(",1)[1].split("FString AMoonfallDivineCouncil::AnswerVoiceLore(",1)[0]
         self.assertIn("GetVoiceGod(Participant,Hero)",lore)
         self.assertIn("DefeatReaction(Speaker,Other,History)",lore)
         self.assertIn("GetPersonalBond(Id,static_cast<int>(Other))",lore)
+        answer=council.split("FString AMoonfallDivineCouncil::AnswerVoiceLore(",1)[1].split("FText AMoonfallDivineCouncil::TalkToGod(",1)[0]
+        self.assertIn("GetVoiceGod(Participant,Hero)",answer)
+        self.assertIn("Participant->CanHeroInteract(Hero)",answer)
+        self.assertIn("DefeatReaction(Speaker,Other,History)",answer)
+        self.assertIn("RecognitionLine(Speaker,Other)",answer)
+        self.assertIn("GetRelationship(Id,Question.Relative)",answer)
+        self.assertLess(tick.index("DivineCouncil->AnswerVoiceLore("),tick.index("UseAI(Requested,Kind,bResidentLastReplyGenerated)"))
+        self.assertIn("Question=ResidentLastDivineQuestion;",tick)
+        for forbidden in ("RecordDivineTestimony(", "SealedTestimony(", "SetDivineFamilyRecord(", "SaveWorldProgress("):
+            self.assertNotIn(forbidden,answer)
         for forbidden in ("RecordDivineTestimony(", "SealedTestimony(", "SetDivineFamilyRecord(", "SaveWorldProgress("):
             self.assertNotIn(forbidden,lore)
         self.assertIn("ClearResidentAIContext();",stop)
@@ -3431,6 +3441,7 @@ int main(){
         self.assertIn('Add(TEXT("assistant"),Turn.Reply)',ai)
         clear_ai=pawn.split("void AMoonfallHeroPawn::ClearResidentAIContext()",1)[1].split("void AMoonfallHeroPawn::StopResidentVoice()",1)[0]
         self.assertIn("ResidentAIHistory.Reset()",clear_ai)
+        self.assertIn("ResidentLastDivineQuestion={};",clear_ai)
         self.assertIn("ResidentAIPendingQuestion.Empty()",clear_ai)
         self.assertIn("case ETopic::Forget:{\n   ClearResidentAIContext();",tick)
 

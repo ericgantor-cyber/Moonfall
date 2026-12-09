@@ -27,6 +27,9 @@ Install and run a trusted local Ollama instance with the locally downloaded `qwe
 ## Character and divine lore grounding
 The optional local model now receives role-specific speaking guidance, current mood, current activity, settlement and bounded authored greeting. The existing four council participants have separately identified Z, Nyra, Morvella and Dom speech styles, live family bonds and canonical reactions to defeated relatives. Council identity is validated against the actual living participant rather than its display name. Defeated gods are unavailable; voice interaction does not unlock testimony, grant rewards, alter relationships, expose undiscovered testimony, or create a new boss interaction. Installed system voice selection varies by verified god identity, but unique custom character voices are not guaranteed. Generative outputs may still be inaccurate.
 
+## Offline divine questions
+At the existing living council, ask “Tell me about Nyra,” “Do you know Zee?”, “How is Dom?”, “Tell me about your family,” “Who has fallen?” or “What is the council?” The NPC reads authoritative family state even without the optional local model. “Tell me more” revisits the last native divine question with relationship details; “repeat” replays its spoken answer. Explicit microphone and memory controls take priority. No sealed testimony is disclosed or unlocked by these read-only questions; the existing authored menu remains responsible for quest progression. This does not add conversations with hostile combat bosses.
+
 ## Native acceptance gate
 - Compile and package UE 5.4 Win64 with the Windows SDK; exercise actual microphone permission, missing/default recognizer, and audio output.
 - Verify F12 and pointer toggles, automatic re-listen, no speech feedback loop, pause/alt-tab, leaving range, destroyed NPC, hero defeat and level teardown. Confirm speech stops and microphone is released.
