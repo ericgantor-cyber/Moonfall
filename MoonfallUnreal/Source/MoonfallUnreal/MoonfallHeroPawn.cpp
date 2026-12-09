@@ -11630,6 +11630,7 @@ void AMoonfallHeroPawn::StopResidentVoice(){
  ResidentVoice.Reset();
  VoiceResident.Reset();
  ResidentVoiceCaption.Empty();
+ ResidentVoiceConversation={};
  bResidentVoiceUnavailable=false;
 }
 FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
