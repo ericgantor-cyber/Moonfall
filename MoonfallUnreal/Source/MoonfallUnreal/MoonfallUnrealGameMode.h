@@ -61,6 +61,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  TArray<FString> GetRegionalCivicLineages(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetRegionalCivicGeneration(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  int32 GetRegionalCivicBabies(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  TArray<FString> GetRegionalCivicChildren(int32 Region) const;
