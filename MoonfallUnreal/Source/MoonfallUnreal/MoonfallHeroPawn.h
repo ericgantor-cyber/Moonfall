@@ -784,7 +784,7 @@ public:
  // Enemy strikes provide an origin so guard only catches frontal blows.
  bool ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation);
  // Reports only the health mutation caused by this specific sourced hit.
- bool ApplyMoonfallDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage);
+ bool ApplyMoonfallDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage,bool bRelicContact=false);
  bool ApplyMoonfallDodgeOnlyDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage);
  bool ApplyDirectionalSwordDamageFromMeasured(float Amount,const FVector& SourceLocation,int32 Angle,float& ActualDamage);
  bool ApplyDirectionalSwordDamageFrom(float Amount, const FVector& SourceLocation, int32 Angle);
@@ -1517,6 +1517,7 @@ private:
  bool bLastIncomingHitParried = false;
  // Transient stack-scoped result sink; consumed before damage callbacks.
  float* PendingIncomingDamageResult=nullptr;
+ bool bPendingIncomingRelicContact=false;
  float ParryWindowEndsAt = -1.f;
  float NextParryAt = 0.f;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat", meta=(ClampMin="0.05", ClampMax="0.3")) float ParryWindowSeconds = 0.18f;
