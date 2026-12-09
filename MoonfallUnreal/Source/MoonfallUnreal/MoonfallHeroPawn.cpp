@@ -13075,6 +13075,10 @@ int32 AMoonfallHeroPawn::GetFocusedCourtshipStage() const {
 }
 FString AMoonfallHeroPawn::GetCourtshipStatus() const {
  using namespace MoonfallNpcDialogueContext;
+ if(LiveCourtshipMoment!=INDEX_NONE&&GetWorld()){
+  const double Remaining=MomentDuration(LiveCourtshipMoment)-(GetWorld()->GetTimeSeconds()-LiveCourtshipStartedAt);
+  if(FMath::IsFinite(Remaining))return FString::Printf(TEXT("%s | %d sec"),UTF8_TO_TCHAR(MomentLabel(LiveCourtshipMoment)),FMath::CeilToInt(FMath::Clamp(Remaining,0.0,10.0)));
+ }
  const int Slot=GetFocusedCourtshipSlot();
  const bool bAgreed=Slot>=0&&(CourtshipAgreementMask&(1<<Slot));
  return FString::Printf(TEXT("%s | %d relationships | %s"),UTF8_TO_TCHAR(CourtshipLabel(GetFocusedCourtshipStage())),PartnerCount(CourtshipPackedStages),bAgreed?TEXT("Open agreed"):TEXT("No open agreement"));
@@ -13114,6 +13118,7 @@ void AMoonfallHeroPawn::CancelLiveCourtshipMoment(){
  auto* R=LiveCourtshipResident.Get();
  LiveCourtshipMoment=INDEX_NONE;LiveCourtshipStartedAt=-1.0;NextLiveCourtshipCheckAt=-1.0;LiveCourtshipResident.Reset();
  ResidentContextSelection=0;
+ if(GetWorld()){ResidentFeedbackMessage=TEXT("Shared activity ended. No memory recorded.");ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.0;}
  if(IsValid(R)&&!R->IsActorBeingDestroyed()&&!IsActorBeingDestroyed())R->OnRelationshipMomentEnded(this,Cue,false);
 }
 void AMoonfallHeroPawn::TickLiveCourtshipMoment(){
@@ -13136,7 +13141,7 @@ void AMoonfallHeroPawn::TickLiveCourtshipMoment(){
   const FVector Direction=GetActorLocation()-R->GetActorLocation();
   if(!Direction.ContainsNaN()&&Direction.SizeSquared2D()>1.0){
    FRotator Facing=R->GetActorRotation();
-   if(!Facing.ContainsNaN()){Facing.Yaw=FMath::FixedTurn(Facing.Yaw,Direction.Rotation().Yaw,30.0);R->SetActorRotation(Facing);}
+   if(!Facing.ContainsNaN()){Facing.Yaw=FMath::FixedTurn(static_cast<float>(Facing.Yaw),static_cast<float>(Direction.Rotation().Yaw),30.f);R->SetActorRotation(Facing);}
   }
   return;
  }
@@ -13274,7 +13279,7 @@ int32 AMoonfallHeroPawn::GetResidentContextVisualRowCount() const {
  return bResidentMerchantMenu&&!bResidentVaultMenu&&MerchantTradeMode==0?7:GetResidentContextRowCount();
 }
 float AMoonfallHeroPawn::GetResidentContextPanelHeight(float ViewportHeight) const {
- return FMath::Min(345.f+53.f*(GetResidentContextVisualRowCount()-3),FMath::Max(270.f,ViewportHeight-24.f));
+ return FMath::Min(FMath::Max(270.f,345.f+53.f*(GetResidentContextVisualRowCount()-3)),FMath::Max(270.f,ViewportHeight-24.f));
 }
 float AMoonfallHeroPawn::GetResidentContextRowPitch(float PanelHeight) const {
  return FMath::Min(53.f,(PanelHeight-134.f)/GetResidentContextVisualRowCount());
