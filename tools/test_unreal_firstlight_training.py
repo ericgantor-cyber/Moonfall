@@ -240,9 +240,11 @@ int main() {
             "const bool bPerfectDodge =",1)[0]
         self.assertIn("const float EffectiveAttackDamage = bSanctuaryPractice",part)
         self.assertIn("MoonfallPracticeAI::NonLethalDamage(IncomingAttackDamage, Hero->Health)",part)
+        self.assertIn("const bool bRelicContact=bDivineSignatureActive&&bCommittedRelicSurge;",strike)
+        self.assertIn("bCommittedRelicSurge=Surge.Active&&!bSanctuaryPractice;",strike)
         self.assertIn(": IncomingAttackDamage;",part)
         self.assertIn("Hero->TryRewardPerfectDodge();",strike)
-        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)",strike)
+        self.assertRegex(strike, r"Hero->ApplyMoonfallDamageFromMeasured\(EffectiveAttackDamage, GetActorLocation\(\), ActualDamage,bRelicContact(?:,RelicProfile)?\)")
         self.assertIn("Hero->ApplyMoonfallDodgeOnlyDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)",strike)
 
 
