@@ -4,6 +4,7 @@
 #include "MoonfallNorthClimate.h"
 #include "MoonfallNorthBiomeTones.h"
 #include "MoonfallNorthScenicLayout.h"
+#include "MoonfallNorthScenicRelief.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/SceneComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -34,7 +35,9 @@ AMoonfallNorthContinentActor::AMoonfallNorthContinentActor() {
  AutumnTreePreview=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("AutumnTreePreview"));
  AutumnCanopyPreview=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("AutumnCanopyPreview"));
  CoastalScrubPreview=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("CoastalScrubPreview"));
- for(auto* Group:{CoastalRockPreview.Get(),AutumnTreePreview.Get(),AutumnCanopyPreview.Get(),CoastalScrubPreview.Get()}){
+ CoastalReliefPreview=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("CoastalReliefPreview"));
+ WoodlandReliefPreview=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("WoodlandReliefPreview"));
+ for(auto* Group:{CoastalRockPreview.Get(),AutumnTreePreview.Get(),AutumnCanopyPreview.Get(),CoastalScrubPreview.Get(),CoastalReliefPreview.Get(),WoodlandReliefPreview.Get()}){
   Group->SetupAttachment(GetRootComponent());
   Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   Group->SetGenerateOverlapEvents(false);
@@ -45,6 +48,8 @@ AMoonfallNorthContinentActor::AMoonfallNorthContinentActor() {
  if(Sphere.Succeeded()){
   AutumnCanopyPreview->SetStaticMesh(Sphere.Object);
   CoastalScrubPreview->SetStaticMesh(Sphere.Object);
+  CoastalReliefPreview->SetStaticMesh(Sphere.Object);
+  WoodlandReliefPreview->SetStaticMesh(Sphere.Object);
  }
  if (Cube.Succeeded()) {
   ProvincePads->SetStaticMesh(Cube.Object);
@@ -92,6 +97,8 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
  if(IsValid(AutumnTreePreview))AutumnTreePreview->ClearInstances();
  if(IsValid(AutumnCanopyPreview))AutumnCanopyPreview->ClearInstances();
  if(IsValid(CoastalScrubPreview))CoastalScrubPreview->ClearInstances();
+ if(IsValid(CoastalReliefPreview))CoastalReliefPreview->ClearInstances();
+ if(IsValid(WoodlandReliefPreview))WoodlandReliefPreview->ClearInstances();
  ProvinceRoads->ClearInstances();
  ProvinceLandmarks->ClearInstances();
  for(UInstancedStaticMeshComponent* Overlay : BiomeSurfaceOverlays)
@@ -199,6 +206,16 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
       FVector(Width/50.f,Width/50.f,Zone==1?1.9f:.65f)));
     }
    }
+  }
+ }
+ if(bEnableReferenceRelief){
+  for(const auto& R:MoonfallNorth::ScenicRelief){
+   auto* Group=R.Zone==0?CoastalReliefPreview.Get():WoodlandReliefPreview.Get();
+   if(!IsValid(Group)||!Group->GetStaticMesh())continue;
+   const auto& Center=MoonfallNorth::ContinentCenters[R.Zone];
+   Group->AddInstance(FTransform(FRotator::ZeroRotator,
+    FVector(Center.Xcm+R.X,Center.Ycm+R.Y,R.CenterZ),
+    FVector(R.HalfX/50.f,R.HalfY/50.f,R.HalfZ/50.f)));
   }
  }
  // Fixed decorative silhouettes per biome: 18 non-colliding instances total.
