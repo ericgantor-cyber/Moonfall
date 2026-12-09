@@ -1,5 +1,6 @@
 #pragma once
 #include <string_view>
+#include <initializer_list>
 #include <cmath>
 namespace MoonfallVoiceDialogue
 {
