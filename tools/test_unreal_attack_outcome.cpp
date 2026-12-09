@@ -38,6 +38,15 @@ static_assert(MoonfallImpactFeedback::RelicContactScale(true,false,true)==1.12f)
 static_assert(MoonfallImpactFeedback::RelicContactScale(true,false,false)==1.f);
 static_assert(MoonfallImpactFeedback::RelicContactScale(false,true,true)==1.f);
 int main(){
+ for(bool Relic:{false,true})for(bool Hit:{false,true})for(bool Defended:{false,true})for(bool Variant:{false,true}){
+  using namespace MoonfallImpactFeedback;
+  const auto Pitch=RelicFallbackPitch(Relic,Hit,Defended,Variant);
+  assert(UseRelicContactAudio(Relic,Hit,Defended)==(Relic&&(Hit||Defended)));
+  assert(Pitch>=.92f&&Pitch<=1.f);
+  if(!Relic||Variant||(!Hit&&!Defended))assert(Pitch==1.f);
+  else assert(Pitch==(Hit?.92f:.96f));
+ }
+
  for(bool Relic:{false,true})for(bool Hit:{false,true})for(bool Defended:{false,true}){
   const float Scale=MoonfallImpactFeedback::RelicContactScale(Relic,Hit,Defended);
   assert(Scale>=1.f&&Scale<=1.25f);
