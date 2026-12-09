@@ -5,6 +5,8 @@ namespace MoonfallVoiceDialogue
 {
  // Shared logical-pixel bounds for the microphone toggle in the NPC header.
  constexpr float ButtonWidth=190.f,ButtonHeight=16.f,ButtonLeft=12.f,ButtonTop=36.f;
+ constexpr float TextButtonLeft=204.f,TextButtonWidth=44.f;
+ constexpr bool HitTextButton(float X,float Y){return X>=TextButtonLeft&&X<=TextButtonLeft+TextButtonWidth&&Y>=ButtonTop&&Y<=ButtonTop+ButtonHeight;}
  constexpr bool HitButton(float X,float Y){
   return X>=ButtonLeft&&X<=ButtonLeft+ButtonWidth&&Y>=ButtonTop&&Y<=ButtonTop+ButtonHeight;
  }

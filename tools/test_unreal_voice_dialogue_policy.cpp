@@ -6,6 +6,9 @@
 #include <cstdio>
 int main(){
  using namespace MoonfallVoiceDialogue;
+ assert(HitTextButton(220,40)&&!HitButton(220,40));
+ assert(HitButton(30,40)&&!HitTextButton(30,40));
+ assert(!HitTextButton(203,40)&&!HitTextButton(220,53));
  assert(IsSceneRequest("Look around!"));
  assert(IsSceneRequest("What do you see?"));
  assert(!IsSceneRequest("Do not look around"));

@@ -1388,6 +1388,9 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawRect(FLinearColor(0.08f,0.18f,0.24f,0.96f),L+ButtonLeft,T+ButtonTop,ButtonWidth,ButtonHeight);
     DrawHoverFrame(L+ButtonLeft,T+ButtonTop,ButtonWidth,ButtonHeight);
     DrawText(VoiceStatus,FLinearColor(0.65f,0.92f,0.96f),L+18.f,T+38.f,nullptr,0.66f);
+    DrawRect(FLinearColor(0.08f,0.18f,0.24f,0.96f),L+TextButtonLeft,T+ButtonTop,TextButtonWidth,ButtonHeight);
+    DrawHoverFrame(L+TextButtonLeft,T+ButtonTop,TextButtonWidth,ButtonHeight);
+    DrawText(TEXT("CHAT"),FLinearColor(0.65f,0.92f,0.96f),L+TextButtonLeft+3.f,T+38.f,nullptr,0.65f);
    }
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
     if(Hero->bResidentMoralMenu)DrawText(FString::Printf(TEXT("Available salvage: %d"),Hero->Salvage),FLinearColor(0.76f,0.87f,0.68f),L+18.f,T+H-58.f,nullptr,0.72f);
