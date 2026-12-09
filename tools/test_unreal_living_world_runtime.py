@@ -651,7 +651,7 @@ int main(){
         self.assertLess(helper.index("Society->ShareUsefulRumor"),helper.index("Speaker->LastAmbientNewsLine="))
         self.assertLess(helper.index("Speaker->LastAmbientNewsLine="),helper.index("OnAmbientNewsShared("))
         self.assertNotIn("AdjustNpcRelationship(",helper)
-        self.assertIn("if(!bHasNews&&(bPriorityTurn",helper)
+        self.assertIn("if(!bHasNews&&((bPriorityTurn",helper)
         self.assertIn("CanAmbientBanter(bSameSettlement,Attitude,ListenerAttitude,BanterElapsed(Speaker))",helper)
         self.assertIn("BanterElapsed(Other)<30.0",helper)
         self.assertIn("if(BestTier==0)",helper)
@@ -3294,7 +3294,7 @@ int main(){
         self.assertLess(activity.index('return TEXT("On Alert")'),activity.index('return TEXT("Investigating Crime")'))
         self.assertLess(activity.index('return TEXT("Seeking Shelter")'),activity.index('return TEXT("Investigating Crime")'))
         helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
-        banter=helper.split("if(!bHasNews&&(bPriorityTurn",1)[1].split("const int32 Tier=",1)[0]
+        banter=helper.split("if(!bHasNews&&((bPriorityTurn",1)[1].split("const int32 Tier=",1)[0]
         for duty in ("Weather Patrol","Investigating Crime","Reviewing Reports","Regional Watch","Overseer Watch"):
             for actor in ("Speaker","Other"):
                 self.assertIn(actor+'->LivingIntent==TEXT("'+duty+'")',banter)
@@ -3322,7 +3322,11 @@ int main(){
         source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
         warning=source.split("bool UMoonfallLivingWorldSubsystem::HasPriorityWarning(",1)[1].split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor",1)[0]
-        self.assertIn("SocialSpeakerCursor%4==0",helper)
+        self.assertIn("MoonfallSocialContact::PriorityPulse(SocialPulsePhase)",helper)
+        self.assertIn("MoonfallSocialContact::NextPulse(SocialPulsePhase)",helper)
+        self.assertIn("if(BestWarningPriority==0)",helper)
+        self.assertIn("MoonfallSocialContact::NextSpeaker(Index,Candidates.Num())",helper)
+        self.assertIn("if(!Eligible(Ordinary)||Ordinary->GetActorLocation().ContainsNaN())continue;",helper)
         self.assertIn("Offset<FMath::Min(4,Candidates.Num())",helper)
         self.assertIn("HasPriorityWarning(Candidate->ResidentId,&WarningPriority)",helper)
         self.assertIn("WarningPriority>BestWarningPriority",helper)
@@ -3350,6 +3354,8 @@ int main(){
         self.assertLess(helper.index("DeferPriorityWarning("),helper.index("HasPriorityWarning("))
         self.assertIn("if(BestWarningPriority>100&&BestPriority<=100)Speaker->LastUnroutableWarningAt=ContactNow;",helper)
         self.assertIn("if(BestPriority>100&&Eligible(Speaker))Speaker->LastUnroutableWarningAt=-1.0;",helper)
+        self.assertIn("if(BestWarningPriority>100)Speaker->LastUnroutableWarningAt=ContactNow;",helper)
+        self.assertIn("if(BestWarningPriority>100&&Eligible(Speaker))Speaker->LastUnroutableWarningAt=ContactNow;",helper)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
         self.assertEqual(helper.count("ShareUsefulRumor("),1)
 

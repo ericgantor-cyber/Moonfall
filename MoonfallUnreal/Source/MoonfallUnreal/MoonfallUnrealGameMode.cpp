@@ -1015,10 +1015,10 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  auto* Society=World->GetSubsystem<UMoonfallLivingWorldSubsystem>();
  if (!Society) return;
  // At most one speaker and one line trace per four-second world pulse.
- const int32 SpeakerIndex=SocialSpeakerCursor%Candidates.Num();
- const bool bPriorityTurn=SocialSpeakerCursor%4==0;
- SocialSpeakerCursor=(SocialSpeakerCursor+1)%MoonfallLivingSimulation::ResidentRegistryBudget;
- AMoonfallWorldNPC* Speaker=Candidates[SpeakerIndex].Get();
+ const int32 SpeakerIndex=MoonfallSocialContact::SpeakerIndex(SocialSpeakerCursor,Candidates.Num());
+ const bool bPriorityTurn=MoonfallSocialContact::PriorityPulse(SocialPulsePhase);
+ SocialPulsePhase=MoonfallSocialContact::NextPulse(SocialPulsePhase);
+ AMoonfallWorldNPC* Speaker=nullptr;
  // Reserve three of four pulses for ordinary rotation. On a priority
  // pulse inspect at most four residents, not every possible speaker pair.
  int32 BestWarningPriority=0;
@@ -1032,6 +1032,19 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
       &&WarningPriority>BestWarningPriority){
     Speaker=Candidate;BestWarningPriority=WarningPriority;
    }
+  }
+ }
+ // When there is no urgent messenger, advance from the next ordinary
+ // resident. Skip at most four unavailable speakers without extra traces.
+ if(BestWarningPriority==0){
+  SocialSpeakerCursor=MoonfallSocialContact::NextSpeaker(SpeakerIndex,Candidates.Num());
+  for(int32 Offset=0;Offset<FMath::Min(4,Candidates.Num());++Offset){
+   const int32 Index=(SpeakerIndex+Offset)%Candidates.Num();
+   auto* Ordinary=Candidates[Index].Get();
+   if(!Eligible(Ordinary)||Ordinary->GetActorLocation().ContainsNaN())continue;
+   Speaker=Ordinary;
+   SocialSpeakerCursor=MoonfallSocialContact::NextSpeaker(Index,Candidates.Num());
+   break;
   }
  }
  if (!Eligible(Speaker)) return;
@@ -1072,7 +1085,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   if(!MoonfallWorldPolicy::CanExchangeSettlementNews(bSameSettlement,bSameFaction,Attitude,ListenerAttitude))continue;
   int32 Priority=0;
   const bool bHasNews=!Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone();
-  if(!bHasNews&&(bPriorityTurn||Speaker->LivingIntent==TEXT("Weather Patrol")
+  if(!bHasNews&&((bPriorityTurn&&BestWarningPriority>100)||Speaker->LivingIntent==TEXT("Weather Patrol")
       ||Other->LivingIntent==TEXT("Weather Patrol")||Speaker->LivingIntent==TEXT("Investigating Crime")
       ||Other->LivingIntent==TEXT("Investigating Crime")||Speaker->LivingIntent==TEXT("Reviewing Reports")
       ||Other->LivingIntent==TEXT("Reviewing Reports")||Speaker->LivingIntent==TEXT("Regional Watch")
@@ -1117,6 +1130,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
    }
    const int Slot=MoonfallSocialContact::ObstructionSlot(Times,Same,ContactNow);
    if(Slot>=0)Speaker->ObstructedContacts[Slot]={Listener->ResidentId,ContactNow,SpeakerLocation,ListenerLocation};
+   if(BestWarningPriority>100)Speaker->LastUnroutableWarningAt=ContactNow;
   }
   return;
  }
@@ -1132,7 +1146,10 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   Speaker->OnAmbientBanter(Listener->ResidentId,Listener->DisplayName);
   return;
  }
- if (!Society->ShareUsefulRumor(Speaker->ResidentId,Listener->ResidentId)) return;
+ if (!Society->ShareUsefulRumor(Speaker->ResidentId,Listener->ResidentId)) {
+  if(BestWarningPriority>100&&Eligible(Speaker))Speaker->LastUnroutableWarningAt=ContactNow;
+  return;
+ }
  if(BestPriority>100&&Eligible(Speaker))Speaker->LastUnroutableWarningAt=-1.0;
  // A dedicated ambient event never opens player dialogue, overwrites a
  // quest greeting or changes player reputation. Audio/animation can bind
