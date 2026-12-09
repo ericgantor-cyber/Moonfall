@@ -1,0 +1,28 @@
+name: Moonfall Gemini runtime regressions
+on:
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/Plugins/MoonfallGemini/**'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallLocalVoice*'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallLocalDialogueAI*'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallGeminiScene*'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallVoiceDialoguePolicy.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallHeroPawn*'
+      - 'tools/test_unreal_voice_dialogue_policy.cpp'
+      - 'tools/test_unreal_living_world_runtime.py'
+      - '.github/workflows/moonfall-gemini-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: NPC runtime source contracts
+        run: python3 tools/test_unreal_living_world_runtime.py LivingWorldPolicyTests.test_voice_dialogue_opt_in_and_read_only
+      - name: Portable voice and media policies
+        run: |
+          g++ -std=c++17 -Wall -Wextra -pedantic -I MoonfallUnreal/Source/MoonfallUnreal tools/test_unreal_voice_dialogue_policy.cpp -o /tmp/moonfall_voice_policy
+          /tmp/moonfall_voice_policy

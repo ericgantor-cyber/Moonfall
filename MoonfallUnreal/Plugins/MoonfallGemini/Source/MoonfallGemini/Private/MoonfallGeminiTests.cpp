@@ -65,6 +65,10 @@ bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  TArray<uint8> Decoded;
  TestTrue(TEXT("Decode PCM response"),FMoonfallGeminiClient::ParseSpeech(SpeechJson,Decoded));
  TestEqual(TEXT("Exact decoded size"),Decoded.Num(),4800);
+ const FString DoubleAudio=TEXT("{\"status\":\"completed\",\"steps\":[{\"type\":\"model_output\",\"content\":[{\"type\":\"audio\",\"mime_type\":\"audio/l16\",\"data\":\"")+Encoded+TEXT("\"},{\"type\":\"audio\",\"mime_type\":\"audio/l16\",\"data\":\"")+Encoded+TEXT("\"}]}]}");
+ TestFalse(TEXT("Reject ambiguous multiple speech parts"),FMoonfallGeminiClient::ParseSpeech(DoubleAudio,Decoded));
+ TestTrue(TEXT("No partial speech survives rejection"),Decoded.IsEmpty());
+
  TestFalse(TEXT("Reject incomplete response"),FMoonfallGeminiClient::ParseSpeech(TEXT("{\"status\":\"failed\"}"),Decoded));
  TestTrue(TEXT("Clear stale speech"),Decoded.IsEmpty());
  TestFalse(TEXT("Reject non PCM"),FMoonfallGeminiClient::ParseSpeech(TEXT("{\"status\":\"completed\",\"steps\":[{\"type\":\"model_output\",\"content\":[{\"type\":\"audio\",\"mime_type\":\"audio/wav\",\"data\":\"AAAA\"}]}]}"),Decoded));

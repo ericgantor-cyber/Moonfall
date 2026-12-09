@@ -11772,7 +11772,7 @@ AMoonfallWorldNPC* AMoonfallHeroPawn::GetNearestResidentNPC() const {
 bool AMoonfallHeroPawn::CanUseResidentVoice() const {
 #if PLATFORM_WINDOWS
  const auto* Resident=FocusedResident.Get();
- return IsLocallyControlled()&&IsPlayerControlled()&&GetWorld()&&!GetWorld()->IsPaused()
+ return IsLocallyControlled()&&IsPlayerControlled()&&GetWorld()&&GetNetMode()==NM_Standalone&&!GetWorld()->IsPaused()
      &&!IsActorBeingDestroyed()&&FMath::IsFinite(Health)&&Health>0.f
      &&FPlatformApplicationMisc::IsThisApplicationForeground()
      &&!bRespawnInProgress&&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
@@ -11922,6 +11922,9 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   }
   FString Generated;
   if(!ResidentVoiceAI->Poll(Generated))return;
+  if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this)){
+   StopResidentVoice();return;
+  }
   ResidentGeminiStatus=ResidentVoiceAI->GetStatus();
   TArray<uint8> GeneratedSpeech=ResidentVoiceAI->TakeSpeech();
   ResidentVoiceAI.Reset();
@@ -12003,18 +12006,23 @@ void AMoonfallHeroPawn::TickResidentVoice(){
       *Resident->Greeting.ToString().Left(180));
   }
   auto LocalAI=MakeShared<FMoonfallLocalDialogueAI>();
+  // Mute before rendering or scheduling any cloud work. The native fallback
+  // uses Speak while waiting, so a rejected request never strands capture.
+  if(!ResidentVoice->PauseForReply()){
+   StopResidentVoice();bResidentVoiceUnavailable=true;return;
+  }
   // Only an exact explicit scene request can render or send an image.
   TArray<uint8> SceneJpeg;
   if(bSceneRequest&&FMoonfallGeminiClient::HasCredential())SceneJpeg=CaptureMoonfallGeminiScene(Resident);
+  if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this)){
+   StopResidentVoice();return;
+  }
   const int GodId=IsValid(DivineCouncil)?DivineCouncil->GetVoiceGod(Resident,this):0;
   const unsigned VoiceIdentity=GodId>0?static_cast<unsigned>(GodId):
       GetTypeHash(Resident->ResidentId.IsNone()?Resident->DisplayName.ToString():Resident->ResidentId.ToString());
   const bool bStarted=(!bSceneRequest||!SceneJpeg.IsEmpty())&&LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg,VoiceIdentity,static_cast<int>(Mood));
   if(!bSceneRequest||!SceneJpeg.IsEmpty())ResidentGeminiStatus=LocalAI->GetStatus();
   if(bStarted){
-   if(!ResidentVoice->PauseForReply()){
-    LocalAI->Cancel();StopResidentVoice();bResidentVoiceUnavailable=true;return;
-   }
    ResidentAIPendingQuestion=Phrase;
    ResidentVoiceAI=MoveTemp(LocalAI);
    return;

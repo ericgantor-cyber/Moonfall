@@ -75,6 +75,8 @@ namespace {
   if(Expired())return {};
   FInternetHandle Session(WinHttpOpen(L"MoonfallGemini/1.0",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
   if(!Session.Handle||!WinHttpSetTimeouts(Session.Handle,5000,5000,8000,8000))return {};
+  DWORD ConnectRetries=0;
+  if(!WinHttpSetOption(Session.Handle,WINHTTP_OPTION_CONNECT_RETRIES,&ConnectRetries,sizeof(ConnectRetries)))return {};
   FInternetHandle Connection(WinHttpConnect(Session.Handle,L"generativelanguage.googleapis.com",INTERNET_DEFAULT_HTTPS_PORT,0));
   if(!Connection.Handle||Expired())return {};
   FInternetHandle Request(WinHttpOpenRequest(Connection.Handle,L"POST",
@@ -194,17 +196,22 @@ bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString
  bSpeechEntitled=false;
 #if PLATFORM_WINDOWS
  const FString Key=ReadPersonalKey();
- FString Payload;
  if(Key.IsEmpty()){Status=EMoonfallGeminiStatus::MissingKey;return false;}
- if(!BuildPayload(SystemInstruction,Question,History,Payload,AudioWav,SceneJpeg)){Status=EMoonfallGeminiStatus::Rejected;return false;}
+ if(!ValidText(SystemInstruction,2048)||!ValidText(Question,MaxText)
+     ||AudioWav.Num()>int32(MoonfallGeminiMedia::MaxPcmBytes+MoonfallGeminiMedia::WavHeaderBytes)
+     ||SceneJpeg.Num()>MaxJpeg){Status=EMoonfallGeminiStatus::Rejected;return false;}
  if(!MoonfallGeminiPolicy::CanStart(FPlatformTime::Seconds(),NextRequestAt)){Status=EMoonfallGeminiStatus::CoolingDown;return false;}
  if(InFlight.Increment()!=1){InFlight.Decrement();Status=EMoonfallGeminiStatus::Busy;return false;}
  Status=EMoonfallGeminiStatus::Thinking;
  NextRequestAt=FPlatformTime::Seconds()+2.0;
  Cancelled=MakeShared<FThreadSafeBool,ESPMode::ThreadSafe>(false);
  const auto Flag=Cancelled;
- Pending=Async(EAsyncExecution::ThreadPool,[Key,Payload,Flag](){
+ Pending=Async(EAsyncExecution::ThreadPool,[Key,SystemInstruction,Question,History,AudioWav,SceneJpeg,Flag](){
   struct FRelease {~FRelease(){InFlight.Decrement();}} Release;
+  if(bool(*Flag))return FMoonfallGeminiResult{};
+  FString Payload;
+  if(!BuildPayload(SystemInstruction,Question,History,Payload,AudioWav,SceneJpeg))
+   return FMoonfallGeminiResult{FString(),EMoonfallGeminiStatus::Rejected};
   return CallGoogle(Key,Payload,*Flag);
  });
  return true;
@@ -279,6 +286,7 @@ bool FMoonfallGeminiClient::ParseSpeech(const FString& Json,TArray<uint8>& Pcm){
       !(*Audio)->TryGetStringField(TEXT("data"),Data)||Data.Len()>MaxSpeechPcm*4/3+4)return false;
    TArray<uint8> Decoded;
    if(!FBase64::Decode(Data,Decoded)||Decoded.Num()<4800||Decoded.Num()%2||Decoded.Num()>MaxSpeechPcm)return false;
+   if(!Accepted.IsEmpty())return false;
    Accepted=MoveTemp(Decoded);
   }
  }
