@@ -784,7 +784,7 @@ public:
  // Enemy strikes provide an origin so guard only catches frontal blows.
  bool ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation);
  // Reports only the health mutation caused by this specific sourced hit.
- bool ApplyMoonfallDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage,bool bRelicContact=false);
+ bool ApplyMoonfallDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage,bool bRelicContact=false,int32 RelicProfile=0);
  bool ApplyMoonfallDodgeOnlyDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage);
  bool ApplyDirectionalSwordDamageFromMeasured(float Amount,const FVector& SourceLocation,int32 Angle,float& ActualDamage);
  bool ApplyDirectionalSwordDamageFrom(float Amount, const FVector& SourceLocation, int32 Angle);
@@ -824,7 +824,7 @@ public:
  float EnemyImpactLifetime=.9f;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
  float EnemyAmbientImpactLifetime=.45f;
- void TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact=false);
+ void TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact=false,int32 RelicProfile=0);
  // Optional native sword-contact banks; missing special assets fall back to Hit.
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
  TMap<FName,TObjectPtr<USoundBase>> PlayerMeleeImpactSounds;
@@ -1519,6 +1519,7 @@ private:
  // Transient stack-scoped result sink; consumed before damage callbacks.
  float* PendingIncomingDamageResult=nullptr;
  bool bPendingIncomingRelicContact=false;
+ int32 PendingIncomingRelicProfile=0;
  float ParryWindowEndsAt = -1.f;
  float NextParryAt = 0.f;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat", meta=(ClampMin="0.05", ClampMax="0.3")) float ParryWindowSeconds = 0.18f;

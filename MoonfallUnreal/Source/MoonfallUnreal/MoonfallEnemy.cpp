@@ -1284,7 +1284,7 @@ void AMoonfallEnemy::NotifySwordHitReaction(int32 Angle,float AppliedDamage,bool
  OnDirectionalSwordReaction(Angle,AppliedDamage,bSecondary,bFinisher);
 }
 
-void AMoonfallEnemy::PublishEnemyContact(FName Outcome,FName AttackKind,float ActualDamage,FVector ImpactPoint,bool bRelicContact)
+void AMoonfallEnemy::PublishEnemyContact(FName Outcome,FName AttackKind,float ActualDamage,FVector ImpactPoint,bool bRelicContact,int32 RelicProfile)
 {
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
      ||GetNetMode()==NM_DedicatedServer||ImpactPoint.ContainsNaN()||!HasLiveEncounterParent()
@@ -1295,7 +1295,7 @@ void AMoonfallEnemy::PublishEnemyContact(FName Outcome,FName AttackKind,float Ac
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!HasLiveEncounterParent()
      ||!FMath::IsFinite(Health)||Health<=0.f||!Viewer.IsValid()
      ||UGameplayStatics::GetPlayerPawn(this,0)!=Viewer.Get())return;
- Viewer->TryPlayEnemyContactFeedback(Outcome,ImpactPoint,bRelicContact);
+ Viewer->TryPlayEnemyContactFeedback(Outcome,ImpactPoint,bRelicContact,RelicProfile);
 }
 
 void AMoonfallEnemy::TakeMeleeDamage(float Amount) {
@@ -2557,6 +2557,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const bool bWithinBasicAttack = !bDivineSignatureActive &&
     (ActiveGuardianFootprint >= 0 ? bWithinGuardianFootprint : bOrdinaryDirectionalMelee);
   const bool bRelicContact=bDivineSignatureActive&&bCommittedRelicSurge;
+  const int32 RelicProfile=bRelicContact?static_cast<int32>(MoonfallDivineAbilities::EncounterIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()),ActorHasTag(FName(TEXT("MoonfallDomEncounter"))))):0;
   // Resolution event is emitted once for either hit or miss, before reset.
   if (bDivineSignatureActive) {
    const FName ResolvedMove = ActiveDivineMoveId;
@@ -2628,7 +2629,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       ? Hero->ApplyMoonfallDodgeOnlyDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)
       : (bElite && !bBoss && !bSanctuaryPractice && MoonfallOmniattack::ValidAngle(ResolvedSwordAngle)
           ? Hero->ApplyDirectionalSwordDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle, ActualDamage)
-          : Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage,bRelicContact));
+          : Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage,bRelicContact,RelicProfile));
     if(!CanContinueResolvedAttack())return;
     ActualDamage=MoonfallAttackOutcome::FiniteHealthLoss(ActualDamage);
     const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,bPerfectDodge,ActualDamage);
@@ -2671,7 +2672,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     }
     if(GetNetMode()!=NM_DedicatedServer&&!HeroPosition.ContainsNaN()){
      PublishEnemyContact(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),
-         FName(TEXT("Melee")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,HeroPosition,bRelicContact);
+         FName(TEXT("Melee")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,HeroPosition,bRelicContact,RelicProfile);
      if(!CanContinueResolvedAttack())return;
     }
    } else if(CanContinueResolvedAttack()&&GetNetMode()!=NM_DedicatedServer&&!SightHit.ImpactPoint.ContainsNaN()) {

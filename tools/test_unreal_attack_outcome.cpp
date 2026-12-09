@@ -37,7 +37,16 @@ static_assert(MoonfallImpactFeedback::RelicContactScale(true,true,false)==1.25f)
 static_assert(MoonfallImpactFeedback::RelicContactScale(true,false,true)==1.12f);
 static_assert(MoonfallImpactFeedback::RelicContactScale(true,false,false)==1.f);
 static_assert(MoonfallImpactFeedback::RelicContactScale(false,true,true)==1.f);
+static_assert(std::string_view(MoonfallImpactFeedback::RelicProfileName(1))=="Z");
+static_assert(std::string_view(MoonfallImpactFeedback::RelicProfileName(2))=="Nyra");
+static_assert(std::string_view(MoonfallImpactFeedback::RelicProfileName(3))=="Morvella");
+static_assert(std::string_view(MoonfallImpactFeedback::RelicProfileName(4))=="Dom");
+static_assert(MoonfallImpactFeedback::RelicProfileName(0)[0]=='\0');
+static_assert(MoonfallImpactFeedback::RelicProfileName(-1)[0]=='\0');
+static_assert(MoonfallImpactFeedback::RelicProfileName(5)[0]=='\0');
 int main(){
+ for(int Profile=-1000;Profile<=1000;++Profile)
+  assert((MoonfallImpactFeedback::RelicProfileName(Profile)[0]!='\0')==(Profile>=1&&Profile<=4));
  for(bool Relic:{false,true})for(bool Hit:{false,true})for(bool Defended:{false,true})for(bool Variant:{false,true}){
   using namespace MoonfallImpactFeedback;
   const auto Pitch=RelicFallbackPitch(Relic,Hit,Defended,Variant);
