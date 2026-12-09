@@ -91,6 +91,8 @@ public:
  // Only used by explicitly tagged aquatic preview encounters.
  UPROPERTY(EditInstanceOnly, Category="Combat|Aquatic", meta=(ClampMin="0",ClampMax="5"))
  int32 AquaticProfileId = 0;
+ // Cheap read-only check for UI/rig queries between scheduled AI ticks.
+ bool HasCurrentCombatTarget() const;
  float GetAquaticWarningRemaining(float Now) const;
  bool IsWithinAquaticWarningEnvelope(float Now,const FVector& Target) const;
  int32 GetAquaticPhase() const;

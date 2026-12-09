@@ -405,5 +405,18 @@ class CombatIntegrityTests(unittest.TestCase):
             self.assertNotIn(menu, guard)
 
 
+    def test_attack_warning_queries_reject_stale_target_lifecycle(self):
+        live = self.enemy.split("bool AMoonfallEnemy::HasCurrentCombatTarget() const",1)[1].split("\n}",1)[0]
+        for token in ("CachedHero.Get()", "Hero->GetWorld()==GetWorld()", "Hero->IsPlayerControlled()",
+                      "Hero->IsCombatLifecycleCurrent(CachedHeroCombatEpoch)"):
+            self.assertIn(token,live)
+        for method in ("GetActiveDefenseCue", "GetAquaticWarningRemaining", "GetActiveDivineMove",
+                       "GetDivineRecoveryPose", "GetDivinePoseSnapshot", "RefreshAttackTellMarker"):
+            body=self.enemy.split("AMoonfallEnemy::"+method+"(",1)[1].split("\n}",1)[0]
+            self.assertIn("HasCurrentCombatTarget()",body)
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("WarningRemaining > 0.f && Boss->HasCurrentCombatTarget()",hud)
+
+
 if __name__ == "__main__":
     unittest.main()

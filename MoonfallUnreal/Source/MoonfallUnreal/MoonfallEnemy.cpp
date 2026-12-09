@@ -93,7 +93,16 @@ MoonfallSpellBook::FStatusSnapshot AMoonfallEnemy::GetElementalStatus(float Now)
     MoonfallPackTactics::WardActive(Now,SupportWardUntil),SupportWardUntil);
 }
 
+bool AMoonfallEnemy::HasCurrentCombatTarget() const
+{
+ const AMoonfallHeroPawn* Hero=CachedHero.Get();
+ return IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->IsPlayerControlled()
+     &&GetWorld()&&Hero->GetWorld()==GetWorld()&&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f
+     &&Hero->IsCombatLifecycleCurrent(CachedHeroCombatEpoch);
+}
+
 int32 AMoonfallEnemy::GetActiveDefenseCue(float Now) const {
+ if(!HasCurrentCombatTarget())return 0;
  if(IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
      ||!FMath::IsFinite(Now)||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
      ||!FMath::IsFinite(CurrentWindup)||CurrentWindup<=0.f
@@ -131,7 +140,7 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
   && FMath::IsFinite(CurrentWindup) && CurrentWindup > 0.f
   && FMath::IsFinite(CurrentAttackMultiplier) && CurrentAttackMultiplier>0.f
   && FMath::IsFinite(CurrentAttackRangeMultiplier) && CurrentAttackRangeMultiplier>0.f;
- if (!bWindup) {
+ if (!bWindup || !HasCurrentCombatTarget()) {
   if (AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
   return;
  }
@@ -178,6 +187,7 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
 }
 FString AMoonfallEnemy::GetRaceName() const { return FString(MoonfallRaces::Name(RaceId)); }
 float AMoonfallEnemy::GetAquaticWarningRemaining(float Now) const {
+ if(!HasCurrentCombatTarget())return 0.f;
  if (IsActorBeingDestroyed() || !ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))) || Health <= 0.f
      || !FMath::IsFinite(Health) || !FMath::IsFinite(Now) || !FMath::IsFinite(WindupEndsAt)) return 0.f;
  return FMath::Max(0.f, WindupEndsAt - Now);
@@ -3726,6 +3736,7 @@ TSoftObjectPtr<UTexture2D> AMoonfallEnemy::GetDivinePortrait() const
 
 FName AMoonfallEnemy::GetActiveDivineMove(float Now) const
 {
+ if(!HasCurrentCombatTarget())return NAME_None;
  if(!bBoss||!bDivineSignatureActive||!FMath::IsFinite(Health)||Health<=0.f
     ||!FMath::IsFinite(Now)||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
     ||IsActorBeingDestroyed())return NAME_None;
@@ -3792,7 +3803,7 @@ FMoonfallDivineCombatPose AMoonfallEnemy::GetDivineCombatPose(bool bReduceMotion
 FMoonfallDivineRecoveryPose AMoonfallEnemy::GetDivineRecoveryPose(bool bReduceMotion) const
 {
  FMoonfallDivineRecoveryPose Result;
- if(!IsInGameThread())return Result;
+ if(!IsInGameThread()||!HasCurrentCombatTarget())return Result;
  const UWorld* World=GetWorld();
  if(!World||!bBoss||GetNetMode()==NM_DedicatedServer||bReduceMotion||
     !FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed()||
@@ -3827,7 +3838,7 @@ FMoonfallDivineRecoveryPose AMoonfallEnemy::GetDivineRecoveryPose(bool bReduceMo
 FMoonfallDivinePoseSnapshot AMoonfallEnemy::GetDivinePoseSnapshot(bool bReduceMotion) const
 {
  FMoonfallDivinePoseSnapshot Result;
- if(!IsInGameThread())return Result;
+ if(!IsInGameThread()||!HasCurrentCombatTarget())return Result;
  const UWorld* World=GetWorld();
  if(!World||!bBoss||bReduceMotion||GetNetMode()==NM_DedicatedServer||
     IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f)return Result;
