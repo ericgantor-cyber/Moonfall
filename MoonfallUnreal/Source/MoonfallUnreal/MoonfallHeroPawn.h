@@ -497,11 +497,20 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|NPC") void CloseResidentContext();
  // Runtime-only voice conversation; never saved or enabled automatically.
  UFUNCTION(BlueprintCallable, Category="Moonfall|NPC|Voice") void ToggleResidentVoice();
+ UFUNCTION(BlueprintCallable, Category="Moonfall|NPC|Voice") void OpenResidentTextDialogue();
  UFUNCTION(BlueprintCallable, Category="Moonfall|NPC|Voice") void StopResidentVoice();
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Voice") FString GetResidentVoiceStatus() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Voice") FString GetResidentVoiceCaption() const {return ResidentVoiceCaption;}
  bool CanUseResidentVoice() const;
  void TickResidentVoice();
+ void BeginResidentConversationTicker();
+ void HandleResidentPhrase(const FString& Phrase,TArray<uint8> AudioWav);
+ void SubmitResidentText(const FString& Text);
+ void CloseResidentTextOverlay();
+ TSharedPtr<SWidget> ResidentTextOverlay;
+ TWeakObjectPtr<UGameViewportClient> ResidentTextViewport;
+ TWeakObjectPtr<APlayerController> ResidentTextController;
+ FString ResidentTextNotice;
  TSharedPtr<FMoonfallLocalVoice> ResidentVoice;
  TSharedPtr<FMoonfallLocalDialogueAI> ResidentVoiceAI;
  TArray<FMoonfallLocalDialogueTurn> ResidentAIHistory;
