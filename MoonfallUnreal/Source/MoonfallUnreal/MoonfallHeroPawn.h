@@ -506,6 +506,8 @@ public:
  void BeginResidentConversationTicker();
  void HandleResidentPhrase(const FString& Phrase,TArray<uint8> AudioWav);
  void SubmitResidentText(const FString& Text);
+ void OpenResidentGeminiSetup();
+ bool bResidentGeminiSetup=false;
  void CloseResidentTextOverlay();
  TSharedPtr<SWidget> ResidentTextOverlay;
  TWeakObjectPtr<UGameViewportClient> ResidentTextViewport;
