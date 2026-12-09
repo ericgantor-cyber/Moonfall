@@ -261,6 +261,13 @@ int main() {
   if(window<0.7999f||window>1.6001f||GuardRecoveryWindow(static_cast<float>(i),100.f,true)!=0.f)return 77;
   if(i>0&&window>=GuardRecoveryWindow(static_cast<float>(i-1),100.f,false))return 78;
  }
+ for(int angle=-1;angle<=4;++angle)for(int guard=-1;guard<=4;++guard)
+  for(bool riposte:{false,true})for(bool armed:{false,true}){
+   const float mitigation=GuardDamageScale(angle,guard,riposte);
+   const float expected=armed&&!riposte&&angle==guard?(angle==0?1.25f:angle==2?1.15f:1.f):1.f;
+   if(GuardPostureScale(angle,mitigation,armed)!=expected)return 80;
+  }
+ if(GuardPostureScale(0,NAN,true)!=1.f||GuardPostureScale(2,INFINITY,true)!=1.f)return 81;
  if(GuardRecoveryWindow(-1.f,100.f,false)!=0.f||
     GuardRecoveryWindow(101.f,100.f,false)!=0.f||
     GuardRecoveryWindow(0.f,0.f,false)!=0.f||
@@ -324,7 +331,8 @@ int main() {
                       "Contact.Target.Get()", "Extra->Health<=0.f",
                       "Damage/(HitComboMultiplier*GuardScale*CounterMultiplier)",
                       "ReadSwordGuard(Extra),false", "Extra->TakeMeleeDamage(",
-                      "SideDealt*Attack.PostureScale*MoonfallOmniattack::CleavePostureRate(bCleaveFinisher)", "OnMeleeImpact(",
+                      "SideDealt*Attack.PostureScale*MoonfallOmniattack::CleavePostureRate(bCleaveFinisher)",
+                      "GuardPostureScale(ResolvedSwordAngle,SideGuardScale,Tier>0.f&&!bCommittedWater)", "OnMeleeImpact(",
                       "FVector::DistSquared(ExtraPosition,Contact.CapturedPosition)", "if(!CanResolveCommittedSwing())break;"):
             self.assertIn(token, cleave)
         for token in ("ApplyConfirmedLeech(", "OnSuccessfulHitCombo(",
@@ -563,6 +571,7 @@ int main() {
             "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
         for token in ("ReadSwordGuard(Prior)", "ReadSwordGuard(Enemy)",
                       "GuardDamageScale(CurrentSwordAngle", "CounterMultiplier",
+                      "GuardPostureScale(ResolvedSwordAngle,GuardScale,Tier>0.f&&!bCommittedWater)",
                       "Target->bBoss", "Now < Target->PostureBrokenUntil",
                       "GuardRecoveryWindow(Enemy->Posture,Enemy->MaxPosture,bResolvedSwordRiposte)",
                       "Enemy->SwordGuardUntil = Enemy->SwordGuardAngle>=0?Now+GuardWindow:-1.f;",
