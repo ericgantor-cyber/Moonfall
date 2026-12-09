@@ -187,6 +187,7 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  IdentityStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Names and background are cosmetic."),15);
  AddAction(WidgetTree,IdentityPanel,TEXT("Save Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSaveAppearanceDraft);
  AddAction(WidgetTree,IdentityPanel,TEXT("Apply Face & Proportions to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPlayerShape);
+ GarmentFitStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Adaptive fit: compatible authored garments required"),15);
  AddAction(WidgetTree,IdentityPanel,TEXT("Apply Colors to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPlayerColors);
  AddAction(WidgetTree,IdentityPanel,TEXT("Apply Starting Physique to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPhysiqueBaseline);
  AddAction(WidgetTree,IdentityPanel,TEXT("Restore Saved Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRestoreAppearanceDraft);
@@ -369,6 +370,7 @@ void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
  RefreshAnatomyStatus(false);
  RefreshHairStyles(false);
  RefreshMarkings(false);
+ if(GarmentFitStatus&&ConfirmationHero.IsValid())GarmentFitStatus->SetText(FText::FromString(ConfirmationHero->GetCustomGarmentFitSummary()));
  if(SculptStatus){
   const TCHAR* Channels[]={TEXT("Upper body"),TEXT("Core"),TEXT("Legs"),TEXT("Conditioning")};
   SculptStatus->SetText(FText::FromString(FString::Printf(TEXT("SCULPT: %s | %s"),Channels[SculptChannel],bCustomSculpt?*FString::Printf(TEXT("%d%%"),SculptValues[SculptChannel]):TEXT("Adjust to customize"))));
@@ -952,6 +954,7 @@ TArray<int32> UMoonfallCharacterCreationWidget::BuildAppearanceDraft() const{
 void UMoonfallCharacterCreationWidget::HandleCommitPlayerShape(){
  AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
  const bool Saved=IsValid(Hero)&&Hero->CommitCustomPlayerShape(BuildAppearanceDraft());
+ if(GarmentFitStatus&&IsValid(Hero))GarmentFitStatus->SetText(FText::FromString(Hero->GetCustomGarmentFitSummary()));
  if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(Saved?
   TEXT("Face and proportions saved to player. Other settings remain draft only."):
   TEXT("Shape not applied: compatible opted-in body and working save required.")));

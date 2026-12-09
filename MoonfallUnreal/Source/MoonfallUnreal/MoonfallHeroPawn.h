@@ -526,6 +526,9 @@ public:
  bool CommitCustomPlayerShape(const TArray<int32>& Draft);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
  void RefreshCustomPlayerShape();
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ FString GetCustomGarmentFitSummary() const;
+ void RefreshCustomGarmentFit();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
  bool CommitCustomPlayerColors(const TArray<int32>& Draft);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
