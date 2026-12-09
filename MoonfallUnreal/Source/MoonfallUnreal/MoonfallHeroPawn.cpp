@@ -11729,8 +11729,9 @@ FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
  const bool bGemini=FMoonfallLocalDialogueAI::GeminiEnabled();
  if(ResidentVoiceAI)return bGemini?TEXT("MIC PAUSED | GEMINI"):TEXT("MIC PAUSED | THINKING");
  if(ResidentVoice)return ResidentVoice->IsSpeaking()?TEXT("MIC PAUSED | SPEAKING"):
-    bGemini?TEXT("MIC ON | GEMINI CLOUD"):FMoonfallLocalDialogueAI::Enabled()?TEXT("MIC ON | LOCAL AI"):TEXT("MIC ON | LISTENING");
- return bGemini?TEXT("F12: Gemini cloud voice"):FMoonfallLocalDialogueAI::Enabled()?TEXT("F12: local AI voice"):TEXT("F12: start voice");
+    ResidentVoice->IsTranscribing()?TEXT("MIC PAUSED | GOOGLE STT"):
+    bGemini?TEXT("MIC ON | GOOGLE CLOUD"):TEXT("MIC ON | OFFLINE");
+ return bGemini?TEXT("F12: Google cloud mic"):TEXT("F12: offline mic");
 }
 void AMoonfallHeroPawn::TickResidentVoice(){
  if(!ResidentVoice)return;
