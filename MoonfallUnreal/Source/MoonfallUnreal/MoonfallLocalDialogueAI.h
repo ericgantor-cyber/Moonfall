@@ -1,24 +1,20 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "Interfaces/IHttpRequest.h"
+#include "MoonfallGeminiClient.h"
 
-struct FMoonfallLocalDialogueTurn {
- FString Question;
- FString Reply;
-};
+using FMoonfallLocalDialogueTurn=FMoonfallGeminiTurn;
 
-// Optional local model, one request per voice session. No tools, save writes,
-// remote URL configuration, credentials or audio transport.
+// Gameplay-facing adapter. Gemini is the default; native topics and local
+// speech remain independent of network access or credential availability.
 class FMoonfallLocalDialogueAI
 {
 public:
  ~FMoonfallLocalDialogueAI();
  static bool Enabled();
  bool Start(const FString& CharacterContext,const FString& Question,const TArray<FMoonfallLocalDialogueTurn>& History);
- // Returns true when completed, failed or timed out; empty reply = fallback.
  bool Poll(FString& Reply);
  void Cancel();
 private:
- FHttpRequestPtr Request;
+ FMoonfallGeminiClient Client;
  double Started=-1.0;
 };
