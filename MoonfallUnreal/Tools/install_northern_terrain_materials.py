@@ -22,11 +22,13 @@ TIERS = {
 QUALITY = "flat"
 BLEND_SURFACES = False
 BLEND_ROADS = False
+REFERENCE_SURFACES = False
+REFERENCE_BLENDS = {0: "CoastalGraniteScrub", 1: "AutumnLeafSoil"}
 # Explicit regional overrides; unlisted provinces retain their selected tier.
 BLENDS = {1: "SoilStone", 2: "SnowStone", 4: "SoilStone", 6: "SandstoneBasalt"}
 
 
-def main(quality=QUALITY, blend_surfaces=BLEND_SURFACES, blend_roads=BLEND_ROADS):
+def main(quality=QUALITY, blend_surfaces=BLEND_SURFACES, blend_roads=BLEND_ROADS, reference_surfaces=REFERENCE_SURFACES):
     import unreal
     world = unreal.EditorLevelLibrary.get_editor_world()
     if not world or world.get_path_name().split(".")[0] != MAP:
@@ -58,7 +60,9 @@ def main(quality=QUALITY, blend_surfaces=BLEND_SURFACES, blend_roads=BLEND_ROADS
     resolved = []
     materials = {}
     for index, (component, name) in enumerate(assignments):
-        if blend_surfaces and index in BLENDS:
+        if reference_surfaces and index in REFERENCE_BLENDS:
+            asset = "M_MF_BlendPreview_" + REFERENCE_BLENDS[index]
+        elif blend_surfaces and index in BLENDS:
             asset = "M_MF_BlendPreview_" + BLENDS[index]
         elif blend_roads and index == len(BIOMES):
             # Shared world-space mask across all existing road instances.
