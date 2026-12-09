@@ -356,6 +356,15 @@ inline float GuardRecoveryWindow(float Posture,float Maximum,bool Riposte) noexc
 inline constexpr float GuardDamageScale(int Attack, int Guard, bool Riposte) noexcept {
  return !Riposte && ValidAngle(Attack) && Attack == Guard ? 0.65f : 1.f;
 }
+// Heavy and low strikes strain a matching guard even though health damage
+// is mitigated. Only an actual damaging contact can spend this pressure.
+inline constexpr float GuardPostureScale(int Angle,float GuardScale,bool ArmedLand) noexcept {
+ return ArmedLand&&GuardScale==0.65f?(Angle==0?1.25f:Angle==2?1.15f:1.f):1.f;
+}
+static_assert(GuardPostureScale(0,0.65f,true)==1.25f);
+static_assert(GuardPostureScale(2,0.65f,true)==1.15f);
+static_assert(GuardPostureScale(0,1.f,true)==1.f);
+static_assert(GuardPostureScale(0,0.65f,false)==1.f);
 // Prefer a high-damage overhead when exposed, or posture pressure near a
 // break. Never discard unused angles or override a known guard.
 inline int PreferredAngle(float Posture,float MaxPosture,bool Exposed,bool Riposte) noexcept {
