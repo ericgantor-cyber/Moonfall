@@ -4335,7 +4335,7 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
      bHasMix?EnemyImpactAttenuation.Get():nullptr,bHasMix?EnemyImpactConcurrency.Get():nullptr);
 }
 
-void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact,int32 RelicProfile,FName FallbackOutcome)
+void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact,int32 RelicProfile,FName GuardFeedback)
 {
  // All enemy audio and Niagara share this local viewer, never per-attacker pools.
  if(bPublishingEnemyContactFeedback||!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
@@ -4345,6 +4345,11 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
  if(Outcome!=FName(TEXT("Hit"))&&Outcome!=FName(TEXT("Parry"))&&Outcome!=FName(TEXT("Dodge"))
      &&Outcome!=FName(TEXT("Cover"))&&Outcome!=FName(TEXT("Miss"))&&Outcome!=FName(TEXT("NoDamage"))
      &&Outcome!=FName(TEXT("Guard"))&&Outcome!=FName(TEXT("GuardBreak")))return;
+ // A confirmed guard overrides only damage/no-damage presentation, never a parry or dodge.
+ const bool bUseGuard=(Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("NoDamage")))&&
+     (GuardFeedback==FName(TEXT("Guard"))||GuardFeedback==FName(TEXT("GuardBreak")));
+ const FName FallbackOutcome=bUseGuard?Outcome:NAME_None;
+ if(bUseGuard)Outcome=GuardFeedback;
  TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
  UWorld* const FeedbackWorld=GetWorld();
  const uint32 FeedbackEpoch=SpellFXEpoch;
