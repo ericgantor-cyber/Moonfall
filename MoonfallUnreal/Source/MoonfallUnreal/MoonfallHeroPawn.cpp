@@ -5848,6 +5848,7 @@ void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  NextPhysiqueArmorRefreshAt=MoonfallPhysique::NextVisualRefresh(Now);
  if(!IsValid(Body->GetSkeletalMeshAsset()))return;
  ApplyPhysiqueMorphs(Body);
+ RefreshCustomPlayerShape();
  TInlineComponentArray<USkeletalMeshComponent*> Components;
  GetComponents(Components);
  for(USkeletalMeshComponent* Component:Components)
@@ -10444,12 +10445,13 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->PlayerCore=MoonfallPhysique::Sanitize(PlayerCore);
  Save->PlayerLegs=MoonfallPhysique::Sanitize(PlayerLegs);
  if(!ValidCustomPlayerIdentity(CustomPlayerGivenName,CustomPlayerSurname,CustomPlayerBackground)
-    ||!ValidCustomAppearanceDraft(CustomAppearanceDraft))return false;
+    ||!ValidCustomAppearanceDraft(CustomAppearanceDraft)||!ValidCustomCommittedShape(CustomCommittedShape))return false;
  if(UsesCustomPlayerSaveSlot()){
   Save->CustomPlayerGivenName=CustomPlayerGivenName;
   Save->CustomPlayerSurname=CustomPlayerSurname;
   Save->CustomPlayerBackground=CustomPlayerBackground;
   Save->CustomAppearanceDraft=CustomAppearanceDraft;
+  Save->CustomCommittedShape=CustomCommittedShape;
  }
  const float Cooldown = GetRacePowerCooldownRemaining();
  Save->RacePowerReadyUtc = Cooldown > 0.f
@@ -10579,6 +10581,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(!ValidCustomCommittedShape(Save->CustomCommittedShape)||
+    (!UsesCustomPlayerSaveSlot()&&!Save->CustomCommittedShape.IsEmpty())){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(!ValidCustomAppearanceDraft(Save->CustomAppearanceDraft)||
     (!UsesCustomPlayerSaveSlot()&&!Save->CustomAppearanceDraft.IsEmpty())){
@@ -11137,6 +11143,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  CustomPlayerSurname=Save->CustomPlayerSurname;
  CustomPlayerBackground=Save->CustomPlayerBackground;
  CustomAppearanceDraft=Save->CustomAppearanceDraft;
+ CustomCommittedShape=Save->CustomCommittedShape;
  for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
  NextPhysiqueHitAt=0.f;
  NextPhysiqueArmorRefreshAt=0.f;
@@ -11557,6 +11564,64 @@ bool AMoonfallHeroPawn::ValidCustomAppearanceDraft(const TArray<int32>& Draft){
   if(Draft[I]<Min||Draft[I]>Max)return false;
  }
  return true;
+}
+namespace {
+ const FName CustomShapeFace[]={FName(TEXT("MF_FaceJawWidth")),FName(TEXT("MF_FaceCheekbones")),
+  FName(TEXT("MF_FaceNoseWidth")),FName(TEXT("MF_FaceEyeSize")),FName(TEXT("MF_FaceBrow")),FName(TEXT("MF_FaceLipFullness"))};
+ const FName CustomShapePositive[]={FName(TEXT("MF_HeightTall")),FName(TEXT("MF_ShouldersWide")),FName(TEXT("MF_TorsoLong")),FName(TEXT("MF_LegsLong")),FName(TEXT("MF_ArmsLong"))};
+ const FName CustomShapeNegative[]={FName(TEXT("MF_HeightShort")),FName(TEXT("MF_ShouldersNarrow")),FName(TEXT("MF_TorsoShort")),FName(TEXT("MF_LegsShort")),FName(TEXT("MF_ArmsShort"))};
+}
+bool AMoonfallHeroPawn::ValidCustomCommittedShape(const TArray<int32>& Shape){
+ if(Shape.IsEmpty())return true;
+ if(Shape.Num()!=11)return false;
+ for(int32 I=0;I<11;++I)if(Shape[I]<(I<6?0:-100)||Shape[I]>100)return false;
+ return true;
+}
+void AMoonfallHeroPawn::RefreshCustomPlayerShape(){
+ if(!IsInGameThread()||!UsesCustomPlayerSaveSlot()||!HasCustomPlayerPhysique()||
+    !IsLocallyControlled()||!ValidCustomCommittedShape(CustomCommittedShape)||CustomCommittedShape.IsEmpty())return;
+ USkeletalMeshComponent* Body=GetMesh();
+ if(!IsValid(Body)||!Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedShape"))))return;
+ const USkeletalMesh* Asset=Body->GetSkeletalMeshAsset();
+ if(!IsValid(Asset))return;
+ for(int32 I=0;I<6;++I)if(Asset->FindMorphTarget(CustomShapeFace[I]))
+  Body->SetMorphTarget(CustomShapeFace[I],CustomCommittedShape[I]/100.f);
+ for(int32 I=0;I<5;++I)if(Asset->FindMorphTarget(CustomShapePositive[I])&&Asset->FindMorphTarget(CustomShapeNegative[I])){
+  const float V=CustomCommittedShape[I+6]/100.f;
+  Body->SetMorphTarget(CustomShapePositive[I],FMath::Max(0.f,V));
+  Body->SetMorphTarget(CustomShapeNegative[I],FMath::Max(0.f,-V));
+ }
+}
+bool AMoonfallHeroPawn::CommitCustomPlayerShape(const TArray<int32>& Draft){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress||
+    Draft.IsEmpty()||!ValidCustomAppearanceDraft(Draft))return false;
+ USkeletalMeshComponent* Body=GetMesh();
+ if(!IsValid(Body)||!Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedShape"))))return false;
+ const USkeletalMesh* Asset=Body->GetSkeletalMeshAsset();
+ if(!IsValid(Asset))return false;
+ // All nonzero choices must have compatible authored targets; never silently
+ // report a successful commit when a selected feature cannot be displayed.
+ bool Supported=false;
+ for(int32 I=0;I<6;++I){
+  const bool Has=Asset->FindMorphTarget(CustomShapeFace[I])!=nullptr;
+  if(Draft[7+I]!=0&&!Has)return false;
+  Supported|=Has;
+ }
+ for(int32 I=0;I<5;++I){
+  const bool Has=Asset->FindMorphTarget(CustomShapePositive[I])&&Asset->FindMorphTarget(CustomShapeNegative[I]);
+  if(Draft[13+I]!=0&&!Has)return false;
+  Supported|=Has;
+ }
+ if(!Supported)return false;
+ const TArray<int32> Previous=CustomCommittedShape;
+ CustomCommittedShape.Reset(11);
+ for(int32 I=7;I<18;++I)CustomCommittedShape.Add(Draft[I]);
+ if(!SaveWorldProgress()){CustomCommittedShape=Previous;return false;}
+ RefreshCustomPlayerShape();return true;
 }
 bool AMoonfallHeroPawn::SaveCustomAppearanceDraft(const TArray<int32>& Draft){
  if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
