@@ -36,6 +36,16 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertLess(mode.index("LivingArena->UpdateCivicConstruction(this)"),mode.index("if (!bHeroReady) return;"))
         self.assertIn("HOUSEHOLDS %d/%d",arena)
 
+    def test_civic_family_businesses_persist(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        self.assertIn("CivicFamilyProperty",save)
+        self.assertIn("GetRegionalCivicLivelihoods",mode)
+        self.assertIn("Families.Property[Id]=Save->CivicFamilyProperty[Id]",hero)
+        self.assertIn("AppliedWaystationBusinesses[Zone]==Businesses",arena)
+
     def test_civic_generational_lineage_and_named_offspring(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -69,7 +79,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertIn("StepCivicNetwork(Network,Danger,Weather,Strain,&CivicFamilies)",mode)
         self.assertIn("CatchUpCivicGrowthNetwork(Network,SavedUtc,NowUtc,&Families)",mode)
         self.assertIn("ValidCivicFamilies(CivicNetwork,Families)",hero)
-        self.assertIn("CaptureCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren,Save->CivicFamilyLineages)",hero)
+        self.assertIn("CaptureCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren,Save->CivicFamilyLineages,Save->CivicFamilyProperty)",hero)
 
     def test_authored_family_names_preserve_resident_ids(self):
         import re
@@ -96,8 +106,8 @@ class LivingWorldPolicyTests(unittest.TestCase):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         self.assertIn("RegionalCivicHouseholds[Z]=State.Households",mode)
         self.assertIn("RegionalCivicHouseholds[Z]=Next.Households",mode)
-        self.assertIn("Save->CivicGrowthVersion=5",hero)
-        self.assertIn("Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2&&Save->CivicGrowthVersion!=3&&Save->CivicGrowthVersion!=4&&Save->CivicGrowthVersion!=5",hero)
+        self.assertIn("Save->CivicGrowthVersion=6",hero)
+        self.assertIn("Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2&&Save->CivicGrowthVersion!=3&&Save->CivicGrowthVersion!=4&&Save->CivicGrowthVersion!=5&&Save->CivicGrowthVersion!=6",hero)
         self.assertIn("UnpackCivicGrowthVersion(Records[Z],Version)",mode)
         self.assertIn("AppliedWaystationHouseholds[Zone]==Households",arena)
         self.assertIn("AppliedWaystationHouseholds[Zone]=Households",arena)
@@ -176,9 +186,34 @@ int main(){
   const auto Decoded=UnpackCivicGrowthVersion(Packed,2);
   assert(Decoded.Development==D&&Decoded.Reserves==R&&Decoded.Households==H);
  }
- assert(ValidCivicRecordVersion(0,3)&&ValidCivicRecordVersion(0,4)&&ValidCivicRecordVersion(0,5)&&!ValidCivicRecordVersion(0,6));
+ assert(ValidCivicRecordVersion(0,3)&&ValidCivicRecordVersion(0,4)&&ValidCivicRecordVersion(0,5)&&ValidCivicRecordVersion(0,6)&&!ValidCivicRecordVersion(0,7));
  assert(!ValidCivicRecordVersion(CivicRecordStride*(CivicHouseholdsMax+1),2));
  assert(UnpackCivicGrowthVersion(10200,1).Households==4);
+ FCivicNetwork Economy{};
+ Economy.Regions[0]={85,80,4};
+ auto Property=SeedCivicFamilies(Economy);
+ int EconomyDanger[RegionCount]{};
+ EWeather EconomyWeather[RegionCount]{};
+ Property.Property[0]=80;Property.Property[1]=60;Property.Property[2]=20;
+ AdvanceCivicLivelihoods(Economy,Property,EconomyDanger,EconomyWeather);
+ assert(Economy.Regions[0].Reserves==82&&Property.Property[3]==2);
+ EconomyDanger[0]=65;
+ AdvanceCivicLivelihoods(Economy,Property,EconomyDanger,EconomyWeather);
+ assert(Economy.Regions[0].Reserves==82&&Property.Property[3]==2);
+ EconomyDanger[0]=0;
+ Property.Age[0][0]=CivicAdultAge;
+ assert(EstablishCivicDescendant(Economy.Regions[0],Property,0,0,EWeather::Clear));
+ const int Heir=CivicDescendantHouse(Property,0,0);
+ assert(Heir>=0&&Property.Property[0]==70&&Property.Property[Heir]==10);
+ assert(ValidCivicFamilies(Economy,Property));
+ auto InvalidProperty=Property;InvalidProperty.Property[0]=101;
+ assert(!ValidCivicFamilies(Economy,InvalidProperty));
+ for(int Value=0;Value<=100;++Value){
+  const int Grant=CivicPropertyGrant(Value);
+  assert(Grant>=0&&Grant<=10&&Grant<=Value);
+  assert((Value-Grant)+Grant==Value);
+ }
+
  // Multigenerational household formation, lineage and duplicate protection.
  FCivicNetwork Dynasty{};
  Dynasty.Regions[0]={100,100,4};
@@ -2956,7 +2991,7 @@ int main(){
         visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("void AMoonfallArena::UpdateRegionWeather(",1)[0]
         self.assertIn("AppliedWaystationSupply[6]",header)
         self.assertIn("for(int32& Tier:AppliedWaystationSupply)Tier=INDEX_NONE;",arena)
-        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households&&AppliedWaystationBabies[Zone]==Babies&&AppliedWaystationGeneration[Zone]==Generation)continue;",visual)
+        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households&&AppliedWaystationBabies[Zone]==Babies&&AppliedWaystationGeneration[Zone]==Generation&&AppliedWaystationBusinesses[Zone]==Businesses)continue;",visual)
         geometry=visual.split("if(!bGeometryCurrent){",1)[1].split("// A supply-only change",1)[0]
         sign=visual.split("// A supply-only change",1)[1]
         self.assertIn("UpdateInstanceTransform",geometry)

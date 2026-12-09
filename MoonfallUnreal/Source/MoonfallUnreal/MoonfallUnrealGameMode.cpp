@@ -1217,6 +1217,26 @@ TArray<FString> AMoonfallUnrealGameMode::GetRegionalCivicLineages(int32 Region) 
  }
  return Rows;
 }
+int32 AMoonfallUnrealGameMode::GetRegionalCivicBusinesses(int32 Region) const {
+ if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return 0;
+ using namespace MoonfallLivingSimulation;
+ int32 Count=0;
+ for(int Id=0;Id<CivicFamilyLimit;++Id)
+  if(CivicFamilies.Home[Id]==Region+1&&CivicFamilies.Property[Id]>=CivicBusinessThreshold)++Count;
+ return Count;
+}
+TArray<FString> AMoonfallUnrealGameMode::GetRegionalCivicLivelihoods(int32 Region) const {
+ TArray<FString> Rows;
+ if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return Rows;
+ using namespace MoonfallLivingSimulation;
+ for(int Id=0;Id<CivicFamilyLimit;++Id)if(CivicFamilies.Home[Id]==Region+1){
+  const int Value=CivicFamilies.Property[Id];
+  Rows.Add(FString::Printf(TEXT("%s | HOUSE %d | %s | PROPERTY %d/%d | %s"),
+    *CivicSurname(CivicFamilies,Id),Id+1,UTF8_TO_TCHAR(CivicBusinessName(CivicBusinessKind(Id))),
+    Value,CivicPropertyMax,Value>=CivicBusinessThreshold?TEXT("ESTABLISHED"):TEXT("DEVELOPING")));
+ }
+ return Rows;
+}
 int32 AMoonfallUnrealGameMode::GetRegionalCivicGeneration(int32 Region) const {
  if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return 0;
  using namespace MoonfallLivingSimulation;
@@ -1248,7 +1268,7 @@ TArray<FString> AMoonfallUnrealGameMode::GetRegionalCivicChildren(int32 Region) 
  }
  return Names;
 }
-bool AMoonfallUnrealGameMode::CaptureCivicGrowth(TArray<int32>& Records,TArray<int32>& FamilyHomes,TArray<int32>& Children,TArray<int32>& Lineages) const {
+bool AMoonfallUnrealGameMode::CaptureCivicGrowth(TArray<int32>& Records,TArray<int32>& FamilyHomes,TArray<int32>& Children,TArray<int32>& Lineages,TArray<int32>& Property) const {
  if(!HasAuthority())return false;
  MoonfallLivingSimulation::FCivicNetwork Network{};
  for(int32 Z=0;Z<DungeonZoneCount;++Z)Network.Regions[Z]={RegionalCivicDevelopment[Z],RegionalCivicReserves[Z],RegionalCivicHouseholds[Z]};
@@ -1267,9 +1287,11 @@ bool AMoonfallUnrealGameMode::CaptureCivicGrowth(TArray<int32>& Records,TArray<i
  for(int32 Id=0;Id<MoonfallLivingSimulation::CivicFamilyLimit;++Id)Children.Add(MoonfallLivingSimulation::PackCivicChildren(CivicFamilies,Id));
  Lineages.Reset(MoonfallLivingSimulation::CivicFamilyLimit);
  for(int Link:CivicFamilies.Lineage)Lineages.Add(Link);
+ Property.Reset(MoonfallLivingSimulation::CivicFamilyLimit);
+ for(int Value:CivicFamilies.Property)Property.Add(Value);
  return true;
 }
-void AMoonfallUnrealGameMode::RestoreCivicGrowth(const TArray<int32>& Records,const TArray<int32>& FamilyHomes,const TArray<int32>& Children,const TArray<int32>& Lineages,int32 Version,int64 SavedUtc,int64 NowUtc){
+void AMoonfallUnrealGameMode::RestoreCivicGrowth(const TArray<int32>& Records,const TArray<int32>& FamilyHomes,const TArray<int32>& Children,const TArray<int32>& Lineages,const TArray<int32>& Property,int32 Version,int64 SavedUtc,int64 NowUtc){
  if(!HasAuthority()||bCivicGrowthInitialized||!GetWorld())return;
  if(Records.Num()!=DungeonZoneCount||!MoonfallLivingSimulation::ValidCivicUtc(SavedUtc))return;
  for(const int32 Record:Records)if(!MoonfallLivingSimulation::ValidCivicRecordVersion(Record,Version))return;
@@ -1284,10 +1306,14 @@ void AMoonfallUnrealGameMode::RestoreCivicGrowth(const TArray<int32>& Records,co
   if(Children.Num()!=MoonfallLivingSimulation::CivicFamilyLimit)return;
   for(int32 Id=0;Id<Children.Num();++Id)if(!MoonfallLivingSimulation::RestoreCivicChildren(Families,Id,Children[Id]))return;
  }else if(!Children.IsEmpty())return;
- if(Version==5){
+ if(Version>=5){
   if(Lineages.Num()!=MoonfallLivingSimulation::CivicFamilyLimit)return;
   for(int Id=0;Id<Lineages.Num();++Id)Families.Lineage[Id]=Lineages[Id];
  }else if(!Lineages.IsEmpty())return;
+ if(Version==6){
+  if(Property.Num()!=MoonfallLivingSimulation::CivicFamilyLimit)return;
+  for(int Id=0;Id<Property.Num();++Id)Families.Property[Id]=Property[Id];
+ }else if(!Property.IsEmpty())return;
  if(!MoonfallLivingSimulation::ValidCivicFamilies(Network,Families))return;
  if(bEnableLivingWorldPulse)Network=MoonfallLivingSimulation::CatchUpCivicGrowthNetwork(Network,SavedUtc,NowUtc,&Families);
  CivicFamilies=Families;

@@ -10391,8 +10391,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  if(IsValid(CivicMode)){
   if(UGameplayStatics::GetPlayerPawn(this,0)!=this)return false;
   const int64 Utc=FDateTime::UtcNow().ToUnixTimestamp();
-  if(!MoonfallLivingSimulation::ValidCivicUtc(Utc)||!CivicMode->CaptureCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren,Save->CivicFamilyLineages))return false;
-  Save->CivicGrowthVersion=5;Save->CivicGrowthSavedUtc=Utc;
+  if(!MoonfallLivingSimulation::ValidCivicUtc(Utc)||!CivicMode->CaptureCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren,Save->CivicFamilyLineages,Save->CivicFamilyProperty))return false;
+  Save->CivicGrowthVersion=6;Save->CivicGrowthSavedUtc=Utc;
  }
  // Never overwrite the shrine checkpoint with the hero's current position.
  Save->CheckpointLocation = RespawnCheckpointLocation;
@@ -10609,9 +10609,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  // Validate the entire optional ledger before teleport or live-state mutation.
  if(Save->CivicGrowthVersion==0){
-  if(!Save->CivicGrowthRecords.IsEmpty()||!Save->CivicFamilyHomes.IsEmpty()||!Save->CivicFamilyChildren.IsEmpty()||!Save->CivicFamilyLineages.IsEmpty()||Save->CivicGrowthSavedUtc!=0){bPersistentSaveWritesBlocked=true;return false;}
+  if(!Save->CivicGrowthRecords.IsEmpty()||!Save->CivicFamilyHomes.IsEmpty()||!Save->CivicFamilyChildren.IsEmpty()||!Save->CivicFamilyLineages.IsEmpty()||!Save->CivicFamilyProperty.IsEmpty()||Save->CivicGrowthSavedUtc!=0){bPersistentSaveWritesBlocked=true;return false;}
  }else{
-  if((Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2&&Save->CivicGrowthVersion!=3&&Save->CivicGrowthVersion!=4&&Save->CivicGrowthVersion!=5)||IsMasteryCheckpointPreview()||GetNetMode()!=NM_Standalone
+  if((Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2&&Save->CivicGrowthVersion!=3&&Save->CivicGrowthVersion!=4&&Save->CivicGrowthVersion!=5&&Save->CivicGrowthVersion!=6)||IsMasteryCheckpointPreview()||GetNetMode()!=NM_Standalone
      ||!IsValid(GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
      ||Save->CivicGrowthRecords.Num()!=MoonfallLivingSimulation::RegionCount
      ||!MoonfallLivingSimulation::ValidCivicUtc(Save->CivicGrowthSavedUtc)){
@@ -10633,12 +10633,16 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
     for(int32 Id=0;Id<CivicFamilyLimit;++Id)
      if(!RestoreCivicChildren(Families,Id,Save->CivicFamilyChildren[Id])){bPersistentSaveWritesBlocked=true;return false;}
    }else if(!Save->CivicFamilyChildren.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
-   if(Save->CivicGrowthVersion==5){
+   if(Save->CivicGrowthVersion>=5){
     if(Save->CivicFamilyLineages.Num()!=CivicFamilyLimit){bPersistentSaveWritesBlocked=true;return false;}
     for(int Id=0;Id<CivicFamilyLimit;++Id)Families.Lineage[Id]=Save->CivicFamilyLineages[Id];
    }else if(!Save->CivicFamilyLineages.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
+   if(Save->CivicGrowthVersion==6){
+    if(Save->CivicFamilyProperty.Num()!=CivicFamilyLimit){bPersistentSaveWritesBlocked=true;return false;}
+    for(int Id=0;Id<CivicFamilyLimit;++Id)Families.Property[Id]=Save->CivicFamilyProperty[Id];
+   }else if(!Save->CivicFamilyProperty.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
    if(!ValidCivicFamilies(CivicNetwork,Families)){bPersistentSaveWritesBlocked=true;return false;}
-  }else if(!Save->CivicFamilyHomes.IsEmpty()||!Save->CivicFamilyChildren.IsEmpty()||!Save->CivicFamilyLineages.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
+  }else if(!Save->CivicFamilyHomes.IsEmpty()||!Save->CivicFamilyChildren.IsEmpty()||!Save->CivicFamilyLineages.IsEmpty()||!Save->CivicFamilyProperty.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
  }
  MoonfallSkillMastery::State LoadedMastery{};
  AMoonfallUnrealGameMode* MasteryMode=nullptr;
@@ -11305,7 +11309,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone){
   if(auto* CivicMode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();IsValid(CivicMode)){
    if(Save->CivicGrowthVersion!=0)
-    CivicMode->RestoreCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren,Save->CivicFamilyLineages,Save->CivicGrowthVersion,Save->CivicGrowthSavedUtc,FDateTime::UtcNow().ToUnixTimestamp());
+    CivicMode->RestoreCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren,Save->CivicFamilyLineages,Save->CivicFamilyProperty,Save->CivicGrowthVersion,Save->CivicGrowthSavedUtc,FDateTime::UtcNow().ToUnixTimestamp());
    else CivicMode->MarkCivicGrowthInitialized();
   }
  }
