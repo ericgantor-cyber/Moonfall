@@ -833,6 +833,9 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|World") double GetCelestialClockSeconds() const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|World") bool TryWaitCelestialHours(int32 Hours);
  const MoonfallJourney::FProgress& GetJourneyProgress() const {return JourneyProgress;}
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Journey") bool ClaimJourneyReward(int32 Milestone,int32 Choice);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Journey") int32 GetJourneyRewardCode(int32 Milestone,int32 Choice) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Journey") int32 GetJourneyAvailableMask() const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool SaveWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool LoadWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") void RespawnAtCheckpoint();
