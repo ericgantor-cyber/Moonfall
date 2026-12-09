@@ -53,6 +53,38 @@ constexpr bool ValidateScenery(bool Expanded=false){
  }
  return true;
 }
+// Additional biomes use their own proportions and a lower fixed budget.
+inline constexpr int RegionalScenicCount=24;
+struct FRegionalScenicProfile {int Radius,BaseHeight,Variation;bool bRounded;};
+inline constexpr FRegionalScenicProfile RegionalScenicProfiles[7]={
+ {135,65,35,true},    // tundra boulders
+ {90,260,90,false},   // deadland standing stones
+ {125,210,70,true},   // basin foliage
+ {165,410,110,false}, // mountain rock spires
+ {100,180,65,false},  // ruined columns
+ {85,300,80,false},   // crystal pillars
+ {115,350,100,false}  // obsidian monoliths
+};
+constexpr FScenicProp RegionalScenicAt(int Zone,int Index){
+ if(Zone<2||!ValidZone(Zone)||Index<0||Index>=RegionalScenicCount)return {};
+ const auto P=RegionalScenicProfiles[Zone-2];
+ int Found=0;
+ for(int K=0;K<196;++K){
+  const int Cell=(K*73+Zone*17)%196;
+  const int X=(Cell%14)*400-2600,Y=(Cell/14)*400-2600;
+  if(!ScenicClear(Zone,X,Y,P.Radius,true))continue;
+  if(Found++==Index)return {X,Y,P.Radius,P.BaseHeight+(Cell%5)*P.Variation};
+ }
+ return {};
+}
+constexpr bool ValidateRegionalScenery(){
+ for(int Z=2;Z<ZoneCount;++Z)for(int I=0;I<RegionalScenicCount;++I){
+  const auto P=RegionalScenicAt(Z,I);
+  if(P.Height<=0||P.Radius<=0||P.Radius>165||!ScenicClear(Z,P.X,P.Y,P.Radius,true))return false;
+ }
+ return true;
+}
+static_assert(ValidateRegionalScenery(),"All seven additional biomes require safe regional scenery");
 static_assert(ValidateScenery(true),"Expanded scenery must have 48 safe placements per zone");
 static_assert(ValidateScenery(),"Scenic silhouettes must remain clear of roads");
 }
