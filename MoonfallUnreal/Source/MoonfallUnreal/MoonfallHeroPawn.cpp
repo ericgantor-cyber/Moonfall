@@ -11689,7 +11689,7 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
  ResidentVoiceCaption.Empty();
  ResidentVoiceConversation={};
  bResidentVoiceUnavailable=false;
- ResidentGeminiStatus=FMoonfallGeminiClient::HasCredential()?EMoonfallGeminiStatus::Ready:EMoonfallGeminiStatus::MissingKey;
+ ResidentGeminiStatus=EMoonfallGeminiStatus::Ready;
  auto Session=MakeShared<FMoonfallLocalVoice>();
  const auto* Resident=FocusedResident.Get();
  // Council actors have no authored resident ID. Use their verified god ID
@@ -11699,7 +11699,7 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
  const unsigned Identity=GodId>0?static_cast<unsigned>(GodId):
      GetTypeHash(Resident->ResidentId.IsNone()?Resident->DisplayName.ToString():Resident->ResidentId.ToString());
  const int Mood=static_cast<int>(Resident->GetEmotionalState(this));
- if(!Session->Start(Identity,MoonfallVoiceDialogue::VoiceRate(Identity,Mood),ResidentGeminiStatus!=EMoonfallGeminiStatus::MissingKey)){
+ if(!Session->Start(Identity,MoonfallVoiceDialogue::VoiceRate(Identity,Mood))){
   bResidentVoiceUnavailable=true;return;
  }
  VoiceResident=FocusedResident;
@@ -11729,7 +11729,7 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
  VoiceResident=FocusedResident;
  ResidentVoiceConversation.Last=FindResidentVoiceRecall(FocusedResident.Get()).Last;
  RestoreResidentLocalAI(FocusedResident.Get());
- ResidentGeminiStatus=FMoonfallGeminiClient::HasCredential()?EMoonfallGeminiStatus::Ready:EMoonfallGeminiStatus::MissingKey;
+ ResidentGeminiStatus=EMoonfallGeminiStatus::Ready;
  ResidentTextNotice=TEXT("Type a question. Microphone is off.");
  const TWeakObjectPtr<AMoonfallHeroPawn> WeakThis(this);
  const TSharedRef<SEditableTextBox> Editor=SNew(SEditableTextBox)
@@ -11753,7 +11753,7 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
      +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,8.f)
      [SNew(STextBlock).Text(FocusedResident->DisplayName)]
      +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,8.f)
-     [SNew(STextBlock).Text(FText::FromString(TEXT("Cloud text dialogue | mic off | captions only"))).AutoWrapText(true)]
+     [SNew(STextBlock).Text(FText::FromString(TEXT("Local AI dialogue | mic off | captions only"))).AutoWrapText(true)]
      +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,10.f)
      [SNew(STextBlock).AutoWrapText(true).Text_Lambda([WeakThis](){
       if(auto* Hero=WeakThis.Get())return FText::FromString(Hero->ResidentVoiceCaption.IsEmpty()?TEXT("Ask about my home, work, news, or quests."):Hero->ResidentVoiceCaption);
@@ -11768,8 +11768,8 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
        if(Hero->ResidentTextNotice!=TEXT("Ready | microphone off"))return FText::FromString(Hero->ResidentTextNotice);
        switch(Hero->ResidentGeminiStatus){
         case EMoonfallGeminiStatus::MissingKey:return FText::FromString(TEXT("Local AI | no key required"));
-        case EMoonfallGeminiStatus::Auth:return FText::FromString(TEXT("Local dialogue | check Gemini key"));
-        case EMoonfallGeminiStatus::Quota:return FText::FromString(TEXT("Local dialogue | API limit"));
+        case EMoonfallGeminiStatus::Auth:
+        case EMoonfallGeminiStatus::Quota:return FText::FromString(TEXT("Local AI unavailable"));
         case EMoonfallGeminiStatus::Busy:
         case EMoonfallGeminiStatus::CoolingDown:return FText::FromString(TEXT("Local dialogue | AI cooling down"));
         case EMoonfallGeminiStatus::Unavailable:
@@ -11781,9 +11781,6 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
       }
       return FText::GetEmpty();
      })]
-     +SVerticalBox::Slot().AutoHeight().Padding(0.f,4.f)
-     [SNew(SButton).Text(FText::FromString(TEXT("Optional cloud setup"))).ContentPadding(FMargin(8.f,10.f))
-      .OnClicked_Lambda([WeakThis](){if(auto* Hero=WeakThis.Get())Hero->OpenResidentGeminiSetup();return FReply::Handled();})]
      +SVerticalBox::Slot().AutoHeight()
      [
       SNew(SHorizontalBox)
@@ -11809,86 +11806,8 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
  PC->SetInputMode(Mode);PC->bShowMouseCursor=true;
  BeginResidentConversationTicker();
 }
-void AMoonfallHeroPawn::OpenResidentGeminiSetup(){
- if(bResidentGeminiSetup||!ResidentTextOverlay.IsValid()||!ResidentVoice||!ResidentVoice->IsTyped()||ResidentVoiceAI
-    ||!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this))return;
- auto* PC=Cast<APlayerController>(Controller);
- auto* Viewport=GetWorld()->GetGameViewport();
- if(!IsValid(PC)||!IsValid(Viewport))return;
- CloseResidentTextOverlay();
- bResidentGeminiSetup=true;
- ResidentTextNotice=FMoonfallGeminiClient::HasCredential()?TEXT("A local key is stored."):TEXT("No valid-format local key is stored.");
- const TWeakObjectPtr<AMoonfallHeroPawn> WeakThis(this);
- // Dedicated password control, never reused as a dialogue prompt.
- const TSharedRef<SEditableTextBox> Secret=SNew(SEditableTextBox)
-  .IsPassword(true)
-  .HintText(FText::FromString(TEXT("Paste a replacement Gemini key")))
-  .OnTextCommitted_Lambda([WeakThis](const FText&,ETextCommit::Type Commit){
-   if(Commit==ETextCommit::OnCleared)if(auto* Hero=WeakThis.Get())Hero->StopResidentVoice();
-  });
- ResidentGeminiSecretEditor=Secret;
- const TWeakPtr<SEditableTextBox> WeakSecret(Secret);
- ResidentTextOverlay=SNew(SOverlay)
-  +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
-  [
-   SNew(SBox).WidthOverride(400.f)
-   [
-    SNew(SBorder).Padding(FMargin(16.f))
-    [
-     SNew(SVerticalBox)
-     +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,8.f)
-     [SNew(STextBlock).Text(FText::FromString(TEXT("Gemini personal key")))]
-     +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,8.f)
-     [SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Stored in Windows Credential Manager for this Windows account. Never send a key in an NPC message. Saving does not verify API access. Google charges may apply.")))]
-     +SVerticalBox::Slot().AutoHeight()[Secret]
-     +SVerticalBox::Slot().AutoHeight().Padding(0.f,6.f)
-     [SNew(STextBlock).AutoWrapText(true).Text_Lambda([WeakThis](){
-      if(auto* Hero=WeakThis.Get())return FText::FromString(Hero->ResidentTextNotice);
-      return FText::GetEmpty();
-     })]
-     +SVerticalBox::Slot().AutoHeight().Padding(2.f)
-     [SNew(SButton).Text(FText::FromString(TEXT("Save replacement key"))).ContentPadding(FMargin(8.f,12.f))
-      .OnClicked_Lambda([WeakThis,WeakSecret](){
-       auto* Hero=WeakThis.Get();auto Box=WeakSecret.Pin();
-       if(!Hero||!Box.IsValid()||!Hero->bResidentGeminiSetup||!Hero->CanUseResidentVoice())return FReply::Handled();
-       FString Key=Box->GetText().ToString();
-       Box->SetText(FText::GetEmpty());
-       const bool bValid=FMoonfallGeminiClient::IsCredentialFormatValid(Key);
-       const bool bSaved=bValid&&FMoonfallGeminiClient::SavePersonalCredential(Key);
-       if(!Key.IsEmpty())FMemory::Memzero(Key.GetCharArray().GetData(),Key.Len()*sizeof(TCHAR));
-       Hero->ResidentTextNotice=bSaved?TEXT("Saved locally. API access will be checked when you ask a question."):
-           bValid?TEXT("Could not save. A request may still be finishing. Try again."):TEXT("Invalid key format; paste a replacement key without spaces.");
-       if(bSaved)Hero->ResidentGeminiStatus=EMoonfallGeminiStatus::Ready;
-       return FReply::Handled();
-      })]
-     +SVerticalBox::Slot().AutoHeight().Padding(2.f)
-     [SNew(SButton).Text(FText::FromString(TEXT("Remove local key"))).ContentPadding(FMargin(8.f,12.f))
-      .OnClicked_Lambda([WeakThis,WeakSecret](){
-       if(auto Box=WeakSecret.Pin())Box->SetText(FText::GetEmpty());
-       if(auto* Hero=WeakThis.Get())if(Hero->bResidentGeminiSetup&&Hero->CanUseResidentVoice()){
-        const bool bRemoved=FMoonfallGeminiClient::RemovePersonalCredential();
-        Hero->ResidentTextNotice=bRemoved?TEXT("Local key removed. Revoke it in Google AI Studio if needed."):TEXT("Could not remove key; try again after any request finishes.");
-        if(bRemoved)Hero->ResidentGeminiStatus=EMoonfallGeminiStatus::MissingKey;
-       }
-       return FReply::Handled();
-      })]
-     +SVerticalBox::Slot().AutoHeight().Padding(2.f)
-     [SNew(SButton).Text(FText::FromString(TEXT("Back to chat"))).ContentPadding(FMargin(8.f,12.f))
-      .OnClicked_Lambda([WeakThis,WeakSecret](){
-       if(auto Box=WeakSecret.Pin())Box->SetText(FText::GetEmpty());
-       if(auto* Hero=WeakThis.Get())if(Hero->bResidentGeminiSetup){Hero->StopResidentVoice();Hero->OpenResidentTextDialogue();}
-       return FReply::Handled();
-      })]
-    ]
-   ]
-  ];
- ResidentTextViewport=Viewport;ResidentTextController=PC;
- Viewport->AddViewportWidgetContent(ResidentTextOverlay.ToSharedRef(),100);
- FInputModeUIOnly Mode;Mode.SetWidgetToFocus(Secret);
- PC->SetInputMode(Mode);PC->bShowMouseCursor=true;
-}
 void AMoonfallHeroPawn::SubmitResidentText(const FString& Text){
- if(bResidentGeminiSetup||!ResidentTextOverlay.IsValid()||!ResidentVoice||!ResidentVoice->IsTyped())return;
+ if(!ResidentTextOverlay.IsValid()||!ResidentVoice||!ResidentVoice->IsTyped())return;
  if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this)){
   StopResidentVoice();return;
  }
@@ -11897,12 +11816,9 @@ void AMoonfallHeroPawn::SubmitResidentText(const FString& Text){
  if(Phrase.IsEmpty()||Phrase.Len()>512){ResidentTextNotice=TEXT("Enter 1–512 characters.");return;}
  for(TCHAR Ch:Phrase)if(Ch<32){ResidentTextNotice=TEXT("Enter a single line.");return;}
  ResidentTextNotice=TEXT("Ready | microphone off");
- HandleResidentPhrase(Phrase,{}); // Never attach microphone audio to typed input.
+ HandleResidentPhrase(Phrase);
 }
 void AMoonfallHeroPawn::CloseResidentTextOverlay(){
- bResidentGeminiSetup=false;
- if(auto Secret=ResidentGeminiSecretEditor.Pin())Secret->SetText(FText::GetEmpty());
- ResidentGeminiSecretEditor.Reset();
  if(!ResidentTextOverlay.IsValid())return;
  const auto Overlay=ResidentTextOverlay;ResidentTextOverlay.Reset();
  auto* Viewport=ResidentTextViewport.Get();auto* PC=ResidentTextController.Get();
@@ -11920,17 +11836,16 @@ void AMoonfallHeroPawn::ForgetResidentLocalAI(const AMoonfallWorldNPC* Resident)
  });
 }
 void AMoonfallHeroPawn::RestoreResidentLocalAI(const AMoonfallWorldNPC* Resident){
- if(!IsValid(Resident)||Resident->bAmbientVisitor||Resident->GetWorld()!=GetWorld()||FMoonfallGeminiClient::HasCredential())return;
+ if(!IsValid(Resident)||Resident->bAmbientVisitor||Resident->GetWorld()!=GetWorld())return;
  for(const auto& Entry:ResidentLocalAIMemory){
   if(Entry.Resident.Get()!=Resident||Entry.Turns.IsEmpty())continue;
   ResidentAIHistory=Entry.Turns;
-  bResidentAIHistoryLocal=true;
   bResidentLastReplyGenerated=true;
   break;
  }
 }
 void AMoonfallHeroPawn::RememberResidentLocalAI(AMoonfallWorldNPC* Resident){
- if(!bResidentAIHistoryLocal||!IsValid(Resident)||Resident->bAmbientVisitor||Resident->GetWorld()!=GetWorld()||ResidentAIHistory.IsEmpty())return;
+ if(!IsValid(Resident)||Resident->bAmbientVisitor||Resident->GetWorld()!=GetWorld()||ResidentAIHistory.IsEmpty())return;
  ForgetResidentLocalAI(Resident);
  constexpr int32 Capacity=32,Turns=6;
  if(ResidentLocalAIMemory.Num()>=Capacity)ResidentLocalAIMemory.RemoveAt(0);
@@ -11945,7 +11860,6 @@ void AMoonfallHeroPawn::RememberResidentLocalAI(AMoonfallWorldNPC* Resident){
 }
 void AMoonfallHeroPawn::ClearResidentAIContext(){
  ResidentAIHistory.Reset();
- bResidentAIHistoryLocal=false;
  ResidentAIPendingQuestion.Empty();
  bResidentLastReplyGenerated=false;
  ResidentLastDivineQuestion={};
@@ -11964,22 +11878,22 @@ void AMoonfallHeroPawn::StopResidentVoice(){
 }
 FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
  if(!CanUseResidentVoice())return FString();
- if(ResidentVoice&&ResidentVoice->IsTyped())return ResidentVoiceAI?(ResidentVoiceAI->IsLocalRequest()?(ResidentVoiceAI->IsVisionRequest()?TEXT("CHAT | LOCAL VISION"):TEXT("CHAT | LOCAL AI")):TEXT("CHAT | THINKING")):TEXT("CHAT | MIC OFF");
+ if(ResidentVoice&&ResidentVoice->IsTyped())return ResidentVoiceAI?(ResidentVoiceAI->IsVisionRequest()?TEXT("CHAT | LOCAL VISION"):TEXT("CHAT | LOCAL AI")):TEXT("CHAT | MIC OFF");
  if(bResidentVoiceUnavailable)return TEXT("MIC UNAVAILABLE | retry");
- if(ResidentVoiceAI)return ResidentVoiceAI->IsSynthesizing()?TEXT("MIC PAUSED | VOICE"):ResidentVoiceAI->IsLocalRequest()?(ResidentVoiceAI->IsVisionRequest()?TEXT("MIC PAUSED | LOCAL VISION"):TEXT("MIC PAUSED | LOCAL AI")):TEXT("MIC PAUSED | GEMINI");
+ if(ResidentVoiceAI)return ResidentVoiceAI->IsVisionRequest()?TEXT("MIC PAUSED | LOCAL VISION"):TEXT("MIC PAUSED | LOCAL AI");
  if(ResidentVoice){
   if(ResidentVoice->IsSpeaking())return TEXT("MIC PAUSED | SPEAKING");
   switch(ResidentGeminiStatus){
    case EMoonfallGeminiStatus::MissingKey:return TEXT("MIC ON | LOCAL AI");
-   case EMoonfallGeminiStatus::Auth:return TEXT("MIC ON | CHECK KEY");
-   case EMoonfallGeminiStatus::Quota:return TEXT("MIC ON | AI LIMIT");
+   case EMoonfallGeminiStatus::Auth:
+   case EMoonfallGeminiStatus::Quota:return TEXT("MIC ON | LOCAL REPLY");
    case EMoonfallGeminiStatus::Busy:
    case EMoonfallGeminiStatus::CoolingDown:return TEXT("MIC ON | AI WAIT");
    case EMoonfallGeminiStatus::Unavailable:
    case EMoonfallGeminiStatus::Timeout:
    case EMoonfallGeminiStatus::Rejected:
    case EMoonfallGeminiStatus::InvalidReply:return TEXT("MIC ON | LOCAL REPLY");
-   default:return TEXT("MIC ON | GEMINI AV");
+   default:return TEXT("MIC ON | LOCAL AI");
   }
  }
  return TEXT("F12: NPC voice chat");
@@ -11996,20 +11910,15 @@ void AMoonfallHeroPawn::TickResidentVoice(){
    StopResidentVoice();bResidentVoiceUnavailable=true;return;
   }
   FString Generated;
-  if(!ResidentVoiceAI->Poll(Generated)){
-   if(ResidentVoiceAI->IsSynthesizing()&&!ResidentVoiceAI->GetPendingCaption().IsEmpty())
-    ResidentVoiceCaption=ResidentVoiceAI->GetPendingCaption();
-   return;
-  }
+  if(!ResidentVoiceAI->Poll(Generated))return;
   if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this)){
    StopResidentVoice();return;
   }
   ResidentGeminiStatus=ResidentVoiceAI->GetStatus();
-  TArray<uint8> GeneratedSpeech=ResidentVoiceAI->TakeSpeech();
   ResidentVoiceAI.Reset();
   const bool bGenerated=!Generated.IsEmpty();
   ResidentVoiceCaption=bGenerated?Generated:TEXT("I am not sure how to answer. Ask me about my work, news, or quests.");
-  if(!ResidentVoice->SpeakGenerated(ResidentVoiceCaption,MoveTemp(GeneratedSpeech))){
+  if(!ResidentVoice->Speak(ResidentVoiceCaption)){
    StopResidentVoice();bResidentVoiceUnavailable=true;return;
   }
   // Only a successful substantive reply replaces the current conversation
@@ -12036,10 +11945,9 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   StopResidentVoice();bResidentVoiceUnavailable=true;return;
  }
  if(Phrase.IsEmpty())return;
- TArray<uint8> AudioWav=ResidentVoice->TakeRecognizedAudio();
- HandleResidentPhrase(Phrase,MoveTemp(AudioWav));
+ HandleResidentPhrase(Phrase);
 }
-void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase,TArray<uint8> AudioWav){
+void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
  if(!ResidentVoice||ResidentVoiceAI||Phrase.IsEmpty()||Phrase.Len()>512||!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this))return;
  auto* Resident=VoiceResident.Get();
  if(!IsValid(Resident)) {StopResidentVoice();return;}
@@ -12105,28 +12013,20 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase,TArray<uint8>
       *Resident->GetCurrentActivity().Left(80),*Resident->SettlementId.ToString().Left(64));
   }
   auto LocalAI=MakeShared<FMoonfallLocalDialogueAI>();
-  // Mute before rendering or scheduling any cloud work. The native fallback
+  // Mute before rendering or scheduling local inference. The native fallback
   // uses Speak while waiting, so a rejected request never strands capture.
   if(!ResidentVoice->PauseForReply()){
    StopResidentVoice();bResidentVoiceUnavailable=true;return;
   }
-  // Only an exact explicit scene request can render or send an image. Local or configured cloud route is selected by the client.
+  // Only an exact explicit scene request can render or send an image. Only the local route is available.
   TArray<uint8> SceneJpeg;
   if(bSceneRequest)SceneJpeg=CaptureMoonfallGeminiScene(Resident);
   if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this)){
    StopResidentVoice();return;
   }
-  const int GodId=IsValid(DivineCouncil)?DivineCouncil->GetVoiceGod(Resident,this):0;
-  const unsigned VoiceIdentity=GodId>0?static_cast<unsigned>(GodId):
-      GetTypeHash(Resident->ResidentId.IsNone()?Resident->DisplayName.ToString():Resident->ResidentId.ToString());
-  // Once a conversation contains local-only history, never send it to a
-  // cloud backend even if a credential is added outside this game session.
-  const bool bLocalOnly=bResidentAIHistoryLocal||!FMoonfallGeminiClient::HasCredential();
-  if(bLocalOnly&&!bResidentAIHistoryLocal)ResidentAIHistory.Reset();
-  const bool bStarted=(!bSceneRequest||!SceneJpeg.IsEmpty())&&LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg,VoiceIdentity,static_cast<int>(Mood),!ResidentVoice->IsTyped(),IsValid(DivineCouncil),bLocalOnly);
+  const bool bStarted=(!bSceneRequest||!SceneJpeg.IsEmpty())&&LocalAI->Start(Facts,Phrase,ResidentAIHistory,SceneJpeg);
   if(!bSceneRequest||!SceneJpeg.IsEmpty())ResidentGeminiStatus=LocalAI->GetStatus();
   if(bStarted){
-   bResidentAIHistoryLocal=LocalAI->IsLocalRequest();
    ResidentAIPendingQuestion=Phrase;
    ResidentVoiceAI=MoveTemp(LocalAI);
    return;
