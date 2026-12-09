@@ -1,0 +1,149 @@
+#include "MoonfallLocalVoice.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#include "Windows/AllowWindowsPlatformTypes.h"
+THIRD_PARTY_INCLUDES_START
+#include <sapi.h>
+THIRD_PARTY_INCLUDES_END
+
+namespace {
+ template<typename T> void ReleaseSpeech(T*& Ptr){if(Ptr){Ptr->Release();Ptr=nullptr;}}
+ template<typename T> bool CreateSpeech(REFCLSID Cls,T*& Out){
+  return SUCCEEDED(CoCreateInstance(Cls,nullptr,CLSCTX_INPROC_SERVER,
+      __uuidof(T),reinterpret_cast<void**>(&Out)));
+ }
+ // Only recognition-object events are subscribed to; still release any
+ // unexpected allocated event data using the documented SAPI ownership rules.
+ void ClearSpeechEvent(SPEVENT& E){
+  if(E.lParam){
+   if(E.elParamType==SPET_LPARAM_IS_OBJECT||E.elParamType==SPET_LPARAM_IS_TOKEN)
+    reinterpret_cast<IUnknown*>(E.lParam)->Release();
+   else if(E.elParamType==SPET_LPARAM_IS_POINTER||E.elParamType==SPET_LPARAM_IS_STRING)
+    CoTaskMemFree(reinterpret_cast<void*>(E.lParam));
+  }
+  E={};
+ }
+}
+struct FMoonfallLocalVoice::FImpl
+{
+ ISpRecognizer* Recognizer=nullptr;
+ ISpRecoContext* Context=nullptr;
+ ISpRecoGrammar* Grammar=nullptr;
+ ISpVoice* Voice=nullptr;
+ bool bComOwned=false,bSpeaking=false;
+ bool Open(){
+  const HRESULT Init=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+  if(FAILED(Init)&&Init!=RPC_E_CHANGED_MODE)return false;
+  bComOwned=SUCCEEDED(Init);
+  if(!CreateSpeech(CLSID_SpInprocRecognizer,Recognizer)||!CreateSpeech(CLSID_SpVoice,Voice))return false;
+  ISpObjectTokenCategory* Category=nullptr;
+  ISpObjectToken* Token=nullptr;
+  LPWSTR TokenId=nullptr;
+  const bool InputReady=CreateSpeech(CLSID_SpObjectTokenCategory,Category)
+      &&SUCCEEDED(Category->SetId(SPCAT_AUDIOIN,FALSE))
+      &&SUCCEEDED(Category->GetDefaultTokenId(&TokenId))&&TokenId
+      &&CreateSpeech(CLSID_SpObjectToken,Token)
+      &&SUCCEEDED(Token->SetId(nullptr,TokenId,FALSE))
+      &&SUCCEEDED(Recognizer->SetInput(Token,TRUE));
+  if(TokenId)CoTaskMemFree(TokenId);
+  ReleaseSpeech(Token);ReleaseSpeech(Category);
+  if(!InputReady||FAILED(Recognizer->CreateRecoContext(&Context))||!Context
+      ||FAILED(Context->SetInterest(SPFEI(SPEI_RECOGNITION),SPFEI(SPEI_RECOGNITION)))
+      ||FAILED(Context->CreateGrammar(1,&Grammar))||!Grammar
+      ||FAILED(Grammar->LoadDictation(nullptr,SPLO_STATIC)))return false;
+  return Listen();
+ }
+ bool Listen(){
+  return SUCCEEDED(Recognizer->SetRecoState(SPRST_ACTIVE))
+      &&SUCCEEDED(Grammar->SetDictationState(SPRS_ACTIVE));
+ }
+ bool Mute(){
+  const HRESULT Rule=Grammar->SetDictationState(SPRS_INACTIVE);
+  const HRESULT Input=Recognizer->SetRecoState(SPRST_INACTIVE_WITH_PURGE);
+  return SUCCEEDED(Rule)&&SUCCEEDED(Input);
+ }
+ bool Read(FString& Phrase){
+  // Bound per-frame work, discard queued phrases while speaking.
+  for(int I=0;I<8;++I){
+   SPEVENT E{};ULONG Fetched=0;
+   const HRESULT Result=Context->GetEvents(1,&E,&Fetched);
+   if(FAILED(Result))return false;
+   if(Fetched==0)break;
+   if(!bSpeaking&&Phrase.IsEmpty()&&E.eEventId==SPEI_RECOGNITION
+       &&E.elParamType==SPET_LPARAM_IS_OBJECT&&E.lParam){
+    auto* Reco=reinterpret_cast<ISpRecoResult*>(E.lParam);
+    LPWSTR Text=nullptr;
+    if(SUCCEEDED(Reco->GetText(SP_GETWHOLEPHRASE,SP_GETWHOLEPHRASE,TRUE,&Text,nullptr))&&Text)
+     Phrase=FString(Text).Left(512).TrimStartAndEnd();
+    if(Text)CoTaskMemFree(Text);
+   }
+   ClearSpeechEvent(E);
+  }
+  return true;
+ }
+ ~FImpl(){
+  if(Grammar)Grammar->SetDictationState(SPRS_INACTIVE);
+  if(Recognizer)Recognizer->SetRecoState(SPRST_INACTIVE_WITH_PURGE);
+  if(Voice)Voice->Speak(nullptr,SPF_PURGEBEFORESPEAK|SPF_ASYNC,nullptr);
+  ReleaseSpeech(Grammar);ReleaseSpeech(Context);ReleaseSpeech(Recognizer);ReleaseSpeech(Voice);
+  if(bComOwned)CoUninitialize();
+ }
+};
+#include "Windows/HideWindowsPlatformTypes.h"
+#else
+struct FMoonfallLocalVoice::FImpl {};
+#endif
+
+FMoonfallLocalVoice::FMoonfallLocalVoice()=default;
+FMoonfallLocalVoice::~FMoonfallLocalVoice(){Stop();}
+bool FMoonfallLocalVoice::Start(){
+ check(IsInGameThread());
+ Stop();
+#if PLATFORM_WINDOWS
+ Impl=MakeUnique<FImpl>();
+ if(Impl->Open())return true;
+ Stop();
+#endif
+ return false;
+}
+void FMoonfallLocalVoice::Stop(){
+ check(IsInGameThread());
+ Impl.Reset();
+}
+bool FMoonfallLocalVoice::IsSpeaking() const {
+#if PLATFORM_WINDOWS
+ return Impl&&Impl->bSpeaking;
+#else
+ return false;
+#endif
+}
+bool FMoonfallLocalVoice::Poll(FString& Phrase){
+ check(IsInGameThread());Phrase.Empty();
+#if PLATFORM_WINDOWS
+ if(!Impl)return false;
+ if(!Impl->Read(Phrase))return false;
+ if(Impl->bSpeaking){
+  const HRESULT Done=Impl->Voice->WaitUntilDone(0);
+  if(FAILED(Done))return false;
+  if(Done==S_OK){
+   Impl->bSpeaking=false;
+   if(!Impl->Listen())return false;
+  }
+ }
+ return true;
+#else
+ return false;
+#endif
+}
+bool FMoonfallLocalVoice::Speak(const FString& Reply){
+ check(IsInGameThread());
+#if PLATFORM_WINDOWS
+ if(!Impl||Reply.IsEmpty()||!Impl->Mute())return false;
+ Impl->bSpeaking=true;
+ // Plain text only, never interpret dialogue as SAPI XML.
+ return SUCCEEDED(Impl->Voice->Speak(*Reply.Left(512),
+     SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr));
+#else
+ return false;
+#endif
+}
