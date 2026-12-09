@@ -11728,7 +11728,7 @@ void AMoonfallHeroPawn::StopResidentVoice(){
 FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
  if(!CanUseResidentVoice())return FString();
  if(bResidentVoiceUnavailable)return TEXT("MIC UNAVAILABLE | retry");
- if(ResidentVoiceAI)return TEXT("MIC PAUSED | GEMINI");
+ if(ResidentVoiceAI)return ResidentVoiceAI->IsSynthesizing()?TEXT("MIC PAUSED | VOICE"):TEXT("MIC PAUSED | GEMINI");
  if(ResidentVoice){
   if(ResidentVoice->IsSpeaking())return TEXT("MIC PAUSED | SPEAKING");
   switch(ResidentGeminiStatus){
@@ -11760,10 +11760,11 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   FString Generated;
   if(!ResidentVoiceAI->Poll(Generated))return;
   ResidentGeminiStatus=ResidentVoiceAI->GetStatus();
+  TArray<uint8> GeneratedSpeech=ResidentVoiceAI->TakeSpeech();
   ResidentVoiceAI.Reset();
   const bool bGenerated=!Generated.IsEmpty();
   ResidentVoiceCaption=bGenerated?Generated:TEXT("I am not sure how to answer. Ask me about my work, news, or quests.");
-  if(!ResidentVoice->Speak(ResidentVoiceCaption)){
+  if(!ResidentVoice->SpeakGenerated(ResidentVoiceCaption,MoveTemp(GeneratedSpeech))){
    StopResidentVoice();bResidentVoiceUnavailable=true;return;
   }
   // Only a successful substantive reply replaces the current conversation
@@ -11842,7 +11843,10 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   // Only an exact explicit scene request can render or send an image.
   TArray<uint8> SceneJpeg;
   if(bSceneRequest&&FMoonfallGeminiClient::HasCredential())SceneJpeg=CaptureMoonfallGeminiScene(Resident);
-  const bool bStarted=(!bSceneRequest||!SceneJpeg.IsEmpty())&&LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg);
+  const int GodId=IsValid(DivineCouncil)?DivineCouncil->GetVoiceGod(Resident,this):0;
+  const unsigned VoiceIdentity=GodId>0?static_cast<unsigned>(GodId):
+      GetTypeHash(Resident->ResidentId.IsNone()?Resident->DisplayName.ToString():Resident->ResidentId.ToString());
+  const bool bStarted=(!bSceneRequest||!SceneJpeg.IsEmpty())&&LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg,VoiceIdentity,static_cast<int>(Mood));
   if(!bSceneRequest||!SceneJpeg.IsEmpty())ResidentGeminiStatus=LocalAI->GetStatus();
   if(bStarted){
    if(!ResidentVoice->PauseForReply()){
