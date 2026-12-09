@@ -14,6 +14,16 @@ namespace MoonfallFishingCastPolicy
   return MoonfallFishing::InCastRange(DistanceSq,Reach)&&std::isfinite(FacingDot)
       &&FacingDot>=SchoolConeCos&&FacingDot<=1.000001;
  }
+ // Ordinary casts retain the existing forward/left/right search preference,
+ // but choose across all visible volumes, independent of iteration order.
+ inline bool PreferOpenWater(int AngleIndex,double DistanceSq,unsigned VolumeId,
+                             int BestAngleIndex,double BestDistance,unsigned BestVolumeId) {
+  if(AngleIndex<0||AngleIndex>=5||!std::isfinite(DistanceSq)||DistanceSq<0.0)return false;
+  if(BestAngleIndex<0||BestAngleIndex>=5||!std::isfinite(BestDistance)||BestDistance<0.0)return true;
+  if(AngleIndex!=BestAngleIndex)return AngleIndex<BestAngleIndex;
+  if(DistanceSq!=BestDistance)return DistanceSq<BestDistance;
+  return VolumeId<BestVolumeId;
+ }
  // Stable tie-breaking avoids choosing a different school solely because
  // the world volume iterator returned a different order.
  inline bool PreferSchool(double DistanceSq,unsigned VolumeId,int School,
