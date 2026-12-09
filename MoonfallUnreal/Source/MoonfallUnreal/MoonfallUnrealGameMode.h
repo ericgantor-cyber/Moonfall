@@ -53,8 +53,10 @@ public:
  int32 GetRegionalCivicReserves(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  int32 GetRegionalCivicHouseholdCapacity(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetRegionalCivicHouseholds(int32 Region) const;
  bool CaptureCivicGrowth(TArray<int32>& Records) const;
- void RestoreCivicGrowth(const TArray<int32>& Records,int64 SavedUtc,int64 NowUtc);
+ void RestoreCivicGrowth(const TArray<int32>& Records,int32 Version,int64 SavedUtc,int64 NowUtc);
  void MarkCivicGrowthInitialized(){bCivicGrowthInitialized=true;}
  // Default remains two layouts per timer pulse. Designers may tune startup
  // throughput without removing the elapsed-time or hard slot ceiling.
@@ -149,6 +151,7 @@ private:
  bool bCivicGrowthInitialized=false;
  int32 RegionalCivicDevelopment[DungeonZoneCount]={20,20,20,20,20,20};
  int32 RegionalCivicReserves[DungeonZoneCount]={50,50,50,50,50,50};
+ int32 RegionalCivicHouseholds[DungeonZoneCount]={4,4,4,4,4,4};
  int32 LastCivicGrowthPhase=-1;
  int32 RegionalBossVictories[DungeonZoneCount]{};
  bool bRegionalDangerReady=false;

@@ -13,13 +13,13 @@ class LivingWorldPolicyTests(unittest.TestCase):
             self.assertIn(token,save)
         self.assertLess(writer.index("CaptureCivicGrowth"),writer.index("SaveGameToSlot"))
         self.assertIn("if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized()",writer)
-        self.assertLess(reader.index("ValidCivicRecord(Record)"),reader.index("TeleportTo(SavedCheckpoint"))
+        self.assertLess(reader.index("ValidCivicRecordVersion(Record,Save->CivicGrowthVersion)"),reader.index("TeleportTo(SavedCheckpoint"))
         self.assertLess(reader.index("OnHealthChanged(Health, MaxHealth)"),reader.index("CivicMode->RestoreCivicGrowth"))
         self.assertIn("if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone)",reader)
         restore=mode.split("void AMoonfallUnrealGameMode::RestoreCivicGrowth(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
         self.assertIn("bCivicGrowthInitialized",restore)
         self.assertIn("CatchUpCivicGrowth",restore)
-        self.assertLess(restore.index("ValidCivicRecord(Record)"),restore.index("RegionalCivicDevelopment[Z]=State.Development"))
+        self.assertLess(restore.index("ValidCivicRecordVersion(Record,Version)"),restore.index("RegionalCivicDevelopment[Z]=State.Development"))
         self.assertIn("LastCivicGrowthPhase=",restore)
         self.assertIn("bCivicGrowthInitialized=true",restore)
 
@@ -34,7 +34,19 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertIn("RegionalCivicConstruction->SetCollisionEnabled(ECollisionEnabled::NoCollision)",arena)
         self.assertIn("RegionalCivicConstruction->SetCanEverAffectNavigation(false)",arena)
         self.assertLess(mode.index("LivingArena->UpdateCivicConstruction(this)"),mode.index("if (!bHeroReady) return;"))
-        self.assertIn("HOUSEHOLD CAPACITY %d",arena)
+        self.assertIn("HOUSEHOLDS %d/%d",arena)
+
+    def test_civic_household_migration_persists_and_refreshes_text_only(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        self.assertIn("RegionalCivicHouseholds[Z]=State.Households",mode)
+        self.assertIn("RegionalCivicHouseholds[Z]=Next.Households",mode)
+        self.assertIn("Save->CivicGrowthVersion=2",hero)
+        self.assertIn("Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2",hero)
+        self.assertIn("UnpackCivicGrowthVersion(Records[Z],Version)",mode)
+        self.assertIn("AppliedWaystationHouseholds[Zone]==Households",arena)
+        self.assertIn("AppliedWaystationHouseholds[Zone]=Households",arena)
 
     def test_autonomous_civic_growth_runs_without_hero(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -103,6 +115,40 @@ int main(){
  assert(StepCivicGrowth({20,50},static_cast<EWeather>(99),0,0).Reserves==50);
  assert(!ShouldAdvanceCivicGrowth(8,8)&&!ShouldAdvanceCivicGrowth(8,7));
  assert(CivicGrowthVisualScale(3)>CivicGrowthVisualScale(0));
+ for(int H=0;H<=CivicHouseholdsMax;++H)for(int D=0;D<=100;++D)for(int R=0;R<=100;++R){
+  const int Packed=PackCivicGrowthV2({D,R,H});
+  assert(ValidCivicRecordVersion(Packed,2));
+  const auto Decoded=UnpackCivicGrowthVersion(Packed,2);
+  assert(Decoded.Development==D&&Decoded.Reserves==R&&Decoded.Households==H);
+ }
+ assert(!ValidCivicRecordVersion(0,3));
+ assert(!ValidCivicRecordVersion(CivicRecordStride*(CivicHouseholdsMax+1),2));
+ assert(UnpackCivicGrowthVersion(10200,1).Households==4);
+ int MigrationDanger[RegionCount]{};
+ EWeather MigrationWeather[RegionCount]{};
+ for(int A=1;A<=CivicHouseholdsMax;++A)for(int B=0;B<=CivicHouseholdsMax;++B){
+  FCivicNetwork Net{};
+  Net.Regions[0]={20,15,A};Net.Regions[1]={85,80,B};
+  MigrationDanger[0]=65;
+  const auto Out=MigrateCivicHouseholds(Net,MigrationDanger,MigrationWeather);
+  int BeforeTotal=0,AfterTotal=0;
+  for(int Z=0;Z<RegionCount;++Z){
+   BeforeTotal+=Net.Regions[Z].Households;AfterTotal+=Out.Regions[Z].Households;
+   assert(ValidCivicGrowth(Out.Regions[Z]));
+  }
+  assert(BeforeTotal==AfterTotal);
+  assert(Out.Regions[0].Households==A-((A>1&&B<16)?1:0));
+ }
+ FCivicNetwork Family{};
+ Family.Regions[1]={85,90,4};
+ int FamilyStrain[RegionCount]{};
+ MigrationDanger[0]=0;
+ const auto Formed=StepCivicNetwork(Family,MigrationDanger,MigrationWeather,FamilyStrain);
+ assert(Formed.Regions[1].Households==5);
+ MigrationWeather[0]=EWeather::Storm;
+ Family.Regions[0]={20,10,6};
+ assert(MigrateCivicHouseholds(Family,MigrationDanger,MigrationWeather).Regions[0].Households==6);
+
  assert(StepCivicGrowth({100,70},EWeather::Clear,40,0).Reserves==74);
  for(int Z=0;Z<RegionCount;++Z)for(int L=0;L<CivicConstructionLots;++L)
   for(int P=0;P<CivicPiecesPerLot;++P)assert(CivicPieceIndex(Z,L,P)==Z*9+L*3+P);
@@ -2773,7 +2819,7 @@ int main(){
         visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("void AMoonfallArena::UpdateRegionWeather(",1)[0]
         self.assertIn("AppliedWaystationSupply[6]",header)
         self.assertIn("for(int32& Tier:AppliedWaystationSupply)Tier=INDEX_NONE;",arena)
-        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier)continue;",visual)
+        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households)continue;",visual)
         geometry=visual.split("if(!bGeometryCurrent){",1)[1].split("// A supply-only change",1)[0]
         sign=visual.split("// A supply-only change",1)[1]
         self.assertIn("UpdateInstanceTransform",geometry)
