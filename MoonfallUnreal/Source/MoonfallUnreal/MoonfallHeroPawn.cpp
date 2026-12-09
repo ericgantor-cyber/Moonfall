@@ -3,6 +3,7 @@
 #include "MoonfallLocalDialogueAI.h"
 #include "MoonfallGeminiScene.h"
 #include "MoonfallVoiceDialoguePolicy.h"
+#include "MoonfallNpcDialogueContext.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "Containers/Ticker.h"
 #include "MoonfallGeneratedRecipes.h"
@@ -12241,12 +12242,27 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase,TArray<uint8>
    Facts=Council->GetVoiceLore(Resident,this);
    if(Facts.IsEmpty()){StopResidentVoice();return;}
   }else{
-   Facts=FString::Printf(TEXT("Name: %s. Role: %s. Style: %s. Mood: %s. Disposition: %s. Activity: %s. Home: %s. Greeting: %s."),
-      *Resident->DisplayName.ToString().Left(80),*Role.Left(40),
+   using namespace MoonfallNpcDialogueContext;
+   const int32 DangerLevel=Resident->GetLocalRegionalDanger();
+   const bool bKnownResident=!Resident->bAmbientVisitor&&SupportsResidentContract(Resident->ResidentId);
+   const bool bDeedsKnown=bKnownResident&&IsCompanionPartyRestoreReady();
+   const auto Deed=bDeedsKnown?MoonfallWorldPolicy::ResolveResidentMemory(GetResidentDialogueOutcome(Resident->ResidentId),HasResidentContractMemory(Resident->ResidentId)):MoonfallWorldPolicy::ResidentMemory::None;
+   const int32 Region=MoonfallLivingSimulation::RegionFromWorldX(Resident->GetActorLocation().X);
+   const float Now=GetWorld()->GetTimeSeconds();
+   FString Weather=TEXT("unknown");
+   if(DangerLevel>=0&&Region>=0&&FMath::IsFinite(Now)&&Now>=0.f)
+    Weather=UTF8_TO_TCHAR(MoonfallLivingSimulation::WeatherName(MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f))));
+   // Qualitative facts only; avoid exposing internal IDs, numerical reputation,
+   // private player data, hidden quests or unauthored world events.
+   Facts=FString::Printf(TEXT("Name: %s. Role: %s. Style: %s. Mood: %s. Faction disposition: %s. Personal bond: %s. Known past deed: %s. Personal contract: %s. Local danger: %s. Regional weather: %s. Activity: %s. Home: %s."),
+      *Resident->DisplayName.ToString().Left(64),*Role.Left(32),
       UTF8_TO_TCHAR(ResidentStyle(std::string_view(RoleUtf8.Get(),RoleUtf8.Length()))),
-      UTF8_TO_TCHAR(MoodName(static_cast<int>(Mood))),*Resident->GetSocialDisposition(this).Left(48),
-      *Resident->GetCurrentActivity().Left(100),*Resident->SettlementId.ToString().Left(80),
-      *Resident->Greeting.ToString().Left(180));
+      UTF8_TO_TCHAR(MoodName(static_cast<int>(Mood))),*Resident->GetSocialDisposition(this).Left(32),
+      UTF8_TO_TCHAR(Bond(bKnownResident?Resident->GetBondWithHero(this):101)),
+      bDeedsKnown?UTF8_TO_TCHAR(Memory(Deed)):TEXT("unknown"),
+      UTF8_TO_TCHAR(Contract(bDeedsKnown?GetResidentQuestState(Resident->ResidentId):-1)),
+      UTF8_TO_TCHAR(Danger(DangerLevel)),*Weather,
+      *Resident->GetCurrentActivity().Left(80),*Resident->SettlementId.ToString().Left(64));
   }
   auto LocalAI=MakeShared<FMoonfallLocalDialogueAI>();
   // Mute before rendering or scheduling any cloud work. The native fallback

@@ -3534,6 +3534,12 @@ int main(){
         self.assertIn("GetVoiceGod(Resident,this)>0",gate)
         self.assertIn("Council->GetVoiceLore(Resident,this)",tick)
         self.assertIn("ResidentStyle(std::string_view",tick)
+        self.assertIn("Resident->GetLocalRegionalDanger()",tick)
+        self.assertIn("ResolveResidentMemory(GetResidentDialogueOutcome(Resident->ResidentId),HasResidentContractMemory(Resident->ResidentId))",tick)
+        self.assertIn("Contract(bDeedsKnown?GetResidentQuestState(Resident->ResidentId):-1)",tick)
+        self.assertIn("Bond(bKnownResident?Resident->GetBondWithHero(this):101)",tick)
+        self.assertIn("MoonfallLivingSimulation::WeatherName",tick)
+        self.assertIn("bDeedsKnown=bKnownResident&&IsCompanionPartyRestoreReady()",tick)
         council=(SRC/"MoonfallDivineCouncil.cpp").read_text()
         lore=council.split("FString AMoonfallDivineCouncil::GetVoiceLore(",1)[1].split("FString AMoonfallDivineCouncil::AnswerVoiceLore(",1)[0]
         self.assertIn("GetVoiceGod(Participant,Hero)",lore)
