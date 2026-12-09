@@ -1179,6 +1179,9 @@ int32 AMoonfallUnrealGameMode::GetRegionalCivicDevelopment(int32 Region) const {
 int32 AMoonfallUnrealGameMode::GetRegionalCivicReserves(int32 Region) const {
  return bEnableLivingWorldPulse&&Region>=0&&Region<DungeonZoneCount?RegionalCivicReserves[Region]:-1;
 }
+int32 AMoonfallUnrealGameMode::GetRegionalCivicHouseholdCapacity(int32 Region) const {
+ return MoonfallLivingSimulation::CivicHouseholdCapacity(MoonfallLivingSimulation::CivicGrowthTier(GetRegionalCivicDevelopment(Region)));
+}
 bool AMoonfallUnrealGameMode::CaptureCivicGrowth(TArray<int32>& Records) const {
  if(!HasAuthority())return false;
  TArray<int32> Candidate;
@@ -1195,9 +1198,11 @@ void AMoonfallUnrealGameMode::RestoreCivicGrowth(const TArray<int32>& Records,in
  if(!HasAuthority()||bCivicGrowthInitialized||!GetWorld())return;
  if(Records.Num()!=DungeonZoneCount||!MoonfallLivingSimulation::ValidCivicUtc(SavedUtc))return;
  for(const int32 Record:Records)if(!MoonfallLivingSimulation::ValidCivicRecord(Record))return;
+ MoonfallLivingSimulation::FCivicNetwork Network{};
+ for(int32 Z=0;Z<DungeonZoneCount;++Z)Network.Regions[Z]=MoonfallLivingSimulation::UnpackCivicGrowth(Records[Z]);
+ if(bEnableLivingWorldPulse)Network=MoonfallLivingSimulation::CatchUpCivicGrowthNetwork(Network,SavedUtc,NowUtc);
  for(int32 Z=0;Z<DungeonZoneCount;++Z){
-  auto State=MoonfallLivingSimulation::UnpackCivicGrowth(Records[Z]);
-  if(bEnableLivingWorldPulse)State=MoonfallLivingSimulation::CatchUpCivicGrowth(State,Z,SavedUtc,NowUtc);
+  const auto State=Network.Regions[Z];
   RegionalCivicDevelopment[Z]=State.Development;
   RegionalCivicReserves[Z]=State.Reserves;
  }
@@ -1286,18 +1291,25 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // At most one civic step per phase transition; never replay a hitch backlog.
  const int32 CivicPhase=MoonfallLivingSimulation::Phase(Now,MoonfallLivingSimulation::CivicGrowthPeriod);
  if(MoonfallLivingSimulation::ShouldAdvanceCivicGrowth(LastCivicGrowthPhase,CivicPhase)){
+  using namespace MoonfallLivingSimulation;
+  FCivicNetwork Network{};
+  int Danger[RegionCount]{},Strain[RegionCount]{};
+  EWeather Weather[RegionCount]{};
   for(int32 Z=0;Z<DungeonZoneCount;++Z){
-   const int32 Danger=bEnableReactiveRegionalDanger?
-     MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Z],RegionalBossVictories[Z]):40;
-   const auto Weather=MoonfallLivingSimulation::WeatherFor(Z,MoonfallLivingSimulation::Phase(Now,360.f));
-   const auto Next=MoonfallLivingSimulation::StepCivicGrowth(
-     {RegionalCivicDevelopment[Z],RegionalCivicReserves[Z]},Weather,Danger,
-     bEnableReactiveRegionalDanger?FMath::Clamp(RegionalTradeStrain[Z],0,100):0);
+   Network.Regions[Z]={RegionalCivicDevelopment[Z],RegionalCivicReserves[Z]};
+   Danger[Z]=bEnableReactiveRegionalDanger?RegionalDanger(RegionalPressure[Z],RegionalBossVictories[Z]):40;
+   Weather[Z]=WeatherFor(Z,Phase(Now,360.f));
+   Strain[Z]=bEnableReactiveRegionalDanger?FMath::Clamp(RegionalTradeStrain[Z],0,100):0;
+  }
+  Network=StepCivicNetwork(Network,Danger,Weather,Strain);
+  for(int32 Z=0;Z<DungeonZoneCount;++Z){
+   const auto Next=Network.Regions[Z];
    RegionalCivicDevelopment[Z]=Next.Development;
    RegionalCivicReserves[Z]=Next.Reserves;
   }
  }
  LastCivicGrowthPhase=CivicPhase;
+ if(LivingArena.IsValid())LivingArena->UpdateCivicConstruction(this);
  // Retire old ambient actors on the existing four-second pulse, not via
  // a fixed SetLifeSpan that could destroy a conversation or active fight.
  if (AActor* Active=ActiveAmbientEncounter.Get()) {

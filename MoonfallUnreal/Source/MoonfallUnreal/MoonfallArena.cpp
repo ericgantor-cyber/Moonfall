@@ -51,6 +51,14 @@ AMoonfallArena::AMoonfallArena() {
  RegionalWaystationRuins->SetCastShadow(false);
  RegionalWaystationRuins->SetCanEverAffectNavigation(false);
  RegionalWaystationRuins->SetCullDistances(7000, 13000);
+ RegionalCivicConstruction=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("RegionalCivicConstruction"));
+ RegionalCivicConstruction->SetupAttachment(GetRootComponent());
+ RegionalCivicConstruction->SetMobility(EComponentMobility::Movable);
+ RegionalCivicConstruction->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ RegionalCivicConstruction->SetGenerateOverlapEvents(false);
+ RegionalCivicConstruction->SetCanEverAffectNavigation(false);
+ RegionalCivicConstruction->SetCastShadow(false);
+ RegionalCivicConstruction->SetCullDistances(7000,13000);
  DungeonRoad->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
  DungeonRoad->SetCollisionResponseToAllChannels(ECR_Block);
  // Cull distant road tiles visually while their physical collision and
@@ -61,6 +69,7 @@ AMoonfallArena::AMoonfallArena() {
   DungeonRoad->SetStaticMesh(Cube.Object);
   RegionalWaystationFloors->SetStaticMesh(Cube.Object);
   RegionalWaystationRuins->SetStaticMesh(Cube.Object);
+  RegionalCivicConstruction->SetStaticMesh(Cube.Object);
  }
  if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_GothicColumn"))) {
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Column(
@@ -415,6 +424,39 @@ void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
  CelestialDirectionalLight.Reset();
  Super::EndPlay(EndPlayReason);
 }
+namespace {
+ FTransform CivicConstructionPose(float Center,int32 Lot,int32 Piece,bool bBuilt){
+  // Three reserved perimeter lots, wholly inside the existing platform.
+  // Never occupy the central shrine route or existing resident spawn points.
+  const float X=Center+(Lot==1?310.f:-310.f);
+  const float Y=Lot==2?-1635.f:-1800.f;
+  if(!bBuilt)return FTransform(FRotator::ZeroRotator,FVector(X,Y,-1000.f),FVector(0.001f));
+  if(Piece==0)return FTransform(FRotator::ZeroRotator,FVector(X,Y,6.f),FVector(1.10f,1.10f,0.12f));
+  if(Piece==1)return FTransform(FRotator::ZeroRotator,FVector(X,Y,62.f),FVector(0.95f,0.95f,1.f));
+  return FTransform(FRotator::ZeroRotator,FVector(X,Y,122.f),FVector(1.2f,1.2f,0.2f));
+ }
+}
+void AMoonfallArena::UpdateCivicConstruction(const AMoonfallUnrealGameMode* Mode){
+ using namespace MoonfallLivingSimulation;
+ if(GetNetMode()==NM_DedicatedServer||!bEnableRegionalWaystations||!IsValid(Mode)
+    ||Mode->GetWorld()!=GetWorld()||!IsValid(RegionalCivicConstruction)
+    ||RegionalCivicConstruction->GetInstanceCount()!=RegionCount*CivicConstructionLots*CivicPiecesPerLot)return;
+ for(int32 Zone=0;Zone<RegionCount;++Zone){
+  const int32 Tier=CivicGrowthTier(Mode->GetRegionalCivicDevelopment(Zone));
+  if(AppliedCivicConstruction[Zone]==Tier)continue;
+  const float Center=(static_cast<float>(Zone*5+2)-14.5f)*1350.f;
+  bool bUpdated=true;
+  for(int32 Lot=0;Lot<CivicConstructionLots;++Lot){
+   for(int32 Piece=0;Piece<CivicPiecesPerLot;++Piece){
+    const int32 Index=CivicPieceIndex(Zone,Lot,Piece);
+    bUpdated=RegionalCivicConstruction->UpdateInstanceTransform(Index,
+       CivicConstructionPose(Center,Lot,Piece,Lot<CivicLotCount(Tier)),false,
+       Lot==CivicConstructionLots-1&&Piece==CivicPiecesPerLot-1,false)&&bUpdated;
+   }
+  }
+  if(bUpdated)AppliedCivicConstruction[Zone]=Tier;
+ }
+}
 void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
  if(GetNetMode()==NM_DedicatedServer||!bEnableRegionalWaystations||!IsValid(Hero)
     ||Hero->GetWorld()!=GetWorld()||!Hero->IsCompanionPartyRestoreReady()
@@ -483,7 +525,8 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
     case ESupply::Stable:Status+=TEXT(" | STOCK OK");break;
     default:break;
    }
-   if(CivicTier>=0)Status+=FString::Printf(TEXT("\nCIVIC: %s"),UTF8_TO_TCHAR(CivicGrowthLabel(CivicTier)));
+   if(CivicTier>=0)Status+=FString::Printf(TEXT("\nCIVIC: %s | LOTS %d | HOUSEHOLD CAPACITY %d"),
+      UTF8_TO_TCHAR(CivicGrowthLabel(CivicTier)),CivicLotCount(CivicTier),CivicHouseholdCapacity(CivicTier));
    WaystationWelfareSigns[Zone]->SetText(FText::FromString(FString::Printf(TEXT("%s\nSHRINE | RESIDENTS | CONTRACTS\n%s"),Names[Zone],*Status)));
    WaystationWelfareSigns[Zone]->SetTextRenderColor(Tint);
    AppliedWaystationSupply[Zone]=SupplyTier;
@@ -673,6 +716,8 @@ void AMoonfallArena::BeginPlay() {
   };
   RegionalWaystationFloors->ClearInstances();
   RegionalWaystationRuins->ClearInstances();
+  if(IsValid(RegionalCivicConstruction))RegionalCivicConstruction->ClearInstances();
+  for(int32& Tier:AppliedCivicConstruction)Tier=INDEX_NONE;
   WaystationWelfareSigns.SetNum(6);
   for(int32& Tier:AppliedWaystationWelfare)Tier=INDEX_NONE;
   for(int32& Tier:AppliedWaystationOutpost)Tier=INDEX_NONE;
@@ -684,6 +729,13 @@ void AMoonfallArena::BeginPlay() {
    const float ZoneCenterX = (static_cast<float>(Zone * 5 + 2) - 14.5f) * 1350.f;
    RegionalWaystationFloors->AddInstance(FTransform(FRotator::ZeroRotator,
      FVector(ZoneCenterX, -1800.f, -20.f), FVector(7.4f, 9.6f, 0.4f)));
+   // Fixed capacity: 3 lots x 3 pieces per region, initially hidden.
+   if(GetNetMode()!=NM_DedicatedServer&&IsValid(RegionalCivicConstruction)&&RegionalCivicConstruction->GetStaticMesh()){
+    using namespace MoonfallLivingSimulation;
+    for(int32 Lot=0;Lot<CivicConstructionLots;++Lot)
+     for(int32 Piece=0;Piece<CivicPiecesPerLot;++Piece)
+      RegionalCivicConstruction->AddInstance(CivicConstructionPose(ZoneCenterX,Lot,Piece,false));
+   }
    // Four non-colliding pillars per camp, instanced in a single mesh draw.
    // Do not obstruct the 400-unit center walking route to the shrine.
    for (int32 Side = -1; Side <= 1; Side += 2) {
