@@ -277,6 +277,17 @@ constexpr int MigratingCivicFamily(const FCivicFamilies& Before,const FCivicFami
   if(Before.Home[I]==Source+1&&Current.Home[I]==Source+1)return I;
  return -1;
 }
+// Safe, developed corridors support stronger relief shipments without
+// creating resources. Risky corridors keep the original modest transfer.
+constexpr int CivicCorridorCapacity(int DangerA,int DangerB,int DevelopmentA,int DevelopmentB){
+ if(DangerA<0||DangerB<0||DangerA>=65||DangerB>=65||
+    DevelopmentA<0||DevelopmentA>100||DevelopmentB<0||DevelopmentB>100)return 0;
+ return DangerA<25&&DangerB<25&&DevelopmentA>=60&&DevelopmentB>=35?8:5;
+}
+static_assert(CivicCorridorCapacity(10,10,60,35)==8);
+static_assert(CivicCorridorCapacity(25,10,60,35)==5);
+static_assert(CivicCorridorCapacity(10,10,59,35)==5);
+static_assert(CivicCorridorCapacity(65,10,100,100)==0);
 constexpr FCivicNetwork ExchangeCivicReserves(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
  for(int Z=0;Z<RegionCount;++Z)if(!ValidCivicGrowth(State.Regions[Z])||Danger[Z]<0||Danger[Z]>100||
      static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return State;
@@ -290,7 +301,9 @@ constexpr FCivicNetwork ExchangeCivicReserves(FCivicNetwork State,const int (&Da
   const int Available=State.Regions[Donor].Reserves-60;
   const int Need=40-State.Regions[Recipient].Reserves;
   const int Units=Available<Need?Available:Need;
-  const int Transfer=Units<0?0:Units>5?5:Units;
+  const int Capacity=CivicCorridorCapacity(Danger[Donor],Danger[Recipient],
+      Before.Regions[Donor].Development,Before.Regions[Recipient].Development);
+  const int Transfer=Units<0?0:Units>Capacity?Capacity:Units;
   State.Regions[Donor].Reserves-=Transfer;
   State.Regions[Recipient].Reserves+=Transfer;
  }
