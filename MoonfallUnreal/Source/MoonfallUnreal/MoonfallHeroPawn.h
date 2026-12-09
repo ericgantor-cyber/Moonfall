@@ -793,6 +793,8 @@ public:
  float EnemyImpactLifetime=.9f;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
  float EnemyAmbientImpactLifetime=.45f;
+ uint32 GetCombatLifecycleEpoch() const { return CombatLifecycleEpoch; }
+ bool IsCombatLifecycleCurrent(uint32 Epoch) const { return Epoch==CombatLifecycleEpoch&&!bRespawnInProgress&&!bWorldProgressLoadInProgress; }
  void TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact=false,int32 RelicProfile=0,FName GuardFeedback=NAME_None);
  // Optional native sword-contact banks; missing special assets fall back to Hit.
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
@@ -1602,6 +1604,8 @@ private:
  bool bClearingSpellFX=false;
  bool bSpawningSpellFX=false;
  uint32 SpellFXEpoch=0;
+ // Separate from graphics settings: only a new gameplay lifecycle invalidates incoming attacks.
+ uint32 CombatLifecycleEpoch=0;
  void ClearActiveSpellFX();
  float LastFallbackSpellFXAt=-100.f;
  float LastEnemyImpactSoundAt=-100.f;
