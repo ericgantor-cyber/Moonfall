@@ -590,7 +590,7 @@ public:
  int32 CourtshipPackedStages=0;
  int32 CourtshipAgreementMask=0;
  int32 CourtshipSharedMoments=0;
- int32 CourtshipPage=0; // main, roster, shared conversations
+ int32 CourtshipPage=0; // main, roster, shared conversations, affection
  int32 LiveCourtshipMoment=INDEX_NONE;
  double LiveCourtshipStartedAt=-1.0;
  double NextLiveCourtshipCheckAt=-1.0;
