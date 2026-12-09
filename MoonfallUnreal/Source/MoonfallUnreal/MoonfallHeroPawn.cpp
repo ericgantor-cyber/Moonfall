@@ -4231,6 +4231,7 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
  // All enemy audio and Niagara share this local viewer, never per-attacker pools.
  if(bPublishingEnemyContactFeedback||!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
      ||GetNetMode()==NM_DedicatedServer||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
+     ||bRespawnInProgress||bWorldProgressLoadInProgress
      ||Point.ContainsNaN()||GetActorLocation().ContainsNaN()
      ||FVector::DistSquared(GetActorLocation(),Point)>FMath::Square(2200.0))return;
  if(Outcome!=FName(TEXT("Hit"))&&Outcome!=FName(TEXT("Parry"))&&Outcome!=FName(TEXT("Dodge"))
@@ -7143,6 +7144,7 @@ void AMoonfallHeroPawn::UpdateRecoverySnapshot(double Now) {
  if (Files.FileExists(*Temp)) Files.Delete(*Temp,false,true,true);
 }
 void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+ ++CombatLifecycleEpoch;
  ClearActiveSpellFX();
  ClearMoralityAdornments();
  ReleaseBackpackPointer();
@@ -10766,6 +10768,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Teleport can synchronously cause shrine overlap callbacks; do not let
  // those callbacks save stale loot, NPC state or the previous shrine ledger.
  TGuardValue<bool> RestoreGuard(bWorldProgressLoadInProgress,true);
+ ++CombatLifecycleEpoch;
  bWorldProgressLoadInProgress = true;
  // A synchronous checkpoint restore must discard intent before teleport callbacks.
  SwordBuffer.Clear();
@@ -11073,6 +11076,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds()) || GetActorRotation().ContainsNaN()) return;
  // Keep synchronous health, UI and shrine notifications from recursively respawning.
  TGuardValue<bool> RespawnGuard(bRespawnInProgress,true);
+ ++CombatLifecycleEpoch;
  SwordBuffer.Clear();
  DodgeBuffer.Clear();
  BufferedDodgeDirection = FVector::ZeroVector;
