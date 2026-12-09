@@ -9,6 +9,13 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallGeminiContractTest,"Moonfall.Accessibility.GeminiTextContract",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  FString Payload,Reply;
+ // Synthetic fixtures only; never read or mutate actual credentials in tests.
+ TestTrue(TEXT("Valid opaque key format"),FMoonfallGeminiClient::IsCredentialFormatValid(FString::ChrN(32,'x')));
+ TestFalse(TEXT("Empty key rejected"),FMoonfallGeminiClient::IsCredentialFormatValid(FString()));
+ TestFalse(TEXT("Short key rejected"),FMoonfallGeminiClient::IsCredentialFormatValid(TEXT("short")));
+ TestFalse(TEXT("Oversized key rejected"),FMoonfallGeminiClient::IsCredentialFormatValid(FString::ChrN(257,'x')));
+ TestFalse(TEXT("Header injection rejected"),FMoonfallGeminiClient::IsCredentialFormatValid(FString::ChrN(32,'x')+TEXT("\r\n")));
+ TestFalse(TEXT("Whitespace rejected"),FMoonfallGeminiClient::IsCredentialFormatValid(FString::ChrN(32,'x')+TEXT(" ")));
  TArray<FMoonfallGeminiTurn> History;
  for(int32 I=0;I<10;++I){
   FMoonfallGeminiTurn Turn;
