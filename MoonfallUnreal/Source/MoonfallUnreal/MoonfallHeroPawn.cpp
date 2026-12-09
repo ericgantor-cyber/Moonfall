@@ -2520,6 +2520,7 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
 {
  Super::SetupPlayerInputComponent(Input);
  Input->BindAction(TEXT("ResidentVoice"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleResidentVoice);
+ Input->BindAction(TEXT("ResidentText"), IE_Pressed, this, &AMoonfallHeroPawn::OpenResidentTextDialogue);
  Input->BindAxis(TEXT("MoveForward"), this, &AMoonfallHeroPawn::MoveForward);
  Input->BindAxis(TEXT("MoveRight"), this, &AMoonfallHeroPawn::MoveRight);
  Input->BindAxis(TEXT("Turn"), this, &AMoonfallHeroPawn::Turn);
@@ -11699,6 +11700,9 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
  VoiceResident=FocusedResident;
  ResidentVoiceConversation.Last=FindResidentVoiceRecall(Resident).Last;
  ResidentVoice=MoveTemp(Session);
+ BeginResidentConversationTicker();
+}
+void AMoonfallHeroPawn::BeginResidentConversationTicker(){
  // Core ticker also runs when the world pauses, so capture cannot remain
  // enabled merely because the pawn's normal gameplay tick has stopped.
  const TWeakPtr<FMoonfallLocalVoice> SessionId=ResidentVoice;
@@ -11708,6 +11712,101 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
   return SessionId.IsValid()&&SessionId.Pin()==ResidentVoice;
  }),0.1f);
 }
+void AMoonfallHeroPawn::OpenResidentTextDialogue(){
+ if(ResidentTextOverlay.IsValid()||!CanUseResidentVoice()||!FocusedResident->CanHeroInteract(this))return;
+ auto* PC=Cast<APlayerController>(Controller);
+ auto* Viewport=GetWorld()->GetGameViewport();
+ if(!IsValid(PC)||!IsValid(Viewport))return;
+ StopResidentVoice(); // Switching to text explicitly closes the microphone.
+ ResidentVoice=MakeShared<FMoonfallLocalVoice>();
+ ResidentVoice->StartTyped();
+ VoiceResident=FocusedResident;
+ ResidentVoiceConversation.Last=FindResidentVoiceRecall(FocusedResident.Get()).Last;
+ ResidentGeminiStatus=FMoonfallGeminiClient::HasCredential()?EMoonfallGeminiStatus::Ready:EMoonfallGeminiStatus::MissingKey;
+ ResidentTextNotice=TEXT("Type a question. Microphone is off.");
+ const TWeakObjectPtr<AMoonfallHeroPawn> WeakThis(this);
+ const TSharedRef<SEditableTextBox> Editor=SNew(SEditableTextBox)
+  .HintText(FText::FromString(TEXT("Ask this resident...")))
+  .SelectAllTextWhenFocused(false)
+  .OnTextCommitted_Lambda([WeakThis](const FText& Text,ETextCommit::Type Commit){
+   if(auto* Hero=WeakThis.Get()){
+    if(Commit==ETextCommit::OnEnter)Hero->SubmitResidentText(Text.ToString());
+    else if(Commit==ETextCommit::OnCleared)Hero->StopResidentVoice();
+   }
+  });
+ const TWeakPtr<SEditableTextBox> WeakEditor(Editor);
+ ResidentTextOverlay=SNew(SOverlay)
+  +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+  [
+   SNew(SBox).WidthOverride(400.f)
+   [
+    SNew(SBorder).Padding(FMargin(16.f))
+    [
+     SNew(SVerticalBox)
+     +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,8.f)
+     [SNew(STextBlock).Text(FocusedResident->DisplayName)]
+     +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,8.f)
+     [SNew(STextBlock).Text(FText::FromString(TEXT("Cloud text dialogue | mic off | captions only"))).AutoWrapText(true)]
+     +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,10.f)
+     [SNew(STextBlock).AutoWrapText(true).Text_Lambda([WeakThis](){
+      if(auto* Hero=WeakThis.Get())return FText::FromString(Hero->ResidentVoiceCaption.IsEmpty()?TEXT("Ask about my home, work, news, or quests."):Hero->ResidentVoiceCaption);
+      return FText::GetEmpty();
+     })]
+     +SVerticalBox::Slot().AutoHeight()
+     [Editor]
+     +SVerticalBox::Slot().AutoHeight().Padding(0.f,6.f)
+     [SNew(STextBlock).AutoWrapText(true).Text_Lambda([WeakThis](){
+      if(auto* Hero=WeakThis.Get())return FText::FromString(Hero->ResidentVoiceAI?TEXT("Thinking..."):Hero->ResidentTextNotice);
+      return FText::GetEmpty();
+     })]
+     +SVerticalBox::Slot().AutoHeight()
+     [
+      SNew(SHorizontalBox)
+      +SHorizontalBox::Slot().FillWidth(1.f).Padding(2.f)
+      [SNew(SButton).Text(FText::FromString(TEXT("Send"))).ContentPadding(FMargin(8.f,12.f))
+       .OnClicked_Lambda([WeakThis,WeakEditor](){
+        if(auto* Hero=WeakThis.Get())if(auto Box=WeakEditor.Pin())Hero->SubmitResidentText(Box->GetText().ToString());
+        return FReply::Handled();
+       })]
+      +SHorizontalBox::Slot().FillWidth(1.f).Padding(2.f)
+      [SNew(SButton).Text(FText::FromString(TEXT("Clear"))).ContentPadding(FMargin(8.f,12.f))
+       .OnClicked_Lambda([WeakEditor](){if(auto Box=WeakEditor.Pin())Box->SetText(FText::GetEmpty());return FReply::Handled();})]
+      +SHorizontalBox::Slot().FillWidth(1.f).Padding(2.f)
+      [SNew(SButton).Text(FText::FromString(TEXT("Close"))).ContentPadding(FMargin(8.f,12.f))
+       .OnClicked_Lambda([WeakThis](){if(auto* Hero=WeakThis.Get())Hero->StopResidentVoice();return FReply::Handled();})]
+     ]
+    ]
+   ]
+  ];
+ ResidentTextViewport=Viewport;ResidentTextController=PC;
+ Viewport->AddViewportWidgetContent(ResidentTextOverlay.ToSharedRef(),100);
+ FInputModeUIOnly Mode;Mode.SetWidgetToFocus(Editor);
+ PC->SetInputMode(Mode);PC->bShowMouseCursor=true;
+ BeginResidentConversationTicker();
+}
+void AMoonfallHeroPawn::SubmitResidentText(const FString& Text){
+ if(!ResidentTextOverlay.IsValid()||!ResidentVoice||!ResidentVoice->IsTyped())return;
+ if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this)){
+  StopResidentVoice();return;
+ }
+ if(ResidentVoiceAI){ResidentTextNotice=TEXT("Please wait for the current reply.");return;}
+ const FString Phrase=Text.TrimStartAndEnd();
+ if(Phrase.IsEmpty()||Phrase.Len()>512){ResidentTextNotice=TEXT("Enter 1–512 characters.");return;}
+ for(TCHAR Ch:Phrase)if(Ch<32){ResidentTextNotice=TEXT("Enter a single line.");return;}
+ ResidentTextNotice=TEXT("Ready | microphone off");
+ HandleResidentPhrase(Phrase,{}); // Never attach microphone audio to typed input.
+}
+void AMoonfallHeroPawn::CloseResidentTextOverlay(){
+ if(!ResidentTextOverlay.IsValid())return;
+ const auto Overlay=ResidentTextOverlay;ResidentTextOverlay.Reset();
+ auto* Viewport=ResidentTextViewport.Get();auto* PC=ResidentTextController.Get();
+ ResidentTextViewport.Reset();ResidentTextController.Reset();ResidentTextNotice.Empty();
+ if(IsValid(Viewport))Viewport->RemoveViewportWidgetContent(Overlay.ToSharedRef());
+ if(IsValid(PC)&&PC->GetPawn()==this){
+  PC->SetInputMode(FInputModeGameOnly());
+  PC->bShowMouseCursor=bResidentContextOpen||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen;
+ }
+}
 void AMoonfallHeroPawn::ClearResidentAIContext(){
  ResidentAIHistory.Reset();
  ResidentAIPendingQuestion.Empty();
@@ -11715,6 +11814,7 @@ void AMoonfallHeroPawn::ClearResidentAIContext(){
  ResidentLastDivineQuestion={};
 }
 void AMoonfallHeroPawn::StopResidentVoice(){
+ CloseResidentTextOverlay();
  if(ResidentVoiceAI)ResidentVoiceAI->Cancel();
  ResidentVoiceAI.Reset();
  ClearResidentAIContext();
@@ -11727,6 +11827,7 @@ void AMoonfallHeroPawn::StopResidentVoice(){
 }
 FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
  if(!CanUseResidentVoice())return FString();
+ if(ResidentVoice&&ResidentVoice->IsTyped())return ResidentVoiceAI?TEXT("CHAT | THINKING"):TEXT("CHAT | MIC OFF");
  if(bResidentVoiceUnavailable)return TEXT("MIC UNAVAILABLE | retry");
  if(ResidentVoiceAI)return ResidentVoiceAI->IsSynthesizing()?TEXT("MIC PAUSED | VOICE"):TEXT("MIC PAUSED | GEMINI");
  if(ResidentVoice){
@@ -11794,6 +11895,10 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  }
  if(Phrase.IsEmpty())return;
  TArray<uint8> AudioWav=ResidentVoice->TakeRecognizedAudio();
+ HandleResidentPhrase(Phrase,MoveTemp(AudioWav));
+}
+void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase,TArray<uint8> AudioWav){
+ if(!ResidentVoice||ResidentVoiceAI||Phrase.IsEmpty()||Phrase.Len()>512||!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this))return;
  auto* Resident=VoiceResident.Get();
  if(!IsValid(Resident)) {StopResidentVoice();return;}
  using namespace MoonfallVoiceDialogue;
@@ -11857,7 +11962,7 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   const int GodId=IsValid(DivineCouncil)?DivineCouncil->GetVoiceGod(Resident,this):0;
   const unsigned VoiceIdentity=GodId>0?static_cast<unsigned>(GodId):
       GetTypeHash(Resident->ResidentId.IsNone()?Resident->DisplayName.ToString():Resident->ResidentId.ToString());
-  const bool bStarted=(!bSceneRequest||!SceneJpeg.IsEmpty())&&LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg,VoiceIdentity,static_cast<int>(Mood));
+  const bool bStarted=(!bSceneRequest||!SceneJpeg.IsEmpty())&&LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg,VoiceIdentity,static_cast<int>(Mood),!ResidentVoice->IsTyped());
   if(!bSceneRequest||!SceneJpeg.IsEmpty())ResidentGeminiStatus=LocalAI->GetStatus();
   if(bStarted){
    ResidentAIPendingQuestion=Phrase;
