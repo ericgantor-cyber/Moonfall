@@ -7291,7 +7291,7 @@ void AMoonfallHeroPawn::UpdateRecoverySnapshot(double Now) {
  if (Files.FileExists(*Temp)) Files.Delete(*Temp,false,true,true);
 }
 void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
- StopResidentVoice();
+ ClearResidentVoiceRecall();
  ++CombatLifecycleEpoch;
  ClearActiveSpellFX();
  ClearMoralityAdornments();
@@ -10538,6 +10538,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if (bWorldProgressLoadInProgress || bEquipBestInProgress || bTalentAllocationInProgress || !GetWorld() || IsActorBeingDestroyed()) return false;
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds()) || GetActorRotation().ContainsNaN()) return false;
  if (!UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot(), 0)) return false;
+ ClearResidentVoiceRecall();
  const UMoonfallPersistentSave* Save = Cast<UMoonfallPersistentSave>(
      UGameplayStatics::LoadGameFromSlot(MoonfallWorldSlot(), 0));
  // Refuse newer layouts even when their extra slots happen to be empty;
@@ -11248,6 +11249,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds()) || GetActorRotation().ContainsNaN()) return;
  // Keep synchronous health, UI and shrine notifications from recursively respawning.
  TGuardValue<bool> RespawnGuard(bRespawnInProgress,true);
+ ClearResidentVoiceRecall();
  ++CombatLifecycleEpoch;
  SwordBuffer.Clear();
  DodgeBuffer.Clear();
@@ -11764,6 +11766,32 @@ bool AMoonfallHeroPawn::CanUseResidentVoice() const {
  return false;
 #endif
 }
+MoonfallVoiceDialogue::FRecall AMoonfallHeroPawn::FindResidentVoiceRecall(const AMoonfallWorldNPC* Resident) const {
+ if(!IsValid(Resident))return {};
+ for(const auto& Entry:ResidentVoiceRecall)if(Entry.Resident.Get()==Resident)return Entry.Memory;
+ return {};
+}
+void AMoonfallHeroPawn::ForgetResidentVoiceTopic(AMoonfallWorldNPC* Resident){
+ ResidentVoiceRecall.RemoveAll([Resident](const FResidentVoiceRecall& Entry){
+  return !Entry.Resident.IsValid()||Entry.Resident.Get()==Resident;
+ });
+}
+void AMoonfallHeroPawn::ClearResidentVoiceRecall(){
+ StopResidentVoice();
+ ResidentVoiceRecall.Reset();
+}
+void AMoonfallHeroPawn::RememberResidentVoiceTopic(AMoonfallWorldNPC* Resident,MoonfallVoiceDialogue::ETopic Topic){
+ if(!IsValid(Resident)||!MoonfallVoiceDialogue::Rememberable(Topic))return;
+ auto Memory=FindResidentVoiceRecall(Resident);
+ Memory.Observe(Topic);
+ ForgetResidentVoiceTopic(Resident);
+ // Least recently updated entries are removed first; never retain raw speech.
+ if(ResidentVoiceRecall.Num()>=int32(MoonfallVoiceDialogue::RecallCapacity))ResidentVoiceRecall.RemoveAt(0);
+ FResidentVoiceRecall Entry;
+ Entry.Resident=Resident;
+ Entry.Memory=Memory;
+ ResidentVoiceRecall.Add(MoveTemp(Entry));
+}
 void AMoonfallHeroPawn::ToggleResidentVoice(){
  if(ResidentVoice){StopResidentVoice();return;}
  if(!CanUseResidentVoice()||!FocusedResident->CanHeroInteract(this))return;
@@ -11778,6 +11806,7 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
   bResidentVoiceUnavailable=true;return;
  }
  VoiceResident=FocusedResident;
+ ResidentVoiceConversation.Last=FindResidentVoiceRecall(Resident).Last;
  ResidentVoice=MoveTemp(Session);
  // Core ticker also runs when the world pauses, so capture cannot remain
  // enabled merely because the pawn's normal gameplay tick has stopped.
@@ -11812,7 +11841,7 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   StopResidentVoice();bResidentVoiceUnavailable=true;return;
  }
  if(Phrase.IsEmpty())return;
- const auto* Resident=VoiceResident.Get();
+ auto* Resident=VoiceResident.Get();
  if(!IsValid(Resident)) {StopResidentVoice();return;}
  using namespace MoonfallVoiceDialogue;
  const FTCHARToUTF8 Utf8(*Phrase);
@@ -11823,6 +11852,26 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  if(Kind==ETopic::Farewell){StopResidentVoice();return;}
  FString Reply;
  switch(Kind){
+  case ETopic::Forget:
+   ForgetResidentVoiceTopic(Resident);
+   ResidentVoiceConversation={};
+   ResidentVoiceCaption.Empty();
+   Reply=TEXT("I will leave our previous conversation behind.");
+   break;
+  case ETopic::Recall:{
+   const auto Memory=FindResidentVoiceRecall(Resident);
+   switch(Memory.Last){
+    case ETopic::News:Reply=TEXT("We spoke about local news.");break;
+    case ETopic::Work:Reply=TEXT("We spoke about my work.");break;
+    case ETopic::Trust:Reply=TEXT("We spoke about trust.");break;
+    case ETopic::Quest:Reply=TEXT("We spoke about quests.");break;
+    case ETopic::Identity:Reply=TEXT("You asked about who I am.");break;
+    case ETopic::Place:Reply=TEXT("We spoke about my home.");break;
+    case ETopic::Mood:Reply=TEXT("You asked how I was feeling.");break;
+    default:Reply=TEXT("I do not recall a previous topic.");break;
+   }
+   break;
+  }
   case ETopic::Repeat:
    Reply=ResidentVoiceCaption.IsEmpty()?TEXT("I have not spoken yet."):ResidentVoiceCaption;
    break;
@@ -11879,7 +11928,9 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  ResidentVoiceCaption=Reply.Left(512);
  if(!ResidentVoice->Speak(ResidentVoiceCaption)){
   StopResidentVoice();bResidentVoiceUnavailable=true;
+  return;
  }
+ RememberResidentVoiceTopic(Resident,Kind);
 }
 void AMoonfallHeroPawn::CloseResidentContext() {
  StopResidentVoice();

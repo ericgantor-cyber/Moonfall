@@ -7,7 +7,7 @@ namespace MoonfallVoiceDialogue
  constexpr bool HitButton(float X,float Y){
   return X>=ButtonLeft&&X<=ButtonLeft+ButtonWidth&&Y>=ButtonTop&&Y<=ButtonTop+ButtonHeight;
  }
- enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell, Identity, Place, Mood, Thanks, Repeat, FollowUp };
+ enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell, Identity, Place, Mood, Thanks, Repeat, FollowUp, Recall, Forget };
  constexpr int VoiceRate(unsigned Identity,int Mood){
   // Stable variation, with softer pacing for wary/afraid residents.
   const int Base=int(Identity%3u)-1;
@@ -15,6 +15,20 @@ namespace MoonfallVoiceDialogue
   return Base+Offset;
  }
  constexpr unsigned VoiceSlot(unsigned Identity,unsigned Count){return Count?Identity%Count:0u;}
+ constexpr unsigned RecallCapacity=64;
+ constexpr bool Rememberable(ETopic T){
+  return T==ETopic::News||T==ETopic::Work||T==ETopic::Trust||T==ETopic::Quest
+      ||T==ETopic::Identity||T==ETopic::Place||T==ETopic::Mood;
+ }
+ struct FRecall {
+  ETopic Last=ETopic::Unknown;
+  unsigned Visits=0;
+  void Observe(ETopic T){
+   if(!Rememberable(T))return;
+   Last=T;
+   if(Visits<1000u)++Visits;
+  }
+ };
  struct FConversation {
   ETopic Last=ETopic::Unknown;
   unsigned Turns=0;
@@ -22,7 +36,7 @@ namespace MoonfallVoiceDialogue
    return Requested==ETopic::FollowUp?Last:Requested;
   }
   void Record(ETopic T){
-   if(T!=ETopic::Unknown&&T!=ETopic::Repeat&&T!=ETopic::Farewell&&T!=ETopic::FollowUp&&T!=ETopic::Thanks)Last=T;
+   if(T!=ETopic::Unknown&&T!=ETopic::Repeat&&T!=ETopic::Farewell&&T!=ETopic::FollowUp&&T!=ETopic::Thanks&&T!=ETopic::Recall&&T!=ETopic::Forget)Last=T;
    if(Turns<1000u)++Turns;
   }
  };
@@ -49,6 +63,8 @@ namespace MoonfallVoiceDialogue
     if(W=="thanks"||W=="thank")Mask|=512u;
     if(W=="repeat"||W=="again")Mask|=1024u;
     if(W=="more"||W=="elaborate")Mask|=2048u;
+    if(W=="remember"||W=="recall")Mask|=4096u;
+    if(W=="forget")Mask|=8192u;
    }
    Len=0;TooLong=false;
   };
@@ -60,6 +76,8 @@ namespace MoonfallVoiceDialogue
   }
   Finish();
   if(Mask&1u)return ETopic::Farewell;
+  if(Mask&8192u)return ETopic::Forget;
+  if(Mask&4096u)return ETopic::Recall;
   if(Mask&2u)return ETopic::Quest;
   if(Mask&4u)return ETopic::News;
   if(Mask&8u)return ETopic::Work;

@@ -535,6 +535,16 @@ public:
  TWeakObjectPtr<AMoonfallWorldNPC> VoiceResident;
  FString ResidentVoiceCaption;
  MoonfallVoiceDialogue::FConversation ResidentVoiceConversation;
+ // Pawn-local recall of topics only; weak actor identity prevents NPC mixups.
+ struct FResidentVoiceRecall {
+  TWeakObjectPtr<AMoonfallWorldNPC> Resident;
+  MoonfallVoiceDialogue::FRecall Memory;
+ };
+ TArray<FResidentVoiceRecall> ResidentVoiceRecall;
+ void RememberResidentVoiceTopic(AMoonfallWorldNPC* Resident,MoonfallVoiceDialogue::ETopic Topic);
+ void ForgetResidentVoiceTopic(AMoonfallWorldNPC* Resident);
+ void ClearResidentVoiceRecall();
+ MoonfallVoiceDialogue::FRecall FindResidentVoiceRecall(const AMoonfallWorldNPC* Resident) const;
  bool bResidentVoiceUnavailable=false;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC") void OnResidentContextOpened(AMoonfallWorldNPC* Resident, FText ResidentName, int32 QuestState, int32 SalvageCost);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC") void OnResidentContextClosed();
