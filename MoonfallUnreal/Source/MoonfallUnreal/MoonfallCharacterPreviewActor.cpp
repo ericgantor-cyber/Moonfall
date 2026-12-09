@@ -88,7 +88,8 @@ bool AMoonfallCharacterPreviewActor::PreviewPhysiquePreset(AMoonfallHeroPawn* He
  const bool HasWhole=Asset->FindMorphTarget(Whole)!=nullptr;
  if(!Regional&&!HasWhole){RefreshPreview();return false;}
  const float Builds[3][4]={{0.15f,0.15f,0.15f,0.35f},{0.45f,0.40f,0.50f,0.65f},{0.80f,0.65f,0.75f,0.55f}};
- const auto& B=Builds[Preset-1];
+ const auto& Base=Builds[Preset-1];
+ const float B[]={MoonfallPhysique::BaselineVisual(Base[0],Hero->GetPlayerUpperBody()),MoonfallPhysique::BaselineVisual(Base[1],Hero->GetPlayerCore()),MoonfallPhysique::BaselineVisual(Base[2],Hero->GetPlayerLegs()),MoonfallPhysique::BaselineVisual(Base[3],Hero->GetPlayerConditioning())};
  const auto Set=[&](FName Name,float Weight){if(Asset->FindMorphTarget(Name))CharacterMesh->SetMorphTarget(Name,Weight);};
  const bool UseWhole=MoonfallPhysique::UseWholeBody(Regional,HasWhole);
  Set(Whole,UseWhole?MoonfallPhysique::WholeBody(B[0],B[1],B[2]):0.f);
@@ -108,7 +109,8 @@ bool AMoonfallCharacterPreviewActor::PreviewBodySculpt(AMoonfallHeroPawn* Hero,f
  for(FName Name:Names)if(!Asset->FindMorphTarget(Name)){RefreshPreview();return false;}
  const FName Whole(TEXT("MF_PlayerMuscle"));
  if(Asset->FindMorphTarget(Whole))CharacterMesh->SetMorphTarget(Whole,0.f);
- for(int32 I=0;I<4;++I)CharacterMesh->SetMorphTarget(Names[I],Values[I]);
+ const float Earned[]={Hero->GetPlayerUpperBody(),Hero->GetPlayerCore(),Hero->GetPlayerLegs(),Hero->GetPlayerConditioning()};
+ for(int32 I=0;I<4;++I)CharacterMesh->SetMorphTarget(Names[I],MoonfallPhysique::BaselineVisual(Values[I],Earned[I]));
  RefreshPreview();return true;
 }
 
