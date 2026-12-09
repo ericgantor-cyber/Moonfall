@@ -3381,6 +3381,14 @@ int main(){
         self.assertIn("UseAI(Requested,Kind,bResidentLastReplyGenerated)&&FMoonfallLocalDialogueAI::Enabled()",tick)
         self.assertIn("ResidentVoice->PauseForReply()",tick)
         self.assertIn("ResidentVoiceAI->Poll(Generated)",tick)
+        self.assertIn("ResidentVoice->Poll(Discarded)",tick)
+        self.assertLess(tick.index("ResidentVoice->Poll(Discarded)"),tick.index("ResidentVoiceAI->Poll(Generated)"))
+        self.assertIn("!bSpeaking&&!bWaitingForReply&&Phrase.IsEmpty()",voice)
+        self.assertIn("Impl->bWaitingForReply=true;",voice)
+        self.assertIn("Impl->bWaitingForReply=false;",voice)
+        self.assertIn("if(Rememberable(Kind)){bResidentLastReplyGenerated=false;ResidentLastDivineQuestion={};}",tick)
+        self.assertIn("ResidentVoiceConversation.Last=MoonfallVoiceDialogue::ETopic::Unknown;",tick)
+
         stop=pawn.split("void AMoonfallHeroPawn::StopResidentVoice()",1)[1].split("FString AMoonfallHeroPawn::GetResidentVoiceStatus()",1)[0]
         self.assertIn("ResidentVoiceAI->Cancel()",stop)
         self.assertIn("ResidentVoiceAI.Reset()",stop)
