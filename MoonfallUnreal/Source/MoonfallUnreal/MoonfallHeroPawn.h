@@ -12,6 +12,7 @@
 #include "MoonfallQuestJournal.h"
 #include "MoonfallGearAdvisorPolicy.h"
 #include "MoonfallFishing.h"
+#include "MoonfallVoiceDialoguePolicy.h"
 #include "MoonfallMoney.h"
 #include "MoonfallAttributes.h"
 #include "MoonfallSkillMastery.h"
@@ -502,6 +503,7 @@ public:
  TSharedPtr<FMoonfallLocalVoice> ResidentVoice;
  TWeakObjectPtr<AMoonfallWorldNPC> VoiceResident;
  FString ResidentVoiceCaption;
+ MoonfallVoiceDialogue::FConversation ResidentVoiceConversation;
  bool bResidentVoiceUnavailable=false;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC") void OnResidentContextOpened(AMoonfallWorldNPC* Resident, FText ResidentName, int32 QuestState, int32 SalvageCost);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC") void OnResidentContextClosed();
