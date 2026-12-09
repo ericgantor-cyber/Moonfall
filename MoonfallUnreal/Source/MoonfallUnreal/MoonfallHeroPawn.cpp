@@ -4889,6 +4889,8 @@ void AMoonfallHeroPawn::MeleeAttack()
       FCollisionShape::MakeSphere(CrowdReach+80.f),CrowdQuery);
   MoonfallOmniattack::FCrowd Crowd;
   unsigned CrowdReachable=0;
+  AMoonfallEnemy* OpeningTarget=nullptr;
+  unsigned OpeningMask=0;
   TSet<AMoonfallEnemy*> Seen;
   const FVector Right=FVector::CrossProduct(FVector::UpVector,Facing);
   for(const auto& Candidate:CrowdHits){
@@ -4903,20 +4905,31 @@ void AMoonfallHeroPawn::MeleeAttack()
    if(Direction.IsNearlyZero())continue;
    Seen.Add(Target);
    // Reuse this overlap candidate's cylinder; real sweeps still own contact.
-   if(ReachableAngles==0&&CrowdReachable!=15u){
+   const float ForwardDot=static_cast<float>(FVector::DotProduct(Facing,Direction));
+   if(ReachableAngles==0&&(CrowdReachable!=15u||ForwardDot>=0.5f)){
     const float Forward=static_cast<float>(FVector::DotProduct(Facing,Offset));
     const float SideSquared=FMath::Max(0.f,static_cast<float>(Offset.SizeSquared2D())-Forward*Forward);
     float Radius=0.f,HalfHeight=0.f;
     Target->GetSimpleCollisionCylinder(Radius,HalfHeight);
-    CrowdReachable|=MoonfallOmniattack::ReachMask(MeleeAttackRange,Forward,SideSquared,Radius,
+    const unsigned CandidateMask=MoonfallOmniattack::ReachMask(MeleeAttackRange,Forward,SideSquared,Radius,
         static_cast<float>(Offset.Z-65.f),HalfHeight,WeaponStyleIndex);
+    CrowdReachable|=CandidateMask;
+    if(ForwardDot>=0.5f&&CandidateMask!=0u){OpeningTarget=Target;OpeningMask=CandidateMask;}
    }
-   Crowd.Add(static_cast<float>(FVector::DotProduct(Facing,Direction)),
-       static_cast<float>(FVector::DotProduct(Right,Direction)));
+   Crowd.Add(ForwardDot,static_cast<float>(FVector::DotProduct(Right,Direction)));
    if(Crowd.Left==2u&&Crowd.Center==2u&&Crowd.Right==2u)break;
   }
+  // A lone frontal opponent can inform the first swing, including after a
+  // target switch. Never pick a guard from an ambiguous pack or override a
+  // reachable recent opponent. Collision still decides actual damage.
+  if(ReachableAngles==0u&&Crowd.Left+Crowd.Center+Crowd.Right==1u&&IsValid(OpeningTarget)){
+   ReachableAngles=OpeningMask;
+   AvoidAngle=ReadSwordGuard(OpeningTarget);
+   const bool bExposed=FMath::IsFinite(OpeningTarget->PostureBrokenUntil)&&Now<OpeningTarget->PostureBrokenUntil;
+   PreferAngle=MoonfallOmniattack::PreferredAngle(OpeningTarget->Posture,OpeningTarget->MaxPosture,bExposed,false);
+  }
   ReachableAngles=MoonfallOmniattack::ContextReachMask(ReachableAngles,CrowdReachable);
-  PreferAngle=MoonfallOmniattack::CrowdPreference(Crowd);
+  if(PreferAngle<0)PreferAngle=MoonfallOmniattack::CrowdPreference(Crowd);
  }
  CurrentSwordAngle = MoonfallOmniattack::Next(SwordFlow,
      static_cast<unsigned>(FMath::RandHelper(MoonfallOmniattack::FairRollCount)), AvoidAngle, PreferAngle, ReachableAngles);
