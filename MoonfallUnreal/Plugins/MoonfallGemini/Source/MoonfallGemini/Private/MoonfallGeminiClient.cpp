@@ -344,12 +344,12 @@ bool FMoonfallGeminiClient::RemovePersonalCredential(){
  return false;
 #endif
 }
-bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav,const TArray<uint8>& SceneJpeg,bool bDivine){
+bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav,const TArray<uint8>& SceneJpeg,bool bDivine,bool bLocalOnly){
  check(IsInGameThread());
  if(Pending.IsValid()){Status=EMoonfallGeminiStatus::Busy;return false;}
  bSpeechEntitled=false;
 #if PLATFORM_WINDOWS
- const FString Key=ReadPersonalKey();
+ const FString Key=bLocalOnly?FString():ReadPersonalKey();
  bPendingLocal=false;bPendingVision=false;
  if(Key.IsEmpty()){
   if(!ValidText(SystemInstruction,2048)||!ValidText(Question,MaxText)||(!SceneJpeg.IsEmpty()&&!ValidJpeg(SceneJpeg))){
