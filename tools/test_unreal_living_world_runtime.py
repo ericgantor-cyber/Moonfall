@@ -3380,7 +3380,7 @@ int main(){
         plugin_root=SRC.parents[1]/"Plugins"/"MoonfallGemini"
         plugin=(plugin_root/"Source"/"MoonfallGemini"/"Private"/"MoonfallGeminiClient.cpp").read_text()
         self.assertIn("bool FMoonfallLocalDialogueAI::Enabled(){return true;}",ai)
-        self.assertIn("Client.Start(System,Question,History,AudioWav,SceneJpeg)",ai)
+        self.assertIn("Client.Start(System,Question,History,AudioWav,SceneJpeg,bDivine)",ai)
         self.assertIn("AIRequestExpired(Now,Started)",ai)
         self.assertIn("MaxResponse=65536",plugin)
         self.assertIn('L"generativelanguage.googleapis.com"',plugin)
@@ -3449,7 +3449,7 @@ int main(){
         self.assertIn("if(!Accepted.IsEmpty())return false;",plugin)
         self.assertIn("if(bool(*Flag))return FMoonfallGeminiResult{};",plugin)
         self.assertIn("WINHTTP_OPTION_CONNECT_RETRIES",plugin)
-        self.assertIn("Now-Started>=12.0){Client.Timeout();}",ai)
+        self.assertIn("Now-Started>=12.0){Client.SpeechTimeout();}",ai)
 
         self.assertIn("ResidentVoiceAI->Poll(Generated)",tick)
         self.assertIn("ResidentVoice->Poll(Discarded)",tick)
@@ -3484,10 +3484,14 @@ int main(){
         for forbidden in ("RecordDivineTestimony(", "SealedTestimony(", "SetDivineFamilyRecord(", "SaveWorldProgress("):
             self.assertNotIn(forbidden,lore)
         self.assertIn("ClearResidentAIContext();",stop)
-        self.assertIn("LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg,VoiceIdentity,static_cast<int>(Mood),!ResidentVoice->IsTyped())",tick)
+        self.assertIn("LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg,VoiceIdentity,static_cast<int>(Mood),!ResidentVoice->IsTyped(),IsValid(DivineCouncil))",tick)
         self.assertIn("ResidentAIHistory.RemoveAt(0,Drop)",tick)
         self.assertIn("ResidentAIPendingQuestion.Empty()",tick)
-        self.assertIn("MaxHistory=3",plugin)
+        self.assertIn("MaxHistory=MoonfallGeminiIntelligence::HistoryTurns",plugin)
+        self.assertIn("gemini-3.8-flash:generateContent",plugin)
+        self.assertIn("RecordSpeechOutcome(Result.Status==EMoonfallGeminiStatus::Answered)",plugin)
+        self.assertIn("ResidentVoiceAI->GetPendingCaption()",tick)
+        self.assertIn("DWORD ConnectRetries=1;",plugin)
         self.assertIn('Content(TEXT("model"),Turn.Reply)',plugin)
         clear_ai=pawn.split("void AMoonfallHeroPawn::ClearResidentAIContext()",1)[1].split("void AMoonfallHeroPawn::StopResidentVoice()",1)[0]
         self.assertIn("ResidentAIHistory.Reset()",clear_ai)
