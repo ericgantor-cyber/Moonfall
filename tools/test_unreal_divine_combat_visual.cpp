@@ -6,6 +6,36 @@ int main(){
  using namespace MoonfallDivineAbilities;
  using MoonfallDivineCombatVisual::Sample;
  namespace V=MoonfallDivineCombatVisual;
+ // Relic recovery accents must remain bounded, preserve all inactive
+ // channels and expire with the original cosmetic recovery envelope.
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  for(int J=0;J<(G==God::Dom?12:8);++J){
+   const auto M=Moves(G)[J];
+   for(auto O:{V::Outcome::ResolvedInside,V::Outcome::ResolvedOutside,V::Outcome::Interrupted}){
+    const float D=O==V::Outcome::Interrupted?.25f:.45f;
+    for(int I=0;I<=100;++I){
+     const auto Base=V::SampleRecovery(G,M,O,D*(float(I)/100.f),false);
+     const auto P=V::AccentRelicRecovery(G,Base,true,false);
+     assert(P.Release>=Base.Release&&P.Release<=1.f);
+     assert(P.Settle>=Base.Settle&&P.Settle<=1.f);
+     assert(P.Recoil>=Base.Recoil&&P.Recoil<=1.f);
+     assert((P.Release==0.f)==(Base.Release==0.f));
+     assert((P.Settle==0.f)==(Base.Settle==0.f));
+     assert((P.Recoil==0.f)==(Base.Recoil==0.f));
+     const auto Normal=V::AccentRelicRecovery(G,Base,false,false);
+     assert(Normal.Release==Base.Release&&Normal.Settle==Base.Settle&&Normal.Recoil==Base.Recoil);
+     const auto Static=V::AccentRelicRecovery(G,Base,true,true);
+     assert(Static.Release==0.f&&Static.Settle==0.f&&Static.Recoil==0.f);
+     if(I==100)assert(P.Release==0.f&&P.Settle==0.f&&P.Recoil==0.f);
+    }
+   }
+  }
+ }
+ assert(V::AccentRelicRecovery(God::None,{.5f,0,0},true,false).Release==0.f);
+ assert(V::AccentRelicRecovery(God::Z,{.5f,0,.5f},true,false).Release==0.f);
+ assert(V::AccentRelicRecovery(God::Z,{std::numeric_limits<float>::quiet_NaN(),0,0},true,false).Release==0.f);
+ assert(V::AccentRelicRecovery(God::Dom,{.5f,0,0},true,false).Release>
+        V::AccentRelicRecovery(God::Nyra,{.5f,0,0},true,false).Release);
  // Recovery shape sequencing remains continuous, bounded and independent
  // of attack resolution and gameplay recovery time.
  for(Shape S:{Shape::Lane,Shape::Cross,Shape::TwinLanes,Shape::Prison,
