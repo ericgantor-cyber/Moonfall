@@ -148,6 +148,10 @@ private:
  UFUNCTION() void HandleResetAnatomy();
  void ChangeAnatomy(int32 Delta);
  void RefreshAnatomyStatus(bool bApply);
+ UFUNCTION() void HandleChestChoice();
+ UFUNCTION() void HandleGroinChoice();
+ int32 AnatomyChoices[2]={0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> AnatomyChoiceStatus;
  int32 AnatomyChannel=0;
  int32 AnatomyValues[3]={0,0,0};
  UPROPERTY(Transient) TObjectPtr<UTextBlock> AnatomyStatus;
