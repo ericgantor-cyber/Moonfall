@@ -394,6 +394,16 @@ int main(){
   assert(severe==EEvent::Patrol||severe==EEvent::Rescue);
   assert(EncounterForWeather(i,j,EWeather::Clear)==event);
  }
+ for(int Minute=-1;Minute<=1440;++Minute)for(int W=0;W<6;++W)
+  for(int Danger:{-1,0,34,35,64,65,100,101})for(int Victories=-1;Victories<=6;++Victories){
+   const auto Weather=static_cast<EWeather>(W);
+   const auto P=RoadMonsterProfile(Minute,Weather,Danger,Victories);
+   const bool Night=Minute>=0&&Minute<1440&&(Minute<360||Minute>=1200)
+     &&!Severe(Weather)&&Danger>=0&&Danger<=100&&Victories>=0&&Victories<5;
+   assert(P.Nocturnal==Night);
+   assert(P.Health==(Night?(Danger>=65?45.f:42.f):35.f));
+   assert(P.Damage==(Night?(Danger>=65?5.f:4.5f):4.f));
+ }
  return 0;
 }
 '''
@@ -403,6 +413,19 @@ int main(){
             compiled = subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror","-I",str(SRC),str(source),"-o",str(exe)],capture_output=True,text=True)
             self.assertEqual(compiled.returncode,0,compiled.stdout+"\n"+compiled.stderr)
             subprocess.run([str(exe)],check=True)
+    def test_night_road_hunters_preserve_existing_encounter_budget(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady",1)[0]
+        spawn=pulse.split("if (Event==MoonfallLivingSimulation::EEvent::Monster)",1)[1].split("// Deferred spawn sets bAmbientVisitor",1)[0]
+        self.assertIn("CelestialMinute(Hero->GetCelestialClockSeconds())",spawn)
+        self.assertIn("CurrentWeather,Danger,RegionalBossVictories[Region]",spawn)
+        self.assertIn("Enemy->Health=NightProfile.Health;",spawn)
+        self.assertIn("Enemy->AttackDamage=NightProfile.Damage;",spawn)
+        self.assertIn('if(NightProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")))',spawn)
+        self.assertLess(spawn.index("Enemy->Health=NightProfile.Health;"),spawn.index("Enemy->FinishSpawning(SpawnTransform);"))
+        self.assertEqual(spawn.count("SpawnActorDeferred<AMoonfallEnemy>"),1)
+        self.assertLess(pulse.index("ReliefEncounter(SecurityEvent"),pulse.index("RoadMonsterProfile("))
+
     def test_morality_reactions_preserve_social_authority(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
