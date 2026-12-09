@@ -97,6 +97,19 @@ int main(){
  assert(Topic(std::string(513,'x'))==ETopic::Unknown);
  assert(Topic(std::string(512,'x'))==ETopic::Unknown);
  assert(Topic(std::string(512,' '))==ETopic::Unknown);
+ for(int Code=1;Code<=7;++Code){
+  assert(ValidRecallCode(Code)&&RecallLast(Code)==LoadTopic(Code));
+  assert(RecallMask(Code)==TopicBit(LoadTopic(Code)));
+ }
+ for(unsigned Mask=1;Mask<=127;++Mask)for(int Last=1;Last<=7;++Last){
+  const int Packed=RecallCode(LoadTopic(Last),Mask);
+  if(Mask&TopicBit(LoadTopic(Last))){
+   assert(ValidRecallCode(Packed)&&RecallMask(Packed)==Mask&&RecallLast(Packed)==LoadTopic(Last));
+  }else assert(Packed==0);
+ }
+ assert(!ValidRecallCode(-1)&&!ValidRecallCode(0)&&!ValidRecallCode(8)&&!ValidRecallCode(1024)&&!ValidRecallCode(2048));
+ assert(RecallCode(ETopic::News,128u)==0);
+ assert(RecallMask(1025)==0&&RecallLast(1025)==ETopic::Unknown);
  FRecall A,B;
  A.Observe(ETopic::Quest);
  assert(B.Last==ETopic::Unknown&&A.Last==ETopic::Quest);
