@@ -632,7 +632,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   using MoonfallWorldPolicy::WatchPoint;
   auto Watch=MoonfallWorldPolicy::GuardWatchPoint(Direction.X,Direction.Y,GuardReport.Confidence,bReviewingCombatReport);
   if((bRegionalWatch||bRegimeWatch)&&Watch==WatchPoint::Unchanged)
-   Watch=MoonfallWorldPolicy::RegionalWatchSector(GetTypeHash(ResidentId));
+   Watch=bNightWatch?MoonfallWorldPolicy::NightWatchSector(GetTypeHash(ResidentId),DailyHour):
+       MoonfallWorldPolicy::RegionalWatchSector(GetTypeHash(ResidentId));
   switch (Watch) {
    case WatchPoint::West: Side=-65.f; Front=0.f; break;
    case WatchPoint::East: Side=65.f; Front=0.f; break;
