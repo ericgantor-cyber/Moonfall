@@ -4,33 +4,24 @@
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
-#include "Misc/CommandLine.h"
-#include "Misc/Parse.h"
+#include "MoonfallGoogleBridge.h"
 #include "HAL/PlatformTime.h"
-#include "HAL/PlatformMisc.h"
 #include "MoonfallVoiceDialoguePolicy.h"
 
 FMoonfallLocalDialogueAI::~FMoonfallLocalDialogueAI(){Cancel();}
 bool FMoonfallLocalDialogueAI::Enabled(){
- return GeminiEnabled()||FParse::Param(FCommandLine::Get(),TEXT("MoonfallLocalAI"));
+ return GeminiEnabled();
 }
 bool FMoonfallLocalDialogueAI::GeminiEnabled(){
- return FParse::Param(FCommandLine::Get(),TEXT("MoonfallGeminiAI"));
+ return !MoonfallGoogleBridgeToken().IsEmpty();
 }
 bool FMoonfallLocalDialogueAI::Start(const FString& CharacterContext,const FString& Question,const TArray<FMoonfallLocalDialogueTurn>& History){
  check(IsInGameThread());
  if(Request||!Enabled()||!MoonfallVoiceDialogue::ValidAITextSize(Question.Len()))return false;
- const bool bGemini=GeminiEnabled();
- // The bridge token is not a Google credential. No cloud key enters UE.
- const FString BridgeToken=bGemini?FPlatformMisc::GetEnvironmentVariable(TEXT("MOONFALL_GEMINI_BRIDGE_TOKEN")):FString();
- if(bGemini&&(BridgeToken.Len()<32||BridgeToken.Len()>128))return false;
- if(bGemini)for(TCHAR C:BridgeToken)if(!((C>='a'&&C<='z')||(C>='A'&&C<='Z')||(C>='0'&&C<='9')||C=='-'||C=='_'))return false;
+ const FString BridgeToken=MoonfallGoogleBridgeToken();
+ if(BridgeToken.IsEmpty())return false;
  const auto Root=MakeShared<FJsonObject>();
- Root->SetStringField(TEXT("model"),TEXT("qwen2.5:3b"));
  Root->SetBoolField(TEXT("stream"),false);
- const auto Options=MakeShared<FJsonObject>();
- Options->SetNumberField(TEXT("num_predict"),96);
- Root->SetObjectField(TEXT("options"),Options);
  TArray<TSharedPtr<FJsonValue>> Messages;
  const auto Add=[&](const FString& Role,const FString& Content){
   const auto Message=MakeShared<FJsonObject>();
@@ -51,10 +42,8 @@ bool FMoonfallLocalDialogueAI::Start(const FString& CharacterContext,const FStri
  FString Payload;
  if(!FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Payload)))return false;
  Request=FHttpModule::Get().CreateRequest();
- if(bGemini){
-  Request->SetURL(TEXT("http://127.0.0.1:11435/moonfall/dialogue"));
-  Request->SetHeader(TEXT("X-Moonfall-Bridge-Token"),BridgeToken);
- }else Request->SetURL(TEXT("http://127.0.0.1:11434/api/chat"));
+ Request->SetURL(TEXT("http://127.0.0.1:11435/moonfall/dialogue"));
+ Request->SetHeader(TEXT("X-Moonfall-Bridge-Token"),BridgeToken);
  Request->SetVerb(TEXT("POST"));
  Request->SetHeader(TEXT("Content-Type"),TEXT("application/json"));
  Request->SetContentAsString(Payload);
