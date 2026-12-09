@@ -1,5 +1,6 @@
 #include "MoonfallLocalVoice.h"
 #include "MoonfallVoiceDialoguePolicy.h"
+#include "MoonfallGeminiMedia.h"
 #include "HAL/PlatformTime.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
@@ -32,7 +33,37 @@ struct FMoonfallLocalVoice::FImpl
  ISpRecoContext* Context=nullptr;
  ISpRecoGrammar* Grammar=nullptr;
  ISpVoice* Voice=nullptr;
- bool bComOwned=false,bSpeaking=false,bWaitingForReply=false;
+ bool bComOwned=false,bSpeaking=false,bWaitingForReply=false,bRetainAudio=false;
+ TArray<uint8> RecognizedWav;
+ void CaptureRecognizedAudio(ISpRecoResult* Reco){
+  using namespace MoonfallGeminiMedia;
+  RecognizedWav.Reset();
+  if(!bRetainAudio)return;
+  ISpStreamFormat* Stream=nullptr;
+  if(FAILED(Reco->GetAudio(0,SP_GETWHOLEPHRASE,&Stream))||!Stream){ReleaseSpeech(Stream);return;}
+  GUID FormatId{};WAVEFORMATEX* Format=nullptr;
+  const bool bValid=SUCCEEDED(Stream->GetFormat(&FormatId,&Format))&&Format
+      &&Format->wFormatTag==WAVE_FORMAT_PCM&&Format->nSamplesPerSec==16000
+      &&Format->nChannels==1&&Format->wBitsPerSample==16&&Format->nBlockAlign==2;
+  if(Format)CoTaskMemFree(Format);
+  if(bValid){
+   TArray<uint8> Pcm;Pcm.Reserve(MaxPcmBytes);
+   bool bEnd=false;
+   while(Pcm.Num()<=int32(MaxPcmBytes)){
+    uint8 Buffer[4096];ULONG Read=0;
+    const ULONG ToRead=FMath::Min<ULONG>(sizeof(Buffer),MaxPcmBytes+1-Pcm.Num());
+    const HRESULT Hr=Stream->Read(Buffer,ToRead,&Read);
+    if(FAILED(Hr)||Read>ToRead)break;
+    if(Read)Pcm.Append(Buffer,int32(Read));
+    if(Hr==S_FALSE||Read==0){bEnd=true;break;}
+   }
+   uint8 Head[WavHeaderBytes]{};
+   if(bEnd&&Header(Head,Pcm.Num())){
+    RecognizedWav.Append(Head,WavHeaderBytes);RecognizedWav.Append(Pcm);
+   }
+  }
+  ReleaseSpeech(Stream);
+ }
  double SpeakingAt=-1.0,PlaybackDoneAt=-1.0;
  void ConfigureVoice(unsigned Identity,int Rate){
   // Choose from installed desktop voices only. Failure retains the default.
@@ -49,7 +80,7 @@ struct FMoonfallLocalVoice::FImpl
   ReleaseSpeech(Token);ReleaseSpeech(Tokens);ReleaseSpeech(Category);
   Voice->SetRate(FMath::Clamp(Rate,-3,3));
  }
- bool Open(unsigned Identity,int Rate){
+ bool Open(unsigned Identity,int Rate,bool bCloudAudio){
   const HRESULT Init=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
   if(FAILED(Init)&&Init!=RPC_E_CHANGED_MODE)return false;
   bComOwned=SUCCEEDED(Init);
@@ -71,6 +102,13 @@ struct FMoonfallLocalVoice::FImpl
       ||FAILED(Context->SetInterest(SPFEI(SPEI_RECOGNITION),SPFEI(SPEI_RECOGNITION)))
       ||FAILED(Context->CreateGrammar(1,&Grammar))||!Grammar
       ||FAILED(Grammar->LoadDictation(nullptr,SPLO_STATIC)))return false;
+  // Request a fixed PCM retained result format; failure leaves text recognition intact.
+  if(bCloudAudio){
+   WAVEFORMATEX Format{};Format.wFormatTag=WAVE_FORMAT_PCM;Format.nChannels=1;
+   Format.nSamplesPerSec=16000;Format.nAvgBytesPerSec=32000;Format.nBlockAlign=2;Format.wBitsPerSample=16;
+   const GUID WaveFormat={0xC31ADBAE,0x527F,0x4ff5,{0xA2,0x30,0xF6,0x2B,0xB6,0x1F,0xF7,0x0C}};
+   bRetainAudio=SUCCEEDED(Context->SetAudioOptions(SPAO_RETAIN_AUDIO,&WaveFormat,&Format));
+  }
   ConfigureVoice(Identity,Rate);
   return Listen();
  }
@@ -84,6 +122,7 @@ struct FMoonfallLocalVoice::FImpl
   return SUCCEEDED(Rule)&&SUCCEEDED(Input);
  }
  bool Read(FString& Phrase,bool& QueueEmpty){
+  RecognizedWav.Reset();
   QueueEmpty=false;
   // Bound per-frame work, discard queued phrases while speaking.
   for(int I=0;I<8;++I){
@@ -98,6 +137,7 @@ struct FMoonfallLocalVoice::FImpl
     if(SUCCEEDED(Reco->GetText(SP_GETWHOLEPHRASE,SP_GETWHOLEPHRASE,TRUE,&Text,nullptr))&&Text)
      {const FString Candidate(Text);if(Candidate.Len()<=512)Phrase=Candidate.TrimStartAndEnd();}
     if(Text)CoTaskMemFree(Text);
+    if(!Phrase.IsEmpty())CaptureRecognizedAudio(Reco);
    }
    ClearSpeechEvent(E);
   }
@@ -118,12 +158,12 @@ struct FMoonfallLocalVoice::FImpl {};
 
 FMoonfallLocalVoice::FMoonfallLocalVoice()=default;
 FMoonfallLocalVoice::~FMoonfallLocalVoice(){Stop();}
-bool FMoonfallLocalVoice::Start(unsigned Identity,int Rate){
+bool FMoonfallLocalVoice::Start(unsigned Identity,int Rate,bool bCloudAudio){
  check(IsInGameThread());
  Stop();
 #if PLATFORM_WINDOWS
  Impl=MakeUnique<FImpl>();
- if(Impl->Open(Identity,Rate))return true;
+ if(Impl->Open(Identity,Rate,bCloudAudio))return true;
  Stop();
 #endif
  return false;
@@ -164,6 +204,13 @@ bool FMoonfallLocalVoice::Poll(FString& Phrase){
 #else
  return false;
 #endif
+}
+TArray<uint8> FMoonfallLocalVoice::TakeRecognizedAudio(){
+ check(IsInGameThread());
+#if PLATFORM_WINDOWS
+ if(Impl)return MoveTemp(Impl->RecognizedWav);
+#endif
+ return {};
 }
 bool FMoonfallLocalVoice::PauseForReply(){
  check(IsInGameThread());
