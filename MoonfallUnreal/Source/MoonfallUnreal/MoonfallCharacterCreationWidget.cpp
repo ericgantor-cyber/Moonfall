@@ -655,7 +655,9 @@ void UMoonfallCharacterCreationWidget::HandleRotateRight(){RotatePreview(15.f);}
 void UMoonfallCharacterCreationWidget::HandleZoomIn(){ZoomPreview(1.f);}
 void UMoonfallCharacterCreationWidget::HandleZoomOut(){ZoomPreview(-1.f);}
 void UMoonfallCharacterCreationWidget::RefreshReviewState(){
- if(ConfirmLabel) ConfirmLabel->SetText(FText::FromString(bReviewPending?TEXT("SAVE PERMANENT ANCESTRY"):TEXT("REVIEW ANCESTRY")));
+ const AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ const bool Custom=IsValid(Hero)&&Hero->UsesCustomPlayerSaveSlot()&&Hero->HasCustomPlayerPhysique();
+ if(ConfirmLabel) ConfirmLabel->SetText(FText::FromString(bReviewPending?(Custom?TEXT("FINALIZE CHARACTER"):TEXT("SAVE PERMANENT ANCESTRY")):(Custom?TEXT("REVIEW CHARACTER"):TEXT("REVIEW ANCESTRY"))));
  if(CancelReviewButton) CancelReviewButton->SetVisibility(bReviewPending?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
  if(EditPanel)EditPanel->SetVisibility(bReviewPending?ESlateVisibility::Collapsed:ESlateVisibility::Visible);
  if(ReviewPanel)ReviewPanel->SetVisibility(bReviewPending?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
@@ -699,17 +701,21 @@ void UMoonfallCharacterCreationWidget::HandleConfirmRace()
  const MoonfallCreatorReview::FSnapshot Current=CaptureReviewSnapshot();
  if(!bReviewPending||ReviewedRace!=Selection.RaceId||ReviewedHero.Get()!=Hero||!(Current==ReviewedSnapshot)){
   bReviewPending=true; ReviewedRace=Selection.RaceId;ReviewedHero=Hero;ReviewedSnapshot=Current; RefreshReviewState();
-  if(ConfirmationStatus) ConfirmationStatus->SetText(FText::FromString(FString::Printf(TEXT("Review %s. Confirm again to save ancestry only. Appearance changes need separate Apply actions."),*Selection.Profile.DisplayName.ToString())));
+  if(ConfirmationStatus) ConfirmationStatus->SetText(FText::FromString(FString::Printf(TEXT("Review %s. Confirm again to finalize the reviewed choices. Ancestry is permanent."),*Selection.Profile.DisplayName.ToString())));
   return;
  }
  bReviewPending=false; ReviewedRace=NAME_None;ReviewedHero.Reset(); RefreshReviewState();
- if (!Hero->ChooseRace(SavedAncestryId)) {
-  if (ConfirmationStatus) ConfirmationStatus->SetText(FText::FromString(
-    TEXT("Race not saved. Check the checkpoint/save and try again.")));
+ const bool Custom=Hero->UsesCustomPlayerSaveSlot()&&Hero->HasCustomPlayerPhysique();
+ FString Error;
+ const bool Saved=Custom?Hero->FinalizeCustomCharacter(SavedAncestryId,Current.Given,Current.Surname,Current.Background,
+   Current.Appearance,Current.Hair,Current.Markings,Error):Hero->ChooseRace(SavedAncestryId);
+ if(!Saved){
+  if(ConfirmationStatus)ConfirmationStatus->SetText(FText::FromString(Custom?Error:FString(TEXT("Race not saved. Check the checkpoint/save and try again."))));
   return;
  }
- if (ConfirmationStatus) ConfirmationStatus->SetText(FText::FromString(
-   TEXT("GAMEPLAY ANCESTRY SAVED. Your permanent racial passives are active.")));
+ if(ConfirmationStatus)ConfirmationStatus->SetText(FText::FromString(Custom?
+  TEXT("Character finalized. Compatible appearance and permanent ancestry saved. Anatomy remains draft-only."):
+  TEXT("GAMEPLAY ANCESTRY SAVED. Your permanent racial passives are active.")));
  OnGameplayAncestryConfirmed.Broadcast(SavedAncestryId);
  OnRaceConfirmed.Broadcast(Selection.RaceId);
 }
@@ -1095,6 +1101,6 @@ FString UMoonfallCharacterCreationWidget::BuildReviewSummary() const{
  Result+=S.Appearance==Hero->GetCustomAppearanceDraft()?TEXT("Appearance draft: saved\n"):TEXT("Appearance draft: not saved or changed\n");
  Result+=TEXT("Adult anatomy: preview only; not applied to player.\n");
  Result+=Hero->GetCustomGarmentFitSummary();
- Result+=TEXT("\n\nConfirm saves ancestry only. Return to customization to apply or save other choices.");
+ Result+=TEXT("\n\nFinalize saves identity, supported appearance and permanent ancestry together. Anatomy remains a saved preview. If a selected asset is incompatible or the save fails, nothing new is committed.");
  return Result;
 }
