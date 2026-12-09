@@ -2160,6 +2160,12 @@ int main(){
             "bool AMoonfallUnrealGameMode::IsSupplyEscortActive",1)[0]
         self.assertIn("ContinuousPosition(",offer)
 
+    def test_regional_delivery_requires_live_unpaused_authority(self):
+        mode=(SRC/"MoonfallNorthPreviewGameMode.h").read_text()
+        delivery=mode.split("bool DeliverRegionalContract(int32 Id)",1)[1].split("bool ConsumeProvision()",1)[0]
+        self.assertIn("HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&Regions.Complete(Id)&&Workshop.Deliver(Id,Gathering,GrottoGear)",delivery)
+        self.assertIn("bProfessionDirty|=OK; return OK;",delivery)
+
     def test_moving_supply_delivery_uses_existing_ambient_slot(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
