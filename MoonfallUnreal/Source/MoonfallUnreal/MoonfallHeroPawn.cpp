@@ -1,4 +1,7 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallLocalVoice.h"
+#include "MoonfallVoiceDialoguePolicy.h"
+#include "HAL/PlatformApplicationMisc.h"
 #include "MoonfallGeneratedRecipes.h"
 #include "MoonfallMasterMenu.h"
 #include "MoonfallCurrencyLayout.h"
@@ -1884,6 +1887,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+ TickResidentVoice();
  if(MasterMenuFocusOwner!=INDEX_NONE){
   int32 W=0,H=0;
   if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
@@ -2513,6 +2517,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
 {
  Super::SetupPlayerInputComponent(Input);
+ Input->BindAction(TEXT("ResidentVoice"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleResidentVoice);
  Input->BindAxis(TEXT("MoveForward"), this, &AMoonfallHeroPawn::MoveForward);
  Input->BindAxis(TEXT("MoveRight"), this, &AMoonfallHeroPawn::MoveRight);
  Input->BindAxis(TEXT("Turn"), this, &AMoonfallHeroPawn::Turn);
@@ -7147,6 +7152,7 @@ void AMoonfallHeroPawn::UpdateRecoverySnapshot(double Now) {
  if (Files.FileExists(*Temp)) Files.Delete(*Temp,false,true,true);
 }
 void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+ StopResidentVoice();
  ++CombatLifecycleEpoch;
  ClearActiveSpellFX();
  ClearMoralityAdornments();
@@ -11580,7 +11586,95 @@ AMoonfallWorldNPC* AMoonfallHeroPawn::GetNearestResidentNPC() const {
  }
  return Nearest;
 }
+bool AMoonfallHeroPawn::CanUseResidentVoice() const {
+#if PLATFORM_WINDOWS
+ const auto* Resident=FocusedResident.Get();
+ return IsLocallyControlled()&&GetWorld()&&!GetWorld()->IsPaused()
+     &&!IsActorBeingDestroyed()&&FMath::IsFinite(Health)&&Health>0.f
+     &&FPlatformApplicationMisc::IsThisApplicationForeground()
+     &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
+     &&bResidentContextOpen&&!bResidentMoralMenu&&!bResidentMerchantMenu&&!bResidentVaultMenu
+     &&!bResidentCompanionMenu&&!bResidentCompanionTalents&&!bResidentCompanionTraining&&!bResidentCompanionGear
+     &&OceanRecipePage==-1&&!bOptionsOpen&&!bInventoryOpen&&!bAtlasOpen&&!bTalentWebOpen
+     &&IsValid(Resident)&&!Resident->IsActorBeingDestroyed()&&Resident->CanHeroInteract(this);
+#else
+ return false;
+#endif
+}
+void AMoonfallHeroPawn::ToggleResidentVoice(){
+ if(ResidentVoice){StopResidentVoice();return;}
+ if(!CanUseResidentVoice())return;
+ ResidentVoiceCaption.Empty();
+ bResidentVoiceUnavailable=false;
+ auto Session=MakeShared<FMoonfallLocalVoice>();
+ if(!Session->Start()){
+  bResidentVoiceUnavailable=true;return;
+ }
+ VoiceResident=FocusedResident;
+ ResidentVoice=MoveTemp(Session);
+}
+void AMoonfallHeroPawn::StopResidentVoice(){
+ if(ResidentVoice)ResidentVoice->Stop();
+ ResidentVoice.Reset();
+ VoiceResident.Reset();
+ ResidentVoiceCaption.Empty();
+ bResidentVoiceUnavailable=false;
+}
+FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
+ if(bResidentVoiceUnavailable)return TEXT("MIC UNAVAILABLE");
+ if(ResidentVoice)return ResidentVoice->IsSpeaking()?TEXT("MIC PAUSED | SPEAKING"):TEXT("MIC ON | LISTENING");
+ return CanUseResidentVoice()?TEXT("F12: start voice"):FString();
+}
+void AMoonfallHeroPawn::TickResidentVoice(){
+ if(!ResidentVoice)return;
+ if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()){
+  StopResidentVoice();return;
+ }
+ FString Phrase;
+ if(!ResidentVoice->Poll(Phrase)){
+  StopResidentVoice();bResidentVoiceUnavailable=true;return;
+ }
+ if(Phrase.IsEmpty())return;
+ const auto* Resident=VoiceResident.Get();
+ if(!IsValid(Resident)) {StopResidentVoice();return;}
+ using namespace MoonfallVoiceDialogue;
+ const FTCHARToUTF8 Utf8(*Phrase);
+ const auto Kind=Topic(std::string_view(Utf8.Get(),Utf8.Length()));
+ if(Kind==ETopic::Farewell){StopResidentVoice();return;}
+ FString Reply;
+ switch(Kind){
+  case ETopic::Greeting:
+   Reply=Resident->LastSpokenLine.IsEmpty()?Resident->Greeting.ToString():Resident->LastSpokenLine.ToString();
+   if(Reply.IsEmpty())Reply=TEXT("Greetings, traveler.");
+   break;
+  case ETopic::News:
+   Reply=Resident->LastAmbientNewsLine.IsEmpty()?TEXT("I have no news to share right now."):Resident->LastAmbientNewsLine.ToString();
+   break;
+  case ETopic::Work:
+   Reply=FString::Printf(TEXT("My role is %s. Currently: %s."),*Resident->SocialRole.ToString(),*Resident->GetCurrentActivity());
+   break;
+  case ETopic::Trust:
+   Reply=FString::Printf(TEXT("My disposition is %s. Your trust with me is %d."),*Resident->GetSocialDisposition(this),Resident->GetBondWithHero(this));
+   break;
+  case ETopic::Quest:
+   if(!SupportsResidentContract(Resident->ResidentId))Reply=TEXT("Ask through the quest menu for any available tasks.");
+   else switch(GetResidentQuestState(Resident->ResidentId)){
+    case 0:Reply=FString::Printf(TEXT("I need %d salvage. Use the menu to accept."),Resident->GetContractSalvageCost());break;
+    case 1:Reply=FString::Printf(TEXT("You have %d of %d salvage. Use the menu to turn it in."),Salvage,Resident->GetContractSalvageCost());break;
+    default:Reply=TEXT("Your contract is complete.");break;
+   }
+   break;
+  default:Reply=TEXT("Ask me about news, work, trust, or quests.");break;
+ }
+ // The microphone never dispatches a menu choice or modifies world state.
+ // Leave all explicit quest, moral and transaction confirmations intact.
+ ResidentVoiceCaption=Reply.Left(512);
+ if(!ResidentVoice->Speak(ResidentVoiceCaption)){
+  StopResidentVoice();bResidentVoiceUnavailable=true;
+ }
+}
 void AMoonfallHeroPawn::CloseResidentContext() {
+ StopResidentVoice();
  // Never depend on actor lifetime for menu cleanup: streaming or destruction
  // can invalidate the NPC pointer without closing the active input modal.
  if (!bResidentContextOpen && !FocusedResident.IsValid()) return;
