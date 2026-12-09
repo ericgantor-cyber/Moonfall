@@ -1,4 +1,5 @@
 #include "MoonfallCombatHUD.h"
+#include "MoonfallResidentNames.h"
 #include "MoonfallVoiceDialoguePolicy.h"
 #include "MoonfallGeneratedRecipes.h"
 #include "MoonfallMasterMenu.h"
@@ -1674,7 +1675,7 @@ void AMoonfallCombatHUD::DrawHUD()
      const FString RewardLabel=Hero->Level>=100 ? TEXT("MAX LEVEL")
        : FString::Printf(TEXT("+%d XP%s"),Reward.RewardXP,
            Reward.LevelsGained>0?TEXT(" | LEVEL UP"):TEXT(""));
-     Detail=FString::Printf(TEXT("%s | Salvage %d/%d | %s"),UTF8_TO_TCHAR(Entry.Name),
+     Detail=FString::Printf(TEXT("%s | Salvage %d/%d | %s"),UTF8_TO_TCHAR(MoonfallResidentNames::FullNameOr(Entry.Id,Entry.Name)),
        FMath::Clamp(Hero->Salvage,0,Cost),Cost,*RewardLabel);
      Detail+=FString::Printf(TEXT(" | +%lldc"),static_cast<long long>(MoonfallMoney::ContractCredit(Cost,Hero->Level,Hero->WalletCopper)));
     } else if(Id>=J::DiplomacyStart&&Id<J::EntryCount) {
@@ -5376,7 +5377,7 @@ void AMoonfallCombatHUD::DrawHUD()
       const bool bReady=Salvage>=Cost;
       const FLinearColor Tint=bReady?FLinearColor(0.48f,0.93f,0.65f)
          :FLinearColor(0.95f,0.78f,0.45f);
-      HudText(FString::Printf(TEXT("%s | %s | %s"),UTF8_TO_TCHAR(Entry.Name),
+      HudText(FString::Printf(TEXT("%s | %s | %s"),UTF8_TO_TCHAR(MoonfallResidentNames::FullNameOr(Entry.Id,Entry.Name)),
           UTF8_TO_TCHAR(Entry.Location),bReady?TEXT("SALVAGE READY"):TEXT("GATHER SALVAGE")),
          Tint,Left+14.f,Y+1.f,nullptr,0.68f);
       const auto Reward=MoonfallQuestXP::Preview(Cost,Hero->Level,

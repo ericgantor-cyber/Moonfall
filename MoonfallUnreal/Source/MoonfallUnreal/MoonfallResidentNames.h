@@ -1,0 +1,57 @@
+#pragma once
+#include <string_view>
+// Authored names are presentation data, not relationship or ancestry evidence.
+// Stable IDs remain the sole keys for saves, quests and relationship systems.
+namespace MoonfallResidentNames {
+struct FNameRecord { std::string_view Id; const char* Surname; const char* FullName; };
+inline constexpr FNameRecord Names[]={
+ {"CrossroadsGuide","Wayfarer","Elian Wayfarer"},
+ {"Alden","Ironvale","Alden Ironvale"},
+ {"Starweaver","Mooncrest","Starweaver Mooncrest"},
+ {"Leafwhisper","Greenbough","Leafwhisper Greenbough"},
+ {"Anvilkeeper","Stoneforge","Anvilkeeper Stoneforge"},
+ {"PipHearthfoot","Hearthfoot","Pip Hearthfoot"},
+ {"EmberScout","Emberfall","Ember Scout Emberfall"},
+ {"Geargrin","Copperwheel","Geargrin Copperwheel"},
+ {"Mossfang","Wildthorn","Mossfang Wildthorn"},
+ {"Birchroot","Elderwood","Birchroot Elderwood"},
+ {"Duskveil","Nightbloom","Duskveil Nightbloom"},
+ {"Silverwatch","Dawnshield","Silverwatch Dawnshield"},
+ {"Ashscale","Cindercrest","Ashscale Cindercrest"},
+ {"FirstlightArchivist","Dawnquill","Archivist Veyra Dawnquill"},
+ {"FirstlightWatchkeeper","Stoneward","Warden Cael Stoneward"},
+ {"waystation_ashen_scout","Runner","Cinder Runner"},
+ {"waystation_ashen_artisan","Keeper","Ashforge Keeper"},
+ {"waystation_moonveil_scout","Fernstep","Mira Fernstep"},
+ {"waystation_moonveil_scholar","Whisper","Selune Whisper"},
+ {"waystation_hollows_scout","Tunnelwatch","Nox Tunnelwatch"},
+ {"waystation_hollows_tinker","Flint","Dara Flint"},
+ {"waystation_foundry_scout","Spark","Kora Spark"},
+ {"waystation_foundry_tinker","Ironhand","Mek Ironhand"},
+ {"waystation_frost_scout","Froststep","Eira Froststep"},
+ {"waystation_frost_scholar","Snowbind","Orin Snowbind"},
+ {"waystation_eclipse_scout","Nightroad","Sable Nightroad"},
+ {"waystation_eclipse_elder","Rune","Vesper Rune"}
+};
+constexpr const FNameRecord* Find(std::string_view Id){
+ for(const auto& Record:Names)if(Record.Id==Id)return &Record;
+ return nullptr;
+}
+constexpr const char* FullNameOr(std::string_view Id,const char* Fallback){
+ const auto* Record=Find(Id);return Record?Record->FullName:Fallback;
+}
+constexpr bool ValidCatalog(){
+ for(const auto& A:Names){
+  if(A.Id.empty()||std::string_view(A.Surname).empty())return false;
+  const std::string_view Full(A.FullName),Last(A.Surname);
+  if(Full.size()<=Last.size()||Full.substr(Full.size()-Last.size())!=Last||
+      Full[Full.size()-Last.size()-1]!=' ')return false;
+  for(const auto& B:Names)if(&A!=&B&&(A.Id==B.Id||Full==B.FullName))return false;
+ }
+ return true;
+}
+static_assert(ValidCatalog());
+static_assert(sizeof(Names)/sizeof(Names[0])==27);
+static_assert(std::string_view(FullNameOr("Alden",""))=="Alden Ironvale");
+static_assert(std::string_view(FullNameOr("Unknown","Custom"))=="Custom");
+}

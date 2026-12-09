@@ -36,6 +36,25 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertLess(mode.index("LivingArena->UpdateCivicConstruction(this)"),mode.index("if (!bHeroReady) return;"))
         self.assertIn("HOUSEHOLDS %d/%d",arena)
 
+    def test_authored_family_names_preserve_resident_ids(self):
+        import re
+        catalog=(SRC/"MoonfallResidentNames.h").read_text()
+        journal=(SRC/"MoonfallQuestJournal.h").read_text().split("inline constexpr FResident Residents[] = {",1)[1].split("};",1)[0]
+        authored=re.findall(r'\{"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\}',catalog)
+        ids=re.findall(r'\{"([^"]+)",',journal)
+        self.assertEqual(len(authored),27)
+        self.assertEqual(set(row[0] for row in authored),set(ids))
+        self.assertEqual(len(set(row[2] for row in authored)),27)
+        for _,surname,full in authored:
+            self.assertTrue(full.endswith(" "+surname))
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertEqual(arena.count("->ApplyAuthoredFamilyName();"),4)
+        self.assertIn('ResidentId = FName(FString(Resident.Name).Replace(TEXT(" "), TEXT("")))',arena)
+        self.assertIn("MoonfallResidentNames::Find(Id.Get())",npc)
+        self.assertEqual(hud.count("MoonfallResidentNames::FullNameOr(Entry.Id,Entry.Name)"),2)
+
     def test_civic_household_migration_persists_and_refreshes_text_only(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -89,6 +108,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
         if not compiler:self.skipTest("C++17 compiler unavailable")
         code=r'''
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallResidentNames.h"
 #include "MoonfallNpcDecisionPolicy.h"
 #include "MoonfallPackTactics.h"
 #include "MoonfallLivingWorldPolicy.h"

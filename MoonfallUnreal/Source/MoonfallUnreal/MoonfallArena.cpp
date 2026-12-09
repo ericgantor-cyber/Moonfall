@@ -810,6 +810,7 @@ void AMoonfallArena::BeginPlay() {
     Person->ResidentId = FName(Resident == 0 ? Site.ScoutId : Site.CompanionId);
     Person->DisplayName = FText::FromString(
       Resident == 0 ? Site.ScoutName : Site.CompanionName);
+    Person->ApplyAuthoredFamilyName();
     Person->Greeting = FText::FromString(
       Resident == 0 ? Site.ScoutGreeting : Site.CompanionGreeting);
     Person->RaceId = Resident == 0 ? Site.ScoutRace : Site.CompanionRace;
@@ -968,6 +969,7 @@ void AMoonfallArena::BeginPlay() {
   Guide->FactionId = FName(TEXT("Wanderers"));
   Guide->SocialRole = FName(TEXT("Guide"));
   Guide->DisplayName = FText::FromString(TEXT("Wandering Guide"));
+  Guide->ApplyAuthoredFamilyName();
   Guide->Greeting = FText::FromString(bDomEncounter?TEXT("The Gate of Damnation lies within the arena. Crossroads services are east, accessible from the southern road."):
       TEXT("The Sanctuary is safe. Follow the southern gate to the Crossroads, then the road to all six regions."));
   Guide->FinishSpawning(GuideTransform);
@@ -993,6 +995,7 @@ void AMoonfallArena::BeginPlay() {
        AMoonfallWorldNPC::StaticClass(), WorldPosition, GetActorRotation())) {
     Person->ResidentId = FName(Entry.Id);
     Person->DisplayName = FText::FromString(Entry.Name);
+    Person->ApplyAuthoredFamilyName();
     Person->SocialRole = FName(Entry.Role);
     Person->FactionId = FName(Entry.Faction);
     Person->SettlementId = FName(TEXT("Firstlight"));
@@ -1031,6 +1034,7 @@ void AMoonfallArena::BeginPlay() {
       AMoonfallWorldNPC::StaticClass(),ResidentTransform,this,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);IsValid(Person)) {
    Person->DisplayName = FText::FromString(Resident.Name);
    Person->ResidentId = FName(FString(Resident.Name).Replace(TEXT(" "), TEXT("")));
+   Person->ApplyAuthoredFamilyName();
    Person->RaceId = Resident.Race;
    Person->FactionId = FName(Resident.Faction);
    Person->SettlementId = FName(TEXT("Crossroads"));
