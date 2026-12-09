@@ -13077,7 +13077,7 @@ FString AMoonfallHeroPawn::GetCourtshipStatus() const {
  using namespace MoonfallNpcDialogueContext;
  if(LiveCourtshipMoment!=INDEX_NONE&&GetWorld()){
   const double Remaining=MomentDuration(LiveCourtshipMoment)-(GetWorld()->GetTimeSeconds()-LiveCourtshipStartedAt);
-  if(FMath::IsFinite(Remaining))return FString::Printf(TEXT("%s | %d sec"),UTF8_TO_TCHAR(MomentLabel(LiveCourtshipMoment)),FMath::CeilToInt(FMath::Clamp(Remaining,0.0,10.0)));
+  if(FMath::IsFinite(Remaining))return FString::Printf(TEXT("%s | %d sec"),UTF8_TO_TCHAR(LiveCourtshipMoment==WeddingMoment?WeddingPhase(FMath::Clamp(12.0-Remaining,0.0,12.0)):MomentLabel(LiveCourtshipMoment)),FMath::CeilToInt(FMath::Clamp(Remaining,0.0,MomentDuration(LiveCourtshipMoment))));
  }
  const int Slot=GetFocusedCourtshipSlot();
  const bool bAgreed=Slot>=0&&(CourtshipAgreementMask&(1<<Slot));
@@ -13086,6 +13086,7 @@ FString AMoonfallHeroPawn::GetCourtshipStatus() const {
 FString AMoonfallHeroPawn::GetCourtshipRowLabel(int32 Row) const {
  if(!bResidentCourtshipMenu)return CanOpenCourtship()&&Row==GetResidentBaseRowCount()?TEXT("Relationships"):FString();
  using namespace MoonfallNpcDialogueContext;
+ if(LiveCourtshipMoment==WeddingMoment)return Row==0?TEXT("Cancel ceremony"):FString();
  if(CourtshipPage==1){
   if(Row==CourtshipSlots)return TEXT("Back");
   if(Row<0||Row>=CourtshipSlots)return FString();
@@ -13133,11 +13134,11 @@ void AMoonfallHeroPawn::TickLiveCourtshipMoment(){
  auto* R=LiveCourtshipResident.Get();
  const double Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.0;
  const int32 Slot=GetFocusedCourtshipSlot(),Moment=LiveCourtshipMoment;
- const bool bSafe=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&bResidentCourtshipMenu&&(IsAffection(Moment)?CourtshipPage==3:CourtshipPage==2)
+ const bool bSafe=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&bResidentCourtshipMenu&&(Moment==WeddingMoment?CourtshipPage==0:IsAffection(Moment)?CourtshipPage==3:CourtshipPage==2)
     &&IsValid(R)&&R==FocusedResident.Get()&&!R->IsActorBeingDestroyed()&&CanOpenCourtship()
     &&FMath::IsFinite(Health)&&Health>0.f&&!bRespawnInProgress&&!bWorldProgressLoadInProgress
     &&!bWorldProgressSaveInProgress&&!IsRecentlyInCombatForAmbientAI()
-    &&(IsAffection(Moment)?CanRequestAffection(Slot,GetFocusedCourtshipStage(),Moment,R->GetBondWithHero(this),R->GetSocialDisposition(this)!=TEXT("Hostile"),FVector::DistSquared(GetActorLocation(),R->GetActorLocation())):
+    &&(Moment==WeddingMoment?CanBeginWedding(CourtshipPackedStages,CourtshipAgreementMask,Slot,R->GetBondWithHero(this),R->GetSocialDisposition(this)!=TEXT("Hostile")):IsAffection(Moment)?CanRequestAffection(Slot,GetFocusedCourtshipStage(),Moment,R->GetBondWithHero(this),R->GetSocialDisposition(this)!=TEXT("Hostile"),FVector::DistSquared(GetActorLocation(),R->GetActorLocation())):
        CanShareMoment(CourtshipPackedStages,CourtshipSharedMoments,Slot,Moment,R->GetBondWithHero(this),R->GetSocialDisposition(this)!=TEXT("Hostile")));
  const auto State=LiveMomentState(Moment,LiveCourtshipStartedAt,Now,bSafe);
  if(State==ELiveMoment::Cancel){CancelLiveCourtshipMoment();return;}
@@ -13145,6 +13146,9 @@ void AMoonfallHeroPawn::TickLiveCourtshipMoment(){
  NextLiveCourtshipCheckAt=Now+0.25;
  if(!R->CanHeroInteract(this)){CancelLiveCourtshipMoment();return;}
  if(State==ELiveMoment::Wait){
+  if(Moment==WeddingMoment&&Now-LiveCourtshipStartedAt>=4.0){
+   ResidentFeedbackMessage=UTF8_TO_TCHAR(WeddingVow(Slot));ResidentFeedbackUntil=LiveCourtshipStartedAt+12.0;
+  }
   const FVector Direction=GetActorLocation()-R->GetActorLocation();
   if(!Direction.ContainsNaN()&&Direction.SizeSquared2D()>1.0){
    FRotator Facing=R->GetActorRotation();
@@ -13157,6 +13161,17 @@ void AMoonfallHeroPawn::TickLiveCourtshipMoment(){
  const FName Cue(UTF8_TO_TCHAR(MomentCue(Moment)));
  LiveCourtshipMoment=INDEX_NONE;LiveCourtshipStartedAt=-1.0;NextLiveCourtshipCheckAt=-1.0;LiveCourtshipResident.Reset();
  ResidentContextSelection=0;
+ if(Moment==WeddingMoment){
+  const int32 Old=CourtshipPackedStages;
+  CourtshipPackedStages=SetPartnerStage(Old,Slot,4);
+  const bool bSaved=ValidPolyLedger(CourtshipPackedStages,CourtshipAgreementMask)&&SaveWorldProgress();
+  if(!bSaved)CourtshipPackedStages=Old;
+  else LastCourtshipAdvanceAt[Slot]=Now;
+  ResidentFeedbackMessage=bSaved?TEXT("Our vows are complete. We are married."):TEXT("Marriage could not be saved. We remain partners.");
+  ResidentFeedbackUntil=Now+8.0;
+  if(IsValid(R)&&!R->IsActorBeingDestroyed()&&IsValid(this)&&!IsActorBeingDestroyed())R->OnRelationshipMomentEnded(this,Cue,bSaved);
+  return;
+ }
  if(IsAffection(Moment)){
   LastCourtshipAdvanceAt[Slot]=Now;
   ResidentFeedbackMessage=UTF8_TO_TCHAR(AffectionReply(Slot,Moment));ResidentFeedbackUntil=Now+8.0;
@@ -13231,6 +13246,15 @@ bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
  const double Now=GetWorld()->GetTimeSeconds();
  if(!FMath::IsFinite(Now)||Now<0.0)return false;
  if(Choice==0&&LastCourtshipAdvanceAt[Slot]>=0.0&&Now-LastCourtshipAdvanceAt[Slot]<10.0)return Feedback(TEXT("Let us take our time."),false);
+ if(Choice==0&&Stage==3){
+  if(!CanBeginWedding(CourtshipPackedStages,CourtshipAgreementMask,Slot,R->GetBondWithHero(this),R->GetSocialDisposition(this)!=TEXT("Hostile")))
+   return Feedback(TEXT("I am not ready to marry. Let us take our time."),false);
+  if(LiveMomentState(WeddingMoment,Now,Now,true)!=ELiveMoment::Wait)return false;
+  LiveCourtshipMoment=WeddingMoment;LiveCourtshipStartedAt=Now;NextLiveCourtshipCheckAt=Now;LiveCourtshipResident=R;ResidentContextSelection=0;
+  Feedback(TEXT("Yes. Let us exchange our vows. You may cancel at any time."),true);ResidentFeedbackUntil=Now+12.0;
+  R->OnRelationshipMomentStarted(this,FName(UTF8_TO_TCHAR(MomentCue(WeddingMoment))));
+  return true;
+ }
  const int32 OldPacked=CourtshipPackedStages,OldAgreement=CourtshipAgreementMask,OldMoments=CourtshipSharedMoments;
  int32 Next=Stage;
  const bool bWasAgreed=(OldAgreement&(1<<Slot))!=0;
