@@ -1288,10 +1288,11 @@ void AMoonfallEnemy::PublishEnemyContact(FName Outcome,FName AttackKind,float Ac
      ||!FMath::IsFinite(Health)||Health<=0.f)return;
  UWorld* const FeedbackWorld=GetWorld();
  const TWeakObjectPtr<AMoonfallHeroPawn> Viewer=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ const uint32 ContactEpoch=Viewer.IsValid()?Viewer->GetCombatLifecycleEpoch():0;
  OnEnemyContactResolved(Outcome,AttackKind,ActualDamage,ImpactPoint);
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!HasLiveEncounterParent()
      ||!FMath::IsFinite(Health)||Health<=0.f||!Viewer.IsValid()
-     ||UGameplayStatics::GetPlayerPawn(this,0)!=Viewer.Get())return;
+     ||UGameplayStatics::GetPlayerPawn(this,0)!=Viewer.Get()||!Viewer->IsCombatLifecycleCurrent(ContactEpoch))return;
  Viewer->TryPlayEnemyContactFeedback(Outcome,ImpactPoint,bRelicContact,RelicProfile,GuardFeedback);
 }
 
@@ -2075,11 +2076,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      AquaticAttackSequence=MoonfallAquaticTactics::AfterResolvedAttack(AquaticAttackSequence);
      RefreshAttackTellMarker(Now, Hero->bReduceMotion);
      UWorld* const ContactWorld=GetWorld();
+     const uint32 ContactEpoch=IsValid(Hero)?Hero->GetCombatLifecycleEpoch():0;
      const auto CanPublishAquaticContact=[&](){
        return IsValid(this)&&!IsActorBeingDestroyed()&&ContactWorld&&GetWorld()==ContactWorld
            &&!ContactWorld->IsPaused()&&FMath::IsFinite(Health)&&Health>0.f&&HasLiveEncounterParent()
            &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==ContactWorld
-           &&Hero->IsPlayerControlled()&&CachedHero.Get()==Hero
+           &&Hero->IsPlayerControlled()&&CachedHero.Get()==Hero&&Hero->IsCombatLifecycleCurrent(ContactEpoch)
            &&UGameplayStatics::GetPlayerPawn(this,0)==Hero&&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f;
      };
      if(!CanPublishAquaticContact())return;
@@ -2371,6 +2373,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  if (WindupEndsAt > 0.f && Now >= WindupEndsAt) {
   const int32 ResolvedOpenerPhase = BossPhase;
   UWorld* const ResolvedAttackWorld=GetWorld();
+  const uint32 ResolvedCombatEpoch=IsValid(Hero)?Hero->GetCombatLifecycleEpoch():0;
   const auto CanContinueResolvedAttack=[&](){
    return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()==ResolvedAttackWorld
        &&ResolvedAttackWorld&&!ResolvedAttackWorld->IsPaused()&&HasLiveEncounterParent()
@@ -2379,6 +2382,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->IsPlayerControlled()
        &&Hero->GetWorld()==ResolvedAttackWorld&&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f
        &&CachedHero.Get()==Hero&&UGameplayStatics::GetPlayerPawn(this,0)==Hero
+       &&Hero->IsCombatLifecycleCurrent(ResolvedCombatEpoch)
        &&!Hero->GetActorLocation().ContainsNaN()&&!GetActorLocation().ContainsNaN();
   };
   const int32 ResolvedSwordAngle = CommittedSwordAngle;
