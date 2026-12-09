@@ -9,6 +9,28 @@ namespace MoonfallVoiceDialogue
   return X>=ButtonLeft&&X<=ButtonLeft+ButtonWidth&&Y>=ButtonTop&&Y<=ButtonTop+ButtonHeight;
  }
  enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell, Identity, Place, Mood, Thanks, Repeat, FollowUp, Recall, Forget, Help, SaveRecall };
+ // Styles guide fictional speech only; never grant authority or change stats.
+ constexpr const char* ResidentStyle(std::string_view Role){
+  if(Role=="Guard")return "Direct, vigilant, restrained; prioritize safety.";
+  if(Role=="Scout")return "Observant, practical, concise; distinguish rumor from fact.";
+  if(Role=="Scholar")return "Curious, precise, thoughtful; admit gaps in knowledge.";
+  if(Role=="Elder")return "Reflective, patient, measured.";
+  if(Role=="Merchant"||Role=="Trader")return "Practical and conversational; never invent prices.";
+  if(Role=="Innkeeper"||Role=="Cook")return "Hospitable, grounded, informal.";
+  if(Role=="Blacksmith"||Role=="Tinker")return "Craft-focused, pragmatic, straightforward.";
+  return "Grounded, conversational, consistent with current mood.";
+ }
+ constexpr const char* DivineStyle(int God){
+  return God==1?"Z: solemn, enigmatic, measured; imagery of the void.":
+      God==2?"Nyra: composed, dignified, perceptive; imagery of moon and eclipse.":
+      God==3?"Morvella: grave, reflective, compassionate about loss; imagery of death.":
+      God==4?"Dom: regal, commanding, proud; accepts disagreement without inventing threats.":"";
+ }
+ constexpr const char* MoodName(int Mood){
+  switch(Mood){case 0:return "Calm";case 1:return "Uneasy";case 2:return "Afraid";
+   case 3:return "Vigilant";case 4:return "Wary";case 5:return "Resentful";
+   case 6:return "Warm";case 7:return "Loyal";default:return "Unknown";}
+ }
  constexpr unsigned AIHistoryTurns=3;
  constexpr unsigned AITextLimit=512;
  constexpr bool ValidAITextSize(unsigned Length){return Length>0&&Length<=AITextLimit;}
