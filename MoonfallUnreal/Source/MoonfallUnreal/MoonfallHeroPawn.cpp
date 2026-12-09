@@ -12002,6 +12002,8 @@ bool AMoonfallHeroPawn::FinalizeCustomCharacter(int32 NewRaceId,const FString& G
  Error.Reset();return true;
 }
 bool AMoonfallHeroPawn::ChooseRace(int32 NewRaceId) {
+ // Custom campaigns must use the unified transaction; no ancestry-only bypass.
+ if(UsesCustomPlayerSaveSlot())return false;
  if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
