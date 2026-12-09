@@ -111,6 +111,13 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertLess(feedback.index("TGuardValue<bool> FeedbackGuard"),feedback.index("TryPlayCombatImpactSound("))
         self.assertLess(feedback.index("TryPlayCombatImpactSound("),feedback.index("AllowEnemyImpactVisual("))
         self.assertLess(feedback.index("AllowEnemyImpactVisual("),feedback.index("EnemyImpactEffects.Find("))
+        self.assertIn("UseRelicContactAudio(bRelicContact,bHit,bDefended)",feedback)
+        self.assertIn('FString(TEXT("Relic."))+Outcome.ToString()',feedback)
+        self.assertIn("Variant&&IsValid(Variant->Get())",feedback)
+        self.assertIn("RelicFallbackPitch(bRelicContact,bHit,bDefended,bHasRelicVariant)",feedback)
+        self.assertEqual(feedback.count("TryPlayCombatImpactSound("),1)
+        self.assertLess(feedback.index("EnemyImpactSounds.Find(Outcome)"),feedback.index("EnemyImpactSounds.Find(RelicKey)"))
+
         self.assertIn("FVector::DistSquared(GetActorLocation(),Point)",feedback)
         respawn=self.hero.split("// Presentation state is transient, including forced or failed respawns.",1)[1]
         self.assertLess(respawn.index("LastEnemyImpactSoundAt=-100.f;"),respawn.index("ClearActiveSpellFX();"))
