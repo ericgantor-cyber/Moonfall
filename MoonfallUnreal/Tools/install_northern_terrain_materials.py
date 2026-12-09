@@ -48,10 +48,13 @@ def main(quality=QUALITY, blend_surfaces=BLEND_SURFACES, blend_roads=BLEND_ROADS
     if not continent.get_editor_property("b_enable_biome_surface_preview"):
         raise RuntimeError("Enable biome surface preview first.")
     terrain = continent.get_editor_property("reference_terrain") if use_terrain else None
-    if use_terrain and (terrain is None or terrain.get_num_materials() < 2):
-        raise RuntimeError("Rebuild both procedural terrain sections first.")
+    expanded = use_terrain and continent.get_editor_property("b_expand_reference_terrain")
+    all_terrain = expanded and continent.get_editor_property("b_enable_all_province_terrain")
+    zone_sections = len(BIOMES) if all_terrain else 2
+    if use_terrain and (terrain is None or terrain.get_num_materials() < zone_sections):
+        raise RuntimeError("Rebuild the procedural terrain sections first.")
     assignments = [
-        (terrain, index, name) if use_terrain and index < 2 else (overlay, 0, name)
+        (terrain, index, name) if use_terrain and index < zone_sections else (overlay, 0, name)
         for index, (overlay, name) in enumerate(zip(overlays, BIOMES))
     ]
     assignments.extend((
@@ -83,12 +86,15 @@ def main(quality=QUALITY, blend_surfaces=BLEND_SURFACES, blend_roads=BLEND_ROADS
                 raise RuntimeError("Missing required material: " + asset)
             materials[asset] = material
         resolved.append((component, slot, materials[asset], asset))
-    if use_terrain and continent.get_editor_property("b_expand_reference_terrain"):
-        if terrain.get_num_materials() < 3:
-            raise RuntimeError("Rebuild the expanded reference corridor first.")
-        # The corridor uses the same road material, with independent slot assignment.
+    if expanded:
+        # Thirteen links in the authored nine-province graph, one in reference-only mode.
+        corridor_count = 13 if all_terrain else 1
+        expected = zone_sections + corridor_count
+        if terrain.get_num_materials() < expected:
+            raise RuntimeError("Rebuild the expanded terrain corridors first.")
         road_material = resolved[len(BIOMES)][2]
-        resolved.append((terrain, 2, road_material, "Reference corridor"))
+        for slot in range(zone_sections, expected):
+            resolved.append((terrain, slot, road_material, "Reference corridor"))
     prepared = []
     for component, slot, material, name in resolved:
         if component is None or component.get_num_materials() <= slot:
