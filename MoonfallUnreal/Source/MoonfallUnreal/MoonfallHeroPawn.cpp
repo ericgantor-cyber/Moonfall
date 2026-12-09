@@ -354,8 +354,12 @@ bool AMoonfallHeroPawn::CraftRuneBatch(int32 RuneId,int32 Count){
  auto Progress=GetRunecraftingProgress();
  if(!ForgeBatch(RuneLedger.Bag,Progress,Salvage,static_cast<Rune>(RuneId),Count))return false;
  Jewelcrafting=Progress;
+ const auto PreviousJourney=JourneyProgress;
+ // Credit only newly committed lifetime craft ordinals, bounded by the ledger.
+ for(int32 I=OldProgress.Crafts;I<Progress.Crafts&&JourneyProgress.Counts[2]<MoonfallJourney::Thresholds[2];++I)
+  MoonfallJourney::Record(JourneyProgress,MoonfallJourney::ETrack::Crafting,static_cast<std::uint64_t>(I)+1);
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
- if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;return false;}
+ if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;JourneyProgress=PreviousJourney;return false;}
  MarkEquipmentInventoryDirty();return true;
 }
 int32 AMoonfallHeroPawn::GetGeneratedRuneFormulaCount() const{return MoonfallGeneratedRecipes::Count;}
@@ -377,8 +381,12 @@ bool AMoonfallHeroPawn::CraftGeneratedRuneFormula(int32 FormulaId,int32 Count){
  auto Progress=GetRunecraftingProgress();
  if(!MoonfallGeneratedRecipes::Craft(FormulaId,Count,RuneLedger.Bag,Progress,Salvage))return false;
  Jewelcrafting=Progress;
+ const auto PreviousJourney=JourneyProgress;
+ // Credit only newly committed lifetime craft ordinals, bounded by the ledger.
+ for(int32 I=OldProgress.Crafts;I<Progress.Crafts&&JourneyProgress.Counts[2]<MoonfallJourney::Thresholds[2];++I)
+  MoonfallJourney::Record(JourneyProgress,MoonfallJourney::ETrack::Crafting,static_cast<std::uint64_t>(I)+1);
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
- if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;return false;}
+ if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;JourneyProgress=PreviousJourney;return false;}
  MarkEquipmentInventoryDirty();return true;
 }
 bool AMoonfallHeroPawn::ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32 SocketIndex,int32 RuneId){
