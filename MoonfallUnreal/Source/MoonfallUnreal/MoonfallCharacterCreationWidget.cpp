@@ -7,6 +7,7 @@
 #include "Components/Border.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/PanelWidget.h"
 #include "Components/Image.h"
 #include "Components/ScrollBox.h"
 #include "Components/SceneComponent.h"
@@ -127,12 +128,20 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  UButton* NextRace = AddAction(WidgetTree, Center, TEXT("Next Race"));
  PreviousRace->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandlePreviousRace);
  NextRace->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleNextRace);
- UButton* Confirm = AddAction(WidgetTree, Center, TEXT("CONTINUE"));
- Confirm->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleConfirmRace);
+ ConfirmButton = AddAction(WidgetTree, Center, TEXT("REVIEW ANCESTRY"));
+ ConfirmLabel = Cast<UTextBlock>(ConfirmButton->GetChildAt(0));
+ ConfirmButton->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleConfirmRace);
+ CancelReviewButton = AddAction(WidgetTree, Center, TEXT("CANCEL REVIEW"));
+ CancelReviewButton->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleCancelReview);
  ConfirmationStatus = AddLabel(WidgetTree, Center,
    TEXT("Race not saved. Confirm a compatible gameplay lineage."),14);
  UButton* ResetView = AddAction(WidgetTree, Center, TEXT("RESET VIEW"));
  ResetView->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleResetPreview);
+ AddAction(WidgetTree, Center, TEXT("Rotate Left"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRotateLeft);
+ AddAction(WidgetTree, Center, TEXT("Rotate Right"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRotateRight);
+ AddAction(WidgetTree, Center, TEXT("Zoom In"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleZoomIn);
+ AddAction(WidgetTree, Center, TEXT("Zoom Out"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleZoomOut);
+ RefreshReviewState();
 
  AddLabel(WidgetTree, Right, TEXT("RACE DETAILS"), 24);
  AddLabel(WidgetTree, Right, TEXT("PgUp/PgDn: race | D-pad: race/family | Enter / A: continue"), 15);
@@ -359,8 +368,10 @@ void UMoonfallCharacterCreationWidget::RefreshSelection()
       CurrentRaceId, CurrentFamily, BaseVitality, BasePower, BaseSpeed, Next))
   return;
  const bool bRaceChanged = Selection.RaceId != Next.RaceId;
- if (bRaceChanged && ConfirmationStatus)
-  ConfirmationStatus->SetText(FText::FromString(TEXT("Race not yet saved.")));
+ if (bRaceChanged) {
+  bReviewPending=false; ReviewedRace=NAME_None; RefreshReviewState();
+  if(ConfirmationStatus) ConfirmationStatus->SetText(FText::FromString(TEXT("Race not yet saved.")));
+ }
  Selection = Next;
  CurrentRaceId = Next.RaceId;
  RefreshRaceList();
@@ -388,7 +399,7 @@ void UMoonfallCharacterCreationWidget::RefreshSelection()
     ? AMoonfallHeroPawn::PreviewGameplayAncestry(SavedAncestryId)
     : TEXT("NPC / CREATURE PROFILE ONLY. Not a playable saved ancestry.");
   StatDetails->SetText(FText::FromString(FString::Printf(
-   TEXT("RACE TRAITS (PREVIEW)\nVitality: %.1f  (%+.0f%%)\nPower: %.1f  (%+.0f%%)\nSpeed: %.2f  (%+.0f%%)\n\n%s\n\nCONFIRM will save the displayed lineage.\nPress C again to display your saved passives."),
+   TEXT("RACE TRAITS (PREVIEW)\nVitality: %.1f  (%+.0f%%)\nPower: %.1f  (%+.0f%%)\nSpeed: %.2f  (%+.0f%%)\n\n%s\n\nReview and confirm to save the displayed lineage.\nPress C again to display your saved passives."),
    Next.Stats.Vitality,VitalityPercent,
    Next.Stats.Power,PowerPercent,
    Next.Stats.Speed,SpeedPercent,*LineageText)));
@@ -498,6 +509,18 @@ void UMoonfallCharacterCreationWidget::NativeOnMouseCaptureLost(
 }
 
 void UMoonfallCharacterCreationWidget::HandleResetPreview() { ResetPreviewView(); }
+void UMoonfallCharacterCreationWidget::HandleRotateLeft(){RotatePreview(-15.f);}
+void UMoonfallCharacterCreationWidget::HandleRotateRight(){RotatePreview(15.f);}
+void UMoonfallCharacterCreationWidget::HandleZoomIn(){ZoomPreview(1.f);}
+void UMoonfallCharacterCreationWidget::HandleZoomOut(){ZoomPreview(-1.f);}
+void UMoonfallCharacterCreationWidget::RefreshReviewState(){
+ if(ConfirmLabel) ConfirmLabel->SetText(FText::FromString(bReviewPending?TEXT("SAVE PERMANENT ANCESTRY"):TEXT("REVIEW ANCESTRY")));
+ if(CancelReviewButton) CancelReviewButton->SetVisibility(bReviewPending?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+}
+void UMoonfallCharacterCreationWidget::HandleCancelReview(){
+ bReviewPending=false; ReviewedRace=NAME_None; RefreshReviewState();
+ if(ConfirmationStatus) ConfirmationStatus->SetText(FText::FromString(TEXT("Review cancelled. No changes saved.")));
+}
 void UMoonfallCharacterCreationWidget::HandlePreviousRace() { AdvanceRace(false); }
 void UMoonfallCharacterCreationWidget::HandleNextRace() { AdvanceRace(true); }
 void UMoonfallCharacterCreationWidget::HandlePreviousFamily() { AdvanceFamily(false); }
@@ -529,6 +552,12 @@ void UMoonfallCharacterCreationWidget::HandleConfirmRace()
     TEXT("Ancestry already chosen and saved. Existing choice is permanent.")));
   return;
  }
+ if(!bReviewPending||ReviewedRace!=Selection.RaceId){
+  bReviewPending=true; ReviewedRace=Selection.RaceId; RefreshReviewState();
+  if(ConfirmationStatus) ConfirmationStatus->SetText(FText::FromString(FString::Printf(TEXT("Review %s. This permanent ancestry cannot be changed. Confirm again to save."),*Selection.Profile.DisplayName.ToString())));
+  return;
+ }
+ bReviewPending=false; ReviewedRace=NAME_None; RefreshReviewState();
  if (!Hero->ChooseRace(SavedAncestryId)) {
   if (ConfirmationStatus) ConfirmationStatus->SetText(FText::FromString(
     TEXT("Race not saved. Check the checkpoint/save and try again.")));
@@ -545,7 +574,9 @@ FReply UMoonfallCharacterCreationWidget::NativeOnKeyDown(
 {
  const FKey Key = InKeyEvent.GetKey();
  if (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom)
- { HandleConfirmRace(); return FReply::Handled(); }
+ { if(!InKeyEvent.IsRepeat()) HandleConfirmRace(); return FReply::Handled(); }
+ if(bReviewPending&&(Key==EKeys::Escape||Key==EKeys::Gamepad_FaceButton_Right))
+ { HandleCancelReview(); return FReply::Handled(); }
  // Keyboard arrows are reserved for movement, including while menus exist.
  // PageUp/PageDown cycle races; Q/E cycle families; gamepad D-pad is unchanged.
  if (Key == EKeys::PageUp || Key == EKeys::Gamepad_DPad_Left)
