@@ -5,6 +5,8 @@
 #include "MoonfallNorthBiomeTones.h"
 #include "MoonfallNorthScenicLayout.h"
 #include "MoonfallNorthScenicRelief.h"
+#include "MoonfallNorthTerrainPolicy.h"
+#include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/SceneComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -14,6 +16,11 @@
 AMoonfallNorthContinentActor::AMoonfallNorthContinentActor() {
  PrimaryActorTick.bCanEverTick=false;
  SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("NorthernContinentRoot")));
+ ReferenceTerrain=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("ReferenceTerrain"));
+ ReferenceTerrain->SetupAttachment(GetRootComponent());
+ ReferenceTerrain->SetCollisionProfileName(TEXT("BlockAll"));
+ ReferenceTerrain->SetGenerateOverlapEvents(false);
+ ReferenceTerrain->bUseComplexAsSimpleCollision=true;
  ProvincePads=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ProvincePads"));
  ProvincePads->SetupAttachment(GetRootComponent());
  ProvinceRoads=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ProvinceRoads"));
@@ -92,6 +99,7 @@ AMoonfallNorthContinentActor::AMoonfallNorthContinentActor() {
 void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
  Super::OnConstruction(Transform);
  if (!IsValid(ProvincePads) || !IsValid(ProvinceRoads) || !IsValid(ProvinceLandmarks)) return;
+ if(IsValid(ReferenceTerrain))ReferenceTerrain->ClearAllMeshSections();
  ProvincePads->ClearInstances();
  if(IsValid(CoastalRockPreview))CoastalRockPreview->ClearInstances();
  if(IsValid(AutumnTreePreview))AutumnTreePreview->ClearInstances();
@@ -122,7 +130,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
   // Thin decorative skin above the original slab: no collision and
   // never alters road height, traversal, divine models or gameplay.
   if(UInstancedStaticMeshComponent* Overlay=BiomeSurfaceOverlays[Zone]) {
-   if(bEnableBiomeSurfacePreview && Overlay->GetStaticMesh()) {
+   if(bEnableBiomeSurfacePreview && Overlay->GetStaticMesh() && !(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)&&Zone<2)) {
     const float SurfaceHalf=Half-100.f;
     Overlay->AddInstance(FTransform(FRotator::ZeroRotator,
      FVector(static_cast<float>(P.Xcm),static_cast<float>(P.Ycm),2.f),
@@ -182,6 +190,35 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
    }
   }
  }
+ // Two continuous heightfields sit just above the original collision pads.
+ // The road and central clearing height remains constant.
+ if(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)){
+  constexpr int N=MoonfallNorth::TerrainSide,Step=MoonfallNorth::TerrainStep;
+  for(int Zone=0;Zone<2;++Zone){
+   TArray<FVector> Vertices,Normals;
+   TArray<FVector2D> UV;
+   TArray<int32> Indices;
+   TArray<FColor> Colors;
+   TArray<FProcMeshTangent> Tangents;
+   Vertices.Reserve(N*N);Normals.Reserve(N*N);UV.Reserve(N*N);
+   Indices.Reserve((N-1)*(N-1)*6);
+   const auto C=MoonfallNorth::ContinentCenters[Zone];
+   for(int J=0;J<N;++J)for(int I=0;I<N;++I){
+    const int X=I*Step-1500,Y=J*Step-1500;
+    const int H=MoonfallNorth::TerrainHeight(Zone,X,Y);
+    const double DX=MoonfallNorth::TerrainHeight(Zone,X+Step,Y)-MoonfallNorth::TerrainHeight(Zone,X-Step,Y);
+    const double DY=MoonfallNorth::TerrainHeight(Zone,X,Y+Step)-MoonfallNorth::TerrainHeight(Zone,X,Y-Step);
+    Vertices.Add(FVector(C.Xcm+X,C.Ycm+Y,H+4));
+    Normals.Add(FVector(-DX,-DY,2*Step).GetSafeNormal());
+    UV.Add(FVector2D(I/float(N-1),J/float(N-1)));
+    if(I+1<N&&J+1<N){
+     const int A=J*N+I;
+     Indices.Append({A,A+N,A+1,A+1,A+N,A+N+1});
+    }
+   }
+   ReferenceTerrain->CreateMeshSection(Zone,Vertices,Indices,Normals,UV,Colors,Tangents,true);
+  }
+ }
  // Optional bounded reference silhouettes; no collision or actor ticks.
  if(bEnableReferenceScenery){
   for(int Zone=0;Zone<2;++Zone){
@@ -191,7 +228,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
    for(int I=0;I<MoonfallNorth::ScenicCount;++I){
     const auto P=MoonfallNorth::ScenicAt(Zone,I);
     Group->AddInstance(FTransform(FRotator(0.f,static_cast<float>(I*47%360),0.f),
-      FVector(Center.Xcm+P.X,Center.Ycm+P.Y,P.Height*.5f),
+      FVector(Center.Xcm+P.X,Center.Ycm+P.Y,P.Height*.5f+(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)?MoonfallNorth::TerrainHeight(Zone,P.X,P.Y)+4:0)),
       FVector(P.Radius*.70f/50.f,P.Radius*.70f/50.f,P.Height/100.f)));
     auto* Detail=Zone==1?AutumnCanopyPreview.Get():CoastalScrubPreview.Get();
     if(!IsValid(Detail)||!Detail->GetStaticMesh())continue;
@@ -202,7 +239,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
      const float Offset=Zone==1?0.f:(Layer==0?-P.Radius*.42f:P.Radius*.42f);
      const float Z=Zone==1?P.Height*(.72f+Layer*.17f):P.Height*.32f;
      Detail->AddInstance(FTransform(FRotator::ZeroRotator,
-      FVector(Center.Xcm+P.X+Offset,Center.Ycm+P.Y,Z),
+      FVector(Center.Xcm+P.X+Offset,Center.Ycm+P.Y,Z+(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)?MoonfallNorth::TerrainHeight(Zone,P.X,P.Y)+4:0)),
       FVector(Width/50.f,Width/50.f,Zone==1?1.9f:.65f)));
     }
    }
