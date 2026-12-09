@@ -22,7 +22,7 @@ bool FMoonfallLocalDialogueAI::Poll(FString& Reply){
   else if(!Client.PollSpeech(SpeechPcm))return false;
   Reply=MoveTemp(PendingReply);bSynthesizing=false;Started=-1.0;return true;
  }
- if(MoonfallVoiceDialogue::AIRequestExpired(Now,Started)){Client.Timeout();Started=-1.0;return true;}
+ if(Client.IsLocalRequest()?MoonfallGeminiPolicy::RequestExpired(Now,Started,true,Client.IsVisionRequest()):MoonfallVoiceDialogue::AIRequestExpired(Now,Started)){Client.Timeout();Started=-1.0;return true;}
  if(!Client.Poll(Reply))return false;
  if(bSpeak&&!Reply.IsEmpty()&&Client.StartSpeech(Reply,Identity,VoiceMood)){
   PendingReply=MoveTemp(Reply);bSynthesizing=true;Started=Now;return false;
