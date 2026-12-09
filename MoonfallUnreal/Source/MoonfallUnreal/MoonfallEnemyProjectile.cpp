@@ -235,7 +235,8 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  const FVector DamageSource=Hero->GetActorLocation()-FlightDirection*100.f;
  if(DamageSource.ContainsNaN()){Destroy();return;}
  float ActualDamage=0.f;
- const bool bParried=Hero->ApplyMoonfallDamageFromMeasured(Damage,DamageSource,ActualDamage);
+ FName GuardFeedback=NAME_None;
+ const bool bParried=Hero->ApplyMoonfallDamageFromMeasured(Damage,DamageSource,ActualDamage,false,0,&GuardFeedback);
  ActualDamage=MoonfallAttackOutcome::FiniteHealthLoss(ActualDamage);
  const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,false,ActualDamage);
  if(auto* Source=LiveSource()){
@@ -251,7 +252,7 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
       Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,ImpactPoint);
  if(CanPublishFlightFeedback())
   if(auto* Viewer=IntendedHero.Get();IsValid(Viewer))
-   Viewer->TryPlayEnemyContactFeedback(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),ImpactPoint);
+   Viewer->TryPlayEnemyContactFeedback(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),ImpactPoint,false,0,GuardFeedback);
  if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
 }
 
