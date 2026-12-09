@@ -543,7 +543,7 @@ public:
  // Durable topic snapshots only after an explicit spoken save request.
  TMap<FName,int32> ResidentVoiceSavedTopics;
  bool CanPersistResidentVoice(const AMoonfallWorldNPC* Resident) const;
- bool UpdateSavedResidentVoiceTopic(AMoonfallWorldNPC* Resident,MoonfallVoiceDialogue::ETopic Topic);
+ bool UpdateSavedResidentVoiceTopic(AMoonfallWorldNPC* Resident,MoonfallVoiceDialogue::ETopic Topic,unsigned Topics=0);
  void RememberResidentVoiceTopic(AMoonfallWorldNPC* Resident,MoonfallVoiceDialogue::ETopic Topic);
  void ForgetResidentVoiceTopic(AMoonfallWorldNPC* Resident);
  void ClearResidentVoiceRecall();
