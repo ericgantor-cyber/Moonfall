@@ -120,15 +120,40 @@ namespace MoonfallNpcDialogueContext {
  // Affection is a repeatable encounter, not a progression reward. Each
  // request must meet its own authored comfort and proximity conditions.
  constexpr bool IsAffection(int Moment){return Moment>=3&&Moment<=6;}
- constexpr bool CanRequestAffection(int Slot,int Stage,int Moment,int Trust,bool Safe,double DistanceSquared){
-  if(!PolyWilling(Slot)||!IsAffection(Moment)||!Safe||Trust<0||Trust>100||
-     !(DistanceSquared>=0.0)||DistanceSquared>180.0*180.0||Stage<1||Stage>4)return false;
-  // Birchroot prefers handholding and hugs while dating, reserving kisses
-  // and cuddles for commitment. Everyone may decline when trust is low.
+ enum class EAffectionBoundary { Unavailable, Unsafe, TooFar, NotReady, LowTrust, Welcome };
+ constexpr EAffectionBoundary AffectionBoundary(int Slot,int Stage,int Moment,int Trust,bool Safe,double DistanceSquared){
+  if(!PolyWilling(Slot)||!IsAffection(Moment)||Trust<0||Trust>100||Stage<0||Stage>4)
+   return EAffectionBoundary::Unavailable;
+  if(!Safe)return EAffectionBoundary::Unsafe;
+  if(!(DistanceSquared>=0.0)||DistanceSquared>180.0*180.0)return EAffectionBoundary::TooFar;
   const int NeedStage=Moment==3?1:Moment==4?2:Moment==5?(Slot==3?3:2):3;
   const int NeedTrust=Moment==3?20:Moment==4?30:Moment==5?45:60;
-  return Stage>=NeedStage&&Trust>=NeedTrust;
+  if(Stage<NeedStage)return EAffectionBoundary::NotReady;
+  if(Trust<NeedTrust)return EAffectionBoundary::LowTrust;
+  return EAffectionBoundary::Welcome;
  }
+ constexpr bool CanRequestAffection(int Slot,int Stage,int Moment,int Trust,bool Safe,double DistanceSquared){
+  return AffectionBoundary(Slot,Stage,Moment,Trust,Safe,DistanceSquared)==EAffectionBoundary::Welcome;
+ }
+ constexpr const char* AffectionBoundaryReply(EAffectionBoundary Boundary,int Slot,int Moment){
+  switch(Boundary){
+   case EAffectionBoundary::Unsafe:return "I need some space right now.";
+   case EAffectionBoundary::TooFar:return "Let us talk a little closer first.";
+   case EAffectionBoundary::NotReady:
+    return Slot==3&&Moment==5?"I prefer to wait until we are committed before kissing.":"I am not ready for that kind of closeness.";
+   case EAffectionBoundary::LowTrust:return "I would rather get to know you better first.";
+   default:return "Not right now.";
+  }
+ }
+ // Session pacing begins with the accepted request, even if it is cancelled.
+ // Invalid or backwards clocks fail closed; -1 is the only unused sentinel.
+ constexpr bool CourtshipPaceReady(double Last,double Now){
+  return Now>=0.0&&Now<=1.0e12&&(Last==-1.0||(Last>=0.0&&Last<=Now&&Now-Last>=10.0));
+ }
+ static_assert(AffectionBoundary(3,2,5,100,true,0)==EAffectionBoundary::NotReady);
+ static_assert(AffectionBoundary(0,2,5,44,true,0)==EAffectionBoundary::LowTrust);
+ static_assert(AffectionBoundary(0,2,5,45,true,0)==EAffectionBoundary::Welcome);
+ static_assert(CourtshipPaceReady(-1.0,0.0)&&!CourtshipPaceReady(5.0,14.99)&&CourtshipPaceReady(5.0,15.0));
  constexpr double MomentDuration(int Moment){return Moment==0?8.0:Moment==1?10.0:Moment==2?6.0:Moment==3?4.0:Moment==4?4.0:Moment==5?3.0:Moment==6?6.0:0.0;}
  enum class ELiveMoment { Cancel, Wait, Complete };
  constexpr ELiveMoment LiveMomentState(int Moment,double Started,double Now,bool Safe){
