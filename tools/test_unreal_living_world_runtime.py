@@ -314,6 +314,13 @@ int main(){
      assert(NightResidentRoutine(R,Danger,Eligible!=0,Hour,NightEligible!=0,Citizen!=0)==Expected);
     }
  assert(NightResidentRoutine(ERole::Guard,0,true,std::numeric_limits<float>::quiet_NaN(),true,false)==ERegionalRoutine::Normal);
+ for(unsigned Hash=0;Hash<64;++Hash)for(int Minute=-1;Minute<=1440;++Minute){
+  const float Hour=static_cast<float>(Minute)/60.f;
+  const int Shift=Minute>=1200&&Minute<1440?(Minute-1200)/120:Minute>=0&&Minute<360?2+Minute/120:0;
+  assert(MoonfallWorldPolicy::NightWatchSector(Hash,Hour)==MoonfallWorldPolicy::RegionalWatchSector(Hash+static_cast<unsigned>(Shift)));
+ }
+ assert(MoonfallWorldPolicy::NightWatchSector(0xffffffffu,0.f)==MoonfallWorldPolicy::RegionalWatchSector(1u));
+ assert(MoonfallWorldPolicy::NightWatchSector(3u,std::numeric_limits<float>::quiet_NaN())==MoonfallWorldPolicy::RegionalWatchSector(3u));
  assert(RoutineRetryCount(0)==1&&RoutineRetryCount(6)==1&&RoutineRetryCount(-1)==1);
  assert(RoutineRetryAngle(1,0)==40.f&&RoutineRetryAngle(3,0)==-40.f);
  assert(RoutineRetryAngle(2,0)==0.f&&RoutineRetryAngle(4,1)==0.f);
@@ -3600,6 +3607,10 @@ int main(){
         self.assertIn("(bReviewingCombatReport||bRegionalWatch||bRegimeWatch)",move)
         self.assertIn("GuardReport.Confidence,bReviewingCombatReport)",move)
         self.assertIn("RegionalWatchSector(GetTypeHash(ResidentId))",move)
+        self.assertIn("Watch=bNightWatch?MoonfallWorldPolicy::NightWatchSector(GetTypeHash(ResidentId),DailyHour):",move)
+        self.assertLess(move.index("GuardReport.Confidence,bReviewingCombatReport)"),move.index("Watch=bNightWatch?"))
+        self.assertIn("if((bRegionalWatch||bRegimeWatch)&&Watch==WatchPoint::Unchanged)",move)
+        self.assertLess(move.index("Watch=bNightWatch?"),move.index("if(bInvestigatingCrime&&!bHoldPost"))
         self.assertIn("AuthoredHomeLocation+FVector(Side,Front,0.f)",move)
         self.assertIn("!bSheltering && !bInConversation && !bHoldCompanion && !bNearHero",move)
         self.assertIn("static_assert(RegionalWatchSector(4u)==RegionalWatchSector(0u)",policy)
