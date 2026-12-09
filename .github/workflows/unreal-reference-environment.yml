@@ -1,0 +1,27 @@
+name: UE5 reference environment validation
+on:
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/Tools/*reference*.py'
+      - 'MoonfallUnreal/Tools/*terrain*.py'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallNorth*.h'
+      - '.github/workflows/unreal-reference-environment.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'MoonfallUnreal/Tools/*reference*.py'
+      - 'MoonfallUnreal/Tools/*terrain*.py'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallNorth*.h'
+      - '.github/workflows/unreal-reference-environment.yml'
+jobs:
+  preview-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate editor script syntax
+        run: |
+          python3 -m py_compile MoonfallUnreal/Tools/*reference*.py MoonfallUnreal/Tools/create_terrain_blend_preview.py MoonfallUnreal/Tools/install_northern_terrain_materials.py
+      - name: Compile scenery placement and palette assertions
+        run: |
+          cd MoonfallUnreal/Source/MoonfallUnreal
+          printf '#include "MoonfallNorthScenicLayout.h"\n#include "MoonfallNorthBiomeTones.h"\n' | g++ -std=c++17 -Wall -Wextra -pedantic -x c++ -fsyntax-only -
