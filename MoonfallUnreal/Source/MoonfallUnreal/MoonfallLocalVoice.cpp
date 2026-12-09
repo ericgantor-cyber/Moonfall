@@ -1,5 +1,6 @@
 #include "MoonfallLocalVoice.h"
 #include "MoonfallVoiceDialoguePolicy.h"
+#include "HAL/PlatformTime.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #include "Windows/AllowWindowsPlatformTypes.h"
@@ -32,6 +33,7 @@ struct FMoonfallLocalVoice::FImpl
  ISpRecoGrammar* Grammar=nullptr;
  ISpVoice* Voice=nullptr;
  bool bComOwned=false,bSpeaking=false;
+ double SpeakingAt=-1.0,PlaybackDoneAt=-1.0;
  void ConfigureVoice(unsigned Identity,int Rate){
   // Choose from installed desktop voices only. Failure retains the default.
   ISpObjectTokenCategory* Category=nullptr;
@@ -52,6 +54,8 @@ struct FMoonfallLocalVoice::FImpl
   if(FAILED(Init)&&Init!=RPC_E_CHANGED_MODE)return false;
   bComOwned=SUCCEEDED(Init);
   if(!CreateSpeech(CLSID_SpInprocRecognizer,Recognizer)||!CreateSpeech(CLSID_SpVoice,Voice))return false;
+  // Explicitly inactive before connecting the input device or loading grammar.
+  if(FAILED(Recognizer->SetRecoState(SPRST_INACTIVE_WITH_PURGE)))return false;
   ISpObjectTokenCategory* Category=nullptr;
   ISpObjectToken* Token=nullptr;
   LPWSTR TokenId=nullptr;
@@ -79,19 +83,20 @@ struct FMoonfallLocalVoice::FImpl
   const HRESULT Input=Recognizer->SetRecoState(SPRST_INACTIVE_WITH_PURGE);
   return SUCCEEDED(Rule)&&SUCCEEDED(Input);
  }
- bool Read(FString& Phrase){
+ bool Read(FString& Phrase,bool& QueueEmpty){
+  QueueEmpty=false;
   // Bound per-frame work, discard queued phrases while speaking.
   for(int I=0;I<8;++I){
    SPEVENT E{};ULONG Fetched=0;
    const HRESULT Result=Context->GetEvents(1,&E,&Fetched);
    if(FAILED(Result))return false;
-   if(Fetched==0)break;
+   if(Fetched==0){QueueEmpty=true;break;}
    if(!bSpeaking&&Phrase.IsEmpty()&&E.eEventId==SPEI_RECOGNITION
        &&E.elParamType==SPET_LPARAM_IS_OBJECT&&E.lParam){
     auto* Reco=reinterpret_cast<ISpRecoResult*>(E.lParam);
     LPWSTR Text=nullptr;
     if(SUCCEEDED(Reco->GetText(SP_GETWHOLEPHRASE,SP_GETWHOLEPHRASE,TRUE,&Text,nullptr))&&Text)
-     Phrase=FString(Text).Left(512).TrimStartAndEnd();
+     {const FString Candidate(Text);if(Candidate.Len()<=512)Phrase=Candidate.TrimStartAndEnd();}
     if(Text)CoTaskMemFree(Text);
    }
    ClearSpeechEvent(E);
@@ -138,14 +143,22 @@ bool FMoonfallLocalVoice::Poll(FString& Phrase){
  check(IsInGameThread());Phrase.Empty();
 #if PLATFORM_WINDOWS
  if(!Impl)return false;
- if(!Impl->Read(Phrase))return false;
+ bool QueueEmpty=false;
+ if(!Impl->Read(Phrase,QueueEmpty))return false;
  if(Impl->bSpeaking){
+  const double Now=FPlatformTime::Seconds();
+  if(MoonfallVoiceDialogue::PlaybackExpired(Now,Impl->SpeakingAt))return false;
   const HRESULT Done=Impl->Voice->WaitUntilDone(0);
   if(FAILED(Done))return false;
   if(Done==S_OK){
-   Impl->bSpeaking=false;
-   if(!Impl->Listen())return false;
-  }
+   if(Impl->PlaybackDoneAt<0.0)Impl->PlaybackDoneAt=Now;
+   // Drain old recognition events and wait for the output tail before
+   // reopening the microphone. Never interpret the NPC's own reply.
+   if(MoonfallVoiceDialogue::CanRearm(Now,Impl->PlaybackDoneAt,QueueEmpty)){
+    if(!Impl->Listen())return false;
+    Impl->bSpeaking=false;Impl->SpeakingAt=-1.0;Impl->PlaybackDoneAt=-1.0;
+   }
+  }else Impl->PlaybackDoneAt=-1.0;
  }
  return true;
 #else
@@ -155,8 +168,9 @@ bool FMoonfallLocalVoice::Poll(FString& Phrase){
 bool FMoonfallLocalVoice::Speak(const FString& Reply){
  check(IsInGameThread());
 #if PLATFORM_WINDOWS
- if(!Impl||Reply.IsEmpty()||!Impl->Mute())return false;
+ if(!Impl||Impl->bSpeaking||Reply.IsEmpty()||!Impl->Mute())return false;
  Impl->bSpeaking=true;
+ Impl->SpeakingAt=FPlatformTime::Seconds();Impl->PlaybackDoneAt=-1.0;
  // Plain text only, never interpret dialogue as SAPI XML.
  return SUCCEEDED(Impl->Voice->Speak(*Reply.Left(512),
      SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr));
