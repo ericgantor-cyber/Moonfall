@@ -3313,6 +3313,34 @@ int main(){
         self.assertIn("if(OutPriority)*OutPriority=Best;",warning)
         self.assertIn("return Best>100;",warning)
 
+    def test_voice_dialogue_opt_in_and_read_only(self):
+        pawn=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        header=(SRC/"MoonfallHeroPawn.h").read_text()
+        voice=(SRC/"MoonfallLocalVoice.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        start=pawn.split("void AMoonfallHeroPawn::ToggleResidentVoice()",1)[1].split("void AMoonfallHeroPawn::StopResidentVoice()",1)[0]
+        tick=pawn.split("void AMoonfallHeroPawn::TickResidentVoice()",1)[1].split("void AMoonfallHeroPawn::CloseResidentContext()",1)[0]
+        gate=pawn.split("bool AMoonfallHeroPawn::CanUseResidentVoice()",1)[1].split("void AMoonfallHeroPawn::ToggleResidentVoice()",1)[0]
+        for token in ("IsLocallyControlled()", "!GetWorld()->IsPaused()", "IsThisApplicationForeground()", "bResidentContextOpen", "!bResidentMerchantMenu"):
+            self.assertIn(token,gate)
+        self.assertLess(start.index("CanUseResidentVoice()"),start.index("Session->Start()"))
+        self.assertIn("FTSTicker::GetCoreTicker()",start)
+        self.assertIn("VoiceResident.Get()!=FocusedResident.Get()",tick)
+        self.assertLess(tick.index("CanUseResidentVoice()"),tick.index("ResidentVoice->Poll("))
+        self.assertIn("ResidentVoice->Speak(ResidentVoiceCaption)",tick)
+        for token in ("ChooseResidentContextAction(", "TryTalk(", "SaveWorldProgress(", "BuyMerchantItem(", "AdjustNpcRelationship("):
+            self.assertNotIn(token,tick)
+        self.assertIn("StopResidentVoice();",pawn.split("void AMoonfallHeroPawn::CloseResidentContext()",1)[1].split("void AMoonfallHeroPawn::OpenFocusedResidentContext()",1)[0])
+        self.assertIn("StopResidentVoice();",pawn.split("void AMoonfallHeroPawn::EndPlay(",1)[1].split("void AMoonfallHeroPawn::ExportBugReport()",1)[0])
+        self.assertIn("MoonfallVoiceDialogue::HitButton(MouseX-Left,MouseY-Top)",pawn)
+        self.assertIn("GetResidentVoiceStatus()",hud)
+        self.assertIn("L+ButtonLeft,T+ButtonTop,ButtonWidth,ButtonHeight",hud)
+        self.assertIn("SPF_IS_NOT_XML",voice)
+        self.assertIn("SPRST_INACTIVE_WITH_PURGE",voice)
+        self.assertIn("Impl->Voice->WaitUntilDone(0)",voice)
+        self.assertLess(voice.index("!Impl->Mute()"),voice.index("SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML"))
+        self.assertIn("TSharedPtr<FMoonfallLocalVoice> ResidentVoice;",header)
+
     def test_unroutable_warning_defers_only_priority_selection(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.h").read_text()
