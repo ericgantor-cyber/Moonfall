@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 // A read-only result label for the actual melee resolution, separate from
 // the attack's scheduled impact clock. Engine-free C++17 testable policy.
 // The caller first verifies finite hero-health values, and supplies positive
@@ -12,6 +13,20 @@ constexpr EResult Classify(bool ReachedAndUnblocked, bool Parried,
  if (PerfectDodged) return EResult::Dodge;
  if (HealthLost > 0.f) return EResult::Hit;
  return EResult::Guard;
+}
+// Zero health loss is not evidence of a guard: immunity and aborted damage
+// can also produce it. Stable cosmetic identifiers do not alter combat.
+constexpr const char* PresentationName(EResult Result) {
+ switch(Result){
+ case EResult::Hit:return "Hit";
+ case EResult::Parry:return "Parry";
+ case EResult::Dodge:return "Dodge";
+ case EResult::Guard:return "NoDamage";
+ default:return "Miss";
+ }
+}
+inline float FiniteHealthLoss(float Loss) {
+ return std::isfinite(Loss)&&Loss>0.f?Loss:0.f;
 }
 constexpr bool MayPlayHitSound(EResult Result) { return Result == EResult::Hit; }
 constexpr bool MayPlayParrySound(EResult Result) { return Result == EResult::Parry; }

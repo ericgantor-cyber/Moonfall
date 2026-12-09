@@ -5800,6 +5800,12 @@ bool AMoonfallHeroPawn::ApplyMoonfallDamageFrom(float Amount, const FVector& Sou
  return bLastIncomingHitParried;
 }
 
+bool AMoonfallHeroPawn::ApplyMoonfallDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage) {
+ ActualDamage=0.f;
+ TGuardValue<float*> ResultGuard(PendingIncomingDamageResult,&ActualDamage);
+ return ApplyMoonfallDamageFrom(Amount, SourceLocation);
+}
+
 float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const
 {
  const int32 OwnedArmorCode = GetEquipmentSlotCode(1);
@@ -5813,6 +5819,11 @@ float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const
 }
  
 void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
+ // Claim the result sink before any validation or synchronous event. A
+ // nested hit gets its own result, never this outer call's stack storage.
+ float* const ActualDamageResult=PendingIncomingDamageResult;
+ PendingIncomingDamageResult=nullptr;
+ if(ActualDamageResult)*ActualDamageResult=0.f;
  // Consume per-impact metadata before callbacks can cause another damage event.
  const int32 GuardAngle = bHasIncomingDamageSource && !bIncomingDamageDodgeOnly ? IncomingSwordAngle : -1;
  IncomingSwordAngle = -1;
@@ -5905,6 +5916,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  // Taking actual health damage interrupts the perfect-parry offensive opening.
  // Fully blocked/parried hits leave it intact.
  const float DamageTaken = PreviousHealth - Health;
+ if(ActualDamageResult)*ActualDamageResult=FMath::IsFinite(DamageTaken)&&DamageTaken>0.f?DamageTaken:0.f;
  if (DamageTaken > 0.f) {
   LastRealDamageAt = Now; // Real HP damage only; not a parry, miss or blocked blow.
   PerfectDodgeWindowStartedAt = -1.f;

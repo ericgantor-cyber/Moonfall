@@ -1,6 +1,8 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttackOutcome.h"
 #include <cassert>
 #include <iostream>
+#include <limits>
+#include <string_view>
 using namespace MoonfallAttackOutcome;
 
 static_assert(Classify(false, false, false, 0.f)==EResult::Miss);
@@ -17,7 +19,19 @@ static_assert(MayPlayHitSound(EResult::Hit));
 static_assert(MayPlayParrySound(EResult::Parry));
 static_assert(!MayPlayParrySound(EResult::Hit));
 
+static_assert(std::string_view(PresentationName(EResult::Hit))=="Hit");
+static_assert(std::string_view(PresentationName(EResult::Parry))=="Parry");
+static_assert(std::string_view(PresentationName(EResult::Dodge))=="Dodge");
+static_assert(std::string_view(PresentationName(EResult::Guard))=="NoDamage");
+static_assert(std::string_view(PresentationName(EResult::Miss))=="Miss");
+
 int main(){
+ assert(FiniteHealthLoss(12.5f)==12.5f);
+ assert(FiniteHealthLoss(0.f)==0.f);
+ assert(FiniteHealthLoss(-1.f)==0.f);
+ assert(FiniteHealthLoss(std::numeric_limits<float>::quiet_NaN())==0.f);
+ assert(FiniteHealthLoss(std::numeric_limits<float>::infinity())==0.f);
+ assert(FiniteHealthLoss(-std::numeric_limits<float>::infinity())==0.f);
  long checked=0;
  for (int mask=0;mask<8;++mask) {
   const bool reached=(mask&1)!=0, parried=(mask&2)!=0, dodged=(mask&4)!=0;
