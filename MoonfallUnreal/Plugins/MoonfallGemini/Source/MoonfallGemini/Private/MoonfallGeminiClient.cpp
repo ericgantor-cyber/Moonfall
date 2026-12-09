@@ -16,10 +16,16 @@
 #endif
 
 namespace {
- constexpr int32 MaxText=512,MaxHistory=3,MaxResponse=65536,MaxJpeg=131072,MaxPayload=800000,MaxSpeechPcm=24*48000,MaxSpeechResponse=1600000;
+ constexpr int32 MaxText=512,MaxHistory=MoonfallGeminiIntelligence::HistoryTurns,MaxResponse=65536,MaxJpeg=131072,MaxPayload=800000,MaxSpeechPcm=24*48000,MaxSpeechResponse=1600000;
  FThreadSafeCounter InFlight;
  // Accessed only on the game thread. No automatic billable retries.
  double NextRequestAt=0.0;
+ double NextSpeechAt=0.0;
+ unsigned SpeechFailures=0;
+ void RecordSpeechOutcome(bool bSuccess){
+  SpeechFailures=bSuccess?0:MoonfallGeminiIntelligence::FailureCount(SpeechFailures);
+  NextSpeechAt=FPlatformTime::Seconds()+MoonfallGeminiIntelligence::SpeechCooldown(SpeechFailures);
+ }
  bool ValidText(const FString& S,int32 Max){return !S.TrimStartAndEnd().IsEmpty()&&S.Len()<=Max;}
  TSharedRef<FJsonObject> TextPart(const FString& Text){
   auto Part=MakeShared<FJsonObject>();Part->SetStringField(TEXT("text"),Text);
@@ -69,18 +75,18 @@ namespace {
   FInternetHandle(const FInternetHandle&)=delete;
   FInternetHandle& operator=(const FInternetHandle&)=delete;
  };
- FMoonfallGeminiResult CallGoogle(const FString& Key,const FString& Payload,const FThreadSafeBool& Cancelled,bool bSpeech=false){
+ FMoonfallGeminiResult CallGoogle(const FString& Key,const FString& Payload,const FThreadSafeBool& Cancelled,bool bSpeech=false,bool bAdvanced=false){
   const double Begin=FPlatformTime::Seconds();
   auto Expired=[&](){return bool(Cancelled)||FPlatformTime::Seconds()-Begin>=24.0;};
   if(Expired())return {};
   FInternetHandle Session(WinHttpOpen(L"MoonfallGemini/1.0",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
   if(!Session.Handle||!WinHttpSetTimeouts(Session.Handle,5000,5000,8000,8000))return {};
-  DWORD ConnectRetries=0;
+  DWORD ConnectRetries=1;
   if(!WinHttpSetOption(Session.Handle,WINHTTP_OPTION_CONNECT_RETRIES,&ConnectRetries,sizeof(ConnectRetries)))return {};
   FInternetHandle Connection(WinHttpConnect(Session.Handle,L"generativelanguage.googleapis.com",INTERNET_DEFAULT_HTTPS_PORT,0));
   if(!Connection.Handle||Expired())return {};
   FInternetHandle Request(WinHttpOpenRequest(Connection.Handle,L"POST",
-      bSpeech?L"/v1beta/interactions":L"/v1beta/models/gemini-3.5-flash-lite:generateContent",nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE));
+      bSpeech?L"/v1beta/interactions":bAdvanced?L"/v1beta/models/gemini-3.8-flash:generateContent":L"/v1beta/models/gemini-3.5-flash-lite:generateContent",nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE));
   if(!Request.Handle)return {};
   DWORD Redirect=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
   DWORD Disabled=WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION;
@@ -128,7 +134,7 @@ namespace {
 #include "Windows/HideWindowsPlatformTypes.h"
 #endif
 
-bool FMoonfallGeminiClient::BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& AudioWav,const TArray<uint8>& SceneJpeg){
+bool FMoonfallGeminiClient::BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& AudioWav,const TArray<uint8>& SceneJpeg,bool bDivine){
  Payload.Empty();
  if(!ValidText(SystemInstruction,2048)||!ValidText(Question,MaxText))return false;
  auto Root=MakeShared<FJsonObject>();
@@ -151,8 +157,9 @@ bool FMoonfallGeminiClient::BuildPayload(const FString& SystemInstruction,const 
  Contents.Add(MakeShared<FJsonValueObject>(Current));
  Root->SetArrayField(TEXT("contents"),Contents);
  auto Config=MakeShared<FJsonObject>();
- Config->SetNumberField(TEXT("maxOutputTokens"),256);
- auto Thinking=MakeShared<FJsonObject>();Thinking->SetStringField(TEXT("thinkingLevel"),TEXT("minimal"));
+ const auto Model=MoonfallGeminiIntelligence::SelectModel(Question.Len(),History.Num(),!AudioWav.IsEmpty(),!SceneJpeg.IsEmpty(),bDivine);
+ Config->SetNumberField(TEXT("maxOutputTokens"),MoonfallGeminiIntelligence::OutputBudget(Model));
+ auto Thinking=MakeShared<FJsonObject>();Thinking->SetStringField(TEXT("thinkingLevel"),Model==MoonfallGeminiIntelligence::EModel::Advanced?TEXT("low"):TEXT("minimal"));
  Config->SetObjectField(TEXT("thinkingConfig"),Thinking);
  Root->SetObjectField(TEXT("generationConfig"),Config);
  return FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Payload))&&Payload.Len()<=MaxPayload;
@@ -185,12 +192,13 @@ bool FMoonfallGeminiClient::ParseReply(const FString& Json,FString& Reply){
   }
  }
  Reply.ReplaceInline(TEXT("\r"),TEXT(" "));Reply.ReplaceInline(TEXT("\n"),TEXT(" "));
+ for(TCHAR& Ch:Reply)if(Ch<32||Ch==127)Ch=TEXT(' ');
  Reply=Reply.Left(MaxText).TrimStartAndEnd();
  return !Reply.IsEmpty();
 }
 FMoonfallGeminiClient::~FMoonfallGeminiClient(){Cancel();}
 bool FMoonfallGeminiClient::HasCredential(){return !ReadPersonalKey().IsEmpty();}
-bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav,const TArray<uint8>& SceneJpeg){
+bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav,const TArray<uint8>& SceneJpeg,bool bDivine){
  check(IsInGameThread());
  if(Pending.IsValid()){Status=EMoonfallGeminiStatus::Busy;return false;}
  bSpeechEntitled=false;
@@ -206,13 +214,14 @@ bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString
  NextRequestAt=FPlatformTime::Seconds()+2.0;
  Cancelled=MakeShared<FThreadSafeBool,ESPMode::ThreadSafe>(false);
  const auto Flag=Cancelled;
- Pending=Async(EAsyncExecution::ThreadPool,[Key,SystemInstruction,Question,History,AudioWav,SceneJpeg,Flag](){
+ Pending=Async(EAsyncExecution::ThreadPool,[Key,SystemInstruction,Question,History,AudioWav,SceneJpeg,Flag,bDivine](){
   struct FRelease {~FRelease(){InFlight.Decrement();}} Release;
   if(bool(*Flag))return FMoonfallGeminiResult{};
   FString Payload;
-  if(!BuildPayload(SystemInstruction,Question,History,Payload,AudioWav,SceneJpeg))
+  if(!BuildPayload(SystemInstruction,Question,History,Payload,AudioWav,SceneJpeg,bDivine))
    return FMoonfallGeminiResult{FString(),EMoonfallGeminiStatus::Rejected};
-  return CallGoogle(Key,Payload,*Flag);
+  const auto Model=MoonfallGeminiIntelligence::SelectModel(Question.Len(),History.Num(),!AudioWav.IsEmpty(),!SceneJpeg.IsEmpty(),bDivine);
+  return CallGoogle(Key,Payload,*Flag,false,Model==MoonfallGeminiIntelligence::EModel::Advanced);
  });
  return true;
 #else
@@ -238,6 +247,10 @@ void FMoonfallGeminiClient::Timeout(){
  check(IsInGameThread());
  Cancel();Status=EMoonfallGeminiStatus::Timeout;
  NextRequestAt=FMath::Max(NextRequestAt,FPlatformTime::Seconds()+MoonfallGeminiPolicy::Cooldown(Status));
+}
+
+void FMoonfallGeminiClient::SpeechTimeout(){
+ check(IsInGameThread());Cancel();RecordSpeechOutcome(false);
 }
 
 bool FMoonfallGeminiClient::BuildSpeechPayload(const FString& Reply,unsigned VoiceIdentity,int Mood,FString& Payload){
@@ -296,6 +309,7 @@ bool FMoonfallGeminiClient::StartSpeech(const FString& Reply,unsigned VoiceIdent
  check(IsInGameThread());
  if(!bSpeechEntitled||Pending.IsValid())return false;
  bSpeechEntitled=false; // at most one synthesis request per successful dialogue.
+ if(!MoonfallGeminiIntelligence::SpeechReady(FPlatformTime::Seconds(),NextSpeechAt))return false;
 #if PLATFORM_WINDOWS
  const FString Key=ReadPersonalKey();
  FString Payload;
@@ -317,6 +331,8 @@ bool FMoonfallGeminiClient::PollSpeech(TArray<uint8>& Pcm){
  if(!Pending.IsValid())return true;
  if(!Pending.IsReady())return false;
  auto Result=Pending.Get();Pending=TFuture<FMoonfallGeminiResult>();Cancelled.Reset();
- NextRequestAt=FMath::Max(NextRequestAt,FPlatformTime::Seconds()+MoonfallGeminiPolicy::Cooldown(Result.Status));
+ RecordSpeechOutcome(Result.Status==EMoonfallGeminiStatus::Answered);
+ if(Result.Status==EMoonfallGeminiStatus::Auth||Result.Status==EMoonfallGeminiStatus::Quota)
+  NextRequestAt=FMath::Max(NextRequestAt,FPlatformTime::Seconds()+MoonfallGeminiPolicy::Cooldown(Result.Status));
  if(Result.Status==EMoonfallGeminiStatus::Answered)Pcm=MoveTemp(Result.AudioPcm);return true;
 }
