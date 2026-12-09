@@ -30,6 +30,9 @@ The optional local model now receives role-specific speaking guidance, current m
 ## Offline divine questions
 At the existing living council, ask “Tell me about Nyra,” “Do you know Zee?”, “How is Dom?”, “Tell me about your family,” “Who has fallen?” or “What is the council?” The NPC reads authoritative family state even without the optional local model. “Tell me more” revisits the last native divine question with relationship details; “repeat” replays its spoken answer. Explicit microphone and memory controls take priority. No sealed testimony is disclosed or unlocked by these read-only questions; the existing authored menu remains responsible for quest progression. This does not add conversations with hostile combat bosses.
 
+## Natural spoken questions (offline)
+Residents recognize additional complete conversational phrases without requiring Ollama: “Who are you?”, “How are you doing?”, “Where do you live?”, “What's happening?”, “What are you up to?”, “What do you think of me?”, “Do you need help?”, “Go on”, “What did you say?” and “Have we met before?” These route to existing live read-only answers, contextual follow-ups and repeat/recall. At the living council, natural introductions use authoritative divine identity lore. Exact microphone and memory commands still take priority. Unknown questions retain existing optional model/fallback behavior; these aliases are not general-purpose offline language understanding.
+
 ## Native acceptance gate
 - Compile and package UE 5.4 Win64 with the Windows SDK; exercise actual microphone permission, missing/default recognizer, and audio output.
 - Verify F12 and pointer toggles, automatic re-listen, no speech feedback loop, pause/alt-tab, leaving range, destroyed NPC, hero defeat and level teardown. Confirm speech stops and microphone is released.

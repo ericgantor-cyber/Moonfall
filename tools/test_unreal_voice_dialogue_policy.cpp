@@ -24,6 +24,30 @@ int main(){
  assert(Topic("Tell me more")==ETopic::FollowUp);
  assert(Topic("repeat")==ETopic::Repeat);
  assert(Topic("HELLO, any rumors?")==ETopic::News);
+ // Conversational aliases must work without a model and precede keyword
+ // routing (e.g. "doing" would otherwise incorrectly choose Work).
+ assert(Topic("Who are you?")==ETopic::Identity);
+ assert(Topic("HOW are you doing?!")==ETopic::Mood);
+ assert(Topic("Are you all right?")==ETopic::Mood);
+ assert(Topic("Where do you live?")==ETopic::Place);
+ assert(Topic("What's happening?")==ETopic::News);
+ assert(Topic("What are you up to?")==ETopic::Work);
+ assert(Topic("What do you think of me?")==ETopic::Trust);
+ assert(Topic("Anything I can do for you?")==ETopic::Quest);
+ assert(Topic("Go on")==ETopic::FollowUp);
+ assert(Topic("What else?")==ETopic::FollowUp);
+ assert(Topic("What did you say?")==ETopic::Repeat);
+ assert(Topic("Have we met before?")==ETopic::Recall);
+ assert(Topic("Stop listening")==ETopic::Farewell);
+ assert(Topic("Can I buy a sword?")==ETopic::Unknown);
+ assert(NaturalQuestion("Do not tell me who you are")==ETopic::Unknown);
+ assert(NaturalQuestion("Who are you and why are we here?")==ETopic::Unknown);
+ assert(NaturalQuestion(std::string(512,'x'))==ETopic::Unknown);
+ assert(NaturalQuestion(std::string(513,'x'))==ETopic::Unknown);
+ assert(NaturalQuestion("  ")==ETopic::Unknown);
+ assert(!UseAI(Topic("Who are you?"),ETopic::Identity,false));
+ assert(!UseAI(Topic("Do you need help?"),ETopic::Quest,false));
+
  assert(Topic(std::string(513,'x'))==ETopic::Unknown);
  assert(Topic(std::string(512,'x'))==ETopic::Unknown);
  assert(Topic(std::string(512,' '))==ETopic::Unknown);
@@ -55,6 +79,8 @@ int main(){
  assert(DivineQuestion("Who has fallen?").Kind==EDivineQuestion::Loss);
  assert(DivineQuestion("What is the council?").Kind==EDivineQuestion::Council);
  assert(DivineQuestion("Tell me about yourself").Kind==EDivineQuestion::Identity);
+ assert(DivineQuestion("Who are you?").Kind==EDivineQuestion::Identity);
+ assert(DivineQuestion("Introduce yourself").Kind==EDivineQuestion::Identity);
  assert(DivineQuestion("Tell me about Z and Nyra").Kind==EDivineQuestion::Family);
  assert(DivineQuestion("What is freedom?").Kind==EDivineQuestion::None);
  assert(DivineQuestion("Nyra").Kind==EDivineQuestion::None);
