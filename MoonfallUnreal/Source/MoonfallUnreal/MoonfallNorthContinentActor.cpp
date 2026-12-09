@@ -121,6 +121,8 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
      || ProvinceSigns.Num() != MoonfallNorth::ZoneCount
      || BiomeSurfaceOverlays.Num() != MoonfallNorth::ZoneCount
      || !MoonfallNorth::ValidBiomeTones()) return;
+ const bool bAllTerrain=bEnableReferenceTerrain&&bExpandReferenceTerrain&&bEnableAllProvinceTerrain&&IsValid(ReferenceTerrain);
+ const int TerrainZoneCount=bAllTerrain?MoonfallNorth::ZoneCount:2;
  // One static plaza per zone, all with the same walkable Z=0 top face.
  for (int32 Zone=0; Zone<MoonfallNorth::ZoneCount; ++Zone) {
   const auto& P=MoonfallNorth::ContinentCenters[Zone];
@@ -131,7 +133,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
   // Thin decorative skin above the original slab: no collision and
   // never alters road height, traversal, divine models or gameplay.
   if(UInstancedStaticMeshComponent* Overlay=BiomeSurfaceOverlays[Zone]) {
-   if(bEnableBiomeSurfacePreview && Overlay->GetStaticMesh() && !(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)&&Zone<2)) {
+   if(bEnableBiomeSurfacePreview && Overlay->GetStaticMesh() && !(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)&&Zone<TerrainZoneCount)) {
     const float SurfaceHalf=Half-100.f;
     Overlay->AddInstance(FTransform(FRotator::ZeroRotator,
      FVector(static_cast<float>(P.Xcm),static_cast<float>(P.Ycm),2.f),
@@ -191,13 +193,13 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
    }
   }
  }
- // Two continuous heightfields sit just above the original collision pads.
+ // Continuous heightfields sit just above the original collision pads.
  // The road and central clearing height remains constant.
  if(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)){
   constexpr int N=MoonfallNorth::TerrainSide;
   const int Step=bExpandReferenceTerrain?MoonfallNorth::ExpandedTerrainStep:MoonfallNorth::TerrainStep;
   const int Extent=MoonfallNorth::ReferenceExtent(bExpandReferenceTerrain);
-  for(int Zone=0;Zone<2;++Zone){
+  for(int Zone=0;Zone<TerrainZoneCount;++Zone){
    TArray<FVector> Vertices,Normals;
    TArray<FVector2D> UV;
    TArray<int32> Indices;
@@ -223,7 +225,10 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
   }
   if(bExpandReferenceTerrain){
    constexpr int Rows=MoonfallNorth::CorridorSegments,Cols=MoonfallNorth::CorridorColumns;
-   const auto A=MoonfallNorth::ContinentCenters[0],B=MoonfallNorth::ContinentCenters[1];
+   int Section=TerrainZoneCount;
+   for(int From=0;From<TerrainZoneCount;++From)for(int To=From+1;To<TerrainZoneCount;++To){
+   if(!MoonfallNorth::Linked(From,To))continue;
+   const auto A=MoonfallNorth::ContinentCenters[From],B=MoonfallNorth::ContinentCenters[To];
    const FVector Start(A.Xcm,A.Ycm,0),End(B.Xcm,B.Ycm,0);
    const FVector Along=(End-Start).GetSafeNormal(),Across(-Along.Y,Along.X,0);
    TArray<FVector> V,Normals;
@@ -234,7 +239,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
    for(int R=0;R<=Rows;++R)for(int C=0;C<Cols;++C){
     const double U=double(C)/(Cols-1);
     const double Side=(U*2-1)*MoonfallNorth::CorridorHalfWidth(R);
-    const FVector P=FMath::Lerp(Start,End,MoonfallNorth::CorridorT(R))+Across*Side;
+    const FVector P=FMath::Lerp(Start,End,MoonfallNorth::CorridorT(R,From,To))+Across*Side;
     V.Add(P+FVector(0,0,2+MoonfallNorth::CorridorHeight(R,C)));
     UV.Add(FVector2D(U,double(R)/Rows));
     Normals.Add(FVector::UpVector);
@@ -243,7 +248,8 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
      I.Append({K,K+1,K+Cols,K+1,K+Cols+1,K+Cols});
     }
    }
-   ReferenceTerrain->CreateMeshSection(2,V,I,Normals,UV,Colors,Tangents,true);
+   ReferenceTerrain->CreateMeshSection(Section++,V,I,Normals,UV,Colors,Tangents,true);
+   }
   }
  }
  // Optional bounded reference silhouettes; no collision or actor ticks.
