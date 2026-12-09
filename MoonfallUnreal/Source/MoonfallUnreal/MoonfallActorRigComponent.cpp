@@ -1,4 +1,6 @@
 #include "MoonfallActorRigComponent.h"
+#include "MoonfallPhysiquePolicy.h"
+#include "MoonfallEnemy.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Animation/AnimInstance.h"
@@ -199,6 +201,7 @@ void UMoonfallActorRigComponent::RefreshRig()
  ObservedRigAsset = RigMesh.IsValid() ? RigMesh->GetSkeletalMeshAsset() : nullptr;
  bRigAvailable = GetCurrentRig() != nullptr;
  bLastCuePlayed = false;
+ if(bRigAvailable)RefreshAdultFemaleBodyStyle();
 }
 
 bool UMoonfallActorRigComponent::HasRigCue(FName CueId) const
@@ -384,6 +387,27 @@ bool UMoonfallActorRigComponent::PlayPresentationCue(FName CueId, float PlayRate
  const float Duration = Anim->Montage_Play(Montage, PlayRate,
      EMontagePlayReturnType::MontageLength, 0.f, false);
  return FMath::IsFinite(Duration) && Duration > 0.f;
+}
+
+bool UMoonfallActorRigComponent::RefreshAdultFemaleBodyStyle()
+{
+ if(!IsInGameThread()||!bAuthoredAdultFemale||!bFullerBustCostumeCompatible)return false;
+ const AActor* Owner=GetOwner();
+ if(!IsValid(Owner)||Owner->IsTemplate()||Owner->IsActorBeingDestroyed()
+     ||Owner->GetNetMode()==NM_DedicatedServer||!GetCurrentRig())return false;
+ // Preserve canonical divine artwork and the separate Morvella-specific
+ // profile. Council previews lack stable per-participant authored identities.
+ bool bProtected=Owner->ActorHasTag(FName(TEXT("MoonfallPreserveOriginalArt")))
+     ||Owner->ActorHasTag(FName(TEXT("MoonfallDivineCouncil")));
+ if(const auto* Enemy=Cast<AMoonfallEnemy>(Owner))
+  bProtected=bProtected||Enemy->DivineBossId==FName(TEXT("z_void_reaper"))
+      ||Enemy->DivineBossId==FName(TEXT("nyra_eclipse_queen"))
+      ||Enemy->DivineBossId==FName(TEXT("death_goddess_crimson_reaper"))
+      ||Enemy->DivineBossId==FName(TEXT("heaven_hell_ascendant"));
+ if(!MoonfallPhysique::CanApplyFullerBust(bAuthoredAdultFemale,bFullerBustCostumeCompatible,bProtected,FullerBustWeight))return false;
+ const FName Alias(TEXT("Body.FullerBust"));
+ // A missing or conflicting alias fails closed; no synthetic body geometry.
+ return ExpressionMorphs.Contains(Alias)&&SetRigExpression(Alias,FullerBustWeight);
 }
 
 bool UMoonfallActorRigComponent::SetRigExpression(FName ExpressionId, float Weight)

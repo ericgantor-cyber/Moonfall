@@ -6,6 +6,12 @@
 using namespace MoonfallPhysique;
 int main(){
  const float nan=std::numeric_limits<float>::quiet_NaN(),inf=std::numeric_limits<float>::infinity();
+ for(int Flags=0;Flags<8;++Flags)
+  for(float Weight:{-1.f,0.f,.5f,.75f,1.f,2.f,nan,inf}){
+   const bool Adult=Flags&1,Fitted=Flags&2,Protected=Flags&4;
+   assert(CanApplyFullerBust(Adult,Fitted,Protected,Weight)==
+       (Adult&&Fitted&&!Protected&&std::isfinite(Weight)&&Weight>=0.f&&Weight<=1.f));
+  }
  assert(Sanitize(nan)==0.f && Sanitize(inf)==0.f && Sanitize(-inf)==0.f);
  assert(Advance(0.4f,nan)==0.4f && Advance(0.4f,-1.f)==0.4f);
  assert(Advance(0.f,100.f)==0.02f);
