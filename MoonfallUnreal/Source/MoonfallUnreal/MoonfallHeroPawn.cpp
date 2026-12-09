@@ -114,6 +114,7 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MoonfallCreatorPalette.h"
 #include "MoonfallCreatorHair.h"
+#include "MoonfallCreatorMarkings.h"
 #include "Math/RotationMatrix.h"
 #include "Math/RandomStream.h"
 #include "Animation/AnimInstance.h"
@@ -10458,7 +10459,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->PlayerCore=MoonfallPhysique::Sanitize(PlayerCore);
  Save->PlayerLegs=MoonfallPhysique::Sanitize(PlayerLegs);
  if(!ValidCustomPlayerIdentity(CustomPlayerGivenName,CustomPlayerSurname,CustomPlayerBackground)
-    ||!ValidCustomAppearanceDraft(CustomAppearanceDraft)||!ValidCustomCommittedShape(CustomCommittedShape)||!MoonfallCreatorPalette::Valid(CustomCommittedColors)||!ValidCustomPhysiqueBaseline(CustomPhysiqueBaseline)||!MoonfallCreatorHair::Valid(CustomHairChoices))return false;
+    ||!ValidCustomAppearanceDraft(CustomAppearanceDraft)||!ValidCustomCommittedShape(CustomCommittedShape)||!MoonfallCreatorPalette::Valid(CustomCommittedColors)||!ValidCustomPhysiqueBaseline(CustomPhysiqueBaseline)||!MoonfallCreatorHair::Valid(CustomHairChoices)||!MoonfallCreatorMarkings::Valid(CustomMarkings))return false;
  if(UsesCustomPlayerSaveSlot()){
   Save->CustomPlayerGivenName=CustomPlayerGivenName;
   Save->CustomPlayerSurname=CustomPlayerSurname;
@@ -10468,6 +10469,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   Save->CustomCommittedColors=CustomCommittedColors;
   Save->CustomPhysiqueBaseline=CustomPhysiqueBaseline;
   Save->CustomHairChoices=CustomHairChoices;
+  Save->CustomMarkings=CustomMarkings;
  }
  const float Cooldown = GetRacePowerCooldownRemaining();
  Save->RacePowerReadyUtc = Cooldown > 0.f
@@ -10597,6 +10599,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(!MoonfallCreatorMarkings::Valid(Save->CustomMarkings)||(!UsesCustomPlayerSaveSlot()&&!Save->CustomMarkings.IsEmpty())){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(!MoonfallCreatorHair::Valid(Save->CustomHairChoices)||(!UsesCustomPlayerSaveSlot()&&!Save->CustomHairChoices.IsEmpty())){
   bPersistentSaveWritesBlocked=true;return false;
@@ -11174,6 +11179,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  CustomCommittedColors=Save->CustomCommittedColors;
  CustomPhysiqueBaseline=Save->CustomPhysiqueBaseline;
  CustomHairChoices=Save->CustomHairChoices;
+ CustomMarkings=Save->CustomMarkings;
  for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
  NextPhysiqueHitAt=0.f;
  NextPhysiqueArmorRefreshAt=0.f;
@@ -11668,8 +11674,9 @@ void AMoonfallHeroPawn::RefreshCustomPlayerColors(){
  if(!IsInGameThread()||!UsesCustomPlayerSaveSlot()||!HasCustomPlayerPhysique()||
     !IsLocallyControlled()||!MoonfallCreatorPalette::Valid(CustomCommittedColors))return;
  USkeletalMeshComponent* Body=GetMesh();
- if(!IsValid(Body)||!Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedColors")))||
-    !IsValid(Body->GetSkeletalMeshAsset())||CustomCommittedColors.IsEmpty()){
+ const bool bColors=IsValid(Body)&&Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedColors")))&&CustomCommittedColors.Num()==3;
+ const bool bMarkings=IsValid(Body)&&Body->ComponentHasTag(FName(TEXT("Moonfall.CustomMarkings")))&&CustomMarkings.Num()==4&&MoonfallCreatorMarkings::Valid(CustomMarkings);
+ if(!IsValid(Body)||!IsValid(Body->GetSkeletalMeshAsset())||(!bColors&&!bMarkings)){
   ReleaseCustomPlayerColors();return;
  }
  using namespace MoonfallCreatorPalette;
@@ -11684,10 +11691,12 @@ void AMoonfallHeroPawn::RefreshCustomPlayerColors(){
    if(Cast<UMaterialInstanceDynamic>(Source))continue;
   }
   FLinearColor Defaults[3];int32 Mask=0;bool NeedsTint=false;
-  for(int32 I=0;I<3;++I)if(Source->GetVectorParameterValue(FMaterialParameterInfo(Parameters[I]),Defaults[I])){
+  if(bColors)for(int32 I=0;I<3;++I)if(Source->GetVectorParameterValue(FMaterialParameterInfo(Parameters[I]),Defaults[I])){
    Mask|=1<<I;NeedsTint|=CustomCommittedColors[I]!=0;
   }
-  if(!NeedsTint){
+  const int32 MarkMask=bMarkings?MoonfallCreatorMarkings::Mask(Source):0;
+  // Explicit zero means none, even if the authored default has a marking.
+  if(!NeedsTint&&!MarkMask){
    if(IsValid(Instance)&&Current==Instance)Body->SetMaterial(Slot,Source);
    CustomColorSources.Remove(Slot);CustomColorInstances.Remove(Slot);continue;
   }
@@ -11700,6 +11709,7 @@ void AMoonfallHeroPawn::RefreshCustomPlayerColors(){
    const int32 Choice=CustomCommittedColors[I];
    Instance->SetVectorParameterValue(Parameters[I],Choice?Colors[I][Choice-1]:Defaults[I]);
   }
+  if(MarkMask)MoonfallCreatorMarkings::Apply(Instance,Source,CustomMarkings);
  }
 }
 bool AMoonfallHeroPawn::CommitCustomPlayerColors(const TArray<int32>& Draft){
@@ -11786,6 +11796,26 @@ bool AMoonfallHeroPawn::CommitCustomHair(int32 Hair,int32 FacialHair){
  const TArray<int32> Previous=CustomHairChoices;CustomHairChoices=Next;
  if(!SaveWorldProgress()){CustomHairChoices=Previous;return false;}
  RefreshCustomHair();return true;
+}
+bool AMoonfallHeroPawn::CommitCustomMarkings(const TArray<int32>& Choices){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress)return false;
+ USkeletalMeshComponent* Body=GetMesh();
+ if(!IsValid(Body)||!Body->ComponentHasTag(FName(TEXT("Moonfall.CustomMarkings")))||!IsValid(Body->GetSkeletalMeshAsset()))return false;
+ int32 Mask=0;
+ for(int32 Slot=0;Slot<Body->GetNumMaterials();++Slot){
+  UMaterialInterface* Source=Body->GetMaterial(Slot);
+  UMaterialInstanceDynamic* Own=CustomColorInstances.FindRef(Slot).Get();
+  if(IsValid(Own)&&Source==Own)Source=CustomColorSources.FindRef(Slot).Get();
+  if(IsValid(Source)&&!Cast<UMaterialInstanceDynamic>(Source))Mask|=MoonfallCreatorMarkings::Mask(Source);
+ }
+ if(!MoonfallCreatorMarkings::Supports(Mask,Choices))return false;
+ const TArray<int32> Previous=CustomMarkings;CustomMarkings=Choices;
+ if(!SaveWorldProgress()){CustomMarkings=Previous;return false;}
+ RefreshCustomPlayerColors();return true;
 }
 bool AMoonfallHeroPawn::SaveCustomAppearanceDraft(const TArray<int32>& Draft){
  if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
