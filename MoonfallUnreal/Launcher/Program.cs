@@ -359,7 +359,7 @@ internal sealed class LaunchWindow : Form
         {
             using var process = Process.Start(new ProcessStartInfo(gamePath) {
                 WorkingDirectory = AppContext.BaseDirectory,
-                Arguments = rendererChoice.SelectedIndex == 1 ? "-dx11" : "-dx12",
+                Arguments = (rendererChoice.SelectedIndex == 1 ? "-dx11" : "-dx12") + " " + LocalAiSetup.ProfileArgument(LocalAiSetup.ReadProfile()),
                 UseShellExecute = true
             });
             if (process == null) throw new InvalidOperationException("Windows did not start the game process.");

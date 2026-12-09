@@ -794,7 +794,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         launch = launcher.split("private void LaunchGame()", 1)[1]
         update = launcher.split("private async Task CheckUpdatesAsync", 1)[1].split("private void UpdateStatus()", 1)[0]
         status = launcher.split("private void UpdateStatus()", 1)[1].split("private void OpenLogs()", 1)[0]
-        self.assertIn('Arguments = rendererChoice.SelectedIndex == 1 ? "-dx11" : "-dx12"', launch)
+        self.assertIn('Arguments = (rendererChoice.SelectedIndex == 1 ? "-dx11" : "-dx12") + " " + LocalAiSetup.ProfileArgument(LocalAiSetup.ReadProfile())', launch)
         self.assertIn("launchInProgress || downloadCancellation is not null", launch)
         self.assertLess(launch.index("launchInProgress = true;"), launch.index("Process.Start("))
         self.assertIn("play.Enabled = ready && !busy;", status)

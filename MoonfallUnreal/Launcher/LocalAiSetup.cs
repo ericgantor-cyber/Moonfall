@@ -17,36 +17,51 @@ internal sealed class LocalAiSetup : Form
         MaxResponseContentBufferSize = 1024 * 1024 };
     private readonly Label state;
     private readonly ProgressBar modelProgress;
+    private readonly ComboBox profile;
     private readonly Button check, install, download, test, vision, benchmark, cancel;
     private bool installing;
     private CancellationTokenSource? pending;
     internal LocalAiSetup()
     {
         Text = "Moonfall | Local NPC AI";
-        ClientSize = new Size(680, 590);
-        MinimumSize = new Size(600, 590);
+        ClientSize = new Size(680, 640);
+        MinimumSize = new Size(600, 640);
         StartPosition = FormStartPosition.CenterParent;
         Font = new Font("Segoe UI", 11);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18),
-            ColumnCount = 1, RowCount = 10 };
+            ColumnCount = 1, RowCount = 11 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        for (int i=0; i<8; i++) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
+        for (int i=0; i<9; i++) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
         state = new Label { Dock = DockStyle.Fill, AccessibleName = "Local AI readiness",
             Text = "No API key required. Setup downloads several GB once; keep Ollama running locally. " +
             "Disable Ollama cloud features for offline use. Moonfall remains playable without this setup." };
         modelProgress = new ProgressBar { Dock = DockStyle.Fill, Minimum = 0, Maximum = 100,
             Visible = false, AccessibleName = "Current model download layer progress" };
-        check = MakeButton("CHECK LOCAL AI", 0);
-        install = MakeButton("INSTALL LOCAL AI RUNTIME", 1);
-        download = MakeButton("DOWNLOAD GEMMA MODEL", 2);
-        test = MakeButton("TEST LOCAL AI RESPONSE", 3);
-        vision = MakeButton("TEST LOCAL AI VISION", 4);
-        benchmark = MakeButton("BENCHMARK LOCAL AI", 5);
-        cancel = MakeButton("CANCEL OPERATION", 6);
+        profile = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList,
+            AccessibleName = "Local AI performance mode", TabIndex = 0 };
+        profile.Items.AddRange(new object[] {"Balanced (default)", "Light (shorter replies, unload model)", "Rich (larger context, more memory)"});
+        profile.SelectedIndex = ReadProfile() switch { "Light" => 1, "Rich" => 2, _ => 0 };
+        profile.SelectedIndexChanged += (_, _) => {
+            var chosen = profile.SelectedIndex == 1 ? "Light" : profile.SelectedIndex == 2 ? "Rich" : "Balanced";
+            try {
+                using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Moonfall\LocalAI");
+                key.SetValue("PerformanceMode", chosen, Microsoft.Win32.RegistryValueKind.String);
+                state.Text = "Saved " + chosen + " AI mode. Applies at next launch from Moonfall Launcher.";
+            } catch (Exception) {
+                state.Text = "Could not save performance mode. The launcher will use its previously saved setting.";
+            }
+        };
+        check = MakeButton("CHECK LOCAL AI", 1);
+        install = MakeButton("INSTALL LOCAL AI RUNTIME", 2);
+        download = MakeButton("DOWNLOAD GEMMA MODEL", 3);
+        test = MakeButton("TEST LOCAL AI RESPONSE", 4);
+        vision = MakeButton("TEST LOCAL AI VISION", 5);
+        benchmark = MakeButton("BENCHMARK LOCAL AI", 6);
+        cancel = MakeButton("CANCEL OPERATION", 7);
         cancel.Enabled = false;
-        var close = MakeButton("CLOSE", 7);
+        var close = MakeButton("CLOSE", 8);
         close.Click += (_, _) => Close();
         check.Click += async (_, _) => await RunAsync(false);
         install.Click += async (_, _) => await InstallRuntimeAsync();
@@ -62,18 +77,29 @@ internal sealed class LocalAiSetup : Form
         cancel.Click += (_, _) => pending?.Cancel();
         layout.Controls.Add(state,0,0);
         layout.Controls.Add(modelProgress,0,1);
-        layout.Controls.Add(check,0,2);
-        layout.Controls.Add(install,0,3);
-        layout.Controls.Add(download,0,4);
-        layout.Controls.Add(test,0,5);
-        layout.Controls.Add(vision,0,6);
-        layout.Controls.Add(benchmark,0,7);
-        layout.Controls.Add(cancel,0,8);
-        layout.Controls.Add(close,0,9);
+        layout.Controls.Add(profile,0,2);
+        layout.Controls.Add(check,0,3);
+        layout.Controls.Add(install,0,4);
+        layout.Controls.Add(download,0,5);
+        layout.Controls.Add(test,0,6);
+        layout.Controls.Add(vision,0,7);
+        layout.Controls.Add(benchmark,0,8);
+        layout.Controls.Add(cancel,0,9);
+        layout.Controls.Add(close,0,10);
         Controls.Add(layout);
         AcceptButton = check;
         Shown += async (_, _) => await RunAsync(false);
     }
+
+    internal static string NormalizeProfile(string? value) => value == "Light" || value == "Rich" ? value : "Balanced";
+    internal static string ReadProfile()
+    {
+        try {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Moonfall\LocalAI");
+            return NormalizeProfile(key?.GetValue("PerformanceMode") as string);
+        } catch (Exception) { return "Balanced"; }
+    }
+    internal static string ProfileArgument(string? value) => "-MoonfallLocalAI=" + NormalizeProfile(value);
 
     private static Button MakeButton(string text, int index) => new() {
         Text = text, AccessibleName = text, Dock = DockStyle.Fill, TabIndex = index,
@@ -111,7 +137,7 @@ internal sealed class LocalAiSetup : Form
             "Existing installations will not be upgraded automatically.",
             "Install local runtime", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         installing = true;
-        check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = cancel.Enabled = false;
+        profile.Enabled = check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = cancel.Enabled = false;
         bool recheck = false;
         try {
             state.Text = "Windows Package Manager is installing Ollama. Complete any prompts in its window.";
@@ -134,7 +160,7 @@ internal sealed class LocalAiSetup : Form
             if (!IsDisposed && !Disposing) state.Text = "Windows Package Manager could not run. Use the official installer if needed.";
         } finally {
             installing = false;
-            if (!IsDisposed && !Disposing) check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = true;
+            if (!IsDisposed && !Disposing) profile.Enabled = check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = true;
         }
         if (recheck && !IsDisposed && !Disposing) await RunAsync(false);
         else if (!IsDisposed && !Disposing) OpenOfficialDownload();
@@ -147,7 +173,7 @@ internal sealed class LocalAiSetup : Form
         if (pending is not null || installing || IsDisposed) return;
         using var operation = new CancellationTokenSource();
         pending = operation;
-        check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = false;
+        profile.Enabled = check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = false;
         cancel.Enabled = true;
         try {
             state.Text = "Testing a short synthetic local AI response...";
@@ -174,7 +200,7 @@ internal sealed class LocalAiSetup : Form
         } finally {
             pending = null;
             if (!IsDisposed) {
-                check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = true;
+                profile.Enabled = check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = true;
                 cancel.Enabled = false;
             }
         }
@@ -214,7 +240,7 @@ internal sealed class LocalAiSetup : Form
         if (pending is not null || installing || IsDisposed) return;
         using var operation = new CancellationTokenSource();
         pending = operation;
-        check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = false;
+        profile.Enabled = check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = false;
         cancel.Enabled = true;
         try {
             state.Text = "Checking the local model before vision testing...";
@@ -250,7 +276,7 @@ internal sealed class LocalAiSetup : Form
         } finally {
             pending = null;
             if (!IsDisposed) {
-                check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = true;
+                profile.Enabled = check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = true;
                 cancel.Enabled = false;
             }
         }
@@ -258,9 +284,9 @@ internal sealed class LocalAiSetup : Form
 
     // Use only synthetic independent prompts, with the same context limit as
     // gameplay. The first sample may already be warm; neither is a game FPS test.
-    internal static string BuildBenchmarkProbe(bool final) => JsonSerializer.Serialize(new {
-        model = Model, stream = false, keep_alive = final ? "0s" : "30s",
-        options = new { num_predict = 128, num_ctx = 4096, temperature = 0.65 },
+    internal static string BuildBenchmarkProbe(bool final, string mode = "Balanced") => JsonSerializer.Serialize(new {
+        model = Model, stream = false, keep_alive = final || mode == "Light" ? "0s" : mode == "Rich" ? "60s" : "30s",
+        options = new { num_predict = mode == "Light" ? 64 : mode == "Rich" ? 192 : 128, num_ctx = mode == "Rich" ? 8192 : 4096, temperature = 0.65 },
         messages = new[] { new { role = "user",
             content = "You are a fictional innkeeper. Describe a quiet evening in your inn in three short sentences." } }
     });
@@ -279,7 +305,7 @@ internal sealed class LocalAiSetup : Form
         if (pending is not null || installing || IsDisposed) return;
         using var operation = new CancellationTokenSource();
         pending = operation;
-        check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = false;
+        profile.Enabled = check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = false;
         cancel.Enabled = true;
         try {
             state.Text = "Checking model before a two-response synthetic benchmark...";
@@ -290,11 +316,12 @@ internal sealed class LocalAiSetup : Form
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(operation.Token);
             deadline.CancelAfter(TimeSpan.FromSeconds(150));
             var timings = new double[2];
+            string mode = ReadProfile();
             for (int i=0; i<timings.Length; ++i) {
                 deadline.Token.ThrowIfCancellationRequested();
                 if (IsDisposed || Disposing) return;
                 state.Text = $"Benchmark: synthetic reply {i+1}/2. No game data is used.";
-                using var body = new StringContent(BuildBenchmarkProbe(i==1), Encoding.UTF8, "application/json");
+                using var body = new StringContent(BuildBenchmarkProbe(i==1, mode), Encoding.UTF8, "application/json");
                 var clock = Stopwatch.StartNew();
                 using var response = await Local.PostAsync("api/chat", body, deadline.Token);
                 response.EnsureSuccessStatusCode();
@@ -302,7 +329,7 @@ internal sealed class LocalAiSetup : Form
                     throw new InvalidDataException("Incomplete benchmark response.");
                 timings[i] = clock.Elapsed.TotalSeconds;
             }
-            if (!IsDisposed) state.Text = $"First response: {timings[0]:F1}s | Repeat: {timings[1]:F1}s. " +
+            if (!IsDisposed) state.Text = $"{mode} mode | First response: {timings[0]:F1}s | Repeat: {timings[1]:F1}s. " +
                 BenchmarkAdvice(timings[0],timings[1]) + " This is not a gameplay FPS or cold-start guarantee.";
         } catch (OperationCanceledException) {
             if (!IsDisposed) state.Text = operation.IsCancellationRequested
@@ -313,7 +340,7 @@ internal sealed class LocalAiSetup : Form
         } finally {
             pending = null;
             if (!IsDisposed) {
-                check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = true;
+                profile.Enabled = check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = true;
                 cancel.Enabled = false;
             }
         }
@@ -384,6 +411,16 @@ internal sealed class LocalAiSetup : Form
                 VisionAnswerMatches("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"BLUE\"}}","red") ||
                 VisionAnswerMatches("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"RED or BLUE\"}}","red") ||
                 VisionAnswerMatches("{\"done\":false,\"message\":{\"role\":\"assistant\",\"content\":\"RED\"}}","red")) return false;
+            if (ProfileArgument("Light") != "-MoonfallLocalAI=Light" ||
+                ProfileArgument("Rich") != "-MoonfallLocalAI=Rich" ||
+                ProfileArgument("Rich -unexpected") != "-MoonfallLocalAI=Balanced" ||
+                ProfileArgument(null) != "-MoonfallLocalAI=Balanced") return false;
+            foreach (var mode in new[] {"Light","Rich"}) {
+                using var probe = JsonDocument.Parse(BuildBenchmarkProbe(false,mode));
+                var options = probe.RootElement.GetProperty("options");
+                if (options.GetProperty("num_predict").GetInt32() != (mode == "Light" ? 64 : 192) ||
+                    options.GetProperty("num_ctx").GetInt32() != (mode == "Light" ? 4096 : 8192)) return false;
+            }
             if (!BenchmarkAdvice(50,1).StartsWith("Near") || !BenchmarkAdvice(1,50).StartsWith("Near") ||
                 !BenchmarkAdvice(15,1).StartsWith("Responses") || !BenchmarkAdvice(1,14.9).StartsWith("Synthetic") ||
                 !BenchmarkAdvice(double.NaN,1).StartsWith("Invalid") || !BenchmarkAdvice(-1,1).StartsWith("Invalid")) return false;
@@ -494,7 +531,7 @@ internal sealed class LocalAiSetup : Form
         if (pending is not null || installing || IsDisposed) return;
         using var operation = new CancellationTokenSource();
         pending = operation;
-        check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = false;
+        profile.Enabled = check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = false;
         cancel.Enabled = true;
         bool testAfterDownload = false;
         try {
@@ -522,7 +559,7 @@ internal sealed class LocalAiSetup : Form
         } finally {
             pending = null;
             if (!IsDisposed) {
-                check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = true;
+                profile.Enabled = check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = benchmark.Enabled = true;
                 cancel.Enabled = false;
                 modelProgress.Visible = false;
             }
