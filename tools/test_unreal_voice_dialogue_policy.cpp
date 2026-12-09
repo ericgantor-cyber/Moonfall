@@ -128,6 +128,21 @@ int main(){
  assert(!CanRequestAffection(-1,4,3,100,true,0));
  assert(!CanRequestAffection(0,4,7,100,true,0));
  assert(!CanRequestAffection(0,4,3,100,true,std::numeric_limits<double>::quiet_NaN()));
+ for(int Slot=0;Slot<4;++Slot)for(int Stage=0;Stage<=4;++Stage)for(int Trust=-1;Trust<=101;++Trust){
+  const int Packed=SetPartnerStage(0,Slot,Stage);
+  assert(CanBeginWedding(Packed,0,Slot,Trust,true)==(Stage==3&&Trust>=80&&Trust<=100));
+  assert(!CanBeginWedding(Packed,0,Slot,Trust,false));
+  assert(std::string_view(WeddingVow(Slot)).size()>0);
+ }
+ const int Two=SetPartnerStage(SetPartnerStage(0,0,3),1,4);
+ assert(CanBeginWedding(Two,3,0,80,true)&&!CanBeginWedding(Two,1,0,80,true));
+ assert(!CanBeginWedding(Two,3,1,100,true));
+ assert(LiveMomentState(WeddingMoment,100,111.99,true)==ELiveMoment::Wait);
+ assert(LiveMomentState(WeddingMoment,100,112,true)==ELiveMoment::Complete);
+ assert(LiveMomentState(WeddingMoment,100,112,false)==ELiveMoment::Cancel);
+ assert(std::string_view(WeddingPhase(0))=="Gathering together");
+ assert(std::string_view(WeddingPhase(4))=="Exchanging vows");
+ assert(std::string_view(WeddingPhase(8))=="Celebrating our promises");
  assert(LiveMomentState(-1,100,200,true)==ELiveMoment::Cancel);
  assert(LiveMomentState(0,100,std::numeric_limits<double>::quiet_NaN(),true)==ELiveMoment::Cancel);
  assert(CourtshipSlot("Alden")==-1&&CourtshipSlot("Geargrin")==0);
