@@ -3030,7 +3030,7 @@ void AMoonfallCombatHUD::DrawHUD()
       if(Id==0) RankLines[Id]+=FString::Printf(TEXT(" | +%d%% trophy"),Preview->GetFishingTrophyMasteryBonus());
       if(Id==1||Id==2) RankLines[Id]+=FString::Printf(TEXT(" | kit -%ds"),15+int(MoonfallOceanGathering::SpecialistKitBonus(Preview->GetEffectiveProfessionActions(Id),true)));
       if(Id==6) RankLines[Id]+=FString::Printf(TEXT(" | region -%ds"),Preview->GetRegionalHarvestBonus());
-      if(Id==3) RankLines[Id]+=FString::Printf(TEXT(" | +%d%% HP"),Preview->GetProvisionHealPercent());
+      if(Id==3) RankLines[Id]+=FString::Printf(TEXT(" | +%d%% HP | meals %d"),Preview->GetProvisionHealPercent(),Preview->GetProvisions());
       if(Id==4) RankLines[Id]+=FString::Printf(TEXT(" | %ds tonic"),Preview->GetTonicDurationSeconds());
       if(Id==5) RankLines[Id]+=FString::Printf(TEXT(" | %d%% bait saved"),Preview->GetBaitPreservationPercent());
      }
