@@ -509,6 +509,9 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Race") bool ChooseRace(int32 NewRaceId);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
  bool SaveCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background);
+ // Single transaction for the reviewed custom character; never locks ancestry on failure.
+ bool FinalizeCustomCharacter(int32 NewRaceId,const FString& Given,const FString& Surname,int32 Background,
+    const TArray<int32>& Draft,const TArray<int32>& Hair,const TArray<int32>& Markings,FString& Error);
  UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
  FString GetCustomPlayerGivenName() const {return CustomPlayerGivenName;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
@@ -1395,6 +1398,11 @@ private:
  FString CustomPlayerGivenName;
  FString CustomPlayerSurname;
  int32 CustomPlayerBackground=0;
+ bool StageCommitCustomPlayerShape(const TArray<int32>& Draft,bool bStageOnly);
+ bool StageCommitCustomPlayerColors(const TArray<int32>& Draft,bool bStageOnly);
+ bool StageCommitCustomPhysiqueBaseline(const TArray<int32>& Draft,bool bStageOnly);
+ bool StageCommitCustomHair(int32 Hair,int32 FacialHair,bool bStageOnly);
+ bool StageCommitCustomMarkings(const TArray<int32>& Choices,bool bStageOnly);
  TArray<int32> CustomAppearanceDraft;
  TArray<int32> CustomCommittedShape;
  TArray<int32> CustomCommittedColors;
