@@ -11756,7 +11756,22 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
      [Editor]
      +SVerticalBox::Slot().AutoHeight().Padding(0.f,6.f)
      [SNew(STextBlock).AutoWrapText(true).Text_Lambda([WeakThis](){
-      if(auto* Hero=WeakThis.Get())return FText::FromString(Hero->ResidentVoiceAI?TEXT("Thinking..."):Hero->ResidentTextNotice);
+      if(auto* Hero=WeakThis.Get()){
+       if(Hero->ResidentVoiceAI)return FText::FromString(TEXT("Thinking..."));
+       if(Hero->ResidentTextNotice!=TEXT("Ready | microphone off"))return FText::FromString(Hero->ResidentTextNotice);
+       switch(Hero->ResidentGeminiStatus){
+        case EMoonfallGeminiStatus::MissingKey:return FText::FromString(TEXT("Local dialogue | add Gemini key"));
+        case EMoonfallGeminiStatus::Auth:return FText::FromString(TEXT("Local dialogue | check Gemini key"));
+        case EMoonfallGeminiStatus::Quota:return FText::FromString(TEXT("Local dialogue | API limit"));
+        case EMoonfallGeminiStatus::Busy:
+        case EMoonfallGeminiStatus::CoolingDown:return FText::FromString(TEXT("Local dialogue | AI cooling down"));
+        case EMoonfallGeminiStatus::Unavailable:
+        case EMoonfallGeminiStatus::Timeout:
+        case EMoonfallGeminiStatus::InvalidReply:
+        case EMoonfallGeminiStatus::Rejected:return FText::FromString(TEXT("Local dialogue | Gemini unavailable"));
+        default:return FText::FromString(Hero->ResidentTextNotice);
+       }
+      }
       return FText::GetEmpty();
      })]
      +SVerticalBox::Slot().AutoHeight()
