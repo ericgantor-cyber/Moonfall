@@ -2,6 +2,7 @@
 #include "MoonfallLocalVoice.h"
 #include "MoonfallVoiceDialoguePolicy.h"
 #include "HAL/PlatformApplicationMisc.h"
+#include "Containers/Ticker.h"
 #include "MoonfallGeneratedRecipes.h"
 #include "MoonfallMasterMenu.h"
 #include "MoonfallCurrencyLayout.h"
@@ -1887,7 +1888,6 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
- TickResidentVoice();
  if(MasterMenuFocusOwner!=INDEX_NONE){
   int32 W=0,H=0;
   if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
@@ -11596,14 +11596,14 @@ bool AMoonfallHeroPawn::CanUseResidentVoice() const {
      &&bResidentContextOpen&&!bResidentMoralMenu&&!bResidentMerchantMenu&&!bResidentVaultMenu
      &&!bResidentCompanionMenu&&!bResidentCompanionTalents&&!bResidentCompanionTraining&&!bResidentCompanionGear
      &&OceanRecipePage==-1&&!bOptionsOpen&&!bInventoryOpen&&!bAtlasOpen&&!bTalentWebOpen
-     &&IsValid(Resident)&&!Resident->IsActorBeingDestroyed()&&Resident->CanHeroInteract(this);
+     &&IsValid(Resident)&&!Resident->IsActorBeingDestroyed();
 #else
  return false;
 #endif
 }
 void AMoonfallHeroPawn::ToggleResidentVoice(){
  if(ResidentVoice){StopResidentVoice();return;}
- if(!CanUseResidentVoice())return;
+ if(!CanUseResidentVoice()||!FocusedResident->CanHeroInteract(this))return;
  ResidentVoiceCaption.Empty();
  bResidentVoiceUnavailable=false;
  auto Session=MakeShared<FMoonfallLocalVoice>();
@@ -11612,6 +11612,14 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
  }
  VoiceResident=FocusedResident;
  ResidentVoice=MoveTemp(Session);
+ // Core ticker also runs when the world pauses, so capture cannot remain
+ // enabled merely because the pawn's normal gameplay tick has stopped.
+ const TWeakPtr<FMoonfallLocalVoice> SessionId=ResidentVoice;
+ FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this,[this,SessionId](float){
+  if(!SessionId.IsValid()||SessionId.Pin()!=ResidentVoice)return false;
+  TickResidentVoice();
+  return SessionId.IsValid()&&SessionId.Pin()==ResidentVoice;
+ }),0.1f);
 }
 void AMoonfallHeroPawn::StopResidentVoice(){
  if(ResidentVoice)ResidentVoice->Stop();
@@ -11627,7 +11635,7 @@ FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
 }
 void AMoonfallHeroPawn::TickResidentVoice(){
  if(!ResidentVoice)return;
- if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()){
+ if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this)){
   StopResidentVoice();return;
  }
  FString Phrase;
@@ -12943,6 +12951,9 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
  if (MouseX < Left || MouseX > Left + PanelW || MouseY < Top || MouseY > Top + PanelH) {
   CloseResidentContext();
   return;
+ }
+ if(CanUseResidentVoice()&&MoonfallVoiceDialogue::HitButton(MouseX-Left,MouseY-Top)){
+  ToggleResidentVoice();return;
  }
  // Shared exact row bounds with the Canvas HUD renderer.
  for (int32 Row = 0; Row < GetResidentContextRowCount(); ++Row) {
