@@ -1,10 +1,24 @@
 #include "MoonfallVoiceDialoguePolicy.h"
+#include "../MoonfallUnreal/Plugins/MoonfallGemini/Source/MoonfallGemini/Public/MoonfallGeminiMedia.h"
 #include <cassert>
 #include <limits>
 #include <string>
 #include <cstdio>
 int main(){
  using namespace MoonfallVoiceDialogue;
+ assert(IsSceneRequest("Look around!"));
+ assert(IsSceneRequest("What do you see?"));
+ assert(!IsSceneRequest("Do not look around"));
+ assert(!IsSceneRequest("I said look around yesterday"));
+ assert(!IsSceneRequest("look around 2"));
+ using namespace MoonfallGeminiMedia;
+ std::uint8_t Wav[WavHeaderBytes]{};
+ assert(Header(Wav,3200));
+ assert(Wav[0]=='R'&&Wav[8]=='W'&&Wav[36]=='d');
+ assert(Wav[40]==128&&Wav[41]==12);
+ assert(!Header(Wav,3199)&&!Header(Wav,MaxPcmBytes+2));
+ assert(!ValidPcm(44100,1,16,3200));
+ assert(!ValidPcm(16000,2,16,3200));
  assert(Topic("Goodbye!")==ETopic::Farewell);
  assert(Topic("Stop listening")==ETopic::Farewell);
  assert(Topic("Mute microphone")==ETopic::Farewell);

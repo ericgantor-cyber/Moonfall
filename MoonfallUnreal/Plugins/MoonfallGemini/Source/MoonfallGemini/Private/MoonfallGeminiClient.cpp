@@ -1,4 +1,6 @@
 #include "MoonfallGeminiClient.h"
+#include "MoonfallGeminiMedia.h"
+#include "Misc/Base64.h"
 #include "Async/Async.h"
 #include "HAL/PlatformTime.h"
 #include "HAL/ThreadSafeCounter.h"
@@ -14,7 +16,7 @@
 #endif
 
 namespace {
- constexpr int32 MaxText=512,MaxHistory=3,MaxResponse=65536;
+ constexpr int32 MaxText=512,MaxHistory=3,MaxResponse=65536,MaxJpeg=131072,MaxPayload=800000;
  FThreadSafeCounter InFlight;
  // Accessed only on the game thread. No automatic billable retries.
  double NextRequestAt=0.0;
@@ -22,6 +24,21 @@ namespace {
  TSharedRef<FJsonObject> TextPart(const FString& Text){
   auto Part=MakeShared<FJsonObject>();Part->SetStringField(TEXT("text"),Text);
   return Part;
+ }
+ TSharedRef<FJsonObject> MediaPart(const FString& Mime,const TArray<uint8>& Bytes){
+  auto Inline=MakeShared<FJsonObject>();
+  Inline->SetStringField(TEXT("mimeType"),Mime);Inline->SetStringField(TEXT("data"),FBase64::Encode(Bytes));
+  auto Part=MakeShared<FJsonObject>();Part->SetObjectField(TEXT("inlineData"),Inline);return Part;
+ }
+ bool ValidWav(const TArray<uint8>& Bytes){
+  using namespace MoonfallGeminiMedia;
+  if(Bytes.Num()<int32(WavHeaderBytes))return false;
+  uint8 Expected[WavHeaderBytes]{};
+  return Header(Expected,Bytes.Num()-WavHeaderBytes)&&FMemory::Memcmp(Expected,Bytes.GetData(),WavHeaderBytes)==0;
+ }
+ bool ValidJpeg(const TArray<uint8>& Bytes){
+  return Bytes.Num()>=4&&Bytes.Num()<=MaxJpeg&&Bytes[0]==0xff&&Bytes[1]==0xd8
+    &&Bytes[Bytes.Num()-2]==0xff&&Bytes.Last()==0xd9;
  }
  TSharedRef<FJsonObject> Content(const FString& Role,const FString& Text){
   auto Item=MakeShared<FJsonObject>();
@@ -101,7 +118,7 @@ namespace {
 #include "Windows/HideWindowsPlatformTypes.h"
 #endif
 
-bool FMoonfallGeminiClient::BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload){
+bool FMoonfallGeminiClient::BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& AudioWav,const TArray<uint8>& SceneJpeg){
  Payload.Empty();
  if(!ValidText(SystemInstruction,2048)||!ValidText(Question,MaxText))return false;
  auto Root=MakeShared<FJsonObject>();
@@ -113,14 +130,22 @@ bool FMoonfallGeminiClient::BuildPayload(const FString& SystemInstruction,const 
   Contents.Add(MakeShared<FJsonValueObject>(Content(TEXT("user"),Turn.Question)));
   Contents.Add(MakeShared<FJsonValueObject>(Content(TEXT("model"),Turn.Reply)));
  }
- Contents.Add(MakeShared<FJsonValueObject>(Content(TEXT("user"),Question)));
+ if((!AudioWav.IsEmpty()&&!ValidWav(AudioWav))||(!SceneJpeg.IsEmpty()&&!ValidJpeg(SceneJpeg)))return false;
+ auto Current=MakeShared<FJsonObject>();
+ Current->SetStringField(TEXT("role"),TEXT("user"));
+ TArray<TSharedPtr<FJsonValue>> Parts;
+ Parts.Add(MakeShared<FJsonValueObject>(TextPart(Question)));
+ if(!AudioWav.IsEmpty())Parts.Add(MakeShared<FJsonValueObject>(MediaPart(TEXT("audio/wav"),AudioWav)));
+ if(!SceneJpeg.IsEmpty())Parts.Add(MakeShared<FJsonValueObject>(MediaPart(TEXT("image/jpeg"),SceneJpeg)));
+ Current->SetArrayField(TEXT("parts"),Parts);
+ Contents.Add(MakeShared<FJsonValueObject>(Current));
  Root->SetArrayField(TEXT("contents"),Contents);
  auto Config=MakeShared<FJsonObject>();
  Config->SetNumberField(TEXT("maxOutputTokens"),256);
  auto Thinking=MakeShared<FJsonObject>();Thinking->SetStringField(TEXT("thinkingLevel"),TEXT("minimal"));
  Config->SetObjectField(TEXT("thinkingConfig"),Thinking);
  Root->SetObjectField(TEXT("generationConfig"),Config);
- return FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Payload))&&Payload.Len()<=32768;
+ return FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Payload))&&Payload.Len()<=MaxPayload;
 }
 bool FMoonfallGeminiClient::ParseReply(const FString& Json,FString& Reply){
  Reply.Empty();
@@ -155,14 +180,14 @@ bool FMoonfallGeminiClient::ParseReply(const FString& Json,FString& Reply){
 }
 FMoonfallGeminiClient::~FMoonfallGeminiClient(){Cancel();}
 bool FMoonfallGeminiClient::HasCredential(){return !ReadPersonalKey().IsEmpty();}
-bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History){
+bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav,const TArray<uint8>& SceneJpeg){
  check(IsInGameThread());
  if(Pending.IsValid()){Status=EMoonfallGeminiStatus::Busy;return false;}
 #if PLATFORM_WINDOWS
  const FString Key=ReadPersonalKey();
  FString Payload;
  if(Key.IsEmpty()){Status=EMoonfallGeminiStatus::MissingKey;return false;}
- if(!BuildPayload(SystemInstruction,Question,History,Payload)){Status=EMoonfallGeminiStatus::Rejected;return false;}
+ if(!BuildPayload(SystemInstruction,Question,History,Payload,AudioWav,SceneJpeg)){Status=EMoonfallGeminiStatus::Rejected;return false;}
  if(!MoonfallGeminiPolicy::CanStart(FPlatformTime::Seconds(),NextRequestAt)){Status=EMoonfallGeminiStatus::CoolingDown;return false;}
  if(InFlight.Increment()!=1){InFlight.Decrement();Status=EMoonfallGeminiStatus::Busy;return false;}
  Status=EMoonfallGeminiStatus::Thinking;

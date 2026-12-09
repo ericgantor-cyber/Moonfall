@@ -1,4 +1,5 @@
 #include "MoonfallGeminiClient.h"
+#include "MoonfallGeminiMedia.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Dom/JsonObject.h"
@@ -37,6 +38,20 @@ bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  TestFalse(TEXT("Reject blocked"),FMoonfallGeminiClient::ParseReply(TEXT("{\"candidates\":[{\"finishReason\":\"SAFETY\",\"content\":{\"parts\":[{\"text\":\"no\"}]}}]}"),Reply));
  TestFalse(TEXT("Reject malformed"),FMoonfallGeminiClient::ParseReply(TEXT("not JSON"),Reply));
  TestFalse(TEXT("Reject oversized"),FMoonfallGeminiClient::ParseReply(FString::ChrN(65537,'x'),Reply));
+ using namespace MoonfallGeminiMedia;
+ uint8 Head[WavHeaderBytes]{};
+ TestTrue(TEXT("Valid PCM WAV header"),Header(Head,3200));
+ TArray<uint8> Wav;Wav.Append(Head,WavHeaderBytes);Wav.AddZeroed(3200);
+ TArray<uint8> Jpeg={0xff,0xd8,0xff,0xd9};
+ TestTrue(TEXT("Multimodal request"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT("Look around"),History,Payload,Wav,Jpeg));
+ TestTrue(TEXT("Audio attached"),Payload.Contains(TEXT("audio/wav")));
+ TestTrue(TEXT("Scene attached"),Payload.Contains(TEXT("image/jpeg")));
+ Wav[0]=0;
+ TestFalse(TEXT("Reject malformed WAV"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT("Question"),History,Payload,Wav,{}));
+ Jpeg[0]=0;
+ TestFalse(TEXT("Reject malformed image"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT("Question"),History,Payload,{},Jpeg));
+ TestTrue(TEXT("Text fallback"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT("Question"),History,Payload));
+ TestFalse(TEXT("No stale media"),Payload.Contains(TEXT("inlineData")));
  using S=EMoonfallGeminiStatus;
  TestTrue(TEXT("Success"),MoonfallGeminiPolicy::HttpStatus(200)==S::Answered);
  TestTrue(TEXT("Unauthorized"),MoonfallGeminiPolicy::HttpStatus(401)==S::Auth);

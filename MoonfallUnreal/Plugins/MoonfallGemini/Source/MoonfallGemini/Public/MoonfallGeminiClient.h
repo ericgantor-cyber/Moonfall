@@ -23,11 +23,11 @@ public:
  static bool HasCredential();
  EMoonfallGeminiStatus GetStatus() const {return Status;}
  void Timeout();
- bool Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History);
+ bool Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={});
  bool Poll(FString& Reply);
  void Cancel();
  // Pure JSON contracts used by runtime and automation tests.
- static bool BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload);
+ static bool BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={});
  static bool ParseReply(const FString& Json,FString& Reply);
 private:
  TFuture<FMoonfallGeminiResult> Pending;

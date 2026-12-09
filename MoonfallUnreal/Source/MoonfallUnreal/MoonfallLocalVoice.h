@@ -1,8 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 
-// Game-thread-owned, opt-in Windows speech session. No saved audio, external
-// process, network transport, or credentials. The native menu remains usable.
+// Game-thread-owned, opt-in Windows speech session. No saved audio. An explicitly activated cloud session may retain one
+// bounded recognized utterance in RAM for Gemini; no Google STT. The native menu remains usable.
 class FMoonfallLocalVoice
 {
 public:
@@ -10,7 +10,8 @@ public:
  ~FMoonfallLocalVoice();
  FMoonfallLocalVoice(const FMoonfallLocalVoice&)=delete;
  FMoonfallLocalVoice& operator=(const FMoonfallLocalVoice&)=delete;
- bool Start(unsigned Identity=0,int Rate=0);
+ bool Start(unsigned Identity=0,int Rate=0,bool bCloudAudio=false);
+ TArray<uint8> TakeRecognizedAudio();
  void Stop();
  bool IsSpeaking() const;
  // Returns false on backend error. At most one recognized phrase per poll.

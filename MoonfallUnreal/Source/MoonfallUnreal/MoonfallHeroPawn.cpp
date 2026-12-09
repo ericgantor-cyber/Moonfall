@@ -1,6 +1,7 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallLocalVoice.h"
 #include "MoonfallLocalDialogueAI.h"
+#include "MoonfallGeminiScene.h"
 #include "MoonfallVoiceDialoguePolicy.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "Containers/Ticker.h"
@@ -11855,7 +11856,7 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
  const unsigned Identity=GodId>0?static_cast<unsigned>(GodId):
      GetTypeHash(Resident->ResidentId.IsNone()?Resident->DisplayName.ToString():Resident->ResidentId.ToString());
  const int Mood=static_cast<int>(Resident->GetEmotionalState(this));
- if(!Session->Start(Identity,MoonfallVoiceDialogue::VoiceRate(Identity,Mood))){
+ if(!Session->Start(Identity,MoonfallVoiceDialogue::VoiceRate(Identity,Mood),ResidentGeminiStatus!=EMoonfallGeminiStatus::MissingKey)){
   bResidentVoiceUnavailable=true;return;
  }
  VoiceResident=FocusedResident;
@@ -11903,10 +11904,10 @@ FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
    case EMoonfallGeminiStatus::Timeout:
    case EMoonfallGeminiStatus::Rejected:
    case EMoonfallGeminiStatus::InvalidReply:return TEXT("MIC ON | LOCAL REPLY");
-   default:return TEXT("MIC ON | GEMINI TEXT");
+   default:return TEXT("MIC ON | GEMINI AV");
   }
  }
- return TEXT("F12: Gemini (cloud text)");
+ return TEXT("F12: Gemini cloud A/V");
 }
 void AMoonfallHeroPawn::TickResidentVoice(){
  if(!ResidentVoice)return;
@@ -11951,11 +11952,14 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   StopResidentVoice();bResidentVoiceUnavailable=true;return;
  }
  if(Phrase.IsEmpty())return;
+ TArray<uint8> AudioWav=ResidentVoice->TakeRecognizedAudio();
  auto* Resident=VoiceResident.Get();
  if(!IsValid(Resident)) {StopResidentVoice();return;}
  using namespace MoonfallVoiceDialogue;
  const FTCHARToUTF8 Utf8(*Phrase);
- const auto Requested=Topic(std::string_view(Utf8.Get(),Utf8.Length()));
+ const std::string_view Words(Utf8.Get(),Utf8.Length());
+ const bool bSceneRequest=IsSceneRequest(Words);
+ const auto Requested=Topic(Words);
  const auto Kind=ResidentVoiceConversation.Resolve(Requested);
  const bool bFollowUp=Requested==ETopic::FollowUp;
  const auto Mood=Resident->GetEmotionalState(this);
@@ -11982,7 +11986,7 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  }
  // Only unmatched conversational questions reach the explicitly enabled
  // local model. Deterministic game facts and commands remain native.
- if(UseAI(Requested,Kind,bResidentLastReplyGenerated)&&FMoonfallLocalDialogueAI::Enabled()){
+ if((bSceneRequest||UseAI(Requested,Kind,bResidentLastReplyGenerated))&&FMoonfallLocalDialogueAI::Enabled()){
   const FString Role=Resident->SocialRole.ToString();
   const FTCHARToUTF8 RoleUtf8(*Role);
   FString Facts;
@@ -11998,8 +12002,11 @@ void AMoonfallHeroPawn::TickResidentVoice(){
       *Resident->Greeting.ToString().Left(180));
   }
   auto LocalAI=MakeShared<FMoonfallLocalDialogueAI>();
-  const bool bStarted=LocalAI->Start(Facts,Phrase,ResidentAIHistory);
-  ResidentGeminiStatus=LocalAI->GetStatus();
+  // Only an exact explicit scene request can render or send an image.
+  TArray<uint8> SceneJpeg;
+  if(bSceneRequest&&FMoonfallGeminiClient::HasCredential())SceneJpeg=CaptureMoonfallGeminiScene(Resident);
+  const bool bStarted=(!bSceneRequest||!SceneJpeg.IsEmpty())&&LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg);
+  if(!bSceneRequest||!SceneJpeg.IsEmpty())ResidentGeminiStatus=LocalAI->GetStatus();
   if(bStarted){
    if(!ResidentVoice->PauseForReply()){
     LocalAI->Cancel();StopResidentVoice();bResidentVoiceUnavailable=true;return;
@@ -12011,6 +12018,11 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  }
  if(Kind==ETopic::Farewell){StopResidentVoice();return;}
  FString Reply;
+ if(bSceneRequest){
+  ResidentVoiceCaption=TEXT("I cannot share a view of the surroundings right now.");
+  if(!ResidentVoice->Speak(ResidentVoiceCaption)){StopResidentVoice();bResidentVoiceUnavailable=true;}
+  return;
+ }
  switch(Kind){
   case ETopic::Help:
    Reply=IsValid(DivineCouncil)?TEXT("Ask about Z, Nyra, Morvella, Dom, my family or the council. Say tell me more, repeat, or goodbye."):
