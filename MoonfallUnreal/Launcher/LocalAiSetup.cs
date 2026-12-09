@@ -17,22 +17,22 @@ internal sealed class LocalAiSetup : Form
         MaxResponseContentBufferSize = 1024 * 1024 };
     private readonly Label state;
     private readonly ProgressBar modelProgress;
-    private readonly Button check, install, download, test, cancel;
+    private readonly Button check, install, download, test, vision, cancel;
     private bool installing;
     private CancellationTokenSource? pending;
     internal LocalAiSetup()
     {
         Text = "Moonfall | Local NPC AI";
-        ClientSize = new Size(680, 460);
-        MinimumSize = new Size(600, 460);
+        ClientSize = new Size(680, 530);
+        MinimumSize = new Size(600, 530);
         StartPosition = FormStartPosition.CenterParent;
         Font = new Font("Segoe UI", 11);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18),
-            ColumnCount = 1, RowCount = 8 };
+            ColumnCount = 1, RowCount = 9 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        for (int i=0; i<6; i++) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
+        for (int i=0; i<7; i++) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
         state = new Label { Dock = DockStyle.Fill, AccessibleName = "Local AI readiness",
             Text = "No API key required. Setup downloads several GB once; keep Ollama running locally. " +
             "Disable Ollama cloud features for offline use. Moonfall remains playable without this setup." };
@@ -42,13 +42,15 @@ internal sealed class LocalAiSetup : Form
         install = MakeButton("INSTALL LOCAL AI RUNTIME", 1);
         download = MakeButton("DOWNLOAD GEMMA MODEL", 2);
         test = MakeButton("TEST LOCAL AI RESPONSE", 3);
-        cancel = MakeButton("CANCEL CHECK / DOWNLOAD", 4);
+        vision = MakeButton("TEST LOCAL AI VISION", 4);
+        cancel = MakeButton("CANCEL OPERATION", 5);
         cancel.Enabled = false;
-        var close = MakeButton("CLOSE", 5);
+        var close = MakeButton("CLOSE", 6);
         close.Click += (_, _) => Close();
         check.Click += async (_, _) => await RunAsync(false);
         install.Click += async (_, _) => await InstallRuntimeAsync();
         test.Click += async (_, _) => await TestResponseAsync();
+        vision.Click += async (_, _) => await TestVisionAsync();
         download.Click += async (_, _) => {
             if (MessageBox.Show(this, "Download the local Gemma model? This requires internet and several GB of disk space. " +
                 "No API key is needed. Moonfall will test a synthetic local response after setup. Cancel stops Moonfall waiting; Ollama may continue its download.",
@@ -62,8 +64,9 @@ internal sealed class LocalAiSetup : Form
         layout.Controls.Add(install,0,3);
         layout.Controls.Add(download,0,4);
         layout.Controls.Add(test,0,5);
-        layout.Controls.Add(cancel,0,6);
-        layout.Controls.Add(close,0,7);
+        layout.Controls.Add(vision,0,6);
+        layout.Controls.Add(cancel,0,7);
+        layout.Controls.Add(close,0,8);
         Controls.Add(layout);
         AcceptButton = check;
         Shown += async (_, _) => await RunAsync(false);
@@ -105,7 +108,7 @@ internal sealed class LocalAiSetup : Form
             "Existing installations will not be upgraded automatically.",
             "Install local runtime", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         installing = true;
-        check.Enabled = install.Enabled = download.Enabled = test.Enabled = cancel.Enabled = false;
+        check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = cancel.Enabled = false;
         bool recheck = false;
         try {
             state.Text = "Windows Package Manager is installing Ollama. Complete any prompts in its window.";
@@ -128,7 +131,7 @@ internal sealed class LocalAiSetup : Form
             if (!IsDisposed && !Disposing) state.Text = "Windows Package Manager could not run. Use the official installer if needed.";
         } finally {
             installing = false;
-            if (!IsDisposed && !Disposing) check.Enabled = install.Enabled = download.Enabled = test.Enabled = true;
+            if (!IsDisposed && !Disposing) check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = true;
         }
         if (recheck && !IsDisposed && !Disposing) await RunAsync(false);
         else if (!IsDisposed && !Disposing) OpenOfficialDownload();
@@ -141,7 +144,7 @@ internal sealed class LocalAiSetup : Form
         if (pending is not null || installing || IsDisposed) return;
         using var operation = new CancellationTokenSource();
         pending = operation;
-        check.Enabled = install.Enabled = download.Enabled = test.Enabled = false;
+        check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = false;
         cancel.Enabled = true;
         try {
             state.Text = "Testing a short synthetic local AI response...";
@@ -168,7 +171,83 @@ internal sealed class LocalAiSetup : Form
         } finally {
             pending = null;
             if (!IsDisposed) {
-                check.Enabled = install.Enabled = download.Enabled = test.Enabled = true;
+                check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = true;
+                cancel.Enabled = false;
+            }
+        }
+    }
+
+    // The fixture contains only an artificial solid-color image generated in
+    // memory. Never read the desktop, camera, game, microphone or user files.
+    internal static string BuildVisionProbe(string color, bool final)
+    {
+        if (color != "red" && color != "blue") throw new ArgumentException("Unexpected probe color.");
+        using var bitmap = new Bitmap(192, 192);
+        using (var graphics = Graphics.FromImage(bitmap))
+            graphics.Clear(color == "red" ? Color.Red : Color.Blue);
+        using var bytes = new MemoryStream();
+        bitmap.Save(bytes, System.Drawing.Imaging.ImageFormat.Jpeg);
+        return JsonSerializer.Serialize(new {
+            model = Model, stream = false, keep_alive = final ? "0s" : "30s",
+            options = new { num_predict = 12, num_ctx = 4096, temperature = 0 },
+            messages = new[] { new {
+                role = "user",
+                content = "What is the dominant color of this image? Reply with only RED or BLUE.",
+                images = new[] { Convert.ToBase64String(bytes.ToArray()) }
+            } }
+        });
+    }
+
+    internal static bool VisionAnswerMatches(string json, string expected)
+    {
+        if ((expected != "red" && expected != "blue") || !ValidTestReply(json)) return false;
+        using var document = JsonDocument.Parse(json);
+        var answer = document.RootElement.GetProperty("message").GetProperty("content").GetString() ?? "";
+        return string.Equals(answer.Trim().TrimEnd('.').Trim(), expected, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task TestVisionAsync()
+    {
+        if (pending is not null || installing || IsDisposed) return;
+        using var operation = new CancellationTokenSource();
+        pending = operation;
+        check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = false;
+        cancel.Enabled = true;
+        try {
+            state.Text = "Checking the local model before vision testing...";
+            if (!await HasModelAsync(operation.Token)) {
+                if (!IsDisposed) state.Text = "Gemma is missing. Download the model first.";
+                return;
+            }
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(operation.Token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(120));
+            var colors = Random.Shared.Next(2) == 0 ? new[] { "red", "blue" } : new[] { "blue", "red" };
+            var clock = Stopwatch.StartNew();
+            int correct = 0;
+            for (int i=0; i<colors.Length; i++) {
+                deadline.Token.ThrowIfCancellationRequested();
+                if (IsDisposed || Disposing) return;
+                state.Text = $"Testing synthetic image {i+1} of {colors.Length}. No game or desktop images are used.";
+                using var body = new StringContent(BuildVisionProbe(colors[i], i == colors.Length-1), Encoding.UTF8, "application/json");
+                using var response = await Local.PostAsync("api/chat", body, deadline.Token);
+                response.EnsureSuccessStatusCode();
+                var reply = await response.Content.ReadAsStringAsync(deadline.Token);
+                if (!ValidTestReply(reply)) throw new InvalidDataException("Incomplete vision response.");
+                if (VisionAnswerMatches(reply, colors[i])) correct++;
+            }
+            if (!IsDisposed) state.Text = correct == colors.Length
+                ? $"LOCAL VISION PROBE PASSED: {correct}/2 colors ({clock.Elapsed.TotalSeconds:F1}s). Real game scene accuracy is not verified."
+                : $"LOCAL VISION PROBE INCONCLUSIVE: {correct}/2 colors. Text chat may still work. Try again or check the model/runtime.";
+        } catch (OperationCanceledException) {
+            if (!IsDisposed) state.Text = operation.IsCancellationRequested
+                ? "Vision test canceled. Local inference may finish independently."
+                : "Vision test timed out. Model loading or limited memory may be responsible.";
+        } catch (Exception) {
+            if (!IsDisposed) state.Text = "Vision test failed. Check that the local model supports images and has enough memory. Text chat remains available.";
+        } finally {
+            pending = null;
+            if (!IsDisposed) {
+                check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = true;
                 cancel.Enabled = false;
             }
         }
@@ -235,6 +314,27 @@ internal sealed class LocalAiSetup : Form
                 ValidTestReply("{\"done\":true,\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}") ||
                 ValidTestReply("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\" \"}}") ||
                 ValidTestReply("[]") || ValidTestReply("{")) return false;
+            if (!VisionAnswerMatches("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"RED.\"}}","red") ||
+                VisionAnswerMatches("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"BLUE\"}}","red") ||
+                VisionAnswerMatches("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"RED or BLUE\"}}","red") ||
+                VisionAnswerMatches("{\"done\":false,\"message\":{\"role\":\"assistant\",\"content\":\"RED\"}}","red")) return false;
+            foreach (var color in new[] {"red","blue"}) {
+                using var probe = JsonDocument.Parse(BuildVisionProbe(color, true));
+                var root = probe.RootElement;
+                if (root.GetProperty("model").GetString() != Model ||
+                    root.GetProperty("keep_alive").GetString() != "0s" ||
+                    root.GetProperty("messages").GetArrayLength() != 1) return false;
+                var message = root.GetProperty("messages")[0];
+                if (message.GetProperty("images").GetArrayLength() != 1 ||
+                    message.GetProperty("content").GetString() != "What is the dominant color of this image? Reply with only RED or BLUE.") return false;
+                var jpeg = Convert.FromBase64String(message.GetProperty("images")[0].GetString()!);
+                if (jpeg.Length > 131072 || jpeg.Length < 4 || jpeg[0] != 255 || jpeg[1] != 216) return false;
+                using var source = new MemoryStream(jpeg);
+                using var image = new Bitmap(source);
+                var pixel = image.GetPixel(96,96);
+                if (image.Width != 192 || image.Height != 192 ||
+                    (color == "red" ? pixel.R <= pixel.B : pixel.B <= pixel.R)) return false;
+            }
             return true;
         } catch (Exception) { return false; }
     }
@@ -316,7 +416,7 @@ internal sealed class LocalAiSetup : Form
         if (pending is not null || installing || IsDisposed) return;
         using var operation = new CancellationTokenSource();
         pending = operation;
-        check.Enabled = install.Enabled = download.Enabled = test.Enabled = false;
+        check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = false;
         cancel.Enabled = true;
         bool testAfterDownload = false;
         try {
@@ -344,7 +444,7 @@ internal sealed class LocalAiSetup : Form
         } finally {
             pending = null;
             if (!IsDisposed) {
-                check.Enabled = install.Enabled = download.Enabled = test.Enabled = true;
+                check.Enabled = install.Enabled = download.Enabled = test.Enabled = vision.Enabled = true;
                 cancel.Enabled = false;
                 modelProgress.Visible = false;
             }
