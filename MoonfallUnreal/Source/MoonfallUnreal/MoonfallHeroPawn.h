@@ -551,6 +551,15 @@ public:
  TArray<FMoonfallLocalDialogueTurn> ResidentAIHistory;
  FString ResidentAIPendingQuestion;
  bool bResidentLastReplyGenerated=false;
+ bool bResidentAIHistoryLocal=false;
+ struct FResidentLocalAIMemory {
+  TWeakObjectPtr<AMoonfallWorldNPC> Resident;
+  TArray<FMoonfallLocalDialogueTurn> Turns;
+ };
+ TArray<FResidentLocalAIMemory> ResidentLocalAIMemory;
+ void RestoreResidentLocalAI(const AMoonfallWorldNPC* Resident);
+ void RememberResidentLocalAI(AMoonfallWorldNPC* Resident);
+ void ForgetResidentLocalAI(const AMoonfallWorldNPC* Resident);
  MoonfallVoiceDialogue::FDivineQuestion ResidentLastDivineQuestion;
  void ClearResidentAIContext();
  TWeakObjectPtr<AMoonfallWorldNPC> VoiceResident;

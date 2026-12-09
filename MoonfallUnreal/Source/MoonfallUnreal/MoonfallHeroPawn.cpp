@@ -11828,6 +11828,7 @@ void AMoonfallHeroPawn::ForgetResidentVoiceTopic(AMoonfallWorldNPC* Resident){
 void AMoonfallHeroPawn::ClearResidentVoiceRecall(){
  StopResidentVoice();
  ResidentVoiceRecall.Reset();
+ ResidentLocalAIMemory.Reset();
 }
 void AMoonfallHeroPawn::RememberResidentVoiceTopic(AMoonfallWorldNPC* Resident,MoonfallVoiceDialogue::ETopic Topic){
  if(!IsValid(Resident)||!MoonfallVoiceDialogue::Rememberable(Topic))return;
@@ -11862,6 +11863,7 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
  }
  VoiceResident=FocusedResident;
  ResidentVoiceConversation.Last=FindResidentVoiceRecall(Resident).Last;
+ RestoreResidentLocalAI(Resident);
  ResidentVoice=MoveTemp(Session);
  BeginResidentConversationTicker();
 }
@@ -11885,6 +11887,7 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
  ResidentVoice->StartTyped();
  VoiceResident=FocusedResident;
  ResidentVoiceConversation.Last=FindResidentVoiceRecall(FocusedResident.Get()).Last;
+ RestoreResidentLocalAI(FocusedResident.Get());
  ResidentGeminiStatus=FMoonfallGeminiClient::HasCredential()?EMoonfallGeminiStatus::Ready:EMoonfallGeminiStatus::MissingKey;
  ResidentTextNotice=TEXT("Type a question. Microphone is off.");
  const TWeakObjectPtr<AMoonfallHeroPawn> WeakThis(this);
@@ -12069,8 +12072,39 @@ void AMoonfallHeroPawn::CloseResidentTextOverlay(){
   PC->bShowMouseCursor=bResidentContextOpen||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen;
  }
 }
+// Generated text stays in pawn-local RAM and is never added to a save file.
+void AMoonfallHeroPawn::ForgetResidentLocalAI(const AMoonfallWorldNPC* Resident){
+ ResidentLocalAIMemory.RemoveAll([Resident](const FResidentLocalAIMemory& Entry){
+  return !Entry.Resident.IsValid()||Entry.Resident.Get()==Resident;
+ });
+}
+void AMoonfallHeroPawn::RestoreResidentLocalAI(const AMoonfallWorldNPC* Resident){
+ if(!IsValid(Resident)||Resident->bAmbientVisitor||Resident->GetWorld()!=GetWorld()||FMoonfallGeminiClient::HasCredential())return;
+ for(const auto& Entry:ResidentLocalAIMemory){
+  if(Entry.Resident.Get()!=Resident||Entry.Turns.IsEmpty())continue;
+  ResidentAIHistory=Entry.Turns;
+  bResidentAIHistoryLocal=true;
+  bResidentLastReplyGenerated=true;
+  break;
+ }
+}
+void AMoonfallHeroPawn::RememberResidentLocalAI(AMoonfallWorldNPC* Resident){
+ if(!bResidentAIHistoryLocal||!IsValid(Resident)||Resident->bAmbientVisitor||Resident->GetWorld()!=GetWorld()||ResidentAIHistory.IsEmpty())return;
+ ForgetResidentLocalAI(Resident);
+ constexpr int32 Capacity=32,Turns=6;
+ if(ResidentLocalAIMemory.Num()>=Capacity)ResidentLocalAIMemory.RemoveAt(0);
+ FResidentLocalAIMemory Entry;
+ Entry.Resident=Resident;
+ for(int32 I=FMath::Max(0,ResidentAIHistory.Num()-Turns);I<ResidentAIHistory.Num();++I){
+  const auto& Turn=ResidentAIHistory[I];
+  if(MoonfallVoiceDialogue::ValidAITextSize(Turn.Question.Len())&&MoonfallVoiceDialogue::ValidAITextSize(Turn.Reply.Len()))
+   Entry.Turns.Add(Turn);
+ }
+ if(!Entry.Turns.IsEmpty())ResidentLocalAIMemory.Add(MoveTemp(Entry));
+}
 void AMoonfallHeroPawn::ClearResidentAIContext(){
  ResidentAIHistory.Reset();
+ bResidentAIHistoryLocal=false;
  ResidentAIPendingQuestion.Empty();
  bResidentLastReplyGenerated=false;
  ResidentLastDivineQuestion={};
@@ -12151,6 +12185,7 @@ void AMoonfallHeroPawn::TickResidentVoice(){
    Turn.Question=MoveTemp(ResidentAIPendingQuestion);
    Turn.Reply=Generated;
    ResidentAIHistory.Add(MoveTemp(Turn));
+   RememberResidentLocalAI(VoiceResident.Get());
   }
   ResidentAIPendingQuestion.Empty();
   return;
@@ -12228,9 +12263,14 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase,TArray<uint8>
   const int GodId=IsValid(DivineCouncil)?DivineCouncil->GetVoiceGod(Resident,this):0;
   const unsigned VoiceIdentity=GodId>0?static_cast<unsigned>(GodId):
       GetTypeHash(Resident->ResidentId.IsNone()?Resident->DisplayName.ToString():Resident->ResidentId.ToString());
-  const bool bStarted=(!bSceneRequest||!SceneJpeg.IsEmpty())&&LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg,VoiceIdentity,static_cast<int>(Mood),!ResidentVoice->IsTyped(),IsValid(DivineCouncil));
+  // Once a conversation contains local-only history, never send it to a
+  // cloud backend even if a credential is added outside this game session.
+  const bool bLocalOnly=bResidentAIHistoryLocal||!FMoonfallGeminiClient::HasCredential();
+  if(bLocalOnly&&!bResidentAIHistoryLocal)ResidentAIHistory.Reset();
+  const bool bStarted=(!bSceneRequest||!SceneJpeg.IsEmpty())&&LocalAI->Start(Facts,Phrase,ResidentAIHistory,AudioWav,SceneJpeg,VoiceIdentity,static_cast<int>(Mood),!ResidentVoice->IsTyped(),IsValid(DivineCouncil),bLocalOnly);
   if(!bSceneRequest||!SceneJpeg.IsEmpty())ResidentGeminiStatus=LocalAI->GetStatus();
   if(bStarted){
+   bResidentAIHistoryLocal=LocalAI->IsLocalRequest();
    ResidentAIPendingQuestion=Phrase;
    ResidentVoiceAI=MoveTemp(LocalAI);
    return;
@@ -12262,6 +12302,7 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase,TArray<uint8>
   }
   case ETopic::Forget:{
    ClearResidentAIContext();
+   ForgetResidentLocalAI(Resident);
    const bool bHadSaved=!Resident->bAmbientVisitor&&SupportsResidentContract(Resident->ResidentId)
        &&ResidentVoiceSavedTopics.Contains(Resident->ResidentId);
    const bool bForgot=!bHadSaved||UpdateSavedResidentVoiceTopic(Resident,ETopic::Unknown);

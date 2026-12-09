@@ -32,7 +32,7 @@ public:
  bool IsVisionRequest() const {return bPendingVision;}
  void Timeout();
  void SpeechTimeout();
- bool Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={},bool bDivine=false);
+ bool Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={},bool bDivine=false,bool bLocalOnly=false);
  bool Poll(FString& Reply);
  bool StartSpeech(const FString& Reply,unsigned VoiceIdentity,int Mood);
  bool PollSpeech(TArray<uint8>& Pcm);
