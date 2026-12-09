@@ -3,6 +3,7 @@
 #include "MoonfallNorthLandmarks.h"
 #include "MoonfallNorthClimate.h"
 #include "MoonfallNorthBiomeTones.h"
+#include "MoonfallNorthScenicLayout.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/SceneComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -29,9 +30,19 @@ AMoonfallNorthContinentActor::AMoonfallNorthContinentActor() {
   Overlay->SetCastShadow(false);
   BiomeSurfaceOverlays.Add(Overlay);
  }
+ CoastalRockPreview=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("CoastalRockPreview"));
+ AutumnTreePreview=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("AutumnTreePreview"));
+ for(auto* Group:{CoastalRockPreview.Get(),AutumnTreePreview.Get()}){
+  Group->SetupAttachment(GetRootComponent());
+  Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Group->SetGenerateOverlapEvents(false);
+  Group->SetCanEverAffectNavigation(false);
+ }
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
  if (Cube.Succeeded()) {
   ProvincePads->SetStaticMesh(Cube.Object);
+  CoastalRockPreview->SetStaticMesh(Cube.Object);
+  AutumnTreePreview->SetStaticMesh(Cube.Object);
   ProvinceRoads->SetStaticMesh(Cube.Object);
   ProvinceLandmarks->SetStaticMesh(Cube.Object);
   for(UInstancedStaticMeshComponent* Overlay : BiomeSurfaceOverlays)
@@ -70,6 +81,8 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
  Super::OnConstruction(Transform);
  if (!IsValid(ProvincePads) || !IsValid(ProvinceRoads) || !IsValid(ProvinceLandmarks)) return;
  ProvincePads->ClearInstances();
+ if(IsValid(CoastalRockPreview))CoastalRockPreview->ClearInstances();
+ if(IsValid(AutumnTreePreview))AutumnTreePreview->ClearInstances();
  ProvinceRoads->ClearInstances();
  ProvinceLandmarks->ClearInstances();
  for(UInstancedStaticMeshComponent* Overlay : BiomeSurfaceOverlays)
@@ -150,6 +163,20 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
      Sign->SetRelativeRotation((-Along).Rotation());
      Sign->SetText(FText::FromString(FString::Printf(TEXT("ROAD TO %s\n%s"),UTF8_TO_TCHAR(MoonfallNorth::Zones[To].Name),UTF8_TO_TCHAR(MoonfallNorth::Zones[To].Hub))));
     }
+   }
+  }
+ }
+ // Optional bounded reference silhouettes; no collision or actor ticks.
+ if(bEnableReferenceScenery){
+  for(int Zone=0;Zone<2;++Zone){
+   auto* Group=Zone==0?CoastalRockPreview.Get():AutumnTreePreview.Get();
+   if(!IsValid(Group)||!Group->GetStaticMesh())continue;
+   const auto& Center=MoonfallNorth::ContinentCenters[Zone];
+   for(int I=0;I<MoonfallNorth::ScenicCount;++I){
+    const auto P=MoonfallNorth::ScenicAt(Zone,I);
+    Group->AddInstance(FTransform(FRotator(0.f,static_cast<float>(I*47%360),0.f),
+      FVector(Center.Xcm+P.X,Center.Ycm+P.Y,P.Height*.5f),
+      FVector(P.Radius/50.f,P.Radius/50.f,P.Height/100.f)));
    }
   }
  }
