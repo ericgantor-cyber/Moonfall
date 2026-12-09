@@ -10386,6 +10386,14 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
     !FMath::IsFinite(CelestialSessionAnchor)||CelestialSessionAnchor<0.0||
     !FMath::IsFinite(GetWorld()->GetTimeSeconds())||GetWorld()->GetTimeSeconds()<CelestialSessionAnchor)return false;
  Save->CelestialClockSeconds=GetCelestialClockSeconds();
+ auto* CivicMode=(!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone)?
+     GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+ if(IsValid(CivicMode)){
+  if(UGameplayStatics::GetPlayerPawn(this,0)!=this)return false;
+  const int64 Utc=FDateTime::UtcNow().ToUnixTimestamp();
+  if(!MoonfallLivingSimulation::ValidCivicUtc(Utc)||!CivicMode->CaptureCivicGrowth(Save->CivicGrowthRecords))return false;
+  Save->CivicGrowthVersion=1;Save->CivicGrowthSavedUtc=Utc;
+ }
  // Never overwrite the shrine checkpoint with the hero's current position.
  Save->CheckpointLocation = RespawnCheckpointLocation;
  Save->ActiveShrineId = ActiveShrineId;
@@ -10534,7 +10542,9 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   Save->LeftSageTechnique=SavedTechnique(SageTechniques[0],LeftSpell);
   Save->RightSageTechnique=SavedTechnique(SageTechniques[1],RightSpell);
  }
- return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
+ const bool bSaved=UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
+ if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized();
+ return bSaved;
 }
 bool AMoonfallHeroPawn::LoadWorldProgress() {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bResolvingCombatAction) return false;
@@ -10596,6 +10606,19 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  if(!MoonfallLivingSimulation::ValidCelestialSave(Save->CelestialClockSeconds)){
   bPersistentSaveWritesBlocked=true;return false;
+ }
+ // Validate the entire optional ledger before teleport or live-state mutation.
+ if(Save->CivicGrowthVersion==0){
+  if(!Save->CivicGrowthRecords.IsEmpty()||Save->CivicGrowthSavedUtc!=0){bPersistentSaveWritesBlocked=true;return false;}
+ }else{
+  if(Save->CivicGrowthVersion!=1||IsMasteryCheckpointPreview()||GetNetMode()!=NM_Standalone
+     ||!IsValid(GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
+     ||Save->CivicGrowthRecords.Num()!=MoonfallLivingSimulation::RegionCount
+     ||!MoonfallLivingSimulation::ValidCivicUtc(Save->CivicGrowthSavedUtc)){
+   bPersistentSaveWritesBlocked=true;return false;
+  }
+  for(const int32 Record:Save->CivicGrowthRecords)
+   if(!MoonfallLivingSimulation::ValidCivicRecord(Record)){bPersistentSaveWritesBlocked=true;return false;}
  }
  MoonfallSkillMastery::State LoadedMastery{};
  AMoonfallUnrealGameMode* MasteryMode=nullptr;
@@ -11257,6 +11280,15 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return false;
+ // Civic state is published only once, after successful initial restoration.
+ // Death and manual checkpoint reload cannot replay offline growth.
+ if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone){
+  if(auto* CivicMode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();IsValid(CivicMode)){
+   if(Save->CivicGrowthVersion==1)
+    CivicMode->RestoreCivicGrowth(Save->CivicGrowthRecords,Save->CivicGrowthSavedUtc,FDateTime::UtcNow().ToUnixTimestamp());
+   else CivicMode->MarkCivicGrowthInitialized();
+  }
+ }
  bWorldProgressLoadInProgress = false;
  if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())ReconcileMasteryOrbOverlaps();
  return true;

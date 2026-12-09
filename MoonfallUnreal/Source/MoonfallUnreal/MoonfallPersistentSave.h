@@ -55,6 +55,10 @@ public:
  UPROPERTY() int32 Version = 17;
  // Optional clock record; absent legacy checkpoints start at noon.
  UPROPERTY() double CelestialClockSeconds = -1.0;
+ // Optional campaign-only civic ledger; legacy checkpoints have no record.
+ UPROPERTY() int32 CivicGrowthVersion=0;
+ UPROPERTY() TArray<int32> CivicGrowthRecords;
+ UPROPERTY() int64 CivicGrowthSavedUtc=0;
  // Optional independent mastery record; absent in existing V17 checkpoints.
  UPROPERTY() int32 SkillMasteryVersion = 0;
  UPROPERTY() TArray<int32> SkillMasteryXP;

@@ -3,6 +3,26 @@ from pathlib import Path
 import shutil, subprocess, tempfile, unittest
 SRC=Path(__file__).resolve().parents[1]/"MoonfallUnreal"/"Source"/"MoonfallUnreal"
 class LivingWorldPolicyTests(unittest.TestCase):
+    def test_civic_growth_save_validation_and_initial_restore(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        writer=hero.split("bool AMoonfallHeroPawn::SaveWorldProgress()",1)[1].split("bool AMoonfallHeroPawn::LoadWorldProgress()",1)[0]
+        reader=hero.split("bool AMoonfallHeroPawn::LoadWorldProgress()",1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()",1)[0]
+        for token in ("CivicGrowthVersion=0","CivicGrowthRecords","CivicGrowthSavedUtc=0"):
+            self.assertIn(token,save)
+        self.assertLess(writer.index("CaptureCivicGrowth"),writer.index("SaveGameToSlot"))
+        self.assertIn("if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized()",writer)
+        self.assertLess(reader.index("ValidCivicRecord(Record)"),reader.index("TeleportTo(SavedCheckpoint"))
+        self.assertLess(reader.index("OnHealthChanged(Health, MaxHealth)"),reader.index("CivicMode->RestoreCivicGrowth"))
+        self.assertIn("if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone)",reader)
+        restore=mode.split("void AMoonfallUnrealGameMode::RestoreCivicGrowth(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
+        self.assertIn("bCivicGrowthInitialized",restore)
+        self.assertIn("CatchUpCivicGrowth",restore)
+        self.assertLess(restore.index("ValidCivicRecord(Record)"),restore.index("RegionalCivicDevelopment[Z]=State.Development"))
+        self.assertIn("LastCivicGrowthPhase=",restore)
+        self.assertIn("bCivicGrowthInitialized=true",restore)
+
     def test_autonomous_civic_growth_runs_without_hero(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         arena=(SRC/"MoonfallArena.cpp").read_text()
@@ -70,6 +90,23 @@ int main(){
  assert(StepCivicGrowth({20,50},static_cast<EWeather>(99),0,0).Reserves==50);
  assert(!ShouldAdvanceCivicGrowth(8,8)&&!ShouldAdvanceCivicGrowth(8,7));
  assert(CivicGrowthVisualScale(3)>CivicGrowthVisualScale(0));
+ for(int D=0;D<=100;++D)for(int R=0;R<=100;++R){
+  const int Packed=PackCivicGrowth({D,R});
+  assert(ValidCivicRecord(Packed));
+  const auto Decoded=UnpackCivicGrowth(Packed);
+  assert(Decoded.Development==D&&Decoded.Reserves==R);
+ }
+ assert(!ValidCivicRecord(-1)&&!ValidCivicRecord(10201));
+ assert(!ValidCivicUtc(0)&&!ValidCivicUtc(CivicMaxUtc+1));
+ assert(OfflineCivicSteps(3600,7199)==0&&OfflineCivicSteps(3600,7200)==1);
+ assert(OfflineCivicSteps(7200,3600)==0&&OfflineCivicSteps(3600,360000)==24);
+ for(int Z=0;Z<RegionCount;++Z){
+  const auto A=CatchUpCivicGrowth({20,50},Z,3600,90000);
+  const auto B=CatchUpCivicGrowth({20,50},Z,3600,999999);
+  assert(ValidCivicGrowth(A)&&A.Development==B.Development&&A.Reserves==B.Reserves);
+  const auto Unchanged=CatchUpCivicGrowth({20,50},Z,7200,3600);
+  assert(Unchanged.Development==20&&Unchanged.Reserves==50);
+ }
  for(int Minute=0;Minute<1440;++Minute)for(unsigned Flags=0;Flags<16;++Flags){
   const float Hour=Minute/60.f;
   const bool Expected=Flags==7&&((Minute>=360&&Minute<390)||(Minute>=1200&&Minute<1230));

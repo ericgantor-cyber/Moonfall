@@ -169,6 +169,35 @@ constexpr const char* CivicGrowthLabel(int Tier){
 }
 constexpr float CivicGrowthVisualScale(int Tier){return Tier==1?1.08f:Tier==2?1.16f:Tier==3?1.24f:1.f;}
 constexpr bool ShouldAdvanceCivicGrowth(int Previous,int Current){return Previous>=0&&Current>Previous;}
+// Versioned six-entry save ledger. Each entry contains both bounded values.
+constexpr int PackCivicGrowth(FCivicGrowth S){return ValidCivicGrowth(S)?S.Development*101+S.Reserves:-1;}
+constexpr bool ValidCivicRecord(int Record){return Record>=0&&Record<=10200;}
+constexpr FCivicGrowth UnpackCivicGrowth(int Record){
+ return ValidCivicRecord(Record)?FCivicGrowth{Record/101,Record%101}:FCivicGrowth{};
+}
+constexpr long long CivicMaxUtc=253402300799LL;
+constexpr bool ValidCivicUtc(long long Utc){return Utc>0&&Utc<=CivicMaxUtc;}
+// One simulated step per full offline hour, maximum 24 steps per load.
+// Backward clocks and sub-hour gaps do not generate extra progress.
+constexpr int OfflineCivicSteps(long long Saved,long long Now){
+ if(!ValidCivicUtc(Saved)||!ValidCivicUtc(Now)||Now<=Saved)return 0;
+ const auto Hours=(Now-Saved)/3600;
+ return Hours>24?24:static_cast<int>(Hours);
+}
+constexpr FCivicGrowth CatchUpCivicGrowth(FCivicGrowth S,int Region,long long Saved,long long Now){
+ if(!ValidCivicGrowth(S)||Region<0||Region>=RegionCount)return S;
+ const int Steps=OfflineCivicSteps(Saved,Now);
+ // Conservative background assumptions: no simulated combat or quest
+ // victories, fixed trade strain and deterministic regional weather.
+ for(int I=0;I<Steps;++I){
+  const int Phase=static_cast<int>((Saved/3600+I+1)%6);
+  S=StepCivicGrowth(S,WeatherFor(Region,Phase),40,25);
+ }
+ return S;
+}
+static_assert(PackCivicGrowth({100,100})==10200&&UnpackCivicGrowth(10200).Reserves==100);
+static_assert(OfflineCivicSteps(3600,7199)==0&&OfflineCivicSteps(3600,7200)==1);
+static_assert(OfflineCivicSteps(3600,360000)==24&&OfflineCivicSteps(7200,3600)==0);
 static_assert(StepCivicGrowth({20,50},EWeather::Clear,40,0).Development==22);
 static_assert(StepCivicGrowth({20,50},EWeather::Storm,80,0).Development==18);
 static_assert(CivicGrowthTier(34)==0&&CivicGrowthTier(35)==1&&CivicGrowthTier(85)==3);
