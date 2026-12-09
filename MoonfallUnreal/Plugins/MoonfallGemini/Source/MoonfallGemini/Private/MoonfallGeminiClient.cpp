@@ -85,11 +85,12 @@ namespace {
  FMoonfallGeminiResult CallLocal(const FString& System,const FString& Question,
       const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& SceneJpeg,const FThreadSafeBool& Cancelled){
   const double Begin=FPlatformTime::Seconds();
-  auto Expired=[&](){return bool(Cancelled)||FPlatformTime::Seconds()-Begin>=22.0;};
+  const bool bVision=!SceneJpeg.IsEmpty();
+  auto Expired=[&](){return bool(Cancelled)||MoonfallGeminiPolicy::RequestExpired(FPlatformTime::Seconds(),Begin,true,bVision);};
   FString Payload;
   if(!FMoonfallGeminiClient::BuildLocalPayload(System,Question,History,Payload,SceneJpeg)||Expired())return {};
   FInternetHandle Session(WinHttpOpen(L"MoonfallLocal/1.0",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
-  if(!Session.Handle||!WinHttpSetTimeouts(Session.Handle,1000,1000,2000,18000))return {};
+  if(!Session.Handle||!WinHttpSetTimeouts(Session.Handle,1000,1000,2000,bVision?80000:50000))return {};
   DWORD Retries=0;
   if(!WinHttpSetOption(Session.Handle,WINHTTP_OPTION_CONNECT_RETRIES,&Retries,sizeof(Retries)))return {};
   FInternetHandle Connection(WinHttpConnect(Session.Handle,L"127.0.0.1",11434,0));
@@ -349,14 +350,14 @@ bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString
  bSpeechEntitled=false;
 #if PLATFORM_WINDOWS
  const FString Key=ReadPersonalKey();
- bPendingLocal=false;
+ bPendingLocal=false;bPendingVision=false;
  if(Key.IsEmpty()){
   if(!ValidText(SystemInstruction,2048)||!ValidText(Question,MaxText)||(!SceneJpeg.IsEmpty()&&!ValidJpeg(SceneJpeg))){
    Status=EMoonfallGeminiStatus::Rejected;return false;
   }
   if(!MoonfallGeminiPolicy::CanStart(FPlatformTime::Seconds(),NextRequestAt)){Status=EMoonfallGeminiStatus::CoolingDown;return false;}
   if(InFlight.Increment()!=1){InFlight.Decrement();Status=EMoonfallGeminiStatus::Busy;return false;}
-  bPendingLocal=true;bPendingAdvanced=false;
+  bPendingLocal=true;bPendingVision=!SceneJpeg.IsEmpty();bPendingAdvanced=false;
   Status=EMoonfallGeminiStatus::Thinking;NextRequestAt=FPlatformTime::Seconds()+2.0;
   Cancelled=MakeShared<FThreadSafeBool,ESPMode::ThreadSafe>(false);
   const auto Flag=Cancelled;
@@ -403,12 +404,12 @@ bool FMoonfallGeminiClient::Poll(FString& Reply){
  bPendingAdvanced=false;
  Status=Result.Status;Reply=MoveTemp(Result.Reply);
  bSpeechEntitled=!bPendingLocal&&Status==EMoonfallGeminiStatus::Answered&&!Reply.IsEmpty();
- bPendingLocal=false;
+ bPendingLocal=false;bPendingVision=false;
  NextRequestAt=FMath::Max(NextRequestAt,FPlatformTime::Seconds()+MoonfallGeminiPolicy::Cooldown(Status));
  return true;
 }
 void FMoonfallGeminiClient::Cancel(){
- bPendingLocal=false;
+ bPendingLocal=false;bPendingVision=false;
  bPendingAdvanced=false;
  bSpeechEntitled=false;
  if(Cancelled)*Cancelled=true;
