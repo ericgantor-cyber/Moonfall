@@ -15,6 +15,9 @@ bool FMoonfallCreatorPagesTest::RunTest(const FString& Parameters){
  TestEqual(TEXT("Normal previous"),Step(3,-1,true),2);
  TestEqual(TEXT("Stock hero restricted to race"),Normalize(8,false),0);
  TestEqual(TEXT("Stock hero cannot advance"),Step(0,1,false),0);
+ for(int32 I=0;I<Count;++I)TestEqual(TEXT("Direct category round trip"),Resolve(PageId(I)),I);
+ TestEqual(TEXT("Unknown category rejected"),Resolve(FName(TEXT("Unknown"))),INDEX_NONE);
+ TestEqual(TEXT("Invalid category ID"),PageId(-1),NAME_None);
  return true;
 }
 #endif
