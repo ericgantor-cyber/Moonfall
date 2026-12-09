@@ -1,4 +1,5 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttackOutcome.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallImpactFeedback.h"
 #include <cassert>
 #include <iostream>
 #include <limits>
@@ -32,7 +33,16 @@ static_assert(UnreachedOutcome(false,true)==EResult::Miss);
 static_assert(UnreachedOutcome(false,false)==EResult::Miss);
 static_assert(UnreachedOutcome(true,false)==EResult::Miss);
 
+static_assert(MoonfallImpactFeedback::RelicContactScale(true,true,false)==1.25f);
+static_assert(MoonfallImpactFeedback::RelicContactScale(true,false,true)==1.12f);
+static_assert(MoonfallImpactFeedback::RelicContactScale(true,false,false)==1.f);
+static_assert(MoonfallImpactFeedback::RelicContactScale(false,true,true)==1.f);
 int main(){
+ for(bool Relic:{false,true})for(bool Hit:{false,true})for(bool Defended:{false,true}){
+  const float Scale=MoonfallImpactFeedback::RelicContactScale(Relic,Hit,Defended);
+  assert(Scale>=1.f&&Scale<=1.25f);
+  if(!Relic||(!Hit&&!Defended))assert(Scale==1.f);
+ }
  using G=EGuardCue;
  for(float Blocked:{-1.f,0.f,1.f,100.f,std::numeric_limits<float>::infinity(),std::numeric_limits<float>::quiet_NaN()})
   for(int Flags=0;Flags<4;++Flags){
