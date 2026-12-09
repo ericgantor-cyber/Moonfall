@@ -155,8 +155,9 @@ constexpr FCivicGrowth StepCivicGrowth(FCivicGrowth S,EWeather Weather,int Dange
  S.Reserves=CivicClamp(S.Reserves+Income-Expense);
  if(Danger>=65||S.Reserves<15)S.Development=CivicClamp(S.Development-2);
  else if(!Harsh&&Danger<50&&S.Reserves>=35){
-  const int Build=S.Reserves>=70?4:2;
-  S.Development=CivicClamp(S.Development+Build);
+  const int Planned=S.Reserves>=70?4:2;
+  const int Build=100-S.Development<Planned?100-S.Development:Planned;
+  S.Development+=Build;
   S.Reserves=CivicClamp(S.Reserves-Build);
  }
  return S;
@@ -165,7 +166,8 @@ constexpr FCivicGrowth StepCivicGrowth(FCivicGrowth S,EWeather Weather,int Dange
 // and bounded donor/recipient budgets. No player wallet or treaty changes.
 struct FCivicNetwork { FCivicGrowth Regions[RegionCount]{}; };
 constexpr FCivicNetwork ExchangeCivicReserves(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
- for(int Z=0;Z<RegionCount;++Z)if(!ValidCivicGrowth(State.Regions[Z])||Danger[Z]<0||Danger[Z]>100)return State;
+ for(int Z=0;Z<RegionCount;++Z)if(!ValidCivicGrowth(State.Regions[Z])||Danger[Z]<0||Danger[Z]>100||
+     static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return State;
  const FCivicNetwork Before=State;
  for(int Z=0;Z<RegionCount-1;++Z){
   if(Danger[Z]>=65||Danger[Z+1]>=65||Severe(Weather[Z])||Severe(Weather[Z+1]))continue;
