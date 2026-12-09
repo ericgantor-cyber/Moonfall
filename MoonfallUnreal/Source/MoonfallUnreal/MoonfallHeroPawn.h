@@ -1161,6 +1161,11 @@ public:
  UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas|Chronicle") bool bAtlasChronicleFocus = false;
  // Quest log reuses Atlas input and modal safety. Tracking preferences are session-only.
  bool bQuestLogOpen = false;
+ bool bJourneyPageOpen=false;
+ int32 JourneyMenuSelection=0;
+ FString JourneyMenuFeedback;
+ void ToggleJourneyPage();
+ void ConfirmJourneySelection();
  bool bManualQuestTracking = false;
  MoonfallQuestJournal::FMask ManualQuestMask{};
  int32 QuestLogSelection = 0;
