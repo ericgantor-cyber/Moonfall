@@ -12056,9 +12056,9 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase,TArray<uint8>
   if(!ResidentVoice->PauseForReply()){
    StopResidentVoice();bResidentVoiceUnavailable=true;return;
   }
-  // Only an exact explicit scene request can render or send an image.
+  // Only an exact explicit scene request can render or send an image. Local or configured cloud route is selected by the client.
   TArray<uint8> SceneJpeg;
-  if(bSceneRequest&&FMoonfallGeminiClient::HasCredential())SceneJpeg=CaptureMoonfallGeminiScene(Resident);
+  if(bSceneRequest)SceneJpeg=CaptureMoonfallGeminiScene(Resident);
   if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this)){
    StopResidentVoice();return;
   }
