@@ -53,6 +53,13 @@ void AMoonfallCharacterPreviewActor::RefreshPreview()
   return;
  if (Capture->TextureTarget != PreviewRenderTarget)
   Capture->TextureTarget = PreviewRenderTarget;
+ // Paused worlds may not update spring-arm sockets before a manual capture.
+ if(bManualCreatorCamera&&IsValid(CameraArm)){
+  const FRotator Rotation=CameraArm->GetComponentRotation();
+  const float Distance=CameraArm->TargetArmLength;
+  if(!Rotation.ContainsNaN()&&FMath::IsFinite(Distance)&&Distance>0.f)
+   Capture->SetWorldLocationAndRotation(CameraArm->GetComponentLocation()-Rotation.Vector()*Distance,Rotation);
+ }
  Capture->CaptureScene();
 }
 
@@ -325,7 +332,7 @@ bool AMoonfallCharacterPreviewActor::PrepareCustomCreatorStage(AMoonfallHeroPawn
  // replace the live custom mesh or import a different original hero.
  if(IsValid(CharacterMesh->GetSkeletalMeshAsset())&&CharacterMesh->GetSkeletalMeshAsset()!=Body)return false;
  CharacterMesh->ComponentTags.AddUnique(FName(TEXT("Moonfall.CustomPlayerPreview")));
- if(!CharacterMesh->GetSkeletalMeshAsset())CharacterMesh->SetSkeletalMesh(Body,true);
+ if(!CharacterMesh->GetSkeletalMeshAsset()&&!BindEmptyCustomPlayerBody(Hero))return false;
  if(CharacterMesh->GetSkeletalMeshAsset()!=Body)return false;
  const TCHAR* LiveTags[]={TEXT("Moonfall.CustomCommittedShape"),TEXT("Moonfall.CustomCommittedShape"),TEXT("Moonfall.CustomCommittedColors"),TEXT("Moonfall.CustomMarkings")};
  const TCHAR* PreviewTags[]={TEXT("Moonfall.CustomFacePreview"),TEXT("Moonfall.CustomProportionPreview"),TEXT("Moonfall.CustomColorPreview"),TEXT("Moonfall.CustomMarkingsPreview")};
@@ -334,7 +341,10 @@ bool AMoonfallCharacterPreviewActor::PrepareCustomCreatorStage(AMoonfallHeroPawn
  Capture->PrimitiveRenderMode=ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
  Capture->ShowOnlyActorComponents(this);
  Capture->bCaptureEveryFrame=false;Capture->bCaptureOnMovement=false;
- CameraArm->PrimaryComponentTick.bTickEvenWhenPaused=true;
+ // Detach only the capture of this explicitly initialized isolated stage.
+ // Manual camera updates need no actor tick or paused spring-arm tick.
+ Capture->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+ bManualCreatorCamera=true;
  if(!IsValid(PreviewRenderTarget)){
   UTextureRenderTarget2D* Target=NewObject<UTextureRenderTarget2D>(this,NAME_None,RF_Transient);
   if(!IsValid(Target))return false;
@@ -343,9 +353,9 @@ bool AMoonfallCharacterPreviewActor::PrepareCustomCreatorStage(AMoonfallHeroPawn
   PreviewRenderTarget=Target;
  }
  // Native camera framing follows authored bounds without changing the mesh.
- const FBoxSphereBounds Bounds=Body->GetBounds();
+ const FBoxSphereBounds Bounds=Body->GetBounds().TransformBy(CharacterMesh->GetComponentTransform());
  if(!Bounds.Origin.ContainsNaN()&&FMath::IsFinite(Bounds.BoxExtent.Z)&&Bounds.BoxExtent.Z>0.f){
-  CameraArm->SetRelativeLocation(FVector(0,0,Bounds.Origin.Z));
+  CameraArm->SetWorldLocation(Bounds.Origin);
   CameraArm->TargetArmLength=FMath::Clamp(static_cast<float>(Bounds.BoxExtent.Z)*3.5f,180.f,900.f);
  }
  SetPreviewRenderTarget(PreviewRenderTarget);
