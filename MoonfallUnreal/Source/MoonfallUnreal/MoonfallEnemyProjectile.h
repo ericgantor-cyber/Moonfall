@@ -43,6 +43,7 @@ private:
  TWeakObjectPtr<AMoonfallEnemy> SourceEnemy;
  TWeakObjectPtr<AMoonfallHeroPawn> IntendedHero;
  TWeakObjectPtr<AController> IntendedController;
+ uint32 IntendedCombatEpoch=0;
  FVector FlightDirection=FVector::ZeroVector;
  float Damage = 1.f;
  bool bResolved = false;
