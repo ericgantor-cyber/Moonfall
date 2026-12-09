@@ -174,6 +174,10 @@ private:
  TArray<int32> BuildAppearanceDraft() const;
  UFUNCTION() void HandleRestoreAppearanceDraft();
  void RestoreAppearanceDraft();
+ void RestoreCommittedAppearance();
+ void LoadAppearanceValues(const TArray<int32>& D);
+ void RefreshRestoredAppearance();
+ UFUNCTION() void HandleRestoreCommittedAppearance();
  UPROPERTY(Transient) TObjectPtr<UTextBlock> AppearanceDraftStatus;
  UFUNCTION() void HandleNextBackground();
  UFUNCTION() void HandleSaveIdentity();

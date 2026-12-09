@@ -1,4 +1,5 @@
 #include "MoonfallCharacterCreationWidget.h"
+#include "MoonfallCreatorRestore.h"
 #include "MoonfallCharacterPreviewActor.h"
 #include "MoonfallHeroPawn.h"
 #include "Kismet/GameplayStatics.h"
@@ -99,7 +100,10 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  MarkingChoices=ConfirmationHero.IsValid()?ConfirmationHero->GetCustomMarkings():TArray<int32>{};
  if(MarkingChoices.Num()!=4)MarkingChoices.Init(0,4);
  MarkingChannel=0;MarkingMask=0;
- RestoreAppearanceDraft();
+ // Reopening a finalized character starts from actual committed choices.
+ if(ConfirmationHero.IsValid()&&(ConfirmationHero->bRaceChosen||ConfirmationHero->GetCustomAppearanceDraft().IsEmpty()))
+  RestoreCommittedAppearance();
+ else RestoreAppearanceDraft();
  RefreshBoundCustomPhysique();
  RefreshFaceStatus(true);
  RefreshProportionStatus(true);
@@ -202,6 +206,7 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,IdentityPanel,TEXT("Apply Colors to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPlayerColors);
  AddAction(WidgetTree,IdentityPanel,TEXT("Apply Starting Physique to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPhysiqueBaseline);
  AddAction(WidgetTree,IdentityPanel,TEXT("Restore Saved Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRestoreAppearanceDraft);
+ AddAction(WidgetTree,IdentityPanel,TEXT("Restore Current Player Appearance"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRestoreCommittedAppearance);
  AppearanceDraftStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Saved drafts restore creator settings only."),15);
  RefreshIdentity();
  AddLabel(WidgetTree, Right, TEXT("CUSTOM BODY PREVIEW"), 20);
@@ -951,8 +956,12 @@ void UMoonfallCharacterCreationWidget::RestoreAppearanceDraft(){
  AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
  if(!IsValid(Hero)||!Hero->UsesCustomPlayerSaveSlot())return;
  const TArray<int32> D=Hero->GetCustomAppearanceDraft();
- if(!AMoonfallHeroPawn::ValidCustomAppearanceDraft(D))return;
- BodyPreviewPreset=D.IsEmpty()?0:D[1];bCustomSculpt=!D.IsEmpty()&&D[2]!=0;
+ if(D.IsEmpty())return;
+ LoadAppearanceValues(D);
+}
+void UMoonfallCharacterCreationWidget::LoadAppearanceValues(const TArray<int32>& D){
+ if(D.IsEmpty()||!AMoonfallHeroPawn::ValidCustomAppearanceDraft(D))return;
+ BodyPreviewPreset=D[1];bCustomSculpt=D[2]!=0;
  int32 Index=3;
  const auto Restore=[&](int32* Values,int32 Count){
   for(int32 I=0;I<Count;++I){Values[I]=D.IsEmpty()?0:D[Index];++Index;}
@@ -960,11 +969,37 @@ void UMoonfallCharacterCreationWidget::RestoreAppearanceDraft(){
  Restore(SculptValues,4);Restore(FaceValues,6);Restore(ProportionValues,5);
  Restore(ColorChoices,3);Restore(AnatomyValues,3);Restore(AnatomyChoices,2);
 }
-void UMoonfallCharacterCreationWidget::HandleRestoreAppearanceDraft(){
- RestoreAppearanceDraft();
+void UMoonfallCharacterCreationWidget::RefreshRestoredAppearance(){
+ bReviewPending=false;ReviewedRace=NAME_None;ReviewedHero.Reset();
  RefreshBoundCustomPhysique();RefreshFaceStatus(true);RefreshProportionStatus(true);
- RefreshColorStatus(true);RefreshAnatomyStatus(true);
- if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(TEXT("Saved draft restored; compatible preview assets required.")));
+ RefreshColorStatus(true);RefreshAnatomyStatus(true);RefreshHairStyles(true);RefreshMarkings(true);
+ RefreshReviewState();
+}
+void UMoonfallCharacterCreationWidget::RestoreCommittedAppearance(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ if(!IsValid(Hero)||!Hero->UsesCustomPlayerSaveSlot())return;
+ const TArray<int32> D=MoonfallCreatorRestore::Current(Hero->GetCustomAppearanceDraft(),
+  Hero->GetCustomCommittedShape(),Hero->GetCustomCommittedColors(),Hero->GetCustomPhysiqueBaseline());
+ LoadAppearanceValues(D);
+ const TArray<int32> Hair=Hero->GetCustomHairChoices();
+ HairChoices[0]=Hair.Num()==2?Hair[0]:0;HairChoices[1]=Hair.Num()==2?Hair[1]:0;
+ MarkingChoices=Hero->GetCustomMarkings();
+ if(MarkingChoices.Num()!=4)MarkingChoices.Init(0,4);
+}
+void UMoonfallCharacterCreationWidget::HandleRestoreCommittedAppearance(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ if(!IsValid(Hero)||!Hero->UsesCustomPlayerSaveSlot())return;
+ RestoreCommittedAppearance();RefreshIdentity();RefreshRestoredAppearance();
+ if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(TEXT("Current saved player choices restored. Anatomy remains a preview.")));
+}
+void UMoonfallCharacterCreationWidget::HandleRestoreAppearanceDraft(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ if(!IsValid(Hero)||!Hero->UsesCustomPlayerSaveSlot()||Hero->GetCustomAppearanceDraft().IsEmpty()){
+  if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(TEXT("No saved draft. Current choices retained.")));
+  return;
+ }
+ RestoreAppearanceDraft();RefreshRestoredAppearance();
+ if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(TEXT("Saved draft restored; identity, hair and markings unchanged.")));
 }
 TArray<int32> UMoonfallCharacterCreationWidget::BuildAppearanceDraft() const{
  TArray<int32> D={1,BodyPreviewPreset,bCustomSculpt?1:0};
