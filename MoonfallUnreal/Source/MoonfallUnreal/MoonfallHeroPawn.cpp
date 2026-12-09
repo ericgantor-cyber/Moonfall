@@ -115,6 +115,7 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "MoonfallCreatorPalette.h"
 #include "MoonfallCreatorHair.h"
 #include "MoonfallCreatorMarkings.h"
+#include "MoonfallCreatorFit.h"
 #include "Math/RotationMatrix.h"
 #include "Math/RandomStream.h"
 #include "Animation/AnimInstance.h"
@@ -5861,6 +5862,7 @@ void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  if(!IsValid(Body->GetSkeletalMeshAsset()))return;
  ApplyPhysiqueMorphs(Body);
  RefreshCustomPlayerShape();
+ RefreshCustomGarmentFit();
  RefreshCustomPlayerColors();
  RefreshCustomHair();
  TInlineComponentArray<USkeletalMeshComponent*> Components;
@@ -11657,7 +11659,58 @@ bool AMoonfallHeroPawn::CommitCustomPlayerShape(const TArray<int32>& Draft){
  CustomCommittedShape.Reset(11);
  for(int32 I=7;I<18;++I)CustomCommittedShape.Add(Draft[I]);
  if(!SaveWorldProgress()){CustomCommittedShape=Previous;return false;}
- RefreshCustomPlayerShape();return true;
+ RefreshCustomPlayerShape();RefreshCustomGarmentFit();return true;
+}
+namespace {
+ bool EligibleCustomGarment(const USkeletalMeshComponent* Body,const USkeletalMeshComponent* Part){
+  if(!IsValid(Body)||!IsValid(Part)||Part==Body||Part->GetOwner()!=Body->GetOwner()||
+     !Part->ComponentHasTag(FName(TEXT("Moonfall.CustomGarmentFit")))||
+     !Part->IsRegistered()||Part->GetAttachParent()!=Body||
+     Part->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Part->GetGenerateOverlapEvents()||Part->IsSimulatingPhysics())return false;
+  const USkeletalMesh* A=Body->GetSkeletalMeshAsset();const USkeletalMesh* B=Part->GetSkeletalMeshAsset();
+  return IsValid(A)&&IsValid(B)&&IsValid(A->GetSkeleton())&&A->GetSkeleton()==B->GetSkeleton();
+ }
+ void CustomGarmentMasks(const USkeletalMeshComponent* Body,const USkeletalMeshComponent* Part,int32& Required,int32& Supported){
+  Required=Supported=0;
+  const USkeletalMesh* A=Body->GetSkeletalMeshAsset();const USkeletalMesh* B=Part->GetSkeletalMeshAsset();
+  for(int32 I=0;I<MoonfallCreatorFit::Count;++I){
+   if(!Part->ComponentHasTag(MoonfallCreatorFit::Tags[I]))continue;
+   Required|=1<<I;
+   if(A->FindMorphTarget(CustomShapePositive[I])&&A->FindMorphTarget(CustomShapeNegative[I])&&
+      B->FindMorphTarget(CustomShapePositive[I])&&B->FindMorphTarget(CustomShapeNegative[I]))Supported|=1<<I;
+  }
+ }
+}
+void AMoonfallHeroPawn::RefreshCustomGarmentFit(){
+ if(!IsInGameThread()||!UsesCustomPlayerSaveSlot()||!HasCustomPlayerPhysique()||!IsLocallyControlled()||
+    !ValidCustomCommittedShape(CustomCommittedShape)||CustomCommittedShape.Num()!=11)return;
+ USkeletalMeshComponent* Body=GetMesh();
+ if(!Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedShape"))))return;
+ TInlineComponentArray<USkeletalMeshComponent*> Parts;GetComponents(Parts);
+ for(USkeletalMeshComponent* Part:Parts){
+  if(!EligibleCustomGarment(Body,Part))continue;
+  int32 Required=0,Supported=0;CustomGarmentMasks(Body,Part,Required,Supported);
+  for(int32 I=0;I<MoonfallCreatorFit::Count;++I)if(Supported&(1<<I)){
+   const FVector2D W=MoonfallCreatorFit::Weights(CustomCommittedShape[6+I]);
+   Part->SetMorphTarget(CustomShapePositive[I],static_cast<float>(W.X));
+   Part->SetMorphTarget(CustomShapeNegative[I],static_cast<float>(W.Y));
+  }
+ }
+}
+FString AMoonfallHeroPawn::GetCustomGarmentFitSummary() const{
+ if(!IsInGameThread()||!UsesCustomPlayerSaveSlot()||!HasCustomPlayerPhysique()||!IsLocallyControlled())return FString();
+ const USkeletalMeshComponent* Body=GetMesh();
+ if(!Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedShape"))))return TEXT("Adaptive fit requires opted-in body.");
+ int32 Ready=0,Incomplete=0;
+ TInlineComponentArray<USkeletalMeshComponent*> Parts;GetComponents(Parts);
+ for(const USkeletalMeshComponent* Part:Parts){
+  if(!IsValid(Part)||!Part->ComponentHasTag(FName(TEXT("Moonfall.CustomGarmentFit"))))continue;
+  if(!EligibleCustomGarment(Body,Part)){++Incomplete;continue;}
+  int32 Required=0,Supported=0;CustomGarmentMasks(Body,Part,Required,Supported);
+  if(Required&&!MoonfallCreatorFit::Missing(Required,Supported))++Ready;
+  else ++Incomplete;
+ }
+ return FString::Printf(TEXT("Adaptive fit: %d compatible | %d incomplete"),Ready,Incomplete);
 }
 void AMoonfallHeroPawn::ReleaseCustomPlayerColors(){
  USkeletalMeshComponent* Body=GetMesh();
