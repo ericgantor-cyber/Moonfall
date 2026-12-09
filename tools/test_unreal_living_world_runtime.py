@@ -3622,6 +3622,9 @@ int main(){
             "void AMoonfallEnemyProjectile::HandleBeginOverlap(",1)[0]
         impact=projectile.split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[1]
         self.assertIn("IntendedController=TargetHero->GetController()",init)
+        self.assertIn("IntendedCombatEpoch=TargetHero->GetCombatLifecycleEpoch();",init)
+        self.assertIn("Hero->IsCombatLifecycleCurrent(IntendedCombatEpoch)",impact)
+        self.assertLess(impact.index("Hero->IsCombatLifecycleCurrent(IntendedCombatEpoch)"),impact.index("Hero->TryRewardPerfectDodge()"))
         self.assertIn("FlightDirection=SafeDirection",init)
         self.assertEqual(projectile.count("OtherComponent==Hero->GetCapsuleComponent()"),2)
         self.assertIn("Hero->GetController()!=IntendedController.Get()",impact)
