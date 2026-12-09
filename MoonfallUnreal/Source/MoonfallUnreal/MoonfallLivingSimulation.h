@@ -298,7 +298,7 @@ constexpr FCivicGrowth UnpackCivicGrowth(int Record){
 // V2 extends the existing tagged record; V1 restores four initial households.
 constexpr int CivicRecordStride=10201;
 constexpr bool ValidCivicRecordVersion(int Record,int Version){
- return Version==1?ValidCivicRecord(Record):Version==2&&Record>=0&&Record<CivicRecordStride*(CivicHouseholdsMax+1);
+ return Version==1?ValidCivicRecord(Record):(Version==2||Version==3)&&Record>=0&&Record<CivicRecordStride*(CivicHouseholdsMax+1);
 }
 constexpr int PackCivicGrowthV2(FCivicGrowth S){
  return ValidCivicGrowth(S)?PackCivicGrowth(S)+S.Households*CivicRecordStride:-1;
