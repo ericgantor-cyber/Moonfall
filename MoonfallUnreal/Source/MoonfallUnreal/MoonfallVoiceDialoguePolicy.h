@@ -113,6 +113,32 @@ namespace MoonfallVoiceDialogue
   if(S=="help"||S=="what can i ask"||S=="what can i say")return ETopic::Help;
   return ETopic::Unknown;
  }
+ // Recognize common complete spoken questions even without a local model.
+ // Only exact normalized phrases are aliases; action/control words are
+ // deliberately excluded. Unknown questions retain the existing AI fallback.
+ inline ETopic NaturalQuestion(std::string_view Text){
+  if(Text.empty()||Text.size()>512)return ETopic::Unknown;
+  char Buffer[512]{};unsigned N=0;bool Gap=false;
+  for(char C:Text){
+   if(C>='A'&&C<='Z')C=char(C-'A'+'a');
+   if(C>='a'&&C<='z'){
+    if(Gap&&N)Buffer[N++]=' ';
+    Buffer[N++]=C;Gap=false;
+   }else Gap=true;
+  }
+  const std::string_view S(Buffer,N);
+  if(S=="who are you"||S=="who am i talking to"||S=="introduce yourself")return ETopic::Identity;
+  if(S=="how are you"||S=="how are you doing"||S=="are you okay"||S=="are you all right")return ETopic::Mood;
+  if(S=="where do you live"||S=="where are you from"||S=="where is your home")return ETopic::Place;
+  if(S=="what s happening"||S=="what is happening"||S=="what have you heard"||S=="anything happening")return ETopic::News;
+  if(S=="what do you do"||S=="what are you up to"||S=="what do you do here")return ETopic::Work;
+  if(S=="do you like me"||S=="how do you see me"||S=="what do you think of me")return ETopic::Trust;
+  if(S=="need any help"||S=="do you need help"||S=="can i help you"||S=="anything i can do for you")return ETopic::Quest;
+  if(S=="could you elaborate"||S=="go on"||S=="what else"||S=="keep talking")return ETopic::FollowUp;
+  if(S=="say that again"||S=="what did you say"||S=="could you say that again")return ETopic::Repeat;
+  if(S=="have we met before"||S=="do you know me")return ETopic::Recall;
+  return ETopic::Unknown;
+ }
  constexpr int VoiceRate(unsigned Identity,int Mood){
   // Stable variation, with softer pacing for wary/afraid residents.
   const int Base=int(Identity%3u)-1;
@@ -168,6 +194,8 @@ namespace MoonfallVoiceDialogue
   if(Text.empty()||Text.size()>512)return ETopic::Unknown;
   const auto Cmd=Control(Text);
   if(Cmd!=ETopic::Unknown)return Cmd;
+  const auto Natural=NaturalQuestion(Text);
+  if(Natural!=ETopic::Unknown)return Natural;
   char Word[32]{};
   unsigned Len=0;
   bool TooLong=false;
