@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <limits>
 namespace MoonfallJourney {
 enum class ETrack : unsigned { Hunts, Exploration, Crafting, Count };
 struct FProgress {
@@ -16,7 +17,7 @@ constexpr bool Valid(const FProgress& P) {
   if(P.Counts[I]>Thresholds[2])return false;
   for(unsigned J=0;J<12;++J){
    const auto Id=P.CompletionIds[I][J];
-   if((J<P.Counts[I])!=(Id!=0))return false;
+   if((J<P.Counts[I])!=(Id!=0)||Id>static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))return false;
    if(Id)for(unsigned K=0;K<J;++K)if(P.CompletionIds[I][K]==Id)return false;
   }
   for(unsigned M=0;M<3;++M)if(P.Counts[I]>=Thresholds[M])Eligible|=1u<<M;
@@ -28,7 +29,7 @@ constexpr bool Valid(const FProgress& P) {
 // No wall clock or weekly reset: progression is available at the player's pace.
 constexpr bool Record(FProgress& P,ETrack Track,std::uint64_t CompletionId) {
  const unsigned I=static_cast<unsigned>(Track);
- if(!Valid(P)||I>=3||!CompletionId||P.Counts[I]>=Thresholds[2])return false;
+ if(!Valid(P)||I>=3||!CompletionId||CompletionId>static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())||P.Counts[I]>=Thresholds[2])return false;
  for(unsigned J=0;J<P.Counts[I];++J)if(P.CompletionIds[I][J]==CompletionId)return false;
  P.CompletionIds[I][P.Counts[I]++]=CompletionId;return true;
 }
