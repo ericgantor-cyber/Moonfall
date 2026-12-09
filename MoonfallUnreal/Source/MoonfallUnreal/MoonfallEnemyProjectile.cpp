@@ -88,6 +88,8 @@ void AMoonfallEnemyProjectile::Initialize(AMoonfallEnemy* InSourceEnemy,AMoonfal
  SourceEnemy=InSourceEnemy;
  IntendedHero=TargetHero;
  IntendedController=TargetHero->GetController();
+ IntendedCombatEpoch=TargetHero->GetCombatLifecycleEpoch();
+ if(!TargetHero->IsCombatLifecycleCurrent(IntendedCombatEpoch)){Destroy();return;}
  FlightDirection=SafeDirection;
  SetOwner(InSourceEnemy);
  if(!IsValid(this)||IsActorBeingDestroyed()||bResolved)return;
@@ -167,6 +169,7 @@ bool AMoonfallEnemyProjectile::CanPublishFlightFeedback() const
      &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==GetWorld()
      &&Hero->IsPlayerControlled()&&IntendedController.IsValid()
      &&Hero->GetController()==IntendedController.Get()&&UGameplayStatics::GetPlayerPawn(this,0)==Hero
+     &&Hero->IsCombatLifecycleCurrent(IntendedCombatEpoch)
      &&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f;
 }
 
@@ -177,6 +180,7 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  if(Hero!=IntendedHero.Get())return;
  if(!IsValid(Hero)||Hero->GetWorld()!=GetWorld()||!Hero->IsPlayerControlled()||Hero->IsActorBeingDestroyed()
     ||!IntendedController.IsValid()||Hero->GetController()!=IntendedController.Get()
+    ||!Hero->IsCombatLifecycleCurrent(IntendedCombatEpoch)
     ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||GetWorld()->IsPaused()
     ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f){
   // Only retire a shot on its intended target, never on unrelated pawns.
@@ -212,6 +216,7 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
       &&Hero->GetWorld()==ImpactWorld.Get()&&Hero->IsPlayerControlled()
       &&IntendedController.IsValid()&&Hero->GetController()==IntendedController.Get()
       &&UGameplayStatics::GetPlayerPawn(this,0)==Hero&&!ImpactWorld->IsPaused()
+      &&Hero->IsCombatLifecycleCurrent(IntendedCombatEpoch)
       &&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f;
  };
  const bool bDodged=Hero->TryRewardPerfectDodge();
