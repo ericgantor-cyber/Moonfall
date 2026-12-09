@@ -129,7 +129,21 @@ namespace MoonfallNpcDialogueContext {
   const int NeedTrust=Moment==3?20:Moment==4?30:Moment==5?45:60;
   return Stage>=NeedStage&&Trust>=NeedTrust;
  }
- constexpr double MomentDuration(int Moment){return Moment==0?8.0:Moment==1?10.0:Moment==2?6.0:Moment==3?4.0:Moment==4?4.0:Moment==5?3.0:Moment==6?6.0:0.0;}
+ constexpr int WeddingMoment=7;
+ constexpr bool CanBeginWedding(int Packed,int Agreement,int Slot,int Trust,bool Safe){
+  return Safe&&ValidPolyLedger(Packed,Agreement)&&Slot>=0&&Slot<CourtshipSlots&&
+      PartnerStage(Packed,Slot)==3&&Trust>=80&&Trust<=100;
+ }
+ constexpr const char* WeddingVow(int Slot){
+  return Slot==0?"I promise to make room for your dreams as well as my own.":
+   Slot==1?"I promise to stand beside you with honesty, courage and kindness.":
+   Slot==2?"I promise to share our joys and face our troubles together.":
+   Slot==3?"I promise to respect your freedom and nurture the love we choose.":"";
+ }
+ constexpr const char* WeddingPhase(double Elapsed){
+  return !(Elapsed>=0.0)||Elapsed>12.0?"":Elapsed<4.0?"Gathering together":Elapsed<8.0?"Exchanging vows":"Celebrating our promises";
+ }
+ constexpr double MomentDuration(int Moment){return Moment==0?8.0:Moment==1?10.0:Moment==2?6.0:Moment==3?4.0:Moment==4?4.0:Moment==5?3.0:Moment==6?6.0:Moment==WeddingMoment?12.0:0.0;}
  enum class ELiveMoment { Cancel, Wait, Complete };
  constexpr ELiveMoment LiveMomentState(int Moment,double Started,double Now,bool Safe){
   const double Duration=MomentDuration(Moment);
@@ -137,10 +151,10 @@ namespace MoonfallNpcDialogueContext {
   return Now-Started>=Duration?ELiveMoment::Complete:ELiveMoment::Wait;
  }
  constexpr const char* MomentCue(int Moment){
-  return Moment==0?"Relationship.Meal":Moment==1?"Relationship.Stargaze":Moment==2?"Relationship.Conversation":Moment==3?"Relationship.HoldHands":Moment==4?"Relationship.Hug":Moment==5?"Relationship.Kiss":Moment==6?"Relationship.Cuddle":"";
+  return Moment==0?"Relationship.Meal":Moment==1?"Relationship.Stargaze":Moment==2?"Relationship.Conversation":Moment==3?"Relationship.HoldHands":Moment==4?"Relationship.Hug":Moment==5?"Relationship.Kiss":Moment==6?"Relationship.Cuddle":Moment==WeddingMoment?"Relationship.Wedding":"";
  }
  constexpr const char* MomentLabel(int Moment){
-  return Moment==0?"Share a quiet meal":Moment==1?"Talk beneath the stars":Moment==2?"Share hopes for the future":Moment==3?"Hold hands":Moment==4?"Hug":Moment==5?"Kiss":Moment==6?"Cuddle":"";
+  return Moment==0?"Share a quiet meal":Moment==1?"Talk beneath the stars":Moment==2?"Share hopes for the future":Moment==3?"Hold hands":Moment==4?"Hug":Moment==5?"Kiss":Moment==6?"Cuddle":Moment==WeddingMoment?"Wedding vows":"";
  }
  constexpr const char* AffectionReply(int Slot,int Moment){
   constexpr const char* Lines[4][4]={
