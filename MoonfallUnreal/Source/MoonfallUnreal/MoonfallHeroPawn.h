@@ -591,6 +591,12 @@ public:
  int32 CourtshipAgreementMask=0;
  int32 CourtshipSharedMoments=0;
  int32 CourtshipPage=0; // main, roster, shared conversations
+ int32 LiveCourtshipMoment=INDEX_NONE;
+ double LiveCourtshipStartedAt=-1.0;
+ double NextLiveCourtshipCheckAt=-1.0;
+ TWeakObjectPtr<AMoonfallWorldNPC> LiveCourtshipResident;
+ void TickLiveCourtshipMoment();
+ void CancelLiveCourtshipMoment();
  double LastCourtshipAdvanceAt[4]={-1.0,-1.0,-1.0,-1.0};
  int32 GetFocusedCourtshipSlot() const;
  bool CanOpenCourtship() const;
