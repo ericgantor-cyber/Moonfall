@@ -200,6 +200,14 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FName DivineBossId = NAME_None;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FText DivineBossTitle;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FName DivineBossRegion = NAME_None;
+ // Optional read-only relic presentation. Does not grant an inventory item.
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FText GetDivineRelicName() const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FText GetDivineRelicStage() const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") float GetDivineRelicEnergy() const;
+ // Adult Morvella only: an authored, armor-compatible morph alias is required.
+ UPROPERTY(EditDefaultsOnly, Category="Boss|Divine|Presentation", meta=(ClampMin="0.0", ClampMax="1.0"))
+ float MorvellaFullerBustWeight=0.75f;
+ UFUNCTION(BlueprintCallable, Category="Boss|Divine|Presentation") bool RefreshMorvellaBodyStyle();
  // All registered gods know one another, even across separate encounters.
  UFUNCTION(BlueprintPure, Category="Boss|Divine|Lore") bool KnowsDivineGod(FName OtherGodId) const;
  UFUNCTION(BlueprintPure, Category="Boss|Divine|Lore") FText GetDivineRecognitionLine(FName OtherGodId) const;

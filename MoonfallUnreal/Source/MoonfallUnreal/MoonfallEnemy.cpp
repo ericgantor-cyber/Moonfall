@@ -388,6 +388,34 @@ void AMoonfallEnemy::BeginPlay() {
  BasePostureAtSpawn = MaxPosture;
  InitializeDivineOrnament();
  InitializeDivineWings();
+ RefreshMorvellaBodyStyle();
+}
+
+FText AMoonfallEnemy::GetDivineRelicName() const
+{
+ const auto God=bBoss?MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString())):MoonfallDivineAbilities::God::None;
+ return FText::FromString(UTF8_TO_TCHAR(MoonfallDivineAbilities::RelicName(God)));
+}
+FText AMoonfallEnemy::GetDivineRelicStage() const
+{
+ const auto God=bBoss?MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString())):MoonfallDivineAbilities::God::None;
+ return FText::FromString(UTF8_TO_TCHAR(MoonfallDivineAbilities::RelicStage(God,BossPhase)));
+}
+float AMoonfallEnemy::GetDivineRelicEnergy() const
+{
+ const auto God=bBoss?MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString())):MoonfallDivineAbilities::God::None;
+ return FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed()?MoonfallDivineAbilities::RelicEnergy(God,BossPhase):0.f;
+}
+bool AMoonfallEnemy::RefreshMorvellaBodyStyle()
+{
+ if(!IsInGameThread()||!bBoss||IsActorBeingDestroyed()||!GetWorld()||GetNetMode()==NM_DedicatedServer
+     ||!IsValid(CharacterRig)||!FMath::IsFinite(Health)||Health<=0.f)return false;
+ const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ if(!MoonfallDivineAbilities::ValidBustWeight(God,MorvellaFullerBustWeight))return false;
+ const FName Alias(TEXT("Body.FullerBust"));
+ // The mesh and fitted costume must provide the approved morph. No mesh
+ // substitution, bone scaling, physics, or collision modifications.
+ return CharacterRig->ExpressionMorphs.Contains(Alias)&&CharacterRig->SetRigExpression(Alias,MorvellaFullerBustWeight);
 }
 
 void AMoonfallEnemy::InitializeDivineOrnament()
@@ -1408,6 +1436,8 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     OnBossPhaseChanged(BossPhase);
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
     if (bDivinePhase && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);
+    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
+    if(Health>0.f) RefreshMorvellaBodyStyle();
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
    }
   }

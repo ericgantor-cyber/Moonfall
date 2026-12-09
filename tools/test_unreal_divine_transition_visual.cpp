@@ -1,9 +1,26 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineTransitionVisual.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineAbilities.h"
 #include <cassert>
 #include <cmath>
 #include <limits>
 #include <initializer_list>
 int main(){
+ namespace D=MoonfallDivineAbilities;
+ for(int G=-1;G<=5;++G){
+  const auto God=static_cast<D::God>(G);
+  const bool Known=G>=1&&G<=4;
+  assert((D::RelicName(God)[0]!='\0')==Known);
+  float Previous=0.f;
+  for(int Phase=0;Phase<=5;++Phase){
+   const bool Valid=Known&&Phase>=1&&Phase<=4;
+   const float Energy=D::RelicEnergy(God,Phase);
+   assert((D::RelicStage(God,Phase)[0]!='\0')==Valid);
+   if(Valid){assert(Energy>Previous&&Energy<=1.f);Previous=Energy;}
+   else assert(Energy==0.f);
+  }
+  for(float Weight:{-1.f,0.f,.75f,1.f,2.f,std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity()})
+   assert(D::ValidBustWeight(God,Weight)==(G==3&&std::isfinite(Weight)&&Weight>=0.f&&Weight<=1.f));
+ }
  using namespace MoonfallDivineTransitionVisual;
  constexpr float Duration=1.5f;
  for(int God=1;God<=4;++God){
