@@ -11819,6 +11819,7 @@ void AMoonfallHeroPawn::OpenResidentGeminiSetup(){
   .OnTextCommitted_Lambda([WeakThis](const FText&,ETextCommit::Type Commit){
    if(Commit==ETextCommit::OnCleared)if(auto* Hero=WeakThis.Get())Hero->StopResidentVoice();
   });
+ ResidentGeminiSecretEditor=Secret;
  const TWeakPtr<SEditableTextBox> WeakSecret(Secret);
  ResidentTextOverlay=SNew(SOverlay)
   +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
@@ -11893,6 +11894,8 @@ void AMoonfallHeroPawn::SubmitResidentText(const FString& Text){
 }
 void AMoonfallHeroPawn::CloseResidentTextOverlay(){
  bResidentGeminiSetup=false;
+ if(auto Secret=ResidentGeminiSecretEditor.Pin())Secret->SetText(FText::GetEmpty());
+ ResidentGeminiSecretEditor.Reset();
  if(!ResidentTextOverlay.IsValid())return;
  const auto Overlay=ResidentTextOverlay;ResidentTextOverlay.Reset();
  auto* Viewport=ResidentTextViewport.Get();auto* PC=ResidentTextController.Get();
