@@ -3556,7 +3556,7 @@ void AMoonfallHeroPawn::ControllerConfirm()
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bTalentWebOpen) { TalentSpendSelected(); return; }
  if (bOptionsOpen) { ConfirmCelestialWait(); return; }
- if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen)JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,1);else ToggleSelectedQuestTracking(); return; }
+ if (bAtlasOpen&&bQuestLogOpen) { ToggleSelectedQuestTracking(); return; }
  if (bAtlasOpen&&!bAtlasChronicleFocus&&!HasWaterProfessionsPage()&&IsStrongholdTravelUnlocked(AtlasSelectedRegion)){RequestStrongholdTravel();return;}
  if (bResidentContextOpen) { TryJump(); return; }
  if (bOptionsOpen || bAtlasOpen || FocusedResident.IsValid()) return;
