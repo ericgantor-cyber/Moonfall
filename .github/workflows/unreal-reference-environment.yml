@@ -24,4 +24,4 @@ jobs:
       - name: Compile scenery placement and palette assertions
         run: |
           cd MoonfallUnreal/Source/MoonfallUnreal
-          printf '#include "MoonfallNorthScenicLayout.h"\n#include "MoonfallNorthBiomeTones.h"\n' | g++ -std=c++17 -Wall -Wextra -pedantic -x c++ -fsyntax-only -
+          printf '#include "MoonfallNorthScenicLayout.h"\n#include "MoonfallNorthScenicRelief.h"\n#include "MoonfallNorthBiomeTones.h"\n' | g++ -std=c++17 -Wall -Wextra -pedantic -x c++ -fsyntax-only -
