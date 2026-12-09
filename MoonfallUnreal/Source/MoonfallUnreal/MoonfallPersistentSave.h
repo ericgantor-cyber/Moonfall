@@ -60,6 +60,7 @@ public:
  UPROPERTY() TArray<int32> CivicGrowthRecords;
  UPROPERTY() TArray<int32> CivicFamilyHomes;
  UPROPERTY() TArray<int32> CivicFamilyChildren;
+ UPROPERTY() TArray<int32> CivicFamilyLineages;
  UPROPERTY() int64 CivicGrowthSavedUtc=0;
  // Optional independent mastery record; absent in existing V17 checkpoints.
  UPROPERTY() int32 SkillMasteryVersion = 0;
