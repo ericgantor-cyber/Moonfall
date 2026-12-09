@@ -73,6 +73,19 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("if(CanPublishAquaticContact()&&GetNetMode()!=NM_DedicatedServer",self.enemy)
         self.assertIn("ApplyMoonfallDodgeOnlyDamageFromMeasured(Move.Damage, Position, ActualDamage)",self.enemy)
 
+    def test_unreached_attacks_publish_only_cosmetic_outcomes(self):
+        aquatic=self.enemy.split("// Only a resolved out-of-envelope move is a miss.",1)[1].split(
+            "return;",1)[0]
+        self.assertIn('UnreachedOutcome(false,false)))),FName(TEXT("Aquatic")),0.f,Position',aquatic)
+        self.assertNotIn("ApplyMoonfallDamage",aquatic)
+        melee=self.enemy.split("} else if(CanContinueResolvedAttack()&&GetNetMode()!=NM_DedicatedServer&&!SightHit.ImpactPoint.ContainsNaN())",1)[1].split(
+            "// Synchronous damage/presentation callbacks",1)[0]
+        self.assertIn('UnreachedOutcome(true,true)))),FName(TEXT("Melee")),0.f,SightHit.ImpactPoint',melee)
+        self.assertIn('UnreachedOutcome(false,false)))),FName(TEXT("Melee")),0.f,MissOrigin',melee)
+        self.assertEqual(melee.count("if(!CanContinueResolvedAttack())return;"),2)
+        self.assertNotIn("ApplyMoonfallDamage",melee)
+        self.assertNotIn("OnEnemyAttack();",melee)
+
     def test_injury_interrupts_buffer_only_for_actual_health_loss(self):
         damage = self.hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
             "void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[0]
