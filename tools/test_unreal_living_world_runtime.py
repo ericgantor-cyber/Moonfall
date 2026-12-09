@@ -36,6 +36,18 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertLess(mode.index("LivingArena->UpdateCivicConstruction(this)"),mode.index("if (!bHeroReady) return;"))
         self.assertIn("HOUSEHOLDS %d/%d",arena)
 
+    def test_civic_babies_persist_and_update_regional_signs(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        self.assertIn("CivicFamilyChildren",save)
+        self.assertIn("GetRegionalCivicBabies",mode)
+        self.assertIn("GetRegionalCivicChildren",mode)
+        self.assertIn("PackCivicChildren(CivicFamilies,Id)",mode)
+        self.assertIn("RestoreCivicChildren(Families,Id,Save->CivicFamilyChildren[Id])",hero)
+        self.assertIn("AppliedWaystationBabies[Zone]==Babies",arena)
+
     def test_persistent_civic_family_roster(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -45,7 +57,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertIn("StepCivicNetwork(Network,Danger,Weather,Strain,&CivicFamilies)",mode)
         self.assertIn("CatchUpCivicGrowthNetwork(Network,SavedUtc,NowUtc,&Families)",mode)
         self.assertIn("ValidCivicFamilies(CivicNetwork,Families)",hero)
-        self.assertIn("CaptureCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes)",hero)
+        self.assertIn("CaptureCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren)",hero)
 
     def test_authored_family_names_preserve_resident_ids(self):
         import re
@@ -72,8 +84,8 @@ class LivingWorldPolicyTests(unittest.TestCase):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         self.assertIn("RegionalCivicHouseholds[Z]=State.Households",mode)
         self.assertIn("RegionalCivicHouseholds[Z]=Next.Households",mode)
-        self.assertIn("Save->CivicGrowthVersion=3",hero)
-        self.assertIn("Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2&&Save->CivicGrowthVersion!=3",hero)
+        self.assertIn("Save->CivicGrowthVersion=4",hero)
+        self.assertIn("Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2&&Save->CivicGrowthVersion!=3&&Save->CivicGrowthVersion!=4",hero)
         self.assertIn("UnpackCivicGrowthVersion(Records[Z],Version)",mode)
         self.assertIn("AppliedWaystationHouseholds[Zone]==Households",arena)
         self.assertIn("AppliedWaystationHouseholds[Zone]=Households",arena)
@@ -152,9 +164,36 @@ int main(){
   const auto Decoded=UnpackCivicGrowthVersion(Packed,2);
   assert(Decoded.Development==D&&Decoded.Reserves==R&&Decoded.Households==H);
  }
- assert(ValidCivicRecordVersion(0,3)&&!ValidCivicRecordVersion(0,4));
+ assert(ValidCivicRecordVersion(0,3)&&ValidCivicRecordVersion(0,4)&&!ValidCivicRecordVersion(0,5));
  assert(!ValidCivicRecordVersion(CivicRecordStride*(CivicHouseholdsMax+1),2));
  assert(UnpackCivicGrowthVersion(10200,1).Households==4);
+ FCivicNetwork BirthWorld{};
+ BirthWorld.Regions[0]={85,100,4};
+ auto BirthFamilies=SeedCivicFamilies(BirthWorld);
+ int BirthDanger[RegionCount]{};
+ EWeather BirthWeather[RegionCount]{};
+ AdvanceCivicChildren(BirthWorld,BirthFamilies,BirthDanger,BirthWeather);
+ assert(BirthFamilies.Age[0][0]==1&&BirthFamilies.Age[0][1]==0);
+ assert(BirthWorld.Regions[0].Reserves==92);
+ assert(std::string_view(CivicLifeStage(1))=="BABY");
+ assert(std::string_view(CivicLifeStage(12))=="TODDLER");
+ assert(std::string_view(CivicLifeStage(36))=="CHILD");
+ assert(std::string_view(CivicLifeStage(96))=="TEEN");
+ assert(std::string_view(CivicLifeStage(180))=="ADULT");
+ BirthDanger[0]=65;
+ for(int I=0;I<179;++I)AdvanceCivicChildren(BirthWorld,BirthFamilies,BirthDanger,BirthWeather);
+ assert(BirthFamilies.Age[0][0]==180&&BirthFamilies.Age[0][1]==0);
+ assert(BirthWorld.Regions[0].Reserves==92);
+ for(int A=0;A<=CivicAdultAge;++A)for(int B=0;B<=A;++B){
+  BirthFamilies.Age[0][0]=A;BirthFamilies.Age[0][1]=B;
+  const int Record=PackCivicChildren(BirthFamilies,0);
+  FCivicFamilies Restored{};
+  assert(RestoreCivicChildren(Restored,0,Record));
+  assert(Restored.Age[0][0]==A&&Restored.Age[0][1]==B);
+ }
+ assert(!RestoreCivicChildren(BirthFamilies,0,-1));
+ assert(!RestoreCivicChildren(BirthFamilies,0,CivicAgeStride*CivicAgeStride));
+
  FCivicNetwork Named{};
  Named.Regions[0]={20,15,6};Named.Regions[1]={85,80,4};
  auto Houses=SeedCivicFamilies(Named);
@@ -2871,7 +2910,7 @@ int main(){
         visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("void AMoonfallArena::UpdateRegionWeather(",1)[0]
         self.assertIn("AppliedWaystationSupply[6]",header)
         self.assertIn("for(int32& Tier:AppliedWaystationSupply)Tier=INDEX_NONE;",arena)
-        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households)continue;",visual)
+        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households&&AppliedWaystationBabies[Zone]==Babies)continue;",visual)
         geometry=visual.split("if(!bGeometryCurrent){",1)[1].split("// A supply-only change",1)[0]
         sign=visual.split("// A supply-only change",1)[1]
         self.assertIn("UpdateInstanceTransform",geometry)
