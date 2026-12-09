@@ -8031,6 +8031,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_preview_asset_swap_clears_stale_brush_and_preserves_preconstruct_bind(self):
         code = (ROOT / "MoonfallCharacterCreationWidget.cpp").read_text(encoding="utf-8")
         self.assertIn("PreviewImage->SetDesiredSizeOverride(FVector2D(480.f, 600.f));", code)
+        self.assertIn("SetAnchorsInViewport(FAnchors(0.f,0.f,1.f,1.f));", code)
+        self.assertIn("SetDesiredSizeInViewport(FVector2D::ZeroVector);", code)
+        self.assertIn("PreviewScale->SetStretch(EStretch::ScaleToFit);", code)
+        self.assertIn("PreviewWidth.Value=0.50f;", code)
+        self.assertIn('ConfirmButton=RowButton(FooterActions,TEXT("REVIEW ANCESTRY"));', code)
         build = code.split("void UMoonfallCharacterCreationWidget::BuildLayout()", 1)[1].split(
             "bool UMoonfallCharacterCreationWidget::InitializeSelection(", 1)[0]
         self.assertIn("if (PreviewTarget)", build)
