@@ -11624,7 +11624,10 @@ void AMoonfallHeroPawn::RememberResidentVoiceTopic(AMoonfallWorldNPC* Resident,M
  ForgetResidentVoiceTopic(Resident);
  // Least recently updated entries are removed first; never retain raw speech.
  if(ResidentVoiceRecall.Num()>=int32(MoonfallVoiceDialogue::RecallCapacity))ResidentVoiceRecall.RemoveAt(0);
- ResidentVoiceRecall.Add({Resident,Memory});
+ FResidentVoiceRecall Entry;
+ Entry.Resident=Resident;
+ Entry.Memory=Memory;
+ ResidentVoiceRecall.Add(MoveTemp(Entry));
 }
 void AMoonfallHeroPawn::ToggleResidentVoice(){
  if(ResidentVoice){StopResidentVoice();return;}
