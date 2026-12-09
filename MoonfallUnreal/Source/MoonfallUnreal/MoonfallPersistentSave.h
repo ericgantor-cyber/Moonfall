@@ -99,6 +99,9 @@ public:
  UPROPERTY() TMap<FName, int32> ResidentBonds;
  // Optional tagged field: explicit player-saved NPC topic codes or packed topic sets, no speech or audio.
  UPROPERTY() TMap<FName,int32> ResidentVoiceSavedTopics;
+ // Additive tagged fields: old saves start single.
+ UPROPERTY() FName CourtshipResident=NAME_None;
+ UPROPERTY() int32 CourtshipStage=0;
  // Additive tagged property: legacy saves default to neutral.
  UPROPERTY() int32 MoralityAlignment=0;
  // Additive tagged field: zero means no historically recorded ending.
