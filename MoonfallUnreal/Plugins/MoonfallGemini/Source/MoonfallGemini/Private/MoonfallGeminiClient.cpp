@@ -105,6 +105,7 @@ namespace {
     if(bSpeech){
      FMoonfallGeminiResult Result;
      Result.Status=FMoonfallGeminiClient::ParseSpeech(Json,Result.AudioPcm)?EMoonfallGeminiStatus::Answered:EMoonfallGeminiStatus::InvalidReply;
+     if(Result.Status!=EMoonfallGeminiStatus::Answered)Result.AudioPcm.Reset();
      return Result;
     }
     FString Reply;
@@ -256,6 +257,7 @@ bool FMoonfallGeminiClient::BuildSpeechPayload(const FString& Reply,unsigned Voi
 }
 bool FMoonfallGeminiClient::ParseSpeech(const FString& Json,TArray<uint8>& Pcm){
  Pcm.Reset();
+ TArray<uint8> Accepted;
  if(Json.IsEmpty()||Json.Len()>MaxSpeechResponse)return false;
  TSharedPtr<FJsonObject> Root;
  if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Root)||!Root.IsValid())return false;
@@ -277,10 +279,10 @@ bool FMoonfallGeminiClient::ParseSpeech(const FString& Json,TArray<uint8>& Pcm){
       !(*Audio)->TryGetStringField(TEXT("data"),Data)||Data.Len()>MaxSpeechPcm*4/3+4)return false;
    TArray<uint8> Decoded;
    if(!FBase64::Decode(Data,Decoded)||Decoded.Num()<4800||Decoded.Num()%2||Decoded.Num()>MaxSpeechPcm)return false;
-   Pcm=MoveTemp(Decoded);
+   Accepted=MoveTemp(Decoded);
   }
  }
- return !Pcm.IsEmpty();
+ Pcm=MoveTemp(Accepted);return !Pcm.IsEmpty();
 }
 bool FMoonfallGeminiClient::StartSpeech(const FString& Reply,unsigned VoiceIdentity,int Mood){
  check(IsInGameThread());
@@ -308,5 +310,5 @@ bool FMoonfallGeminiClient::PollSpeech(TArray<uint8>& Pcm){
  if(!Pending.IsReady())return false;
  auto Result=Pending.Get();Pending=TFuture<FMoonfallGeminiResult>();Cancelled.Reset();
  NextRequestAt=FMath::Max(NextRequestAt,FPlatformTime::Seconds()+MoonfallGeminiPolicy::Cooldown(Result.Status));
- Pcm=MoveTemp(Result.AudioPcm);return true;
+ if(Result.Status==EMoonfallGeminiStatus::Answered)Pcm=MoveTemp(Result.AudioPcm);return true;
 }
