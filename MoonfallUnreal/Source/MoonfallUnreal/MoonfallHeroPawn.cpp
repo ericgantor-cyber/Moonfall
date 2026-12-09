@@ -11710,6 +11710,7 @@ void AMoonfallHeroPawn::ClearResidentAIContext(){
  ResidentAIHistory.Reset();
  ResidentAIPendingQuestion.Empty();
  bResidentLastReplyGenerated=false;
+ ResidentLastDivineQuestion={};
 }
 void AMoonfallHeroPawn::StopResidentVoice(){
  if(ResidentVoiceAI)ResidentVoiceAI->Cancel();
@@ -11745,6 +11746,7 @@ void AMoonfallHeroPawn::TickResidentVoice(){
    StopResidentVoice();bResidentVoiceUnavailable=true;return;
   }
   bResidentLastReplyGenerated=bGenerated;
+  ResidentLastDivineQuestion={};
   if(bGenerated&&MoonfallVoiceDialogue::ValidAITextSize(ResidentAIPendingQuestion.Len())){
    const int32 Drop=int32(MoonfallVoiceDialogue::AIHistoryDrop(ResidentAIHistory.Num()));
    if(Drop>0)ResidentAIHistory.RemoveAt(0,Drop);
@@ -11769,6 +11771,27 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  const auto Kind=ResidentVoiceConversation.Resolve(Requested);
  const bool bFollowUp=Requested==ETopic::FollowUp;
  const auto Mood=Resident->GetEmotionalState(this);
+ const auto* DivineCouncil=Cast<AMoonfallDivineCouncil>(Resident->GetOwner());
+ // Explicit microphone/save controls always win over lore parsing.
+ if(IsValid(DivineCouncil)&&Control(std::string_view(Utf8.Get(),Utf8.Length()))==ETopic::Unknown
+     &&Requested!=ETopic::Repeat&&Requested!=ETopic::Recall){
+  auto Question=DivineQuestion(std::string_view(Utf8.Get(),Utf8.Length()));
+  if(Requested==ETopic::FollowUp&&Question.Kind==EDivineQuestion::None&&!bResidentLastReplyGenerated)
+   Question=ResidentLastDivineQuestion;
+  if(Question.Kind!=EDivineQuestion::None){
+   const FString Native=DivineCouncil->AnswerVoiceLore(Resident,this,Question,bFollowUp);
+   if(!Native.IsEmpty()){
+    ResidentVoiceCaption=Native;
+    if(!ResidentVoice->Speak(ResidentVoiceCaption)){
+     StopResidentVoice();bResidentVoiceUnavailable=true;return;
+    }
+    ResidentLastDivineQuestion=Question;
+    ResidentVoiceConversation.Last=ETopic::Unknown;
+    bResidentLastReplyGenerated=false;
+    return;
+   }
+  }
+ }
  // Only unmatched conversational questions reach the explicitly enabled
  // local model. Deterministic game facts and commands remain native.
  if(UseAI(Requested,Kind,bResidentLastReplyGenerated)&&FMoonfallLocalDialogueAI::Enabled()){
@@ -11800,7 +11823,8 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  FString Reply;
  switch(Kind){
   case ETopic::Help:
-   Reply=TEXT("Ask about my name, home, feelings, work, news, trust, or quests. Say repeat, tell me more, remember this conversation, or goodbye.");break;
+   Reply=IsValid(DivineCouncil)?TEXT("Ask about Z, Nyra, Morvella, Dom, my family or the council. Say tell me more, repeat, or goodbye."):
+      TEXT("Ask about my name, home, feelings, work, news, trust, or quests. Say repeat, tell me more, remember this conversation, or goodbye.");break;
   case ETopic::SaveRecall:{
    const auto Memory=FindResidentVoiceRecall(Resident);
    Reply=!Rememberable(Memory.Last)?TEXT("We have not discussed a topic to remember yet."):
@@ -11891,7 +11915,7 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   StopResidentVoice();bResidentVoiceUnavailable=true;
   return;
  }
- if(Kind!=ETopic::Repeat)bResidentLastReplyGenerated=false;
+ if(Kind!=ETopic::Repeat){bResidentLastReplyGenerated=false;ResidentLastDivineQuestion={};}
  ResidentVoiceConversation.Record(Kind);
  RememberResidentVoiceTopic(Resident,Kind);
 }
