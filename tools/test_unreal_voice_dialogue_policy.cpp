@@ -96,6 +96,18 @@ int main(){
   }
  }
  assert(!ValidPolyLedger(-1,0)&&!ValidPolyLedger(0,16));
+ for(int Slot=0;Slot<4;++Slot)for(int Stage=0;Stage<=4;++Stage)for(int Mask=0;Mask<8;++Mask){
+  const int Stages=SetPartnerStage(0,Slot,Stage),Moments=Mask<<(3*Slot);
+  assert(ValidMoments(Stages,Moments)==(Stage>=2||Mask==0));
+  for(int M=0;M<3;++M){
+   assert(CanShareMoment(Stages,Moments,Slot,M,30,true)==(Stage>=2&&!(Mask&(1<<M))));
+   assert(!CanShareMoment(Stages,Moments,Slot,M,29,true)&&!CanShareMoment(Stages,Moments,Slot,M,30,false));
+   assert(SharedMoments(RecordMoment(Moments,Slot,M),Slot)==(Mask|(1<<M)));
+   assert(SharedMoments(ClearMoments(Moments,Slot),Slot)==0);
+   assert(std::string_view(MomentReply(Slot,M)).size()>0);
+  }
+ }
+ assert(!ValidMoments(0,-1)&&!ValidMoments(0,4096));
  assert(CourtshipSlot("Alden")==-1&&CourtshipSlot("Geargrin")==0);
  assert(SetPartnerStage(SetPartnerStage(0,0,4),1,2)==20);
  assert(ValidPolyLedger(20,3)&&!ValidPolyLedger(20,1));

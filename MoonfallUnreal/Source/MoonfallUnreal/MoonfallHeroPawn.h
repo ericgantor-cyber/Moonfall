@@ -589,6 +589,8 @@ public:
  int32 PendingCourtshipAction=INDEX_NONE;
  int32 CourtshipPackedStages=0;
  int32 CourtshipAgreementMask=0;
+ int32 CourtshipSharedMoments=0;
+ int32 CourtshipPage=0; // main, roster, shared conversations
  double LastCourtshipAdvanceAt[4]={-1.0,-1.0,-1.0,-1.0};
  int32 GetFocusedCourtshipSlot() const;
  bool CanOpenCourtship() const;

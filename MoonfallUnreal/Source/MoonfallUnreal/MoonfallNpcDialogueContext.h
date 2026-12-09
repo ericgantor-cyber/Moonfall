@@ -100,6 +100,34 @@ namespace MoonfallNpcDialogueContext {
   return ValidPolyLedger(Packed,Agreement)&&Slot>=0&&Slot<CourtshipSlots
       &&(Agreement&(1<<Slot))&&ValidPolyLedger(Packed,Agreement&~(1<<Slot));
  }
+ // Three distinct shared conversations per candidate, separate from trust.
+ constexpr int SharedMoments(int Packed,int Slot){return Slot>=0&&Slot<CourtshipSlots?(Packed>>(3*Slot))&7:0;}
+ constexpr int MomentCount(int Mask){return (Mask&1)+((Mask>>1)&1)+((Mask>>2)&1);}
+ constexpr int ClearMoments(int Packed,int Slot){return Slot>=0&&Slot<CourtshipSlots?Packed&~(7<<(3*Slot)):Packed;}
+ constexpr bool ValidMoments(int Stages,int Moments){
+  if(Moments<0||Moments>4095)return false;
+  for(int I=0;I<CourtshipSlots;++I)if(PartnerStage(Stages,I)<2&&SharedMoments(Moments,I)!=0)return false;
+  return true;
+ }
+ constexpr bool CanShareMoment(int Stages,int Moments,int Slot,int Moment,int Trust,bool Safe){
+  return ValidMoments(Stages,Moments)&&Slot>=0&&Slot<CourtshipSlots&&Moment>=0&&Moment<3&&
+    PartnerStage(Stages,Slot)>=2&&Trust>=30&&Trust<=100&&Safe&&!(SharedMoments(Moments,Slot)&(1<<Moment));
+ }
+ constexpr int RecordMoment(int Packed,int Slot,int Moment){
+  return Slot>=0&&Slot<CourtshipSlots&&Moment>=0&&Moment<3?Packed|(1<<(3*Slot+Moment)):Packed;
+ }
+ constexpr const char* MomentLabel(int Moment){
+  return Moment==0?"Share a quiet meal":Moment==1?"Talk beneath the stars":Moment==2?"Share hopes for the future":"";
+ }
+ constexpr const char* MomentReply(int Slot,int Moment){
+  constexpr const char* Lines[4][3]={
+   {"A quiet meal is a welcome break from my workshop. I am glad you came.","Look at those stars. I wonder what marvelous mechanisms might explain their movements.","I hope to build something that lasts, with room in my life for the people I love."},
+   {"Thank you for sharing this meal. It is good to be off duty for a moment.","The night sky is beautiful when I am not watching for danger.","I hope for a peaceful home and honest conversations with those I care for."},
+   {"Good food and good company. I could get used to this.","The stars make our troubles feel a little smaller, do they not?","I want a future where I can protect my friends and still have time to enjoy life."},
+   {"A shared meal reminds me to appreciate the simple things.","I have watched these stars for many evenings. Tonight feels special.","I hope our lives have room for growth, kindness and the freedom to choose our own paths."}
+  };
+  return Slot>=0&&Slot<4&&Moment>=0&&Moment<3?Lines[Slot][Moment]:"";
+ }
  constexpr int AdvanceCourtship(int Stage,int Trust,bool Safe,bool Willing){
   if(!Safe||!Willing||Stage<0||Stage>=4||Trust<-100||Trust>100)return Stage;
   return Trust>=(Stage==0?15:Stage==1?30:Stage==2?60:80)?Stage+1:Stage;
