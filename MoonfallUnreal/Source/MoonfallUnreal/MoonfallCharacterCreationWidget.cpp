@@ -740,6 +740,13 @@ void UMoonfallCharacterCreationWidget::HandleConfirmRace()
     TEXT("Ancestry already chosen and saved. Existing choice is permanent.")));
   return;
  }
+ // Missing custom assets must not route a custom save through the stock hero
+ // ancestry-only path, which could permanently lock incomplete creation.
+ if(Hero->UsesCustomPlayerSaveSlot()&&!Hero->HasCustomPlayerPhysique()){
+  bReviewPending=false;ReviewedRace=NAME_None;ReviewedHero.Reset();RefreshReviewState();
+  if(ConfirmationStatus)ConfirmationStatus->SetText(FText::FromString(TEXT("Custom player body unavailable. Assign a compatible body before finalizing.")));
+  return;
+ }
  const MoonfallCreatorReview::FSnapshot Current=CaptureReviewSnapshot();
  if(!bReviewPending||ReviewedRace!=Selection.RaceId||ReviewedHero.Get()!=Hero||!(Current==ReviewedSnapshot)){
   bReviewPending=true; ReviewedRace=Selection.RaceId;ReviewedHero=Hero;ReviewedSnapshot=Current; RefreshReviewState();
@@ -747,7 +754,7 @@ void UMoonfallCharacterCreationWidget::HandleConfirmRace()
   return;
  }
  bReviewPending=false; ReviewedRace=NAME_None;ReviewedHero.Reset(); RefreshReviewState();
- const bool Custom=Hero->UsesCustomPlayerSaveSlot()&&Hero->HasCustomPlayerPhysique();
+ const bool Custom=Hero->UsesCustomPlayerSaveSlot();
  FString Error;
  const bool Saved=Custom?Hero->FinalizeCustomCharacter(SavedAncestryId,Current.Given,Current.Surname,Current.Background,
    Current.Appearance,Current.Hair,Current.Markings,Error):Hero->ChooseRace(SavedAncestryId);
