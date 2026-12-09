@@ -7537,7 +7537,7 @@ void AMoonfallHeroPawn::OptionsLeft() {
  if(StepMasterMenuFocus(-1))return;
  if(IsRunePanelOpen()){StepRunePanelSocket(-1);return;}
  if(HasRingNavigationFocus()){RingNavigationIndex=FMath::Max(0,RingNavigationIndex-1);return;}
- if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen)JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,-1);else if(bJourneyPageOpen)JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,-1);else ResetQuestTracking(); return; }
+ if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen)JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,-1);else ResetQuestTracking(); return; }
  if (bTalentWebOpen) { TalentMove(-1,0); return; }
  if(bResidentContextOpen){NavigateResidentContextHorizontal(-1);return;}
  if (bCharacterStatsOpen && bInventoryOpen) { StepCharacterPage(-1); return; }
