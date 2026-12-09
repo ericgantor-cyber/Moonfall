@@ -13,6 +13,11 @@ internal static class Program
             Environment.ExitCode = LaunchWindow.HasGameFiles(AppContext.BaseDirectory) ? 0 : 2;
             return;
         }
+        if (args.Length == 1 && args[0] == "--test-local-ai")
+        {
+            Environment.ExitCode = LocalAiSetup.SelfTest() ? 0 : 3;
+            return;
+        }
         ApplicationConfiguration.Initialize();
         if (args.Length == 1 && args[0] == "--local-ai-setup")
             Application.Run(new LocalAiSetup());
