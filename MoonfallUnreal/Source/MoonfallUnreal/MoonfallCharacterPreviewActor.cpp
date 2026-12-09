@@ -1,5 +1,6 @@
 #include "MoonfallCharacterPreviewActor.h"
 #include "MoonfallHeroPawn.h"
+#include "MoonfallPhysiquePolicy.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -68,4 +69,26 @@ bool AMoonfallCharacterPreviewActor::RefreshCustomPlayerPhysique(AMoonfallHeroPa
  if(!Hero->ApplyPlayerPhysiqueToPreview(CharacterMesh)&&!BindEmptyCustomPlayerBody(Hero))return false;
  RefreshPreview();
  return true;
+}
+
+bool AMoonfallCharacterPreviewActor::PreviewPhysiquePreset(AMoonfallHeroPawn* Hero,int32 Preset)
+{
+ if(Preset<0||Preset>3||!IsValid(Hero)||!Hero->HasCustomPlayerPhysique()||
+    !IsValid(CharacterMesh)||CharacterMesh==Hero->GetMesh())return false;
+ if(!Hero->ApplyPlayerPhysiqueToPreview(CharacterMesh)&&!BindEmptyCustomPlayerBody(Hero))return false;
+ if(Preset==0){RefreshPreview();return true;}
+ const USkeletalMesh* Asset=CharacterMesh->GetSkeletalMeshAsset();
+ if(!IsValid(Asset))return false;
+ const FName Whole(TEXT("MF_PlayerMuscle")),Upper(TEXT("MF_PlayerUpperBody")),
+     Core(TEXT("MF_PlayerCore")),Legs(TEXT("MF_PlayerLegs")),Conditioning(TEXT("MF_PlayerConditioning"));
+ const bool Regional=Asset->FindMorphTarget(Upper)&&Asset->FindMorphTarget(Core)&&Asset->FindMorphTarget(Legs);
+ const bool HasWhole=Asset->FindMorphTarget(Whole)!=nullptr;
+ if(!Regional&&!HasWhole){RefreshPreview();return false;}
+ const float Builds[3][4]={{0.15f,0.15f,0.15f,0.35f},{0.45f,0.40f,0.50f,0.65f},{0.80f,0.65f,0.75f,0.55f}};
+ const auto& B=Builds[Preset-1];
+ const auto Set=[&](FName Name,float Weight){if(Asset->FindMorphTarget(Name))CharacterMesh->SetMorphTarget(Name,Weight);};
+ const bool UseWhole=MoonfallPhysique::UseWholeBody(Regional,HasWhole);
+ Set(Whole,UseWhole?MoonfallPhysique::WholeBody(B[0],B[1],B[2]):0.f);
+ Set(Upper,UseWhole?0.f:B[0]);Set(Core,UseWhole?0.f:B[1]);Set(Legs,UseWhole?0.f:B[2]);Set(Conditioning,B[3]);
+ RefreshPreview();return true;
 }
