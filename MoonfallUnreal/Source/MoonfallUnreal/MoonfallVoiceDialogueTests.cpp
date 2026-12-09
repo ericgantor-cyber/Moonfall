@@ -35,6 +35,19 @@ bool FMoonfallVoiceDialogueTest::RunTest(const FString& Parameters){
  TestEqual(TEXT("Stable installed voice selection"),VoiceSlot(19,3),1u);
  for(unsigned I=0;I<100;++I)for(int Mood=0;Mood<8;++Mood)
   TestTrue(TEXT("Bounded emotional voice rate"),VoiceRate(I,Mood)>=-2&&VoiceRate(I,Mood)<=2);
+ TestTrue(TEXT("Recall request"),Topic("Do you remember me?")==ETopic::Recall);
+ TestTrue(TEXT("Forget takes precedence"),Topic("Forget our quest conversation")==ETopic::Forget);
+ FRecall A,B;
+ A.Observe(ETopic::Quest);
+ TestTrue(TEXT("Distinct resident memories"),A.Last==ETopic::Quest&&B.Last==ETopic::Unknown);
+ A.Observe(ETopic::Thanks);A.Observe(ETopic::Recall);
+ TestTrue(TEXT("Non-substantive topics do not replace recall"),A.Last==ETopic::Quest&&A.Visits==1);
+ A.Observe(ETopic::News);
+ TestTrue(TEXT("New topic updates recall"),A.Last==ETopic::News&&A.Visits==2);
+ for(int I=0;I<1100;++I)A.Observe(ETopic::Work);
+ TestEqual(TEXT("Recall count saturates"),A.Visits,1000u);
+ A={};
+ TestTrue(TEXT("Forget resets summary"),A.Last==ETopic::Unknown&&A.Visits==0);
  return true;
 }
 #endif
