@@ -2,6 +2,7 @@
 // Lightweight six-region living-world policy. Pure engine-free C++17.
 #include <cmath>
 #include <limits>
+#include <string_view>
 namespace MoonfallLivingSimulation {
 constexpr int RegionCount=6;
 // Up to 80 weak resident references; select at most 20 nearby residents
@@ -452,6 +453,19 @@ constexpr int CivicBusinessVisualTier(int Value){
 }
 constexpr int CivicMarketVisualKey(int Owner,int Property){
  return Owner>=0&&Owner<CivicFamilyLimit&&CivicBusinessVisualTier(Property)>0?1+Owner*2+CivicBusinessVisualTier(Property)-1:0;
+}
+// Only existing permanent contract residents may act as market brokers.
+// Keep their stable IDs for buyback, quests and saved relationships.
+constexpr std::string_view CivicBrokerIds[RegionCount]={
+ "waystation_ashen_artisan","waystation_moonveil_scholar","waystation_hollows_tinker",
+ "waystation_foundry_tinker","waystation_frost_scholar","waystation_eclipse_elder"
+};
+constexpr int CivicBrokerRegion(std::string_view Id){
+ for(int Z=0;Z<RegionCount;++Z)if(Id==CivicBrokerIds[Z])return Z;
+ return -1;
+}
+constexpr bool CivicBrokerOpen(int Region,int Tier,int FirstOwner){
+ return Region>=0&&Region<RegionCount&&CivicLotCount(Tier)>0&&FirstOwner>=0&&FirstOwner<CivicFamilyLimit;
 }
 constexpr int CivicMarketVisualOwner(int Key){return Key>0&&Key<=CivicFamilyLimit*2?(Key-1)/2:-1;}
 constexpr int CivicMarketVisualTier(int Key){return Key>0&&Key<=CivicFamilyLimit*2?1+(Key-1)%2:0;}
