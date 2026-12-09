@@ -11,12 +11,19 @@ on:
     types: [closed]
   release:
     types: [published]
+  schedule:
+    - cron: '17 16 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
         description: Validate a sample notification without contacting Discord
         type: boolean
         default: true
+      notification:
+        description: Send a synthetic test or a read-only PR backlog digest
+        type: choice
+        options: [test, digest]
+        default: test
 permissions: {}
 jobs:
   notify:
@@ -29,6 +36,8 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.MOONFALL_DISCORD_WEBHOOK }}
           BRANCH_FAILURES: ${{ vars.MOONFALL_DISCORD_BRANCH_FAILURES }}
+          DIGEST_ENABLED: ${{ vars.MOONFALL_DISCORD_DAILY_DIGEST }}
+          NOTIFICATION: ${{ inputs.notification }}
           DRY_RUN: ${{ inputs.dry_run }}
         shell: bash
         run: |
@@ -85,6 +94,43 @@ jobs:
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
                   return None
+          def digest(prs, complete):
+              # Never include PR titles, bodies, branch names, user names or logs.
+              unique = {}
+              for pr in prs:
+                  n = number(pr.get("number"))
+                  if n and pr.get("state") == "open" and type(pr.get("draft")) is bool:
+                      unique[n] = pr
+              ready = sorted(n for n, pr in unique.items() if not pr["draft"] and (pr.get("base") or {}).get("ref") == "main")
+              stacked = sum(not pr["draft"] and (pr.get("base") or {}).get("ref") != "main" for pr in unique.values())
+              drafts = sum(pr["draft"] for pr in unique.values())
+              scope = "Open PRs" if complete else "Open PRs sampled (bounded; not a full count)"
+              detail = (f"{scope}: {len(unique)}\n"
+                        f"Draft: {drafts} | Non-draft targeting main: {len(ready)} | Other non-drafts: {stacked}\n"
+                        "Non-draft does not mean merge-ready. Check CI and dependencies.")
+              if ready:
+                  detail += "\nOldest numbered non-drafts targeting main: " + " ".join(f"[#{n}]({BASE}/pull/{n})" for n in ready[:5])
+              return payload("Moonfall PR backlog", BASE + "/pulls", detail)
+          def fetch_prs():
+              # Public repository, no GitHub token. Fixed endpoint; bounded to
+              # six pages and 8 MiB/page. Fail instead of reporting misleading counts.
+              opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+              prs = []
+              for page in range(1, 7):
+                  req = urllib.request.Request(
+                      f"https://api.github.com/repos/{REPO}/pulls?state=open&sort=created&direction=asc&per_page=100&page={page}",
+                      headers={"Accept":"application/vnd.github+json", "User-Agent":"MoonfallDevelopment/1.0"})
+                  with opener.open(req, timeout=10) as response:
+                      raw = response.read(8*1024*1024+1)
+                  if len(raw)>8*1024*1024:
+                      raise ValueError("Oversized GitHub response")
+                  batch = json.loads(raw)
+                  if not isinstance(batch,list) or len(batch)>100 or any(not isinstance(p,dict) for p in batch):
+                      raise ValueError("Invalid GitHub response")
+                  prs.extend(batch)
+                  if len(batch)<100:
+                      return prs, True
+              return prs, False
           # Always run offline assertions; never echo a real webhook or event body.
           sample = {"workflow_run": {"id": 123, "name": "Unreal source structure checks",
                     "head_repository": {"full_name": REPO}, "head_branch": "main", "conclusion": "failure"}}
@@ -100,12 +146,35 @@ jobs:
           assert webhook_valid("https://discord.com/api/webhooks/123/synthetic-token")
           assert not webhook_valid("https://discord.com.evil/api/webhooks/123/token")
           assert not webhook_valid("https://discord.com/api/webhooks/123/token?x=1")
+          fixture = [{"number":2,"state":"open","draft":False,"base":{"ref":"main"},"title":"@everyone"},
+                     {"number":4,"state":"open","draft":True,"base":{"ref":"main"}},
+                     {"number":6,"state":"open","draft":False,"base":{"ref":"stacked"}},
+                     {"number":2,"state":"open","draft":False,"base":{"ref":"main"}},
+                     {"number":8,"state":"closed","draft":False}]
+          assert "Open PRs: 3" in digest(fixture, True)["content"]
+          assert "Draft: 1 | Non-draft targeting main: 1 | Other non-drafts: 1" in digest(fixture, True)["content"]
+          assert "@everyone" not in digest(fixture, True)["content"]
+          assert "not a full count" in digest(fixture, False)["content"]
+          assert len(digest(fixture, True)["content"]) < 2000
           event = os.environ["GITHUB_EVENT_NAME"]
-          if event == "workflow_dispatch":
-              msg = payload("Moonfall notification test", BASE, "Synthetic test; no gameplay or build result.")
-              if os.environ.get("DRY_RUN", "").lower() != "false":
-                  print("Offline notification checks passed; dry run, no Discord request.")
+          if event in ("workflow_dispatch", "schedule"):
+              if event == "workflow_dispatch" and os.environ.get("DRY_RUN", "").lower() != "false":
+                  print("Offline notification and digest checks passed; no network request.")
                   raise SystemExit(0)
+              if event == "schedule" and os.environ.get("DIGEST_ENABLED", "").lower() != "true":
+                  print("Daily digest disabled.")
+                  raise SystemExit(0)
+              if not os.environ.get("DISCORD_WEBHOOK_URL"):
+                  print("Discord not configured; no request.")
+                  raise SystemExit(0)
+              if event == "schedule" or os.environ.get("NOTIFICATION") == "digest":
+                  try:
+                      prs, complete = fetch_prs()
+                      msg = digest(prs, complete)
+                  except Exception:
+                      raise SystemExit("GitHub PR listing failed; no digest sent.")
+              else:
+                  msg = payload("Moonfall notification test", BASE, "Synthetic test; no gameplay or build result.")
           else:
               with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
                   data = json.load(f)
