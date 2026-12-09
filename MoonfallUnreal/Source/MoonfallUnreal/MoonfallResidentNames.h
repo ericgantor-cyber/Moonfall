@@ -50,6 +50,13 @@ constexpr bool ValidCatalog(){
  }
  return true;
 }
+// Deterministic generated house surnames, separate from the authored NPCs.
+// IDs retain the same name when a household relocates.
+inline constexpr const char* HousePrefixes[]={"Amber","Briar","Cobalt","Dawn","Ebon","Flint","Gilded","Hollow","Ivory","Juniper","Kestrel","Lunar"};
+inline constexpr const char* HouseSuffixes[]={"brook","cairn","dell","field","glen","haven","mere","peak","ridge","shore","spire","wood"};
+constexpr const char* HousePrefix(int Id){return Id>=0&&Id<144?HousePrefixes[Id/12]:"";}
+constexpr const char* HouseSuffix(int Id){return Id>=0&&Id<144?HouseSuffixes[Id%12]:"";}
+static_assert(std::string_view(HousePrefix(0))=="Amber"&&std::string_view(HouseSuffix(143))=="wood");
 static_assert(ValidCatalog());
 static_assert(sizeof(Names)/sizeof(Names[0])==27);
 static_assert(std::string_view(FullNameOr("Alden",""))=="Alden Ironvale");
