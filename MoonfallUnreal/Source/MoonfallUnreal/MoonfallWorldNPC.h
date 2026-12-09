@@ -167,6 +167,11 @@ public:
  FText LastAmbientBanterLine;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnAmbientBanter(FName ListenerId,FText ListenerName);
+ // Optional animation/audio presentation hooks; never grant rewards or modify saves.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Relationship")
+ void OnRelationshipMomentStarted(AMoonfallHeroPawn* Hero,FName Cue);
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Relationship")
+ void OnRelationshipMomentEnded(AMoonfallHeroPawn* Hero,FName Cue,bool bCompleted);
  double LastAmbientBanterAt=-1.0;
  // Optional presentation event after a successful nonlethal assist.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
