@@ -16,7 +16,7 @@ bool FMoonfallLocalDialogueAI::Poll(FString& Reply){
  check(IsInGameThread());Reply.Empty();
  if(Started<0.0)return true;
  const double Now=FPlatformTime::Seconds();
- if(MoonfallVoiceDialogue::AIRequestExpired(Now,Started)){Cancel();return true;}
+ if(MoonfallVoiceDialogue::AIRequestExpired(Now,Started)){Client.Timeout();Started=-1.0;return true;}
  if(!Client.Poll(Reply))return false;
  Started=-1.0;return true;
 }
