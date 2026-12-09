@@ -12,7 +12,7 @@ public:
  ~FMoonfallLocalDialogueAI();
  static bool Enabled();
  EMoonfallGeminiStatus GetStatus() const {return Client.GetStatus();}
- bool Start(const FString& CharacterContext,const FString& Question,const TArray<FMoonfallLocalDialogueTurn>& History);
+ bool Start(const FString& CharacterContext,const FString& Question,const TArray<FMoonfallLocalDialogueTurn>& History,const TArray<uint8>& AudioWav,const TArray<uint8>& SceneJpeg);
  bool Poll(FString& Reply);
  void Cancel();
 private:
