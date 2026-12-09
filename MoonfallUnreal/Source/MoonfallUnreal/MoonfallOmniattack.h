@@ -353,6 +353,14 @@ inline float GuardRecoveryWindow(float Posture,float Maximum,bool Riposte) noexc
     ||Maximum<=0.f||Posture<0.f||Posture>Maximum)return 0.f;
  return 1.6f-0.8f*(Posture/Maximum);
 }
+// Shared defensive read for combat and presentation. Reject invalid or
+// expired state and rear/flank approaches rather than showing a false guard.
+inline int ActiveGuard(int Angle,float Now,float Until,float BrokenUntil,double FrontDot) noexcept {
+ if(!ValidAngle(Angle)||!std::isfinite(Now)||!std::isfinite(Until)
+    ||!std::isfinite(BrokenUntil)||!std::isfinite(FrontDot)
+    ||Now<0.f||Now>=Until||Now<BrokenUntil||FrontDot<0.5||FrontDot>1.0001)return -1;
+ return Angle;
+}
 inline constexpr float GuardDamageScale(int Attack, int Guard, bool Riposte) noexcept {
  return !Riposte && ValidAngle(Attack) && Attack == Guard ? 0.65f : 1.f;
 }
