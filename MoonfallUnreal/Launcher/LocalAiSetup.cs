@@ -16,6 +16,7 @@ internal sealed class LocalAiSetup : Form
     }) { BaseAddress = new Uri("http://127.0.0.1:11434/"), Timeout = System.Threading.Timeout.InfiniteTimeSpan,
         MaxResponseContentBufferSize = 1024 * 1024 };
     private readonly Label state;
+    private readonly ProgressBar modelProgress;
     private readonly Button check, install, download, test, cancel;
     private bool installing;
     private CancellationTokenSource? pending;
@@ -27,13 +28,16 @@ internal sealed class LocalAiSetup : Form
         StartPosition = FormStartPosition.CenterParent;
         Font = new Font("Segoe UI", 11);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18),
-            ColumnCount = 1, RowCount = 7 };
+            ColumnCount = 1, RowCount = 8 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         for (int i=0; i<6; i++) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
         state = new Label { Dock = DockStyle.Fill, AccessibleName = "Local AI readiness",
             Text = "No API key required. Setup downloads several GB once; keep Ollama running locally. " +
             "Disable Ollama cloud features for offline use. Moonfall remains playable without this setup." };
+        modelProgress = new ProgressBar { Dock = DockStyle.Fill, Minimum = 0, Maximum = 100,
+            Visible = false, AccessibleName = "Current model download layer progress" };
         check = MakeButton("CHECK LOCAL AI", 0);
         install = MakeButton("INSTALL LOCAL AI RUNTIME", 1);
         download = MakeButton("DOWNLOAD GEMMA MODEL", 2);
@@ -47,18 +51,19 @@ internal sealed class LocalAiSetup : Form
         test.Click += async (_, _) => await TestResponseAsync();
         download.Click += async (_, _) => {
             if (MessageBox.Show(this, "Download the local Gemma model? This requires internet and several GB of disk space. " +
-                "No API key is needed. Cancel stops Moonfall waiting; Ollama may continue its download.",
+                "No API key is needed. Moonfall will test a synthetic local response after setup. Cancel stops Moonfall waiting; Ollama may continue its download.",
                 "Local model download", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                 await RunAsync(true);
         };
         cancel.Click += (_, _) => pending?.Cancel();
         layout.Controls.Add(state,0,0);
-        layout.Controls.Add(check,0,1);
-        layout.Controls.Add(install,0,2);
-        layout.Controls.Add(download,0,3);
-        layout.Controls.Add(test,0,4);
-        layout.Controls.Add(cancel,0,5);
-        layout.Controls.Add(close,0,6);
+        layout.Controls.Add(modelProgress,0,1);
+        layout.Controls.Add(check,0,2);
+        layout.Controls.Add(install,0,3);
+        layout.Controls.Add(download,0,4);
+        layout.Controls.Add(test,0,5);
+        layout.Controls.Add(cancel,0,6);
+        layout.Controls.Add(close,0,7);
         Controls.Add(layout);
         AcceptButton = check;
         Shown += async (_, _) => await RunAsync(false);
@@ -213,6 +218,16 @@ internal sealed class LocalAiSetup : Form
                 catch (JsonException) { }
                 catch (InvalidDataException) { }
             }
+            if (ParsePullUpdate("{\"status\":\"pulling layer\",\"total\":200,\"completed\":50}") != new PullUpdate(PullStage.Layer,25) ||
+                ParsePullUpdate("{\"status\":\"success\"}").Stage != PullStage.Success ||
+                ParsePullUpdate("{\"error\":\"failed\"}").Stage != PullStage.Error ||
+                ParsePullUpdate("{\"status\":\"checking\",\"total\":10,\"completed\":11}").Stage != PullStage.Other ||
+                ParsePullUpdate("{\"status\":\"checking\",\"total\":0,\"completed\":0}").Stage != PullStage.Other) return false;
+            foreach (var bad in new[] { "{}", "[]", "{", new string('x',16385) }) {
+                try { ParsePullUpdate(bad); return false; }
+                catch (JsonException) { }
+                catch (InvalidDataException) { }
+            }
             if (!RuntimeInstallArguments().SequenceEqual(new[] {
                 "install", "--id", "Ollama.Ollama", "--exact", "--source", "winget", "--interactive", "--no-upgrade" })) return false;
             if (!ValidTestReply("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}") ||
@@ -223,6 +238,79 @@ internal sealed class LocalAiSetup : Form
             return true;
         } catch (Exception) { return false; }
     }
+    internal enum PullStage { Other, Layer, Success, Error }
+    internal readonly record struct PullUpdate(PullStage Stage, int Percent);
+    internal static PullUpdate ParsePullUpdate(string json)
+    {
+        if (string.IsNullOrEmpty(json) || json.Length > 16384) throw new InvalidDataException("Invalid progress frame.");
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid progress object.");
+        if (root.TryGetProperty("error", out _)) return new(PullStage.Error, 0);
+        if (!root.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.String)
+            throw new InvalidDataException("Missing progress status.");
+        if (status.GetString() == "success") return new(PullStage.Success, 100);
+        if (root.TryGetProperty("total", out var total) && total.ValueKind == JsonValueKind.Number &&
+            total.TryGetInt64(out var size) && size > 0 &&
+            root.TryGetProperty("completed", out var completed) && completed.ValueKind == JsonValueKind.Number &&
+            completed.TryGetInt64(out var done) && done >= 0 && done <= size)
+            return new(PullStage.Layer, (int)Math.Clamp(done * 100.0 / size, 0, 100));
+        return new(PullStage.Other, 0);
+    }
+
+    // Ollama returns newline-delimited JSON. Bound each frame before decoding
+    // and avoid presenting per-layer percentages as whole-model progress.
+    private async Task DownloadModelAsync(CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromMinutes(45));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/pull") {
+            Content = new StringContent("{\"model\":\"gemma3:4b\",\"stream\":true}", Encoding.UTF8, "application/json")
+        };
+        using var response = await Local.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+        var buffer = new byte[4096];
+        var frame = new byte[16384];
+        int used = 0;
+        bool success = false;
+        long lastUpdate = -1000;
+        var clock = Stopwatch.StartNew();
+        void ApplyFrame()
+        {
+            deadline.Token.ThrowIfCancellationRequested();
+            if (used == 0) return;
+            var json = Encoding.UTF8.GetString(frame, 0, used).Trim();
+            used = 0;
+            if (json.Length == 0) return;
+            if (success) throw new InvalidDataException("Unexpected progress after success.");
+            var update = ParsePullUpdate(json);
+            if (update.Stage == PullStage.Error) throw new InvalidDataException("Ollama reported a model download error.");
+            if (update.Stage == PullStage.Success) { success = true; return; }
+            if (IsDisposed || Disposing || clock.ElapsedMilliseconds - lastUpdate < 250) return;
+            lastUpdate = clock.ElapsedMilliseconds;
+            modelProgress.Visible = true;
+            modelProgress.Style = update.Stage == PullStage.Layer ? ProgressBarStyle.Continuous : ProgressBarStyle.Marquee;
+            if (update.Stage == PullStage.Layer) modelProgress.Value = update.Percent;
+            state.Text = update.Stage == PullStage.Layer
+                ? $"Downloading model layer: {update.Percent}% (not total download progress)."
+                : "Preparing or verifying local model files...";
+        }
+        while (true) {
+            int count = await stream.ReadAsync(buffer.AsMemory(), deadline.Token);
+            if (count == 0) break;
+            for (int i = 0; i < count; ++i) {
+                if (buffer[i] == 10) ApplyFrame();
+                else {
+                    if (used == frame.Length) throw new InvalidDataException("Model progress frame too large.");
+                    frame[used++] = buffer[i];
+                }
+            }
+        }
+        ApplyFrame();
+        if (!success) throw new InvalidDataException("Model download ended without success.");
+    }
+
     private async Task RunAsync(bool pull)
     {
         if (pending is not null || installing || IsDisposed) return;
@@ -230,22 +318,18 @@ internal sealed class LocalAiSetup : Form
         pending = operation;
         check.Enabled = install.Enabled = download.Enabled = test.Enabled = false;
         cancel.Enabled = true;
+        bool testAfterDownload = false;
         try {
             state.Text = "Checking the local runtime...";
             bool ready = await HasModelAsync(operation.Token);
             if (pull && !ready) {
                 state.Text = "Downloading Gemma locally. This can take a while; Moonfall does not send conversations to the cloud.";
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(operation.Token);
-                deadline.CancelAfter(TimeSpan.FromMinutes(45));
-                using var body = new StringContent("{\"model\":\"gemma3:4b\",\"stream\":false}", Encoding.UTF8, "application/json");
-                using var response = await Local.PostAsync("api/pull", body, deadline.Token);
-                response.EnsureSuccessStatusCode();
-                using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(deadline.Token));
-                if (!json.RootElement.TryGetProperty("status", out var result) ||
-                    result.ValueKind != JsonValueKind.String || result.GetString() != "success")
-                    throw new InvalidDataException("Model download was not confirmed.");
+                modelProgress.Visible = true;
+                modelProgress.Style = ProgressBarStyle.Marquee;
+                await DownloadModelAsync(operation.Token);
                 ready = await HasModelAsync(operation.Token);
             }
+            testAfterDownload = pull && ready && !operation.IsCancellationRequested;
             if (!IsDisposed) state.Text = ready
                 ? "LOCAL MODEL FOUND. No API key needed. Open Moonfall and use F4/CHAT or F12. First response may take longer."
                 : "Ollama is running, but Gemma is missing. Select DOWNLOAD GEMMA MODEL.";
@@ -262,8 +346,11 @@ internal sealed class LocalAiSetup : Form
             if (!IsDisposed) {
                 check.Enabled = install.Enabled = download.Enabled = test.Enabled = true;
                 cancel.Enabled = false;
+                modelProgress.Visible = false;
             }
         }
+        if (testAfterDownload && !IsDisposed && !Disposing && !operation.IsCancellationRequested)
+            await TestResponseAsync();
     }
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
