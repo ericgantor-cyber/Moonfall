@@ -103,6 +103,7 @@ bool FMoonfallGeminiClient::BuildLocalPayload(const FString& System,const FStrin
   auto Options=MakeShared<FJsonObject>();
   Options->SetNumberField(TEXT("num_predict"),128);
   Options->SetNumberField(TEXT("num_ctx"),4096);
+  Options->SetNumberField(TEXT("temperature"),SceneJpeg.IsEmpty()?0.65:0.25);
   Root->SetObjectField(TEXT("options"),Options);
   TArray<TSharedPtr<FJsonValue>> Messages;
   auto Add=[&](const TCHAR* Role,const FString& Value){
@@ -111,9 +112,22 @@ bool FMoonfallGeminiClient::BuildLocalPayload(const FString& System,const FStrin
    Messages.Add(MakeShared<FJsonValueObject>(M));
   };
   Add(TEXT("system"),System);
-  for(int32 I=FMath::Max(0,History.Num()-6);I<History.Num();++I){
-   if(!ValidText(History[I].Question,MaxText)||!ValidText(History[I].Reply,MaxText))continue;
-   Add(TEXT("user"),History[I].Question);Add(TEXT("assistant"),History[I].Reply);
+  // Bound recent complete turns by UTF-8 bytes, not UTF-16 character count.
+  // This is a conservative input-size heuristic, not exact model tokenization.
+  const bool bVision=!SceneJpeg.IsEmpty();
+  const int32 MaxPairs=bVision?3:6;
+  int32 Remaining=FMath::Max(0,(bVision?2200:4800)-FTCHARToUTF8(*System).Length()-FTCHARToUTF8(*Question).Length());
+  TArray<int32> Selected;
+  for(int32 I=History.Num()-1;I>=FMath::Max(0,History.Num()-6)&&Selected.Num()<MaxPairs;--I){
+   const auto& Turn=History[I];
+   if(!ValidText(Turn.Question,MaxText)||!ValidText(Turn.Reply,MaxText))continue;
+   const int32 Cost=FTCHARToUTF8(*Turn.Question).Length()+FTCHARToUTF8(*Turn.Reply).Length()+64;
+   if(Cost>Remaining)break;
+   Remaining-=Cost;Selected.Add(I);
+  }
+  for(int32 I=Selected.Num()-1;I>=0;--I){
+   const auto& Turn=History[Selected[I]];
+   Add(TEXT("user"),Turn.Question);Add(TEXT("assistant"),Turn.Reply);
   }
   Add(TEXT("user"),Question);
   if(!SceneJpeg.IsEmpty()){
