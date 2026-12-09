@@ -172,6 +172,7 @@ private:
  void TryLocalCompanionStrike(AMoonfallHeroPawn* Hero,float Now);
  bool IsLocalCompanionOwner(const AMoonfallHeroPawn* Hero) const;
  int32 SocialSpeakerCursor = 0;
+ unsigned SocialPulsePhase = 0;
  int32 LastSocialCombatPhase = -1;
  int32 NextResidentCrimeSerial = 0;
  struct FPendingCrimeReport {
