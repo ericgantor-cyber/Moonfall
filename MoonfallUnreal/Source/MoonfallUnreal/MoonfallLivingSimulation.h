@@ -161,6 +161,31 @@ constexpr FCivicGrowth StepCivicGrowth(FCivicGrowth S,EWeather Weather,int Dange
  }
  return S;
 }
+// Adjacent settlements exchange surplus using a single immutable snapshot
+// and bounded donor/recipient budgets. No player wallet or treaty changes.
+struct FCivicNetwork { FCivicGrowth Regions[RegionCount]{}; };
+constexpr FCivicNetwork ExchangeCivicReserves(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
+ for(int Z=0;Z<RegionCount;++Z)if(!ValidCivicGrowth(State.Regions[Z])||Danger[Z]<0||Danger[Z]>100)return State;
+ const FCivicNetwork Before=State;
+ for(int Z=0;Z<RegionCount-1;++Z){
+  if(Danger[Z]>=65||Danger[Z+1]>=65||Severe(Weather[Z])||Severe(Weather[Z+1]))continue;
+  const int A=Before.Regions[Z].Reserves,B=Before.Regions[Z+1].Reserves;
+  const int Donor=A>=65&&B<=35?Z:B>=65&&A<=35?Z+1:-1;
+  if(Donor<0)continue;
+  const int Recipient=Donor==Z?Z+1:Z;
+  const int Available=State.Regions[Donor].Reserves-60;
+  const int Need=40-State.Regions[Recipient].Reserves;
+  const int Units=Available<Need?Available:Need;
+  const int Transfer=Units<0?0:Units>5?5:Units;
+  State.Regions[Donor].Reserves-=Transfer;
+  State.Regions[Recipient].Reserves+=Transfer;
+ }
+ return State;
+}
+constexpr FCivicNetwork StepCivicNetwork(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount],const int (&Strain)[RegionCount]){
+ for(int Z=0;Z<RegionCount;++Z)State.Regions[Z]=StepCivicGrowth(State.Regions[Z],Weather[Z],Danger[Z],Strain[Z]);
+ return ExchangeCivicReserves(State,Danger,Weather);
+}
 constexpr int CivicGrowthTier(int Development){
  return Development<0||Development>100?-1:Development<35?0:Development<60?1:Development<85?2:3;
 }
@@ -168,6 +193,17 @@ constexpr const char* CivicGrowthLabel(int Tier){
  return Tier==0?"ESTABLISHED":Tier==1?"EXPANDING":Tier==2?"DEVELOPED":Tier==3?"PROSPEROUS":"UNKNOWN";
 }
 constexpr float CivicGrowthVisualScale(int Tier){return Tier==1?1.08f:Tier==2?1.16f:Tier==3?1.24f:1.f;}
+// Planning estimates, not actual NPC headcounts. Each tier adds one lot.
+constexpr int CivicConstructionLots=3;
+constexpr int CivicPiecesPerLot=3;
+constexpr int CivicLotCount(int Tier){return Tier>=0&&Tier<=3?Tier:0;}
+constexpr int CivicHouseholdCapacity(int Tier){return Tier>=0&&Tier<=3?4+Tier*4:0;}
+constexpr int CivicPieceIndex(int Region,int Lot,int Piece){
+ return Region>=0&&Region<RegionCount&&Lot>=0&&Lot<CivicConstructionLots&&Piece>=0&&Piece<CivicPiecesPerLot?
+ (Region*CivicConstructionLots+Lot)*CivicPiecesPerLot+Piece:-1;
+}
+static_assert(CivicPieceIndex(5,2,2)==53&&CivicPieceIndex(6,0,0)==-1);
+static_assert(CivicHouseholdCapacity(3)==16&&CivicLotCount(0)==0);
 constexpr bool ShouldAdvanceCivicGrowth(int Previous,int Current){return Previous>=0&&Current>Previous;}
 // Versioned six-entry save ledger. Each entry contains both bounded values.
 constexpr int PackCivicGrowth(FCivicGrowth S){return ValidCivicGrowth(S)?S.Development*101+S.Reserves:-1;}
@@ -194,6 +230,19 @@ constexpr FCivicGrowth CatchUpCivicGrowth(FCivicGrowth S,int Region,long long Sa
   S=StepCivicGrowth(S,WeatherFor(Region,Phase),40,25);
  }
  return S;
+}
+constexpr FCivicNetwork CatchUpCivicGrowthNetwork(FCivicNetwork State,long long Saved,long long Now){
+ const int Steps=OfflineCivicSteps(Saved,Now);
+ for(int I=0;I<Steps;++I){
+  int Danger[RegionCount]{},Strain[RegionCount]{};
+  EWeather Weather[RegionCount]{};
+  for(int Z=0;Z<RegionCount;++Z){
+   Danger[Z]=40;Strain[Z]=25;
+   Weather[Z]=WeatherFor(Z,static_cast<int>((Saved/3600+I+1)%6));
+  }
+  State=StepCivicNetwork(State,Danger,Weather,Strain);
+ }
+ return State;
 }
 static_assert(PackCivicGrowth({100,100})==10200&&UnpackCivicGrowth(10200).Reserves==100);
 static_assert(OfflineCivicSteps(3600,7199)==0&&OfflineCivicSteps(3600,7200)==1);
