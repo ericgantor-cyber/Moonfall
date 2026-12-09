@@ -119,6 +119,10 @@ private:
  void BuildLayout();
  void RefreshSelection();
  void RefreshBoundCustomPhysique();
+ UFUNCTION() void HandleNextBodyPreview();
+ UFUNCTION() void HandleResetBodyPreview();
+ int32 BodyPreviewPreset=0;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> BodyPreviewStatus;
  void RefreshRaceList();
  void AdvanceRace(bool bForward);
  void AdvanceFamily(bool bForward);
