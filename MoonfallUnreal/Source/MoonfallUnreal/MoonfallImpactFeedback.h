@@ -47,6 +47,10 @@ constexpr float RelicContactScale(bool Relic,bool Hit,bool Defended){
 }
 // Relic audio uses an optional alternate bank entry, never a second voice.
 // Generic fallback pitch stays subtle and authored variants play as authored.
+// Profile numbers match the canonical God enum; unknown values use generic relic assets.
+constexpr const char* RelicProfileName(int Profile){
+ return Profile==1?"Z":Profile==2?"Nyra":Profile==3?"Morvella":Profile==4?"Dom":"";
+}
 constexpr bool UseRelicContactAudio(bool Relic,bool Hit,bool Defended){
  return Relic&&(Hit||Defended);
 }
