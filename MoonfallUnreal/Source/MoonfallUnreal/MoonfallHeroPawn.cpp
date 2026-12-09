@@ -11605,9 +11605,13 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
  if(ResidentVoice){StopResidentVoice();return;}
  if(!CanUseResidentVoice()||!FocusedResident->CanHeroInteract(this))return;
  ResidentVoiceCaption.Empty();
+ ResidentVoiceConversation={};
  bResidentVoiceUnavailable=false;
  auto Session=MakeShared<FMoonfallLocalVoice>();
- if(!Session->Start()){
+ const auto* Resident=FocusedResident.Get();
+ const unsigned Identity=GetTypeHash(Resident->ResidentId.ToString());
+ const int Mood=static_cast<int>(Resident->GetEmotionalState(this));
+ if(!Session->Start(Identity,MoonfallVoiceDialogue::VoiceRate(Identity,Mood))){
   bResidentVoiceUnavailable=true;return;
  }
  VoiceResident=FocusedResident;
@@ -11648,16 +11652,46 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  if(!IsValid(Resident)) {StopResidentVoice();return;}
  using namespace MoonfallVoiceDialogue;
  const FTCHARToUTF8 Utf8(*Phrase);
- const auto Kind=Topic(std::string_view(Utf8.Get(),Utf8.Length()));
+ const auto Requested=Topic(std::string_view(Utf8.Get(),Utf8.Length()));
+ const auto Kind=ResidentVoiceConversation.Resolve(Requested);
+ const bool bFollowUp=Requested==ETopic::FollowUp;
+ const auto Mood=Resident->GetEmotionalState(this);
  if(Kind==ETopic::Farewell){StopResidentVoice();return;}
  FString Reply;
  switch(Kind){
+  case ETopic::Repeat:
+   Reply=ResidentVoiceCaption.IsEmpty()?TEXT("I have not spoken yet."):ResidentVoiceCaption;
+   break;
+  case ETopic::Identity:
+   Reply=FString::Printf(TEXT("I am %s, a %s."),*Resident->DisplayName.ToString(),*Resident->SocialRole.ToString());
+   break;
+  case ETopic::Place:
+   Reply=Resident->SettlementId.IsNone()?TEXT("I am traveling at present."):FString::Printf(TEXT("My home is %s."),*Resident->SettlementId.ToString());
+   break;
+  case ETopic::Mood:
+   switch(Mood){
+    case EMoonfallNpcMood::Uneasy:Reply=TEXT("Something feels wrong today.");break;
+    case EMoonfallNpcMood::Afraid:Reply=TEXT("I am frightened. I hope the danger passes soon.");break;
+    case EMoonfallNpcMood::Vigilant:Reply=TEXT("I am keeping watch. We cannot afford carelessness.");break;
+    case EMoonfallNpcMood::Wary:Reply=TEXT("I am keeping my guard up.");break;
+    case EMoonfallNpcMood::Resentful:Reply=TEXT("I have not forgotten what has happened.");break;
+    case EMoonfallNpcMood::Warm:Reply=TEXT("I am glad to see a familiar face.");break;
+    case EMoonfallNpcMood::Loyal:Reply=TEXT("You have my trust, traveler.");break;
+    default:Reply=TEXT("Things are calm for now.");break;
+   }
+   break;
+  case ETopic::Thanks:
+   Reply=Mood==EMoonfallNpcMood::Resentful?TEXT("Very well."):TEXT("You are welcome, traveler.");
+   break;
   case ETopic::Greeting:
    Reply=Resident->LastSpokenLine.IsEmpty()?Resident->Greeting.ToString():Resident->LastSpokenLine.ToString();
    if(Reply.IsEmpty())Reply=TEXT("Greetings, traveler.");
+   if(Mood==EMoonfallNpcMood::Resentful||Mood==EMoonfallNpcMood::Wary)Reply=TEXT("Speak carefully, traveler.");
+   else if(Mood==EMoonfallNpcMood::Warm||Mood==EMoonfallNpcMood::Loyal)Reply=TEXT("It is good to see you again, friend.");
    break;
   case ETopic::News:
    Reply=Resident->LastAmbientNewsLine.IsEmpty()?TEXT("I have no news to share right now."):Resident->LastAmbientNewsLine.ToString();
+   if(bFollowUp&&!Resident->LastAmbientBanterLine.IsEmpty())Reply+=TEXT(" ")+Resident->LastAmbientBanterLine.ToString();
    break;
   case ETopic::Work:
    Reply=FString::Printf(TEXT("My role is %s. Currently: %s."),*Resident->SocialRole.ToString(),*Resident->GetCurrentActivity());
@@ -11673,10 +11707,11 @@ void AMoonfallHeroPawn::TickResidentVoice(){
     default:Reply=TEXT("Your contract is complete.");break;
    }
    break;
-  default:Reply=TEXT("Ask me about news, work, trust, or quests.");break;
+  default:Reply=TEXT("Ask me about myself, my home, news, work, feelings, trust, or quests.");break;
  }
  // The microphone never dispatches a menu choice or modifies world state.
  // Leave all explicit quest, moral and transaction confirmations intact.
+ ResidentVoiceConversation.Record(Kind);
  ResidentVoiceCaption=Reply.Left(512);
  if(!ResidentVoice->Speak(ResidentVoiceCaption)){
   StopResidentVoice();bResidentVoiceUnavailable=true;
