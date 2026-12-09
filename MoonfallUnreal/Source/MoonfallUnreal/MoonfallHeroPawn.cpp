@@ -10421,7 +10421,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  if(!MoonfallNpcDialogueContext::ValidPolyLedger(CourtshipPackedStages,CourtshipAgreementMask)
      ||!MoonfallNpcDialogueContext::ValidMoments(CourtshipPackedStages,CourtshipSharedMoments)
      ||(IsMasteryCheckpointPreview()&&(CourtshipPackedStages!=0||CourtshipAgreementMask!=0||CourtshipSharedMoments!=0)))return false;
- Save->CourtshipLedgerVersion=1;Save->CourtshipPackedStages=CourtshipPackedStages;
+ Save->CourtshipLedgerVersion=2;Save->CourtshipPackedStages=CourtshipPackedStages;
  Save->CourtshipAgreementMask=CourtshipAgreementMask;
  Save->CourtshipSharedMoments=CourtshipSharedMoments;
  if(!IsMasteryCheckpointPreview()){
@@ -10573,10 +10573,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   const FTCHARToUTF8 LoadedCourtshipId(*(Save->CourtshipResident.IsNone()?FString():Save->CourtshipResident.ToString()));
   if(LoadedCourtshipPacked!=0||LoadedCourtshipAgreement!=0||!MoonfallNpcDialogueContext::ValidCourtship(LoadedCourtshipId.Get(),Save->CourtshipStage)){bPersistentSaveWritesBlocked=true;return false;}
   if(Save->CourtshipStage>0)LoadedCourtshipPacked=MoonfallNpcDialogueContext::SetPartnerStage(0,MoonfallNpcDialogueContext::CourtshipSlot(LoadedCourtshipId.Get()),Save->CourtshipStage);
- }else if(Save->CourtshipLedgerVersion!=1||!Save->CourtshipResident.IsNone()||Save->CourtshipStage!=0){bPersistentSaveWritesBlocked=true;return false;}
+ }else if((Save->CourtshipLedgerVersion!=1&&Save->CourtshipLedgerVersion!=2)||!Save->CourtshipResident.IsNone()||Save->CourtshipStage!=0){bPersistentSaveWritesBlocked=true;return false;}
  if(!MoonfallNpcDialogueContext::ValidPolyLedger(LoadedCourtshipPacked,LoadedCourtshipAgreement)
      ||!MoonfallNpcDialogueContext::ValidMoments(LoadedCourtshipPacked,Save->CourtshipSharedMoments)
-     ||(Save->CourtshipLedgerVersion==0&&Save->CourtshipSharedMoments!=0)
+     ||(Save->CourtshipLedgerVersion<2&&Save->CourtshipSharedMoments!=0)
      ||(IsMasteryCheckpointPreview()&&(LoadedCourtshipPacked!=0||LoadedCourtshipAgreement!=0||Save->CourtshipSharedMoments!=0))){bPersistentSaveWritesBlocked=true;return false;}
  if(!MoonfallDivineAbilities::ValidDefeatHistory(Save->DivineDefeatHistory)
     ||(IsMasteryCheckpointPreview()&&Save->DivineDefeatHistory!=0)){
@@ -12184,7 +12184,7 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
    const auto Identity=PublicIdentity(IdentitySettlement.Get(),OutlookId.Get());
    const int32 PlayerStage=GetFocusedCourtshipStage();
    const int Slot=GetFocusedCourtshipSlot();
-   const FString PublicRelationship=PlayerStage>0?FString::Printf(TEXT("Current relationship with the player: %s. Open relationship agreement: %s."),UTF8_TO_TCHAR(CourtshipLabel(PlayerStage)),Slot>=0&&(CourtshipAgreementMask&(1<<Slot))?TEXT("agreed"):TEXT("not agreed")):FString(UTF8_TO_TCHAR(Identity.Relationship));
+   const FString PublicRelationship=PlayerStage>0?FString::Printf(TEXT("Current relationship with the player: %s. Open relationship agreement: %s. Shared conversations: %d of 3."),UTF8_TO_TCHAR(CourtshipLabel(PlayerStage)),Slot>=0&&(CourtshipAgreementMask&(1<<Slot))?TEXT("agreed"):TEXT("not agreed"),MomentCount(SharedMoments(CourtshipSharedMoments,Slot))):FString(UTF8_TO_TCHAR(Identity.Relationship));
    const int32 DangerLevel=Resident->GetLocalRegionalDanger();
    const bool bKnownResident=!Resident->bAmbientVisitor&&SupportsResidentContract(Resident->ResidentId);
    const bool bDeedsKnown=bKnownResident&&IsCompanionPartyRestoreReady();
