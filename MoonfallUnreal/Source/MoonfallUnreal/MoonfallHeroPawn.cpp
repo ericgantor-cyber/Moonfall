@@ -11631,6 +11631,9 @@ void AMoonfallHeroPawn::RefreshCustomPlayerShape(){
  }
 }
 bool AMoonfallHeroPawn::CommitCustomPlayerShape(const TArray<int32>& Draft){
+ return StageCommitCustomPlayerShape(Draft,false);
+}
+bool AMoonfallHeroPawn::StageCommitCustomPlayerShape(const TArray<int32>& Draft,bool bStageOnly){
  if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
     !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
     UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
@@ -11658,6 +11661,7 @@ bool AMoonfallHeroPawn::CommitCustomPlayerShape(const TArray<int32>& Draft){
  const TArray<int32> Previous=CustomCommittedShape;
  CustomCommittedShape.Reset(11);
  for(int32 I=7;I<18;++I)CustomCommittedShape.Add(Draft[I]);
+ if(bStageOnly)return true;
  if(!SaveWorldProgress()){CustomCommittedShape=Previous;return false;}
  RefreshCustomPlayerShape();RefreshCustomGarmentFit();return true;
 }
@@ -11766,6 +11770,9 @@ void AMoonfallHeroPawn::RefreshCustomPlayerColors(){
  }
 }
 bool AMoonfallHeroPawn::CommitCustomPlayerColors(const TArray<int32>& Draft){
+ return StageCommitCustomPlayerColors(Draft,false);
+}
+bool AMoonfallHeroPawn::StageCommitCustomPlayerColors(const TArray<int32>& Draft,bool bStageOnly){
  if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
     !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
     UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
@@ -11789,6 +11796,7 @@ bool AMoonfallHeroPawn::CommitCustomPlayerColors(const TArray<int32>& Draft){
  for(int32 I=0;I<3;++I)if(Draft[18+I]!=0&&!(Mask&(1<<I)))return false;
  const TArray<int32> Previous=CustomCommittedColors;
  CustomCommittedColors={Draft[18],Draft[19],Draft[20]};
+ if(bStageOnly)return true;
  if(!SaveWorldProgress()){CustomCommittedColors=Previous;return false;}
  RefreshCustomPlayerColors();return true;
 }
@@ -11799,6 +11807,9 @@ bool AMoonfallHeroPawn::ValidCustomPhysiqueBaseline(const TArray<int32>& Values)
  return true;
 }
 bool AMoonfallHeroPawn::CommitCustomPhysiqueBaseline(const TArray<int32>& Draft){
+ return StageCommitCustomPhysiqueBaseline(Draft,false);
+}
+bool AMoonfallHeroPawn::StageCommitCustomPhysiqueBaseline(const TArray<int32>& Draft,bool bStageOnly){
  if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
     !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
     UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
@@ -11820,6 +11831,7 @@ bool AMoonfallHeroPawn::CommitCustomPhysiqueBaseline(const TArray<int32>& Draft)
  if(!ValidCustomPhysiqueBaseline(Next))return false;
  const TArray<int32> Previous=CustomPhysiqueBaseline;
  CustomPhysiqueBaseline=MoveTemp(Next);
+ if(bStageOnly)return true;
  if(!SaveWorldProgress()){CustomPhysiqueBaseline=Previous;return false;}
  RefreshPlayerPhysique();return true;
 }
@@ -11837,6 +11849,9 @@ void AMoonfallHeroPawn::RefreshCustomHair(){
   MoonfallCreatorHair::Apply(Parts,CustomHairChoices);
 }
 bool AMoonfallHeroPawn::CommitCustomHair(int32 Hair,int32 FacialHair){
+ return StageCommitCustomHair(Hair,FacialHair,false);
+}
+bool AMoonfallHeroPawn::StageCommitCustomHair(int32 Hair,int32 FacialHair,bool bStageOnly){
  if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
     !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
     UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
@@ -11847,10 +11862,14 @@ bool AMoonfallHeroPawn::CommitCustomHair(int32 Hair,int32 FacialHair){
  TArray<MoonfallCreatorHair::FPart> Parts;int32 Masks[2];
  if(!MoonfallCreatorHair::Collect(this,GetMesh(),Parts,Masks)||!MoonfallCreatorHair::Supports(Masks,Next))return false;
  const TArray<int32> Previous=CustomHairChoices;CustomHairChoices=Next;
+ if(bStageOnly)return true;
  if(!SaveWorldProgress()){CustomHairChoices=Previous;return false;}
  RefreshCustomHair();return true;
 }
 bool AMoonfallHeroPawn::CommitCustomMarkings(const TArray<int32>& Choices){
+ return StageCommitCustomMarkings(Choices,false);
+}
+bool AMoonfallHeroPawn::StageCommitCustomMarkings(const TArray<int32>& Choices,bool bStageOnly){
  if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
     !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
     UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
@@ -11867,6 +11886,7 @@ bool AMoonfallHeroPawn::CommitCustomMarkings(const TArray<int32>& Choices){
  }
  if(!MoonfallCreatorMarkings::Supports(Mask,Choices))return false;
  const TArray<int32> Previous=CustomMarkings;CustomMarkings=Choices;
+ if(bStageOnly)return true;
  if(!SaveWorldProgress()){CustomMarkings=Previous;return false;}
  RefreshCustomPlayerColors();return true;
 }
@@ -11897,6 +11917,58 @@ bool AMoonfallHeroPawn::SaveCustomPlayerIdentity(const FString& Given,const FStr
   CustomPlayerGivenName=OldGiven;CustomPlayerSurname=OldSurname;CustomPlayerBackground=OldBackground;return false;
  }
  return true;
+}
+bool AMoonfallHeroPawn::FinalizeCustomCharacter(int32 NewRaceId,const FString& Given,const FString& Surname,int32 Background,
+ const TArray<int32>& Draft,const TArray<int32>& Hair,const TArray<int32>& Markings,FString& Error){
+ Error=TEXT("Character cannot be finalized in the current game state.");
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||
+    bEquipBestInProgress||bTalentAllocationInProgress||bRaceChosen||
+    NewRaceId<0||NewRaceId>11||!FMath::IsFinite(Health)||Health<=0.f)return false;
+ const FString CleanGiven=Given.TrimStartAndEnd(),CleanSurname=Surname.TrimStartAndEnd();
+ Error=TEXT("Enter a valid first name and background.");
+ if(CleanGiven.IsEmpty()||!ValidCustomPlayerIdentity(CleanGiven,CleanSurname,Background))return false;
+ Error=TEXT("Invalid appearance selections.");
+ if(Draft.IsEmpty()||!ValidCustomAppearanceDraft(Draft)||Hair.Num()!=2||!MoonfallCreatorHair::Valid(Hair)||
+    Markings.Num()!=4||!MoonfallCreatorMarkings::Valid(Markings))return false;
+ // Staging calls reuse the individual live-asset validation but perform no
+ // saves or visual writes. Roll back every record on any failure.
+ const int32 OldRace=RaceId,OldBackground=CustomPlayerBackground;
+ const FString OldGiven=CustomPlayerGivenName,OldSurname=CustomPlayerSurname;
+ const TArray<int32> OldDraft=CustomAppearanceDraft,OldShape=CustomCommittedShape,
+  OldColors=CustomCommittedColors,OldBaseline=CustomPhysiqueBaseline,OldHair=CustomHairChoices,OldMarkings=CustomMarkings;
+ const auto Rollback=[&](){
+  RaceId=OldRace;bRaceChosen=false;CustomPlayerBackground=OldBackground;
+  CustomPlayerGivenName=OldGiven;CustomPlayerSurname=OldSurname;CustomAppearanceDraft=OldDraft;
+  CustomCommittedShape=OldShape;CustomCommittedColors=OldColors;CustomPhysiqueBaseline=OldBaseline;
+  CustomHairChoices=OldHair;CustomMarkings=OldMarkings;
+ };
+ const auto AnyNonzero=[](const TArray<int32>& V,int32 Start,int32 Count){
+  for(int32 I=Start;I<Start+Count;++I)if(V[I])return true;
+  return false;
+ };
+ // Skip absent default categories; a prior committed record must still
+ // be validated when resetting or replacing it. Preset zero without sculpt
+ // retains the currently displayed committed physique rather than erasing it.
+ Error=TEXT("Face or body proportion assets are incompatible.");
+ if((!OldShape.IsEmpty()||AnyNonzero(Draft,7,11))&&!StageCommitCustomPlayerShape(Draft,true)){Rollback();return false;}
+ Error=TEXT("Selected color assets are incompatible.");
+ if((!OldColors.IsEmpty()||AnyNonzero(Draft,18,3))&&!StageCommitCustomPlayerColors(Draft,true)){Rollback();return false;}
+ Error=TEXT("Selected starting physique assets are incompatible.");
+ if((Draft[1]||Draft[2])&&!StageCommitCustomPhysiqueBaseline(Draft,true)){Rollback();return false;}
+ Error=TEXT("Selected hair assets are incompatible.");
+ if((!OldHair.IsEmpty()||AnyNonzero(Hair,0,2))&&!StageCommitCustomHair(Hair[0],Hair[1],true)){Rollback();return false;}
+ Error=TEXT("Selected marking assets are incompatible.");
+ if((!OldMarkings.IsEmpty()||AnyNonzero(Markings,0,4))&&!StageCommitCustomMarkings(Markings,true)){Rollback();return false;}
+ CustomPlayerGivenName=CleanGiven;CustomPlayerSurname=CleanSurname;CustomPlayerBackground=Background;
+ CustomAppearanceDraft=Draft;RaceId=NewRaceId;bRaceChosen=true;
+ Error=TEXT("Save failed. Previous character choices retained.");
+ if(!SaveWorldProgress()){Rollback();return false;}
+ RefreshPlayerPhysique();
+ Error.Reset();return true;
 }
 bool AMoonfallHeroPawn::ChooseRace(int32 NewRaceId) {
  if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
