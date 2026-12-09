@@ -103,6 +103,15 @@ bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  TestFalse(TEXT("Reject incomplete response"),FMoonfallGeminiClient::ParseSpeech(TEXT("{\"status\":\"failed\"}"),Decoded));
  TestTrue(TEXT("Clear stale speech"),Decoded.IsEmpty());
  TestFalse(TEXT("Reject non PCM"),FMoonfallGeminiClient::ParseSpeech(TEXT("{\"status\":\"completed\",\"steps\":[{\"type\":\"model_output\",\"content\":[{\"type\":\"audio\",\"mime_type\":\"audio/wav\",\"data\":\"AAAA\"}]}]}"),Decoded));
+ TestEqual(TEXT("Cloud deadline unchanged"),MoonfallGeminiPolicy::RequestSeconds(false,false),25.0);
+ TestEqual(TEXT("Local text deadline"),MoonfallGeminiPolicy::RequestSeconds(true,false),60.0);
+ TestEqual(TEXT("Local vision deadline"),MoonfallGeminiPolicy::RequestSeconds(true,true),90.0);
+ TestFalse(TEXT("Cold local model still waiting"),MoonfallGeminiPolicy::RequestExpired(69.9,10.0,true,false));
+ TestTrue(TEXT("Local text deadline reached"),MoonfallGeminiPolicy::RequestExpired(70.0,10.0,true,false));
+ TestFalse(TEXT("Local vision still waiting"),MoonfallGeminiPolicy::RequestExpired(99.9,10.0,true,true));
+ TestTrue(TEXT("Local vision deadline reached"),MoonfallGeminiPolicy::RequestExpired(100.0,10.0,true,true));
+ TestTrue(TEXT("Clock reversal rejected"),MoonfallGeminiPolicy::RequestExpired(9.0,10.0,true,true));
+ TestTrue(TEXT("Cloud vision deadline unchanged"),MoonfallGeminiPolicy::RequestExpired(35.0,10.0,false,true));
  using S=EMoonfallGeminiStatus;
  TestTrue(TEXT("Success"),MoonfallGeminiPolicy::HttpStatus(200)==S::Answered);
  TestTrue(TEXT("Unauthorized"),MoonfallGeminiPolicy::HttpStatus(401)==S::Auth);
