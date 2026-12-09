@@ -83,6 +83,15 @@ for marker in ("bUsePilotTestSave||bRaceChosen","IsCompanionPartyRestoreReady()"
                "OnGameplayAncestryConfirmed.AddDynamic","FInputModeUIOnly"):
     assert marker in startup, marker
 assert startup.index("Widget->ShowFullscreenCreator()") < startup.index("PC->SetPause(true)")
+assert "CreatorStartupAttempts>=5" in pawn
+assert "NextCreatorStartupAttempt=Now+1.0;" in pawn
+preview_actor=(SRC/"MoonfallCharacterPreviewActor.cpp").read_text(encoding="utf-8")
+stage=preview_actor.split("bool AMoonfallCharacterPreviewActor::PrepareCustomCreatorStage(",1)[1]
+assert "&& !BindEmptyCustomPlayerBody(Hero)".replace("&& ","&&") in stage
+assert "SetSkeletalMesh(" not in stage
+assert "Capture->DetachFromComponent" in stage
+assert "Body->GetBounds().TransformBy(CharacterMesh->GetComponentTransform())" in stage
+assert "Capture->SetWorldLocationAndRotation" in preview_actor
 cleanup=pawn.split("void AMoonfallCustomPlayerPawn::CloseNewCharacterCreator()",1)[1]
 for marker in ("RemoveFromParent()","ActiveCreatorPreview->Destroy()","bCreatorOwnsPause","PC->SetPause(false)","FInputModeGameOnly"):
     assert marker in cleanup, marker
