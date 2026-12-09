@@ -77,4 +77,25 @@ constexpr bool ValidPrecipitation() {
 }
 static_assert(ValidPrecipitation(),
  "Northern precipitation preview must remain small and bounded");
+// Optional autumn leaf mode replaces (never adds to) the local mist budget.
+constexpr int AutumnLeafBudget(int Quality){return Quality<=0?0:Quality==1?8:Quality==2?16:24;}
+constexpr FPrecipitationPoint AutumnLeafAt(int Slot,int Step){
+ if(Slot<0||Slot>=24||Step<0)return {};
+ const int Phase=Step%PrecipitationSteps;
+ const int T=(Phase+Slot*11)%80;
+ const int Swing=T<40?T-20:60-T;
+ return {PositiveMod(Slot*151+Phase*7+Swing*3,800)-400,
+  PositiveMod(Slot*113+Phase*3-Swing*2,800)-400,
+  50+PositiveMod(Slot*131-Phase*9,500),4,2,1,Swing*3};
+}
+constexpr bool ValidAutumnLeaves(){
+ for(int Q=-1;Q<6;++Q)if(AutumnLeafBudget(Q)>24||AutumnLeafBudget(Q)<0)return false;
+ for(int S=0;S<24;++S)for(int T=0;T<80;++T){
+  const auto P=AutumnLeafAt(S,T);
+  if(P.Xcm< -400||P.Xcm>=400||P.Ycm< -400||P.Ycm>=400||P.Zcm<50||P.Zcm>=550
+    ||P.HalfHeightCm!=1||P.TiltDegrees< -60||P.TiltDegrees>60)return false;
+ }
+ return AutumnLeafAt(-1,0).Zcm==0&&AutumnLeafAt(24,0).Zcm==0&&AutumnLeafAt(0,-1).Zcm==0;
+}
+static_assert(ValidAutumnLeaves(),"Autumn leaf preview must remain bounded");
 } // namespace MoonfallNorth
