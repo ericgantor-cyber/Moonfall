@@ -3606,7 +3606,21 @@ void AMoonfallCombatHUD::DrawHUD()
    const bool bAppearanceShortcut=ActivePage==0 &&
      (AppearanceForSlot(3)!=EMoonfallEquipmentAppearanceState::Unavailable
       || AppearanceForSlot(10)!=EMoonfallEquipmentAppearanceState::Unavailable);
-   DrawText(bAppearanceShortcut?TEXT("LB: head  RB: back  |  C / D-pad L/R: pages"):
+   FBox2D WardrobeBounds(ForceInit);
+   EMoonfallBodyCoverage Coverage;
+   const bool bWardrobe=ActivePage==0&&Hero->CanUseWardrobeFooter()
+      &&Hero->GetCustomPlayerBodyCoverage(Coverage)
+      &&AMoonfallHeroPawn::GetWardrobeFooterButton(Left,Top,PanelWidth,PanelHeight,WardrobeBounds);
+   if(bWardrobe){
+    const TCHAR* Label=Coverage==EMoonfallBodyCoverage::Clothed?TEXT("CLOTHED | Remove outer clothing"):
+       Coverage==EMoonfallBodyCoverage::Unclothed?TEXT("UNCLOTHED | Restore clothing"):
+       Hero->IsWardrobeRevealArmed()?TEXT("18+ | Confirm unclothed within 5s"):TEXT("UNDERWEAR | Request unclothed (18+)");
+    const float W=WardrobeBounds.Max.X-WardrobeBounds.Min.X;
+    DrawRect(FLinearColor(0.12f,0.25f,0.29f,0.98f),WardrobeBounds.Min.X,WardrobeBounds.Min.Y,W,25.f);
+    DrawHoverFrame(WardrobeBounds.Min.X,WardrobeBounds.Min.Y,W,25.f);
+    DrawText(FString::Printf(TEXT("%s | Click / X / DEL"),Label),FLinearColor::White,
+       WardrobeBounds.Min.X+6.f,WardrobeBounds.Min.Y+5.f,nullptr,PanelWidth<460.f?0.52f:0.65f);
+   }else DrawText(bAppearanceShortcut?TEXT("LB: head  RB: back  |  C / D-pad L/R: pages"):
       PageCount==4?TEXT("C / D-pad Left/Right: switch page"):TEXT("C / D-pad Left/Right: stats & gear / ancestry / rep"),FLinearColor(0.69f,0.89f,0.75f),
       Left+18.f,Top+PanelHeight-53.f,nullptr,PanelWidth<460.f?0.62f:0.8f);
    DrawText(TEXT("A/K: talents   J/R3: atlas   Esc/Pad B: back   Select: close"),
