@@ -10,7 +10,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallGeminiContractTest,"Moonfall.Accessibi
 bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  FString Payload,Reply;
  TArray<FMoonfallGeminiTurn> History;
- for(int32 I=0;I<5;++I){
+ for(int32 I=0;I<10;++I){
   FMoonfallGeminiTurn Turn;
   Turn.Question=FString::Printf(TEXT("Question %d"),I);
   Turn.Reply=FString::Printf(TEXT("Answer %d"),I);
@@ -23,8 +23,8 @@ bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
   const TArray<TSharedPtr<FJsonValue>>* Contents=nullptr;
   TestTrue(TEXT("Contents exist"),Root->TryGetArrayField(TEXT("contents"),Contents)&&Contents!=nullptr);
   if(Contents){
-   TestEqual(TEXT("Three prior pairs plus current question"),Contents->Num(),7);
-   if(Contents->Num()==7){
+   TestEqual(TEXT("Eight prior pairs plus current question"),Contents->Num(),17);
+   if(Contents->Num()==17){
     TestEqual(TEXT("User role"),(*Contents)[0]->AsObject()->GetStringField(TEXT("role")),FString(TEXT("user")));
     TestEqual(TEXT("Model role"),(*Contents)[1]->AsObject()->GetStringField(TEXT("role")),FString(TEXT("model")));
    }
@@ -32,6 +32,9 @@ bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
   TestFalse(TEXT("No tools"),Root->HasField(TEXT("tools")));
   TestFalse(TEXT("No audio"),Payload.Contains(TEXT("inlineData")));
  }
+ TestTrue(TEXT("Advanced thinking for contextual request"),Payload.Contains(TEXT("low")));
+ TestTrue(TEXT("Short fast request"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT("Hello"),{},Payload));
+ TestTrue(TEXT("Fast thinking level"),Payload.Contains(TEXT("minimal")));
  TestFalse(TEXT("Reject oversize question"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),FString::ChrN(513,'x'),History,Payload));
  TestFalse(TEXT("Reject empty question"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT(" "),History,Payload));
  TestTrue(TEXT("Extract visible response"),FMoonfallGeminiClient::ParseReply(TEXT("{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{\"thought\":true,\"text\":\"private\"},{\"text\":\"Hello, traveler.\"}]}}]}"),Reply));
