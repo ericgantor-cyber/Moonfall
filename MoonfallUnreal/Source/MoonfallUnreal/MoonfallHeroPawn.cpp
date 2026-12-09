@@ -11726,10 +11726,9 @@ void AMoonfallHeroPawn::StopResidentVoice(){
 FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
  if(!CanUseResidentVoice())return FString();
  if(bResidentVoiceUnavailable)return TEXT("MIC UNAVAILABLE | retry");
- if(ResidentVoiceAI)return TEXT("MIC PAUSED | THINKING");
- if(ResidentVoice)return ResidentVoice->IsSpeaking()?TEXT("MIC PAUSED | SPEAKING"):
-    FMoonfallLocalDialogueAI::Enabled()?TEXT("MIC ON | LOCAL AI"):TEXT("MIC ON | LISTENING");
- return FMoonfallLocalDialogueAI::Enabled()?TEXT("F12: local AI voice"):TEXT("F12: start voice");
+ if(ResidentVoiceAI)return TEXT("MIC PAUSED | GEMINI");
+ if(ResidentVoice)return ResidentVoice->IsSpeaking()?TEXT("MIC PAUSED | SPEAKING"):TEXT("MIC ON | GEMINI TEXT");
+ return TEXT("F12: Gemini (cloud text)");
 }
 void AMoonfallHeroPawn::TickResidentVoice(){
  if(!ResidentVoice)return;
