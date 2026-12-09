@@ -2966,7 +2966,8 @@ int main() {
        assert(P.MaterialSeconds[Type]==((Ready&(1u<<Type))?0.0:10.0+Type));
       assert(!R::Read(Collection,Banks,Province,0,100.0).Valid);
       const auto Renewed=R::Read(Collection,Banks,Province,1u<<Province,130.0);
-      assert(Renewed.Valid&&Renewed.ReadyMaterials==15&&Renewed.SchoolStock==31);
+      // Partially depleted schools also renew at their armed deadline.
+      assert(Renewed.Valid&&Renewed.ReadyMaterials==15&&Renewed.SchoolStock==32);
      }
      Collection.Harvested[0]=G::MaxMaterialPerType;
      Collection.Fish[0]=G::MaxSessionCatches-1;
