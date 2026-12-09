@@ -11900,6 +11900,11 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   StopResidentVoice();return;
  }
  if(ResidentVoiceAI){
+  // Drain and discard queued recognition while the microphone is muted.
+  FString Discarded;
+  if(!ResidentVoice->Poll(Discarded)){
+   StopResidentVoice();bResidentVoiceUnavailable=true;return;
+  }
   FString Generated;
   if(!ResidentVoiceAI->Poll(Generated))return;
   ResidentVoiceAI.Reset();
@@ -11908,8 +11913,13 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   if(!ResidentVoice->Speak(ResidentVoiceCaption)){
    StopResidentVoice();bResidentVoiceUnavailable=true;return;
   }
-  bResidentLastReplyGenerated=bGenerated;
-  ResidentLastDivineQuestion={};
+  // Only a successful substantive reply replaces the current conversation
+  // source. A failed inference must not resurrect an unrelated native topic.
+  if(bGenerated){
+   bResidentLastReplyGenerated=true;
+   ResidentLastDivineQuestion={};
+   ResidentVoiceConversation.Last=MoonfallVoiceDialogue::ETopic::Unknown;
+  }
   if(bGenerated&&MoonfallVoiceDialogue::ValidAITextSize(ResidentAIPendingQuestion.Len())){
    const int32 Drop=int32(MoonfallVoiceDialogue::AIHistoryDrop(ResidentAIHistory.Num()));
    if(Drop>0)ResidentAIHistory.RemoveAt(0,Drop);
@@ -11989,6 +11999,12 @@ void AMoonfallHeroPawn::TickResidentVoice(){
    Reply=IsValid(DivineCouncil)?TEXT("Ask about Z, Nyra, Morvella, Dom, my family or the council. Say tell me more, repeat, or goodbye."):
       TEXT("Ask about my name, home, feelings, work, news, trust, or quests. Say repeat, tell me more, remember this conversation, or goodbye.");break;
   case ETopic::SaveRecall:{
+   // Durable recall only stores authored resident topic codes. Never claim
+   // that a generated exchange or divine lore question was saved.
+   if(bResidentLastReplyGenerated||ResidentLastDivineQuestion.Kind!=EDivineQuestion::None){
+    Reply=TEXT("I can remember ordinary topics such as work or news, but I cannot save this conversation.");
+    break;
+   }
    const auto Memory=FindResidentVoiceRecall(Resident);
    Reply=!Rememberable(Memory.Last)?TEXT("We have not discussed a topic to remember yet."):
       UpdateSavedResidentVoiceTopic(Resident,Memory.Last)?TEXT("I will remember this topic when you return."):
@@ -12069,7 +12085,8 @@ void AMoonfallHeroPawn::TickResidentVoice(){
     default:Reply=TEXT("Your contract is complete.");break;
    }
    break;
-  default:Reply=TEXT("Ask me about myself, my home, news, work, feelings, trust, or quests.");break;
+  default:Reply=bFollowUp?TEXT("I have nothing further to add right now. Ask me another question."):
+      TEXT("Ask me about myself, my home, news, work, feelings, trust, or quests.");break;
  }
  // The microphone never dispatches a menu choice or modifies world state.
  // Leave all explicit quest, moral and transaction confirmations intact.
@@ -12078,7 +12095,9 @@ void AMoonfallHeroPawn::TickResidentVoice(){
   StopResidentVoice();bResidentVoiceUnavailable=true;
   return;
  }
- if(Kind!=ETopic::Repeat){bResidentLastReplyGenerated=false;ResidentLastDivineQuestion={};}
+ // Courtesy, help, recall, repeat and unrecognized speech preserve the
+ // last substantive source; explicit forgetting clears all context above.
+ if(Rememberable(Kind)){bResidentLastReplyGenerated=false;ResidentLastDivineQuestion={};}
  ResidentVoiceConversation.Record(Kind);
  RememberResidentVoiceTopic(Resident,Kind);
 }

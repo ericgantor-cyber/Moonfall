@@ -27,6 +27,15 @@ bool FMoonfallVoiceDialogueTest::RunTest(const FString& Parameters){
  Conversation.Record(ETopic::Quest);
  Conversation.Record(ETopic::Thanks);
  TestTrue(TEXT("Thanks preserves topic"),Conversation.Resolve(ETopic::FollowUp)==ETopic::Quest);
+ Conversation.Record(ETopic::Greeting);
+ Conversation.Record(ETopic::Help);
+ Conversation.Record(ETopic::Unknown);
+ TestTrue(TEXT("Small talk and unknown input preserve substantive topic"),Conversation.Resolve(ETopic::FollowUp)==ETopic::Quest);
+ TestTrue(TEXT("Natural social question"),Topic("How have you been?")==ETopic::Mood);
+ TestTrue(TEXT("Natural continued conversation"),Topic("Please continue")==ETopic::FollowUp);
+ TestTrue(TEXT("Numeric suffix cannot stop microphone"),Control("Stop listening 2")==ETopic::Unknown);
+ TestTrue(TEXT("Symbol suffix cannot save memory"),Control("Remember this conversation +")==ETopic::Unknown);
+
  Conversation.Record(ETopic::News);
  TestTrue(TEXT("New topic replaces previous"),Conversation.Resolve(ETopic::FollowUp)==ETopic::News);
  Conversation={};

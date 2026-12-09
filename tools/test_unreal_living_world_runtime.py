@@ -3374,6 +3374,9 @@ int main(){
         self.assertIn("case ETopic::Forget:{",tick)
         self.assertIn("case ETopic::SaveRecall:{",tick)
         self.assertIn("UpdateSavedResidentVoiceTopic(Resident,Memory.Last)",tick)
+        save_recall=tick.split("case ETopic::SaveRecall:",1)[1].split("case ETopic::Forget:",1)[0]
+        self.assertLess(save_recall.index("bResidentLastReplyGenerated||ResidentLastDivineQuestion.Kind!=EDivineQuestion::None"),save_recall.index("UpdateSavedResidentVoiceTopic(Resident,Memory.Last)"))
+
         self.assertIn("UpdateSavedResidentVoiceTopic(Resident,ETopic::Unknown)",tick)
         save_topic=pawn.split("bool AMoonfallHeroPawn::UpdateSavedResidentVoiceTopic(",1)[1].split("MoonfallVoiceDialogue::FRecall AMoonfallHeroPawn::FindResidentVoiceRecall",1)[0]
         self.assertIn("if(!CanPersistResidentVoice(Resident))return false;",save_topic)
@@ -3410,6 +3413,14 @@ int main(){
         self.assertIn("UseAI(Requested,Kind,bResidentLastReplyGenerated)&&FMoonfallLocalDialogueAI::Enabled()",tick)
         self.assertIn("ResidentVoice->PauseForReply()",tick)
         self.assertIn("ResidentVoiceAI->Poll(Generated)",tick)
+        self.assertIn("ResidentVoice->Poll(Discarded)",tick)
+        self.assertLess(tick.index("ResidentVoice->Poll(Discarded)"),tick.index("ResidentVoiceAI->Poll(Generated)"))
+        self.assertIn("!bSpeaking&&!bWaitingForReply&&Phrase.IsEmpty()",voice)
+        self.assertIn("Impl->bWaitingForReply=true;",voice)
+        self.assertIn("Impl->bWaitingForReply=false;",voice)
+        self.assertIn("if(Rememberable(Kind)){bResidentLastReplyGenerated=false;ResidentLastDivineQuestion={};}",tick)
+        self.assertIn("ResidentVoiceConversation.Last=MoonfallVoiceDialogue::ETopic::Unknown;",tick)
+
         stop=pawn.split("void AMoonfallHeroPawn::StopResidentVoice()",1)[1].split("FString AMoonfallHeroPawn::GetResidentVoiceStatus()",1)[0]
         self.assertIn("ResidentVoiceAI->Cancel()",stop)
         self.assertIn("ResidentVoiceAI.Reset()",stop)

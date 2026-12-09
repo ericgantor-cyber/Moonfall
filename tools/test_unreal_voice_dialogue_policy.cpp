@@ -26,6 +26,34 @@ int main(){
  assert(Topic("HELLO, any rumors?")==ETopic::News);
  // Conversational aliases must work without a model and precede keyword
  // routing (e.g. "doing" would otherwise incorrectly choose Work).
+ assert(Topic("Good evening!")==ETopic::Greeting);
+ assert(Topic("How have you been?")==ETopic::Mood);
+ assert(Topic("What is new?")==ETopic::News);
+ assert(Topic("Any jobs for me?")==ETopic::Quest);
+ assert(Topic("Please continue")==ETopic::FollowUp);
+ assert(Topic("I didn't hear you")==ETopic::Repeat);
+ assert(Topic("Much appreciated")==ETopic::Thanks);
+ assert(Topic("Turn off the microphone")==ETopic::Farewell);
+ assert(Control("Stop listening 2")==ETopic::Unknown);
+ assert(Control("2 forget our conversation")==ETopic::Unknown);
+ assert(Control("remember this conversation +")==ETopic::Unknown);
+ assert(Control("stop listening @")==ETopic::Unknown);
+ assert(Control("\"goodbye\"")==ETopic::Unknown);
+ assert(Control("stop\tlistening!")==ETopic::Farewell);
+ assert(Control(std::string("goodbye\0",8))==ETopic::Unknown);
+ assert(Control(std::string(512,'a'))==ETopic::Unknown);
+ assert(Control(std::string(513,'a'))==ETopic::Unknown);
+ FConversation Context;
+ Context.Record(ETopic::Quest);
+ for(auto T:{ETopic::Greeting,ETopic::Thanks,ETopic::Help,ETopic::Recall,ETopic::SaveRecall,ETopic::Repeat,ETopic::Unknown}){
+  Context.Record(T);
+  assert(Context.Resolve(ETopic::FollowUp)==ETopic::Quest);
+ }
+ Context.Record(ETopic::Mood);
+ assert(Context.Resolve(ETopic::FollowUp)==ETopic::Mood);
+ Context.Last=ETopic::Unknown;
+ assert(Context.Resolve(ETopic::FollowUp)==ETopic::Unknown);
+ assert(UseAI(ETopic::FollowUp,Context.Resolve(ETopic::FollowUp),true));
  assert(Topic("Who are you?")==ETopic::Identity);
  assert(Topic("HOW are you doing?!")==ETopic::Mood);
  assert(Topic("Are you all right?")==ETopic::Mood);

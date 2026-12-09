@@ -32,7 +32,7 @@ struct FMoonfallLocalVoice::FImpl
  ISpRecoContext* Context=nullptr;
  ISpRecoGrammar* Grammar=nullptr;
  ISpVoice* Voice=nullptr;
- bool bComOwned=false,bSpeaking=false;
+ bool bComOwned=false,bSpeaking=false,bWaitingForReply=false;
  double SpeakingAt=-1.0,PlaybackDoneAt=-1.0;
  void ConfigureVoice(unsigned Identity,int Rate){
   // Choose from installed desktop voices only. Failure retains the default.
@@ -91,7 +91,7 @@ struct FMoonfallLocalVoice::FImpl
    const HRESULT Result=Context->GetEvents(1,&E,&Fetched);
    if(FAILED(Result))return false;
    if(Fetched==0){QueueEmpty=true;break;}
-   if(!bSpeaking&&Phrase.IsEmpty()&&E.eEventId==SPEI_RECOGNITION
+   if(!bSpeaking&&!bWaitingForReply&&Phrase.IsEmpty()&&E.eEventId==SPEI_RECOGNITION
        &&E.elParamType==SPET_LPARAM_IS_OBJECT&&E.lParam){
     auto* Reco=reinterpret_cast<ISpRecoResult*>(E.lParam);
     LPWSTR Text=nullptr;
@@ -168,7 +168,9 @@ bool FMoonfallLocalVoice::Poll(FString& Phrase){
 bool FMoonfallLocalVoice::PauseForReply(){
  check(IsInGameThread());
 #if PLATFORM_WINDOWS
- return Impl&&!Impl->bSpeaking&&Impl->Mute();
+ if(!Impl||Impl->bSpeaking||Impl->bWaitingForReply||!Impl->Mute())return false;
+ Impl->bWaitingForReply=true;
+ return true;
 #else
  return false;
 #endif
@@ -176,7 +178,8 @@ bool FMoonfallLocalVoice::PauseForReply(){
 bool FMoonfallLocalVoice::Speak(const FString& Reply){
  check(IsInGameThread());
 #if PLATFORM_WINDOWS
- if(!Impl||Impl->bSpeaking||Reply.IsEmpty()||!Impl->Mute())return false;
+ if(!Impl||Impl->bSpeaking||Reply.IsEmpty()||(!Impl->bWaitingForReply&&!Impl->Mute()))return false;
+ Impl->bWaitingForReply=false;
  Impl->bSpeaking=true;
  Impl->SpeakingAt=FPlatformTime::Seconds();Impl->PlaybackDoneAt=-1.0;
  // Plain text only, never interpret dialogue as SAPI XML.
