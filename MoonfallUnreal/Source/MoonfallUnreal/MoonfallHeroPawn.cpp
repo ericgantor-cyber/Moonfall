@@ -11617,7 +11617,10 @@ bool AMoonfallHeroPawn::CanUseResidentVoice() const {
      &&bResidentContextOpen&&!bResidentMoralMenu&&!bResidentMerchantMenu&&!bResidentVaultMenu
      &&!bResidentCompanionMenu&&!bResidentCompanionTalents&&!bResidentCompanionTraining&&!bResidentCompanionGear
      &&OceanRecipePage==-1&&!bOptionsOpen&&!bInventoryOpen&&!bAtlasOpen&&!bTalentWebOpen
-     &&IsValid(Resident)&&!Resident->IsActorBeingDestroyed();
+     &&IsValid(Resident)&&!Resident->IsActorBeingDestroyed()
+     &&(!Resident->ActorHasTag(FName(TEXT("MoonfallDivineCouncil")))
+       ||(IsValid(Cast<AMoonfallDivineCouncil>(Resident->GetOwner()))
+          &&Cast<AMoonfallDivineCouncil>(Resident->GetOwner())->GetVoiceGod(Resident,this)>0));
 #else
  return false;
 #endif
@@ -11681,7 +11684,12 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
  bResidentVoiceUnavailable=false;
  auto Session=MakeShared<FMoonfallLocalVoice>();
  const auto* Resident=FocusedResident.Get();
- const unsigned Identity=GetTypeHash(Resident->ResidentId.ToString());
+ // Council actors have no authored resident ID. Use their verified god ID
+ // rather than assigning every council member the same installed voice.
+ const auto* Council=Cast<AMoonfallDivineCouncil>(Resident->GetOwner());
+ const int GodId=IsValid(Council)?Council->GetVoiceGod(Resident,this):0;
+ const unsigned Identity=GodId>0?static_cast<unsigned>(GodId):
+     GetTypeHash(Resident->ResidentId.IsNone()?Resident->DisplayName.ToString():Resident->ResidentId.ToString());
  const int Mood=static_cast<int>(Resident->GetEmotionalState(this));
  if(!Session->Start(Identity,MoonfallVoiceDialogue::VoiceRate(Identity,Mood))){
   bResidentVoiceUnavailable=true;return;
@@ -11764,9 +11772,20 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  // Only unmatched conversational questions reach the explicitly enabled
  // local model. Deterministic game facts and commands remain native.
  if(UseAI(Requested,Kind,bResidentLastReplyGenerated)&&FMoonfallLocalDialogueAI::Enabled()){
-  const FString Facts=FString::Printf(TEXT("Name: %s. Role: %s. Disposition: %s. Activity: %s. Mood index: %d. Greeting: %s."),
-      *Resident->DisplayName.ToString(),*Resident->SocialRole.ToString(),
-      *Resident->GetSocialDisposition(this),*Resident->GetCurrentActivity(),static_cast<int>(Mood),*Resident->Greeting.ToString());
+  const FString Role=Resident->SocialRole.ToString();
+  const FTCHARToUTF8 RoleUtf8(*Role);
+  FString Facts;
+  if(const auto* Council=Cast<AMoonfallDivineCouncil>(Resident->GetOwner());IsValid(Council)){
+   Facts=Council->GetVoiceLore(Resident,this);
+   if(Facts.IsEmpty()){StopResidentVoice();return;}
+  }else{
+   Facts=FString::Printf(TEXT("Name: %s. Role: %s. Style: %s. Mood: %s. Disposition: %s. Activity: %s. Home: %s. Greeting: %s."),
+      *Resident->DisplayName.ToString().Left(80),*Role.Left(40),
+      UTF8_TO_TCHAR(ResidentStyle(std::string_view(RoleUtf8.Get(),RoleUtf8.Length()))),
+      UTF8_TO_TCHAR(MoodName(static_cast<int>(Mood))),*Resident->GetSocialDisposition(this).Left(48),
+      *Resident->GetCurrentActivity().Left(100),*Resident->SettlementId.ToString().Left(80),
+      *Resident->Greeting.ToString().Left(180));
+  }
   auto LocalAI=MakeShared<FMoonfallLocalDialogueAI>();
   if(LocalAI->Start(Facts,Phrase,ResidentAIHistory)){
    if(!ResidentVoice->PauseForReply()){
