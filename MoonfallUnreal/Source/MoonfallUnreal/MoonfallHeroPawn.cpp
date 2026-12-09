@@ -9818,6 +9818,8 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  constexpr int32 MaxSalvage = 100000000;
  const int32 SafeSalvage = FMath::Clamp(Salvage, 0, MaxSalvage);
  const int32 SalvageEarned = FMath::Min(CompletionReward, MaxSalvage - SafeSalvage);
+ const auto PreviousJourney=JourneyProgress;
+ MoonfallJourney::Record(JourneyProgress,MoonfallJourney::ETrack::Hunts,static_cast<std::uint64_t>(Zone*5+Dungeon+1));
  DefeatedDungeonBossMask |= static_cast<int32>(1u << (Zone * 5 + Dungeon));
  if(bCompletesWorld&&RecordedChronicleEnding==0)
   RecordedChronicleEnding=static_cast<int32>(MoonfallChronicle::EndingForAlignment(MoralityAlignment));
@@ -9826,6 +9828,7 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  // save rolls both fields back. Do not notify Blueprint before persistence.
  if (!SaveWorldProgress()) {
   DefeatedDungeonBossMask = PreviousMask;
+  JourneyProgress=PreviousJourney;
   RecordedChronicleEnding=PreviousEnding;
   Salvage = PreviousSalvage;
   return false;
@@ -9891,6 +9894,8 @@ bool AMoonfallHeroPawn::DiscoverDungeonEntrance(int32 Zone, int32 Dungeon)
  const float PreviousMaxHealth = MaxHealth, PreviousHealth = Health, PreviousMana = Mana;
  const float PreviousSpellPower = SpellPowerMultiplier;
  const bool bCompletesZone = GetDiscoveredDungeonCount(Zone) == 4;
+ const auto PreviousJourney=JourneyProgress;
+ MoonfallJourney::Record(JourneyProgress,MoonfallJourney::ETrack::Exploration,static_cast<std::uint64_t>(Zone*5+Dungeon+1));
  DiscoveredDungeonMask |= static_cast<int32>(1u << (Zone * 5 + Dungeon));
  if (Reward.RewardXP > 0) {
   Level = Reward.FinalLevel;
@@ -9906,6 +9911,7 @@ bool AMoonfallHeroPawn::DiscoverDungeonEntrance(int32 Zone, int32 Dungeon)
  // No callbacks until the durable discovery and XP have both committed.
  if (!SaveWorldProgress()) {
   DiscoveredDungeonMask = PreviousMask;
+  JourneyProgress=PreviousJourney;
   Level = PreviousLevel; Experience = PreviousXP; ExperienceToNextLevel = PreviousNextXP;
   MaxHealth = PreviousMaxHealth; Health = PreviousHealth; Mana = PreviousMana;
   SpellPowerMultiplier = PreviousSpellPower;
