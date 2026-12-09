@@ -7882,7 +7882,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("OnRaceConfirmed.Broadcast(Selection.RaceId);", code)
         self.assertIn("OnRacePreviewRequested(Next.RaceId);", code)
         self.assertIn("bRaceChanged = Selection.RaceId != Next.RaceId", code)
-        self.assertIn('TEXT("CONTINUE")', code)
+        self.assertIn('TEXT("REVIEW ANCESTRY")', code)
+        self.assertIn('TEXT("SAVE PERMANENT ANCESTRY")', code)
+        self.assertIn('TEXT("FINALIZE CHARACTER")', code)
         self.assertIn("EKeys::Enter", code)
         self.assertIn("EKeys::Gamepad_FaceButton_Bottom", code)
         # Keep the prior Selection intact until refresh compares it to the new race.
@@ -8001,9 +8003,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn("RefreshBoundCustomPhysique();", section, method)
         refresh = code.split("void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()", 1)[1].split(
             "void UMoonfallCharacterCreationWidget::BindPreviewRig(", 1)[0]
-        self.assertIn("if(!BoundPreviewActor.IsValid())return;", refresh)
-        self.assertIn("if(!BoundPreviewActor->RefreshCustomPlayerPhysique(ConfirmationHero.Get()))", refresh)
-        self.assertIn("BoundPreviewActor->RefreshPreview();", refresh)
+        # Both custom sculpt and preset paths require a valid isolated preview.
+        self.assertIn("BoundPreviewActor.IsValid()&&(bCustomSculpt?", refresh)
+        self.assertIn("BoundPreviewActor->PreviewBodySculpt(ConfirmationHero.Get()", refresh)
+        self.assertIn("BoundPreviewActor->PreviewPhysiquePreset(ConfirmationHero.Get()", refresh)
+        self.assertIn("if(BoundPreviewActor.IsValid())BoundPreviewActor->RefreshPreview();", refresh)
         actor = (ROOT / "MoonfallCharacterPreviewActor.cpp").read_text(encoding="utf-8")
         custom = actor.split("bool AMoonfallCharacterPreviewActor::RefreshCustomPlayerPhysique(", 1)[1]
         self.assertIn("Hero->ApplyPlayerPhysiqueToPreview(CharacterMesh)", custom)
