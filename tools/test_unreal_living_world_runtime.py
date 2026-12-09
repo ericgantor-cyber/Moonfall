@@ -3489,7 +3489,7 @@ int main(){
         self.assertIn("!bSpeaking&&!bWaitingForReply&&Phrase.IsEmpty()",voice)
         self.assertIn("Impl->bWaitingForReply=true;",voice)
         self.assertIn("Impl->bWaitingForReply=false;",voice)
-        self.assertIn("if(Rememberable(Kind)){bResidentLastReplyGenerated=false;ResidentLastDivineQuestion={};}",tick)
+        self.assertRegex(tick,r"if\(Rememberable\(Kind\)(?:\|\|PersonalTopic\(Kind\)|\|\|Kind==ETopic::Pronouns\|\|Kind==ETopic::PersonalIdentity\|\|Kind==ETopic::Relationship)\)\{bResidentLastReplyGenerated=false;ResidentLastDivineQuestion=\{\};\}")
         self.assertIn("ResidentVoiceConversation.Last=MoonfallVoiceDialogue::ETopic::Unknown;",tick)
 
         stop=pawn.split("void AMoonfallHeroPawn::StopResidentVoice()",1)[1].split("FString AMoonfallHeroPawn::GetResidentVoiceStatus()",1)[0]
