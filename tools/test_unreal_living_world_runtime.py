@@ -3608,7 +3608,7 @@ int main(){
                         damage.index("CancelExecutionPresentation();"))
         impact=projectile.split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[1].split(
             "void AMoonfallEnemyProjectile::LifeSpanExpired",1)[0]
-        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(Damage,DamageSource,ActualDamage)",impact)
+        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(Damage,DamageSource,ActualDamage,false,0,&GuardFeedback)",impact)
         self.assertIn("MoonfallAttackOutcome::FiniteHealthLoss(ActualDamage)",impact)
         self.assertIn("else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))Source->OnEnemyAttack();",impact)
         self.assertIn("OnProjectileContactResolved(FName(TEXT(\"Dodge\")),0.f,ImpactPoint)",impact)
@@ -3629,7 +3629,7 @@ int main(){
         self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)==Hero",impact)
         self.assertIn("!ImpactWorld->IsPaused()",impact)
         self.assertIn("Hero->GetActorLocation()-FlightDirection*100.f",impact)
-        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(Damage,DamageSource,ActualDamage)",impact)
+        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(Damage,DamageSource,ActualDamage,false,0,&GuardFeedback)",impact)
         self.assertIn("OnProjectileImpact(ImpactPoint,bParried,false)",impact)
 
     def test_support_triage_selects_reachable_candidates(self):
