@@ -3,6 +3,21 @@ from pathlib import Path
 import shutil, subprocess, tempfile, unittest
 SRC=Path(__file__).resolve().parents[1]/"MoonfallUnreal"/"Source"/"MoonfallUnreal"
 class LivingWorldPolicyTests(unittest.TestCase):
+    def test_autonomous_civic_growth_runs_without_hero(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        header=(SRC/"MoonfallArena.h").read_text()
+        civic=mode.split("const int32 CivicPhase=",1)[1].split("// Retire old ambient actors",1)[0]
+        for token in ("ShouldAdvanceCivicGrowth", "Z<DungeonZoneCount", "StepCivicGrowth", "RegionalCivicDevelopment[Z]=Next.Development", "LastCivicGrowthPhase=CivicPhase"):
+            self.assertIn(token,civic)
+        for forbidden in ("Hero->","bHeroReady","bCampaignReady","SpawnActor","SetTimer"):
+            self.assertNotIn(forbidden,civic)
+        self.assertLess(mode.index("const int32 CivicPhase="),mode.index("if (!bHeroReady) return;"))
+        self.assertIn("AppliedWaystationCivic[6]",header)
+        self.assertIn("AppliedWaystationCivic[Zone]==CivicTier",arena)
+        self.assertIn("CivicGrowthVisualScale(CivicTier)",arena)
+        self.assertIn("for(int32& Tier:AppliedWaystationCivic)Tier=INDEX_NONE;",arena)
+
     def test_shared_celestial_schedule_and_specialist_routines(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -38,6 +53,23 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ for(int D=0;D<=100;D+=5)for(int R=0;R<=100;R+=5)
+  for(int W=0;W<6;++W)for(int Danger=0;Danger<=100;Danger+=5)for(int Trade=0;Trade<=100;Trade+=25){
+   const auto Next=StepCivicGrowth({D,R},static_cast<EWeather>(W),Danger,Trade);
+   assert(ValidCivicGrowth(Next));
+   if(Danger>=65)assert(Next.Development<=D);
+   if(Severe(static_cast<EWeather>(W))||W==static_cast<int>(EWeather::Ash))assert(Next.Development<=D);
+  }
+ FCivicGrowth Peaceful{},Hostile{};
+ for(int I=0;I<60;++I){
+  Peaceful=StepCivicGrowth(Peaceful,EWeather::Clear,40,0);
+  Hostile=StepCivicGrowth(Hostile,EWeather::Storm,80,100);
+ }
+ assert(Peaceful.Development==100&&Hostile.Development==0);
+ assert(StepCivicGrowth({20,50},EWeather::Clear,-1,0).Development==20);
+ assert(StepCivicGrowth({20,50},static_cast<EWeather>(99),0,0).Reserves==50);
+ assert(!ShouldAdvanceCivicGrowth(8,8)&&!ShouldAdvanceCivicGrowth(8,7));
+ assert(CivicGrowthVisualScale(3)>CivicGrowthVisualScale(0));
  for(int Minute=0;Minute<1440;++Minute)for(unsigned Flags=0;Flags<16;++Flags){
   const float Hour=Minute/60.f;
   const bool Expected=Flags==7&&((Minute>=360&&Minute<390)||(Minute>=1200&&Minute<1230));

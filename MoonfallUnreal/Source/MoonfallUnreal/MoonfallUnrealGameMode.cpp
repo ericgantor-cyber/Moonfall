@@ -1173,6 +1173,12 @@ int32 AMoonfallUnrealGameMode::GetRegionalTradeStrain(int32 Region) const {
  return Region>=0&&Region<DungeonZoneCount&&GetRegionalDanger(Region)>=0
      ?RegionalTradeStrain[Region]:0;
 }
+int32 AMoonfallUnrealGameMode::GetRegionalCivicDevelopment(int32 Region) const {
+ return bEnableLivingWorldPulse&&Region>=0&&Region<DungeonZoneCount?RegionalCivicDevelopment[Region]:-1;
+}
+int32 AMoonfallUnrealGameMode::GetRegionalCivicReserves(int32 Region) const {
+ return bEnableLivingWorldPulse&&Region>=0&&Region<DungeonZoneCount?RegionalCivicReserves[Region]:-1;
+}
 void AMoonfallUnrealGameMode::PulseLivingWorld() {
  UWorld* World=GetWorld();
  if (!World || World->IsPaused()) return;
@@ -1251,6 +1257,22 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   }
   bRegionalDangerReady=bCampaignReady;
  }else bRegionalDangerReady=false;
+ // Advance every region, even when no hero exists or no region is visited.
+ // At most one civic step per phase transition; never replay a hitch backlog.
+ const int32 CivicPhase=MoonfallLivingSimulation::Phase(Now,MoonfallLivingSimulation::CivicGrowthPeriod);
+ if(MoonfallLivingSimulation::ShouldAdvanceCivicGrowth(LastCivicGrowthPhase,CivicPhase)){
+  for(int32 Z=0;Z<DungeonZoneCount;++Z){
+   const int32 Danger=bEnableReactiveRegionalDanger?
+     MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Z],RegionalBossVictories[Z]):40;
+   const auto Weather=MoonfallLivingSimulation::WeatherFor(Z,MoonfallLivingSimulation::Phase(Now,360.f));
+   const auto Next=MoonfallLivingSimulation::StepCivicGrowth(
+     {RegionalCivicDevelopment[Z],RegionalCivicReserves[Z]},Weather,Danger,
+     bEnableReactiveRegionalDanger?FMath::Clamp(RegionalTradeStrain[Z],0,100):0);
+   RegionalCivicDevelopment[Z]=Next.Development;
+   RegionalCivicReserves[Z]=Next.Reserves;
+  }
+ }
+ LastCivicGrowthPhase=CivicPhase;
  // Retire old ambient actors on the existing four-second pulse, not via
  // a fixed SetLifeSpan that could destroy a conversation or active fight.
  if (AActor* Active=ActiveAmbientEncounter.Get()) {

@@ -138,6 +138,42 @@ constexpr const char* WeatherName(EWeather w) {
  }return "CLEAR";
 }
 constexpr bool Severe(EWeather w){return w==EWeather::Storm||w==EWeather::Snow;}
+// Session-local abstract civic development. No spawned population, player
+// rewards, quest completion or territory ownership changes are implied.
+constexpr float CivicGrowthPeriod=60.f;
+struct FCivicGrowth { int Development=20; int Reserves=50; };
+constexpr int CivicClamp(int Value){return Value<0?0:Value>100?100:Value;}
+constexpr bool ValidCivicGrowth(FCivicGrowth S){
+ return S.Development>=0&&S.Development<=100&&S.Reserves>=0&&S.Reserves<=100;
+}
+constexpr FCivicGrowth StepCivicGrowth(FCivicGrowth S,EWeather Weather,int Danger,int TradeStrain){
+ if(!ValidCivicGrowth(S)||Danger<0||Danger>100||TradeStrain<0||TradeStrain>100||
+    static_cast<int>(Weather)<0||static_cast<int>(Weather)>static_cast<int>(EWeather::Ash))return S;
+ const bool Harsh=Severe(Weather)||Weather==EWeather::Ash;
+ const int Income=Harsh?1:Weather==EWeather::Clear?6:4;
+ const int Expense=2+TradeStrain/25+(Danger>=65?4:Danger>=50?2:0);
+ S.Reserves=CivicClamp(S.Reserves+Income-Expense);
+ if(Danger>=65||S.Reserves<15)S.Development=CivicClamp(S.Development-2);
+ else if(!Harsh&&Danger<50&&S.Reserves>=35){
+  const int Build=S.Reserves>=70?4:2;
+  S.Development=CivicClamp(S.Development+Build);
+  S.Reserves=CivicClamp(S.Reserves-Build);
+ }
+ return S;
+}
+constexpr int CivicGrowthTier(int Development){
+ return Development<0||Development>100?-1:Development<35?0:Development<60?1:Development<85?2:3;
+}
+constexpr const char* CivicGrowthLabel(int Tier){
+ return Tier==0?"ESTABLISHED":Tier==1?"EXPANDING":Tier==2?"DEVELOPED":Tier==3?"PROSPEROUS":"UNKNOWN";
+}
+constexpr float CivicGrowthVisualScale(int Tier){return Tier==1?1.08f:Tier==2?1.16f:Tier==3?1.24f:1.f;}
+constexpr bool ShouldAdvanceCivicGrowth(int Previous,int Current){return Previous>=0&&Current>Previous;}
+static_assert(StepCivicGrowth({20,50},EWeather::Clear,40,0).Development==22);
+static_assert(StepCivicGrowth({20,50},EWeather::Storm,80,0).Development==18);
+static_assert(CivicGrowthTier(34)==0&&CivicGrowthTier(35)==1&&CivicGrowthTier(85)==3);
+static_assert(!ShouldAdvanceCivicGrowth(-1,5)&&ShouldAdvanceCivicGrowth(5,6));
+
 // A nocturnal road hunter uses the existing monster slot, never an extra
 // spawn. Civilian events, weather rescues and liberated regions stay intact.
 struct FRoadMonsterProfile {float Health=35.f;float Damage=4.f;bool Nocturnal=false;};
