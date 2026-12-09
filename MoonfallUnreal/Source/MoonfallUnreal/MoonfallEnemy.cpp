@@ -347,6 +347,7 @@ void AMoonfallEnemy::BeginPlay() {
  // Scale only at spawn to avoid mid-fight HP spikes as the player levels.
  AMoonfallHeroPawn* Player = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
  CachedHero = Player;
+ CachedHeroCombatEpoch=IsValid(Player)?Player->GetCombatLifecycleEpoch():0;
  // Spread one-second possession refreshes across a crowd instead of making
  // every freshly spawned enemy query the player controller on the same frame.
  NextHeroCacheRefreshAt = GetWorld()->GetTimeSeconds() + 1.f
@@ -1755,10 +1756,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   NextHeroCacheRefreshAt = Now + 1.f
     + 0.05f * static_cast<float>(GetUniqueID() % 7u);
  }
- const bool bTargetChanged = PreviousHero.Get() != Hero || PreviousHero.IsStale();
+ const uint32 TargetCombatEpoch=IsValid(Hero)?Hero->GetCombatLifecycleEpoch():0;
+ const bool bTargetChanged = PreviousHero.Get() != Hero || PreviousHero.IsStale()
+     ||CachedHeroCombatEpoch!=TargetCombatEpoch;
+ CachedHeroCombatEpoch=TargetCombatEpoch;
  if (!IsValid(Hero) || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->IsActorBeingDestroyed() || bTargetChanged || Hero->GetWorld()!=GetWorld()
+     || !Hero->IsCombatLifecycleCurrent(TargetCombatEpoch)
      || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()) {
   ClearDivinePresentation();
   ElementPeriodic={};
@@ -1766,13 +1771,20 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   LearnedDefense = {};
   AdaptiveSweepReadyUntil = -1.f;
   NextAdaptiveSweepAllowedAt = 0.f;
+  // Clear the committed attack clock before notifying authored interruption callbacks.
+  WindupEndsAt=-1.f;
+  BossWarningEndTime=-1.f;
   CancelDivineSignature();
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   // Target loss/switch must not replay the previous target's interruption.
   ClearDivineRecoveryPose();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
   WindupEndsAt = -1.f;
   bCompanionAttackCommitted=false;LockedCompanionTarget.Reset();
+  LockedRangedAimPoint=FVector::ZeroVector;
+  ActiveGuardianFootprint=-1;
+  AquaticResolvedRecoveryUntil=-1.f;
   BossWarningEndTime = -1.f;
   bComboSecondHitPending = false;
   bComboSecondHitActive = false;
@@ -2070,6 +2082,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     }
    } else if (WindupEndsAt >= 0.f) {
     if (Now >= WindupEndsAt) {
+     if(!IsValid(Hero)||!Hero->IsCombatLifecycleCurrent(TargetCombatEpoch))return;
      WindupEndsAt = -1.f;
      const auto Move = MoonfallAquatic::Move(AquaticProfileId, AquaticCommittedMove);
      const bool bHitEnvelope=MoonfallAquatic::Hits(Move, Target-Position, LockedAttackDirection);
@@ -2079,7 +2092,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      AquaticAttackSequence=MoonfallAquaticTactics::AfterResolvedAttack(AquaticAttackSequence);
      RefreshAttackTellMarker(Now, Hero->bReduceMotion);
      UWorld* const ContactWorld=GetWorld();
-     const uint32 ContactEpoch=IsValid(Hero)?Hero->GetCombatLifecycleEpoch():0;
+     const uint32 ContactEpoch=TargetCombatEpoch;
      const auto CanPublishAquaticContact=[&](){
        return IsValid(this)&&!IsActorBeingDestroyed()&&ContactWorld&&GetWorld()==ContactWorld
            &&!ContactWorld->IsPaused()&&FMath::IsFinite(Health)&&Health>0.f&&HasLiveEncounterParent()
@@ -2374,9 +2387,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  if (WindupEndsAt > 0.f && Now >= WindupEndsAt) {
+  if(!IsValid(Hero)||!Hero->IsCombatLifecycleCurrent(TargetCombatEpoch))return;
   const int32 ResolvedOpenerPhase = BossPhase;
   UWorld* const ResolvedAttackWorld=GetWorld();
-  const uint32 ResolvedCombatEpoch=IsValid(Hero)?Hero->GetCombatLifecycleEpoch():0;
+  const uint32 ResolvedCombatEpoch=TargetCombatEpoch;
   const auto CanContinueResolvedAttack=[&](){
    return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()==ResolvedAttackWorld
        &&ResolvedAttackWorld&&!ResolvedAttackWorld->IsPaused()&&HasLiveEncounterParent()
@@ -2704,6 +2718,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        ||Hero->GetWorld()!=GetWorld()||!Hero->IsPlayerControlled()
        ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||CachedHero.Get()!=Hero
        ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f||GetWorld()->IsPaused()
+       ||!Hero->IsCombatLifecycleCurrent(TargetCombatEpoch)
        ||!MoonfallBossPhase::CanContinueCombo(ResolvedOpenerPhase,BossPhase,Now,
           HitReactionEndsAt,PostureBrokenUntil,WindupEndsAt,BossPhaseMessageUntil)){
     bComboSecondHitPending = false;

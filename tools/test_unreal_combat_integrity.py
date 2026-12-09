@@ -384,6 +384,17 @@ class CombatIntegrityTests(unittest.TestCase):
             self.assertIn(token, guard)
         self.assertIn("!FMath::IsFinite(NextHeroCacheRefreshAt)", tick)
         self.assertIn("Hero->GetWorld()!=GetWorld()", guard)
+        self.assertIn("CachedHeroCombatEpoch!=TargetCombatEpoch",guard)
+        self.assertIn("CachedHeroCombatEpoch=TargetCombatEpoch;",guard)
+        self.assertIn("!Hero->IsCombatLifecycleCurrent(TargetCombatEpoch)",guard)
+        self.assertLess(guard.index("WindupEndsAt=-1.f;"),guard.index("CancelDivineSignature();"))
+        self.assertLess(guard.index("BossWarningEndTime=-1.f;"),guard.index("CancelDivineSignature();"))
+        for state in ("LockedRangedAimPoint=FVector::ZeroVector;", "ActiveGuardianFootprint=-1;",
+                      "AquaticResolvedRecoveryUntil=-1.f;"):
+            self.assertIn(state,guard)
+        self.assertIn("const uint32 ContactEpoch=TargetCombatEpoch;",tick)
+        self.assertIn("const uint32 ResolvedCombatEpoch=TargetCombatEpoch;",tick)
+        self.assertIn("CachedHeroCombatEpoch=IsValid(Player)?Player->GetCombatLifecycleEpoch():0;",self.enemy)
         self.assertLess(guard.index("!IsValid(Hero)"), guard.index("Hero->GetWorld()!=GetWorld()"))
         self.assertIn("if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;", tick)
         self.assertIn("const auto VisualGod=bBoss&&bVisualEligible&&!DivineBossId.IsNone()", tick)
