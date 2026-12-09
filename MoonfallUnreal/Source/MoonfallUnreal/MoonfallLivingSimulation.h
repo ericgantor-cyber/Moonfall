@@ -167,6 +167,33 @@ constexpr FCivicGrowth StepCivicGrowth(FCivicGrowth S,EWeather Weather,int Dange
 // Adjacent settlements exchange surplus using a single immutable snapshot
 // and bounded donor/recipient budgets. No player wallet or treaty changes.
 struct FCivicNetwork { FCivicGrowth Regions[RegionCount]{}; };
+// Permanent statistical house IDs. Zero means unassigned; 1..6 is region+1.
+constexpr int CivicFamilyLimit=RegionCount*CivicHouseholdsMax;
+struct FCivicFamilies { int Home[CivicFamilyLimit]{}; };
+constexpr bool ValidCivicFamilies(const FCivicNetwork& State,const FCivicFamilies& Families){
+ int Counts[RegionCount]{};
+ for(int Home:Families.Home){if(Home<0||Home>RegionCount)return false;if(Home>0)++Counts[Home-1];}
+ for(int Z=0;Z<RegionCount;++Z)
+  if(!ValidCivicGrowth(State.Regions[Z])||Counts[Z]!=State.Regions[Z].Households)return false;
+ return true;
+}
+constexpr FCivicFamilies SeedCivicFamilies(const FCivicNetwork& State){
+ FCivicFamilies Result{};int Next=0;
+ for(int Z=0;Z<RegionCount;++Z){
+  if(!ValidCivicGrowth(State.Regions[Z]))return {};
+  for(int H=0;H<State.Regions[Z].Households;++H)Result.Home[Next++]=Z+1;
+ }
+ return Result;
+}
+constexpr int FreeCivicFamily(const FCivicFamilies& Families){
+ for(int I=0;I<CivicFamilyLimit;++I)if(Families.Home[I]==0)return I;
+ return -1;
+}
+constexpr int MigratingCivicFamily(const FCivicFamilies& Before,const FCivicFamilies& Current,int Source){
+ for(int I=CivicFamilyLimit-1;I>=0;--I)
+  if(Before.Home[I]==Source+1&&Current.Home[I]==Source+1)return I;
+ return -1;
+}
 constexpr FCivicNetwork ExchangeCivicReserves(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
  for(int Z=0;Z<RegionCount;++Z)if(!ValidCivicGrowth(State.Regions[Z])||Danger[Z]<0||Danger[Z]>100||
      static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return State;
@@ -190,7 +217,9 @@ constexpr int CivicGrowthTier(int Development);
 constexpr int CivicHouseholdCapacity(int Tier);
 // Statistical migration only: no named resident or family is moved or removed.
 // Snapshot destinations and sources; each source can send at most one household.
-constexpr FCivicNetwork MigrateCivicHouseholds(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
+constexpr FCivicNetwork MigrateCivicHouseholds(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount],FCivicFamilies* Families=nullptr){
+ if(Families&&!ValidCivicFamilies(State,*Families))return State;
+ const FCivicFamilies BeforeFamilies=Families?*Families:FCivicFamilies{};
  for(int Z=0;Z<RegionCount;++Z)if(!ValidCivicGrowth(State.Regions[Z])||Danger[Z]<0||Danger[Z]>100||
      static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return State;
  const FCivicNetwork Before=State;
@@ -209,12 +238,18 @@ constexpr FCivicNetwork MigrateCivicHouseholds(FCivicNetwork State,const int (&D
    if(Score>BestScore){Best=N;BestScore=Score;}
   }
   if(Best>=0&&State.Regions[Z].Households>1){
+   if(Families){
+    const int Id=MigratingCivicFamily(BeforeFamilies,*Families,Z);
+    if(Id<0)continue;
+    Families->Home[Id]=Best+1;
+   }
    --State.Regions[Z].Households;++State.Regions[Best].Households;
   }
  }
  return State;
 }
-constexpr FCivicNetwork StepCivicNetwork(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount],const int (&Strain)[RegionCount]){
+constexpr FCivicNetwork StepCivicNetwork(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount],const int (&Strain)[RegionCount],FCivicFamilies* Families=nullptr){
+ if(Families&&!ValidCivicFamilies(State,*Families))return State;
  for(int Z=0;Z<RegionCount;++Z){
   if(!ValidCivicGrowth(State.Regions[Z])||Danger[Z]<0||Danger[Z]>100||Strain[Z]<0||Strain[Z]>100||
       static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return State;
@@ -226,10 +261,14 @@ constexpr FCivicNetwork StepCivicNetwork(FCivicNetwork State,const int (&Danger)
   auto& S=State.Regions[Z];
   const int Capacity=CivicHouseholdCapacity(CivicGrowthTier(S.Development));
   if(S.Households<Capacity&&S.Reserves>=70&&Danger[Z]<35&&!Severe(Weather[Z])&&Weather[Z]!=EWeather::Ash){
+   if(Families){
+    const int Id=FreeCivicFamily(*Families);if(Id<0)continue;
+    Families->Home[Id]=Z+1;
+   }
    ++S.Households;S.Reserves-=10;
   }
  }
- return MigrateCivicHouseholds(State,Danger,Weather);
+ return MigrateCivicHouseholds(State,Danger,Weather,Families);
 }
 constexpr int CivicGrowthTier(int Development){
  return Development<0||Development>100?-1:Development<35?0:Development<60?1:Development<85?2:3;
@@ -291,7 +330,7 @@ constexpr FCivicGrowth CatchUpCivicGrowth(FCivicGrowth S,int Region,long long Sa
  }
  return S;
 }
-constexpr FCivicNetwork CatchUpCivicGrowthNetwork(FCivicNetwork State,long long Saved,long long Now){
+constexpr FCivicNetwork CatchUpCivicGrowthNetwork(FCivicNetwork State,long long Saved,long long Now,FCivicFamilies* Families=nullptr){
  const int Steps=OfflineCivicSteps(Saved,Now);
  for(int I=0;I<Steps;++I){
   int Danger[RegionCount]{},Strain[RegionCount]{};
@@ -300,7 +339,7 @@ constexpr FCivicNetwork CatchUpCivicGrowthNetwork(FCivicNetwork State,long long 
    Danger[Z]=40;Strain[Z]=25;
    Weather[Z]=WeatherFor(Z,static_cast<int>((Saved/3600+I+1)%6));
   }
-  State=StepCivicNetwork(State,Danger,Weather,Strain);
+  State=StepCivicNetwork(State,Danger,Weather,Strain,Families);
  }
  return State;
 }
