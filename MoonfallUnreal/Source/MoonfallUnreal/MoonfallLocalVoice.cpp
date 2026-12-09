@@ -4,6 +4,7 @@
 #include "MoonfallGoogleBridge.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpResponse.h"
+#include "Interfaces/IHttpRequest.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
 #if PLATFORM_WINDOWS
