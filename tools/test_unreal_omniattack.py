@@ -268,6 +268,14 @@ int main() {
    if(GuardPostureScale(angle,mitigation,armed)!=expected)return 80;
   }
  if(GuardPostureScale(0,NAN,true)!=1.f||GuardPostureScale(2,INFINITY,true)!=1.f)return 81;
+ // The HUD and combat read the same live guard state at exact boundaries.
+ for(int angle=-1;angle<=4;++angle)for(double dot:{-1.,0.,0.499,0.5,1.,1.01})
+  for(float now:{0.f,1.f,1.5f,2.f,2.1f}){
+   const int expected=angle>=0&&angle<4&&dot>=0.5&&dot<=1.0001&&now>=1.f&&now<2.f?angle:-1;
+   if(ActiveGuard(angle,now,2.f,1.f,dot)!=expected)return 82;
+  }
+ if(ActiveGuard(0,NAN,2.f,0.f,1.)!=-1||ActiveGuard(0,1.f,INFINITY,0.f,1.)!=-1||
+    ActiveGuard(0,1.f,2.f,NAN,1.)!=-1||ActiveGuard(0,1.f,2.f,0.f,NAN)!=-1)return 83;
  if(GuardRecoveryWindow(-1.f,100.f,false)!=0.f||
     GuardRecoveryWindow(101.f,100.f,false)!=0.f||
     GuardRecoveryWindow(0.f,0.f,false)!=0.f||
@@ -572,7 +580,7 @@ int main() {
         for token in ("ReadSwordGuard(Prior)", "ReadSwordGuard(Enemy)",
                       "GuardDamageScale(CurrentSwordAngle", "CounterMultiplier",
                       "GuardPostureScale(ResolvedSwordAngle,GuardScale,Tier>0.f&&!bCommittedWater)",
-                      "Target->bBoss", "Now < Target->PostureBrokenUntil",
+                      "Target->bBoss", "ActiveGuard(Target->SwordGuardAngle,Now,Target->SwordGuardUntil,",
                       "GuardRecoveryWindow(Target->Posture,Target->MaxPosture,bRiposte)",
                       "Target->SwordGuardUntil=Target->SwordGuardAngle>=0?Now+GuardWindow:-1.f;",
                       "AnticipatedGuard(ResolvedSwordAngle):-1"):
@@ -582,6 +590,21 @@ int main() {
         self.assertLess(melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || Enemy->GetWorld()!=GetWorld()\n     || !Enemy->HasLiveEncounterParent() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {"),
                         melee.index("Enemy->TakeMeleeDamage("))
         self.assertEqual(melee.count("SweepSingleByChannel("), 1)
+
+    def test_guard_readability_uses_existing_posture_strip(self):
+        hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        strip = hud.split("// Show only the nearest engaged non-boss posture target", 1)[1].split(
+            "// World-wide quest tracker", 1)[0]
+        for token in ("!bShattered && PostureTarget->bElite && !Hero->bWaterSwimming",
+                      "PostureTarget->HasLiveEncounterParent()",
+                      "ActiveGuard(PostureTarget->SwordGuardAngle,WorldTime,",
+                      "else if(MoonfallOmniattack::ValidAngle(ActiveSwordGuard))",
+                      "GuardName(ActiveSwordGuard)"):
+            self.assertIn(token, strip)
+        self.assertNotIn("TActorIterator", strip)
+        self.assertEqual(strip.count("ProjectWorldLocationToScreen("), 1)
+        self.assertIn("ActiveGuard(Target->SwordGuardAngle,Now,Target->SwordGuardUntil,", hero)
 
     def test_guard_refresh_uses_final_confirmed_contact_posture(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()

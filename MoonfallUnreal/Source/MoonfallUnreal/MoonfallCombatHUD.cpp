@@ -5079,7 +5079,16 @@ void AMoonfallCombatHUD::DrawHUD()
       PostureTarget->GetActorLocation() + FVector(0.f,0.f,175.f),Screen)
       && Screen.X >= 0.f && Screen.X + 80.f < Canvas->SizeX
       && Screen.Y >= 0.f && Screen.Y + 18.f < Canvas->SizeY) {
-   const bool bShattered = PostureTarget->PostureBrokenUntil > GetWorld()->GetTimeSeconds();
+   const bool bShattered = PostureTarget->PostureBrokenUntil > WorldTime;
+   int32 ActiveSwordGuard=-1;
+   if(!bShattered && PostureTarget->bElite && !Hero->bWaterSwimming
+      && PostureTarget->HasLiveEncounterParent()){
+    const FVector ToHero=(HeroLocation-PostureTarget->GetActorLocation()).GetSafeNormal2D();
+    const FVector Forward=PostureTarget->GetActorForwardVector().GetSafeNormal2D();
+    if(!ToHero.ContainsNaN()&&!Forward.ContainsNaN()&&!ToHero.IsNearlyZero()&&!Forward.IsNearlyZero())
+     ActiveSwordGuard=MoonfallOmniattack::ActiveGuard(PostureTarget->SwordGuardAngle,WorldTime,
+         PostureTarget->SwordGuardUntil,PostureTarget->PostureBrokenUntil,FVector::DotProduct(Forward,ToHero));
+   }
    const float Ratio = FMath::Clamp(PostureTarget->Posture /
        FMath::Max(1.f, PostureTarget->MaxPosture),0.f,1.f);
    DrawRect(FLinearColor(0.12f,0.11f,0.19f),Screen.X,Screen.Y,80.f,5.f);
@@ -5087,6 +5096,9 @@ void AMoonfallCombatHUD::DrawHUD()
      Screen.X,Screen.Y,80.f*(bShattered?1.f:Ratio),5.f);
    if (bShattered) DrawText(TEXT("SHATTERED"),FLinearColor(1.f,0.83f,0.48f),
      Screen.X,Screen.Y+7.f,nullptr,0.75f);
+   else if(MoonfallOmniattack::ValidAngle(ActiveSwordGuard))
+    DrawText(FString::Printf(TEXT("GUARD %s"),UTF8_TO_TCHAR(MoonfallOmniattack::GuardName(ActiveSwordGuard))),
+      FLinearColor(0.76f,0.87f,1.f),Screen.X,Screen.Y+7.f,nullptr,0.65f);
   }
  }
  // World-wide quest tracker, driven only by existing persistent progression.

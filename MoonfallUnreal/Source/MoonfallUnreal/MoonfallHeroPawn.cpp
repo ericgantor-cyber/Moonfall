@@ -4820,15 +4820,15 @@ void AMoonfallHeroPawn::MeleeAttack()
      && FMath::IsFinite(ParryCounterDamageMultiplier) && ParryCounterDamageMultiplier >= 1.f;
  const auto ReadSwordGuard = [&](AMoonfallEnemy* Target) -> int32 {
   if (!IsValid(Target) || Target->IsActorBeingDestroyed() || !Target->bElite || Target->bBoss
-      || !FMath::IsFinite(Target->Health) || Target->Health <= 0.f
-      || !FMath::IsFinite(Target->SwordGuardUntil) || Now >= Target->SwordGuardUntil
-      || !FMath::IsFinite(Target->PostureBrokenUntil) || Now < Target->PostureBrokenUntil)
+      || Target->GetWorld()!=GetWorld() || !Target->HasLiveEncounterParent()
+      || !FMath::IsFinite(Target->Health) || Target->Health <= 0.f)
    return -1;
   const FVector ToHero = (Position - Target->GetActorLocation()).GetSafeNormal2D();
-  if (ToHero.ContainsNaN() || ToHero.IsNearlyZero()
-      || FVector::DotProduct(Target->GetActorForwardVector().GetSafeNormal2D(), ToHero) < 0.5f)
+  const FVector TargetForward=Target->GetActorForwardVector().GetSafeNormal2D();
+  if (ToHero.ContainsNaN() || ToHero.IsNearlyZero() || TargetForward.ContainsNaN() || TargetForward.IsNearlyZero())
    return -1;
-  return MoonfallOmniattack::ValidAngle(Target->SwordGuardAngle) ? Target->SwordGuardAngle : -1;
+  return MoonfallOmniattack::ActiveGuard(Target->SwordGuardAngle,Now,Target->SwordGuardUntil,
+      Target->PostureBrokenUntil,FVector::DotProduct(TargetForward,ToHero));
  };
  const int32 WeaponStyleIndex=static_cast<int32>(GetEquippedWeaponMoveset());
  const int32 SwingWeaponCode=GetEquipmentSlotCode(0);
