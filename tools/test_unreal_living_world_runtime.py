@@ -3418,6 +3418,10 @@ int main(){
         self.assertIn("CRED_PERSIST_LOCAL_MACHINE",plugin)
         self.assertIn('CredDeleteW(L"Moonfall/Gemini"',plugin)
         self.assertIn("InFlight.GetValue()!=0",plugin)
+        self.assertIn("ModelCooldown(Result.HttpCode)",plugin)
+        self.assertIn("FPlatformTime::Seconds()<NextAdvancedAt",plugin)
+        self.assertIn("bDivine,bForceFast",plugin)
+        self.assertNotIn("NextRequestAt=0.0;NextSpeechAt=0.0;SpeechFailures=0;",plugin)
 
         self.assertIn("ResidentVoice->StartTyped()",pawn)
         self.assertIn("CloseResidentTextOverlay();",pawn)
