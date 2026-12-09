@@ -31,30 +31,40 @@ namespace MoonfallVoiceDialogue
    case 3:return "Vigilant";case 4:return "Wary";case 5:return "Resentful";
    case 6:return "Warm";case 7:return "Loyal";default:return "Unknown";}
  }
- // Recognize common complete spoken questions even without a local model.
- // Only exact normalized phrases are aliases; action/control words are
- // deliberately excluded. Unknown questions retain the existing AI fallback.
- inline ETopic NaturalQuestion(std::string_view Text){
-  if(Text.empty()||Text.size()>512)return ETopic::Unknown;
-  char Buffer[512]{};unsigned N=0;bool Gap=false;
+ // Shared normalization for exact aliases. Reject digits, symbols and
+ // non-ASCII bytes instead of silently dropping them into a control phrase.
+ inline std::string_view NormalizePhrase(std::string_view Text,char (&Buffer)[512]){
+  if(Text.empty()||Text.size()>sizeof(Buffer))return {};
+  unsigned N=0;bool Gap=false;
   for(char C:Text){
    if(C>='A'&&C<='Z')C=char(C-'A'+'a');
    if(C>='a'&&C<='z'){
     if(Gap&&N)Buffer[N++]=' ';
     Buffer[N++]=C;Gap=false;
-   }else Gap=true;
+   }else if(C==' '||C=='\t'||C=='\r'||C=='\n'||C=='.'||C==','||C=='?'||C=='!'||C=='\''||C=='-')Gap=true;
+   else return {};
   }
-  const std::string_view S(Buffer,N);
-  if(S=="who are you"||S=="who am i talking to"||S=="introduce yourself")return ETopic::Identity;
-  if(S=="how are you"||S=="how are you doing"||S=="are you okay"||S=="are you all right")return ETopic::Mood;
-  if(S=="where do you live"||S=="where are you from"||S=="where is your home")return ETopic::Place;
-  if(S=="what s happening"||S=="what is happening"||S=="what have you heard"||S=="anything happening")return ETopic::News;
-  if(S=="what do you do"||S=="what are you up to"||S=="what do you do here")return ETopic::Work;
-  if(S=="do you like me"||S=="how do you see me"||S=="what do you think of me")return ETopic::Trust;
-  if(S=="need any help"||S=="do you need help"||S=="can i help you"||S=="anything i can do for you")return ETopic::Quest;
-  if(S=="could you elaborate"||S=="go on"||S=="what else"||S=="keep talking")return ETopic::FollowUp;
-  if(S=="say that again"||S=="what did you say"||S=="could you say that again")return ETopic::Repeat;
-  if(S=="have we met before"||S=="do you know me")return ETopic::Recall;
+  return std::string_view(Buffer,N);
+ }
+ // Recognize common complete spoken questions even without a local model.
+ // Only exact normalized phrases are aliases; action/control words are
+ // deliberately excluded. Unknown questions retain the existing AI fallback.
+ inline ETopic NaturalQuestion(std::string_view Text){
+  char Buffer[512]{};
+  const auto S=NormalizePhrase(Text,Buffer);
+  if(S.empty())return ETopic::Unknown;
+  if(S=="who are you"||S=="who am i talking to"||S=="introduce yourself"||S=="what should i call you"||S=="may i know your name"||S=="what is your name")return ETopic::Identity;
+  if(S=="how are you"||S=="how are you doing"||S=="are you okay"||S=="are you all right"||S=="how do you feel today"||S=="how have you been"||S=="how is your day")return ETopic::Mood;
+  if(S=="where do you live"||S=="where are you from"||S=="where is your home"||S=="where were you born"||S=="where do you call home")return ETopic::Place;
+  if(S=="what s happening"||S=="what is happening"||S=="what have you heard"||S=="anything happening"||S=="what is new"||S=="what s new"||S=="heard anything lately"||S=="any trouble lately")return ETopic::News;
+  if(S=="what do you do"||S=="what are you up to"||S=="what do you do here"||S=="what keeps you busy"||S=="what is your profession")return ETopic::Work;
+  if(S=="do you like me"||S=="how do you see me"||S=="what do you think of me"||S=="are we friends"||S=="can you trust me")return ETopic::Trust;
+  if(S=="need any help"||S=="do you need help"||S=="can i help you"||S=="anything i can do for you"||S=="any jobs for me"||S=="do you have a task for me"||S=="is there anything you need")return ETopic::Quest;
+  if(S=="could you elaborate"||S=="go on"||S=="what else"||S=="keep talking"||S=="please continue"||S=="and then"||S=="tell me about that")return ETopic::FollowUp;
+  if(S=="say that again"||S=="what did you say"||S=="could you say that again"||S=="i didn t hear you"||S=="can you repeat that")return ETopic::Repeat;
+  if(S=="have we met before"||S=="do you know me"||S=="have you seen me before"||S=="do you remember our last talk")return ETopic::Recall;
+  if(S=="good morning"||S=="good evening"||S=="good afternoon"||S=="nice to meet you")return ETopic::Greeting;
+  if(S=="much appreciated"||S=="i appreciate it"||S=="thank you very much")return ETopic::Thanks;
   return ETopic::Unknown;
  }
  enum class EDivineQuestion { None, Identity, Family, Relative, Loss, Council };
@@ -124,17 +134,10 @@ namespace MoonfallVoiceDialogue
  // Lifecycle-changing controls must match a full, normalized phrase.
  // A question about forgetting or a quoted farewell must not stop or clear.
  inline ETopic Control(std::string_view Text){
-  if(Text.empty()||Text.size()>512)return ETopic::Unknown;
-  char Buffer[512]{};unsigned N=0;bool Gap=false;
-  for(char C:Text){
-   if(C>='A'&&C<='Z')C=char(C-'A'+'a');
-   if(C>='a'&&C<='z'){
-    if(Gap&&N)Buffer[N++]=' ';
-    Buffer[N++]=C;Gap=false;
-   }else Gap=true;
-  }
-  const std::string_view S(Buffer,N);
-  if(S=="goodbye"||S=="farewell"||S=="stop listening"||S=="stop microphone"||S=="mute microphone"||S=="good bye")return ETopic::Farewell;
+  char Buffer[512]{};
+  const auto S=NormalizePhrase(Text,Buffer);
+  if(S.empty())return ETopic::Unknown;
+  if(S=="goodbye"||S=="farewell"||S=="stop listening"||S=="stop microphone"||S=="mute microphone"||S=="good bye"||S=="please stop listening"||S=="turn off the microphone"||S=="end conversation")return ETopic::Farewell;
   if(S=="forget our conversation"||S=="forget our quest conversation"||S=="forget our previous conversation"||S=="forget what we talked about"||S=="forget our last conversation")return ETopic::Forget;
   if(S=="remember this conversation"||S=="save our conversation"||S=="remember our conversation")return ETopic::SaveRecall;
   if(S=="help"||S=="what can i ask"||S=="what can i say")return ETopic::Help;
@@ -185,7 +188,7 @@ namespace MoonfallVoiceDialogue
    return Requested==ETopic::FollowUp?Last:Requested;
   }
   void Record(ETopic T){
-   if(T!=ETopic::Unknown&&T!=ETopic::Repeat&&T!=ETopic::Farewell&&T!=ETopic::FollowUp&&T!=ETopic::Thanks&&T!=ETopic::Recall&&T!=ETopic::Forget&&T!=ETopic::Help&&T!=ETopic::SaveRecall)Last=T;
+   if(Rememberable(T))Last=T;
    if(Turns<1000u)++Turns;
   }
  };
