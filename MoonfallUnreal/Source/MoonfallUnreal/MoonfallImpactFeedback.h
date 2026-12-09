@@ -68,6 +68,33 @@ constexpr float MeleeCueScale(EMeleeCue Cue){
  default:return 1.f;
  }
 }
+enum class ESpellCue : unsigned char { None, Hit, Dual, Critical, Riposte, Reaction, Kill, Heal };
+inline ESpellCue SpellCue(int School,float Amount,bool Dual,bool Critical,bool Riposte,bool Reaction,bool Kill){
+ if(School<0||School>=6||!std::isfinite(Amount)||Amount<=0.f)return ESpellCue::None;
+ if(School==3)return ESpellCue::Heal;
+ return Kill?ESpellCue::Kill:Reaction?ESpellCue::Reaction:Riposte?ESpellCue::Riposte:
+     Critical?ESpellCue::Critical:Dual?ESpellCue::Dual:ESpellCue::Hit;
+}
+constexpr const char* SpellSchoolName(int School){
+ return School==0?"Flame":School==1?"Frost":School==2?"Arcane":School==3?"Restoration":
+     School==4?"Storm":School==5?"Nature":"";
+}
+constexpr const char* SpellCueName(ESpellCue Cue){
+ switch(Cue){
+ case ESpellCue::Hit:return "Hit";
+ case ESpellCue::Dual:return "Dual";
+ case ESpellCue::Critical:return "Critical";
+ case ESpellCue::Riposte:return "Riposte";
+ case ESpellCue::Reaction:return "Reaction";
+ case ESpellCue::Kill:return "Kill";
+ case ESpellCue::Heal:return "Heal";
+ default:return "";
+ }
+}
+constexpr float SpellCueScale(ESpellCue Cue){
+ return Cue==ESpellCue::Kill?1.35f:Cue==ESpellCue::Reaction?1.3f:Cue==ESpellCue::Riposte?1.25f:
+     Cue==ESpellCue::Critical?1.2f:Cue==ESpellCue::Dual?1.15f:1.f;
+}
 inline bool AllowFallbackFX(float Now,float LastAt,FSpellFXProfile P){
  return std::isfinite(Now)&&Now>=0.f&&(!std::isfinite(LastAt)||Now<LastAt||Now-LastAt>=P.FallbackGap);
 }

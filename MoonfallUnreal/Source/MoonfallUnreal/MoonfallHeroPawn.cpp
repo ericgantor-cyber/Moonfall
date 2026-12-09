@@ -3798,6 +3798,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  int32 ResolvedComboStage = 0;
  bool bResolvedCritical = false;
  bool bResolvedKill = false;
+ bool bResolvedSpellRiposte=false,bResolvedSpellReaction=false;
+ float ResolvedHealing=0.f;
  // Capture a small set of enemy-only contacts before primary callbacks.
  struct FSplashContact {
   TWeakObjectPtr<AMoonfallEnemy> Target;
@@ -3843,6 +3845,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  const int32 CastWeaponCode=GetEquipmentSlotCode(0);
  const int64 CastWeaponInstance=WornRuneInstanceIds[0];
  const TWeakObjectPtr<UWorld> CastWorld=GetWorld();
+ const uint32 CastFeedbackEpoch=SpellFXEpoch;
  const auto CastPresentationLive=[&](){
   return IsValid(this)&&!IsActorBeingDestroyed()&&CastWorld.IsValid()&&GetWorld()==CastWorld.Get()
       &&!GetWorld()->IsPaused()&&!IsFinisherPresentationBlocked()&&!bRespawnInProgress
@@ -4102,6 +4105,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     ResolvedImpactDamage = ActualSpellDamage;
     bResolvedCritical = bCriticalSpell;
     bResolvedKill = Enemy->Health <= 0.f;
+    bResolvedSpellRiposte=bCounterReady;
+    bResolvedSpellReaction=Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None;
    }
    RecentCompanionAssistTarget=Enemy;RecentCompanionAssistHitAt=Time;
    HitComboStage = bComboAlive ? (IncomingStage >= 12 ? 1 : IncomingStage + 1) : 1;
@@ -4218,6 +4223,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float Before=Health;
   const bool bCombat=IsRecentlyInCombatForAmbientAI();
   Health = FMath::Min(MaxHealth, Health + 24.f * Multiplier * SpellPowerMultiplier*(1.f+ElementMasteryBonus(3))*MoonfallSpellBook::RestorationMasteryScale(GetElementMasteryRank(3))*Attunement.Healing*MagicMoveset.Healing*EchoSignature.Healing*EvolutionEffects.Healing);
+  ResolvedHealing=FMath::IsFinite(Health)&&FMath::IsFinite(Before)?FMath::Max(0.f,Health-Before):0.f;
   AwardRestorationMastery(Health-Before,Time,bCombat);
   if(bCombat)RecordSageDiscovery(3,0,Health-Before);
   OnHealthChanged(Health, MaxHealth);
@@ -4226,15 +4232,30 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  // Report the captured combo only after the spell resource transaction.
  if (ResolvedComboStage > 0) OnSuccessfulHitCombo(ResolvedComboStage, Hand == 0);
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
+ // One native outcome per paid cast, not per splash or hand. Healing
+ // uses actual restored health, while existing hostile Blueprint hooks stay.
+ bool bPlayedSpellVariant=false;
+ const auto ContactFeedbackLive=[&](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&CastWorld.IsValid()&&GetWorld()==CastWorld.Get()
+      &&!GetWorld()->IsPaused()&&CastFeedbackEpoch==SpellFXEpoch
+      &&FMath::IsFinite(Health)&&Health>0.f;
+ };
+ if(ContactFeedbackLive()){
+  if(School==3&&ResolvedHealing>0.f)
+   TryPlayPlayerSpellFeedback(School,GetActorLocation(),ResolvedHealing,Multiplier,bDualCast,false,false,false,false);
+  else if(ResolvedImpactDamage>0.f)
+   bPlayedSpellVariant=TryPlayPlayerSpellFeedback(School,ResolvedImpactPoint,ResolvedImpactDamage,Multiplier,
+       bDualCast,bResolvedCritical,bResolvedSpellRiposte,bResolvedSpellReaction,bResolvedKill);
+ }
  // Presentation is optional. Only a committed, confirmed hostile hit may
  // emit effects, and reduced motion suppresses both authored and fallback FX.
- if (ResolvedImpactDamage > 0.f && !bReduceMotion
+ if (ContactFeedbackLive() && !bPlayedSpellVariant && ResolvedImpactDamage > 0.f && !bReduceMotion
      && GetNetMode()!=NM_DedicatedServer && !ResolvedImpactPoint.ContainsNaN()
      && !ResolvedImpactOrigin.ContainsNaN()) {
   static const FColor SpellColors[6] = {FColor(245, 60, 39), FColor(65, 204, 245), FColor(168, 72, 236), FColor(72, 230, 130), FColor(245, 224, 64), FColor(76, 178, 68)};
   const FColor ImpactColor = SpellColors[School];
   if (!TryPlayAuthoredSpellImpact(School, ResolvedImpactPoint, Multiplier)
-      && IsValid(this) && !IsActorBeingDestroyed() && GetWorld()
+      && ContactFeedbackLive()
       && !bReduceMotion && GetNetMode()!=NM_DedicatedServer) {
    const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
    const auto Profile=MoonfallImpactFeedback::SpellFXProfile(Settings?Settings->GetVisualEffectQuality():2);
@@ -4361,6 +4382,34 @@ void AMoonfallHeroPawn::TryPlayPlayerMeleeFeedback(int32 Angle,const FVector& Po
  if(Effect&&IsValid(Effect->Get()))
   TryPlayBoundedSpellFX(Effect->Get(),Point,MoonfallImpactFeedback::MeleeCueScale(Cue),false,
       MoonfallImpactFeedback::SafeImpactLifetime(PlayerMeleeImpactLifetime,.75f));
+}
+
+bool AMoonfallHeroPawn::TryPlayPlayerSpellFeedback(int32 School,const FVector& Point,float Amount,float Multiplier,
+ bool bDual,bool bCritical,bool bRiposte,bool bReaction,bool bKill)
+{
+ const auto Cue=MoonfallImpactFeedback::SpellCue(School,Amount,bDual,bCritical,bRiposte,bReaction,bKill);
+ if(Cue==MoonfallImpactFeedback::ESpellCue::None||bPublishingEnemyContactFeedback||!IsValid(this)
+     ||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()||GetNetMode()==NM_DedicatedServer
+     ||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||Point.ContainsNaN()
+     ||!FMath::IsFinite(Multiplier)||Multiplier<=0.f
+     ||!MoonfallImpactFeedback::AllowEnemyImpactVisual(FVector::DistSquared(GetActorLocation(),Point),2,true))return false;
+ TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
+ UWorld* const FeedbackWorld=GetWorld();
+ const uint32 FeedbackEpoch=SpellFXEpoch;
+ const FString Prefix=UTF8_TO_TCHAR(MoonfallImpactFeedback::SpellSchoolName(School));
+ const FName Key(*(Prefix+TEXT(".")+UTF8_TO_TCHAR(MoonfallImpactFeedback::SpellCueName(Cue))));
+ const FName Fallback(*(Prefix+(School==3?TEXT(".Heal"):TEXT(".Hit"))));
+ const auto* Sound=PlayerSpellContactSounds.Find(Key);
+ if(!Sound||!IsValid(Sound->Get()))Sound=PlayerSpellContactSounds.Find(Fallback);
+ if(Sound)TryPlayCombatImpactSound(Sound->Get(),Point,true,FeedbackWorld->GetTimeSeconds());
+ if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!IsValid(FeedbackWorld)
+     ||FeedbackWorld->IsPaused()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
+     ||bReduceMotion||!bEnableAuthoredSpellVFX||FeedbackEpoch!=SpellFXEpoch
+     ||!MoonfallImpactFeedback::AllowEnemyImpactVisual(FVector::DistSquared(GetActorLocation(),Point),2,true))return false;
+ const auto* Effect=PlayerSpellContactEffects.Find(Key);
+ if(!Effect||!IsValid(Effect->Get()))Effect=PlayerSpellContactEffects.Find(Fallback);
+ return Effect&&IsValid(Effect->Get())&&TryPlayBoundedSpellFX(Effect->Get(),Point,
+     FMath::Clamp(Multiplier,.5f,2.f)*MoonfallImpactFeedback::SpellCueScale(Cue));
 }
 
 bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier,bool bAmbientContact,float LifetimeSeconds)

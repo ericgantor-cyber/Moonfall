@@ -4,6 +4,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <string_view>
 #include <initializer_list>
 #ifdef NDEBUG
 #error Impact feedback regression requires active assertions
@@ -11,6 +12,22 @@
 
 namespace I = MoonfallImpactFeedback;
 int main() {
+ using Spell=I::ESpellCue;
+ for(int School=-1;School<=6;++School)
+  for(float Amount:{-1.f,0.f,1.f,100.f,std::numeric_limits<float>::infinity(),std::numeric_limits<float>::quiet_NaN()})
+   for(int Flags=0;Flags<32;++Flags){
+    const bool Dual=Flags&1,Critical=Flags&2,Riposte=Flags&4,Reaction=Flags&8,Kill=Flags&16;
+    const auto Actual=I::SpellCue(School,Amount,Dual,Critical,Riposte,Reaction,Kill);
+    const auto Expected=School<0||School>=6||!std::isfinite(Amount)||Amount<=0.f?Spell::None:
+        School==3?Spell::Heal:Kill?Spell::Kill:Reaction?Spell::Reaction:Riposte?Spell::Riposte:
+        Critical?Spell::Critical:Dual?Spell::Dual:Spell::Hit;
+    assert(Actual==Expected);
+    assert(I::SpellCueScale(Actual)>=1.f&&I::SpellCueScale(Actual)<=1.35f);
+    assert((I::SpellCueName(Actual)[0]=='\0')==(Actual==Spell::None));
+   }
+ assert(std::string_view(I::SpellSchoolName(0))=="Flame");
+ assert(std::string_view(I::SpellSchoolName(3))=="Restoration");
+ assert(std::string_view(I::SpellSchoolName(5))=="Nature");
  using Cue=I::EMeleeCue;
  for(int Angle=-1;Angle<=4;++Angle)
   for(float Damage:{-1.f,0.f,1.f,100.f,std::numeric_limits<float>::infinity(),std::numeric_limits<float>::quiet_NaN()})

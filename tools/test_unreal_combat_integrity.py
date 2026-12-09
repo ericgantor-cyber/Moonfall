@@ -133,7 +133,7 @@ class CombatIntegrityTests(unittest.TestCase):
 
     def test_player_melee_native_cues_share_budget_and_use_measured_damage(self):
         player=self.hero.split("void AMoonfallHeroPawn::TryPlayPlayerMeleeFeedback(",1)[1].split(
-            "bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(",1)[0]
+            "bool AMoonfallHeroPawn::TryPlayPlayerSpellFeedback(",1)[0]
         for token in ("MeleeCue(Damage,Angle", "EMeleeCue::None", "TryPlayCombatImpactSound(",
                       "TryPlayBoundedSpellFX(", "bReduceMotion", "FeedbackEpoch!=SpellFXEpoch",
                       "PlayerMeleeImpactSounds.Find(Fallback)", "PlayerMeleeImpactEffects.Find(Fallback)"):
@@ -144,6 +144,23 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("if(CueDamage<=0.f&&FMath::IsFinite(SideDealt))",self.hero)
         self.assertIn("ContactFeedbackEpoch==SpellFXEpoch&&CueDamage>0.f",self.hero)
         self.assertIn("TryPlayPlayerMeleeFeedback(Angle,ConfirmedPoint,Applied",self.hero)
+
+    def test_spell_contact_variants_use_paid_actual_outcomes(self):
+        cast=self.hero.split("bool AMoonfallHeroPawn::TryCast(",1)[1].split(
+            "bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(",1)[0]
+        self.assertLess(cast.index("Mana -= Costs[School] * Multiplier;"),cast.index("TryPlayPlayerSpellFeedback("))
+        self.assertIn("ResolvedHealing=FMath::IsFinite(Health)",cast)
+        self.assertIn("CastFeedbackEpoch==SpellFXEpoch",cast)
+        self.assertIn("!bPlayedSpellVariant && ResolvedImpactDamage > 0.f",cast)
+        self.assertEqual(cast.count("TryPlayPlayerSpellFeedback("),2)
+        player=self.hero.split("bool AMoonfallHeroPawn::TryPlayPlayerSpellFeedback(",1)[1].split(
+            "bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(",1)[0]
+        for token in ("SpellCue(School,Amount", "ESpellCue::None", "TryPlayCombatImpactSound(",
+                      "TryPlayBoundedSpellFX(", "bReduceMotion", "FeedbackEpoch!=SpellFXEpoch",
+                      "PlayerSpellContactSounds.Find(Fallback)", "PlayerSpellContactEffects.Find(Fallback)"):
+            self.assertIn(token,player)
+        self.assertNotIn("PlaySoundAtLocation(",player)
+        self.assertNotIn("SpawnSystemAtLocation(",player)
 
     def test_injury_interrupts_buffer_only_for_actual_health_loss(self):
         damage = self.hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(

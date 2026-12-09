@@ -3339,8 +3339,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for call in ("TryPlayAuthoredSpellImpact(", "DrawDebugSphere(", "DrawDebugLine("):
             self.assertLess(cue.index(guard), cue.index(call))
             self.assertLess(cue.index("ResolvedImpactDamage > 0.f && !bReduceMotion"), cue.index(call))
-        self.assertLess(cue.index("&& IsValid(this) && !IsActorBeingDestroyed() && GetWorld()"),
-                        cue.index("DrawDebugSphere("))
+        self.assertLess(cue.index("&& ContactFeedbackLive()"), cue.index("DrawDebugSphere("))
+        live = cast.split("const auto ContactFeedbackLive=[&](){",1)[1].split("};",1)[0]
+        for gate in ("IsValid(this)", "!IsActorBeingDestroyed()", "CastWorld.IsValid()", "GetWorld()==CastWorld.Get()", "CastFeedbackEpoch==SpellFXEpoch", "!GetWorld()->IsPaused()"):
+            self.assertIn(gate,live)
         for committed in ("Mana -= Costs[School] * Multiplier;", "LastCastTime[Hand] = Time;",
                           "if (bDualCast) LastCastTime[1] = Time;"):
             self.assertLess(cast.index(committed), cast.index("TryPlayAuthoredSpellImpact("))
