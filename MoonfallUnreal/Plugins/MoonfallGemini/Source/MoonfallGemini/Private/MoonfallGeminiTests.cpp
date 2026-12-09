@@ -1,0 +1,42 @@
+#include "MoonfallGeminiClient.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonSerializer.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallGeminiContractTest,"Moonfall.Accessibility.GeminiTextContract",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
+ FString Payload,Reply;
+ TArray<FMoonfallGeminiTurn> History;
+ for(int32 I=0;I<5;++I){
+  FMoonfallGeminiTurn Turn;
+  Turn.Question=FString::Printf(TEXT("Question %d"),I);
+  Turn.Reply=FString::Printf(TEXT("Answer %d"),I);
+  History.Add(MoveTemp(Turn));
+ }
+ TestTrue(TEXT("Valid payload"),FMoonfallGeminiClient::BuildPayload(TEXT("You are Nyra."),TEXT("Tell me a story."),History,Payload));
+ TSharedPtr<FJsonObject> Root;
+ TestTrue(TEXT("Valid JSON"),FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Payload),Root)&&Root.IsValid());
+ if(Root.IsValid()){
+  const TArray<TSharedPtr<FJsonValue>>* Contents=nullptr;
+  TestTrue(TEXT("Contents exist"),Root->TryGetArrayField(TEXT("contents"),Contents)&&Contents!=nullptr);
+  if(Contents){
+   TestEqual(TEXT("Three prior pairs plus current question"),Contents->Num(),7);
+   if(Contents->Num()==7){
+    TestEqual(TEXT("User role"),(*Contents)[0]->AsObject()->GetStringField(TEXT("role")),FString(TEXT("user")));
+    TestEqual(TEXT("Model role"),(*Contents)[1]->AsObject()->GetStringField(TEXT("role")),FString(TEXT("model")));
+   }
+  }
+  TestFalse(TEXT("No tools"),Root->HasField(TEXT("tools")));
+  TestFalse(TEXT("No audio"),Payload.Contains(TEXT("inlineData")));
+ }
+ TestFalse(TEXT("Reject oversize question"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),FString::ChrN(513,'x'),History,Payload));
+ TestFalse(TEXT("Reject empty question"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT(" "),History,Payload));
+ TestTrue(TEXT("Extract visible response"),FMoonfallGeminiClient::ParseReply(TEXT("{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{\"thought\":true,\"text\":\"private\"},{\"text\":\"Hello, traveler.\"}]}}]}"),Reply));
+ TestEqual(TEXT("Thought omitted"),Reply,FString(TEXT("Hello, traveler.")));
+ TestFalse(TEXT("Reject blocked"),FMoonfallGeminiClient::ParseReply(TEXT("{\"candidates\":[{\"finishReason\":\"SAFETY\",\"content\":{\"parts\":[{\"text\":\"no\"}]}}]}"),Reply));
+ TestFalse(TEXT("Reject malformed"),FMoonfallGeminiClient::ParseReply(TEXT("not JSON"),Reply));
+ TestFalse(TEXT("Reject oversized"),FMoonfallGeminiClient::ParseReply(FString::ChrN(65537,'x'),Reply));
+ return true;
+}
+#endif
