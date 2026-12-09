@@ -22,7 +22,7 @@ AMoonfallCustomPlayerPawn::AMoonfallCustomPlayerPawn()
 void AMoonfallCustomPlayerPawn::PossessedBy(AController* NewController)
 {
  Super::PossessedBy(NewController);
- bCreatorStartupAttempted=false;
+ bCreatorStartupAttempted=false;CreatorStartupAttempts=0;NextCreatorStartupAttempt=0.0;
  // Repossession must never carry a previous controller's gait history.
  PreviousPilotGroundInstance.Reset();
  PreviousPilotGroundBody.Reset();
@@ -116,8 +116,14 @@ void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
  if(!bCreatorStartupAttempted&&bOpenCreatorOnNewCampaign&&!bUsePilotTestSave&&!bRaceChosen&&
     IsLocallyControlled()&&HasAuthority()&&GetNetMode()==NM_Standalone&&
     IsCompanionPartyRestoreReady()&&UGameplayStatics::GetPlayerPawn(this,0)==this&&GetWorld()&&!GetWorld()->IsPaused()){
-  bCreatorStartupAttempted=true;
-  OpenNewCharacterCreator();
+  const double Now=FPlatformTime::Seconds();
+  if(Now>=NextCreatorStartupAttempt){
+   ++CreatorStartupAttempts;
+   bCreatorStartupAttempted=OpenNewCharacterCreator()||CreatorStartupAttempts>=5;
+   NextCreatorStartupAttempt=Now+1.0;
+   if(bCreatorStartupAttempted&&!IsValid(ActiveCreator))
+    UE_LOG(LogTemp,Warning,TEXT("Moonfall character creator startup failed; verify the custom body, preview and save configuration. Manual retry is available."));
+  }
  }
  const auto PreviousInstance=PreviousPilotGroundInstance;
  const auto PreviousBody=PreviousPilotGroundBody;
