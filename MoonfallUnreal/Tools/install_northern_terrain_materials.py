@@ -83,6 +83,12 @@ def main(quality=QUALITY, blend_surfaces=BLEND_SURFACES, blend_roads=BLEND_ROADS
                 raise RuntimeError("Missing required material: " + asset)
             materials[asset] = material
         resolved.append((component, slot, materials[asset], asset))
+    if use_terrain and continent.get_editor_property("b_expand_reference_terrain"):
+        if terrain.get_num_materials() < 3:
+            raise RuntimeError("Rebuild the expanded reference corridor first.")
+        # The corridor uses the same road material, with independent slot assignment.
+        road_material = resolved[len(BIOMES)][2]
+        resolved.append((terrain, 2, road_material, "Reference corridor"))
     prepared = []
     for component, slot, material, name in resolved:
         if component is None or component.get_num_materials() <= slot:
