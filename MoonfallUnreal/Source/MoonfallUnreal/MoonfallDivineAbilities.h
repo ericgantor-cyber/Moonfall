@@ -111,6 +111,13 @@ inline constexpr float RelicEnergy(God G,int Phase){
 }
 // Relic surges use the existing committed signature and its resolved count.
  // No new hits, geometry, cooldown, or damage on interruption.
+// Steady brightness only: no flashing, animation or new effect instances.
+inline float RelicGlow(float Base,bool Active,float Extra){
+ if(!std::isfinite(Base)||Base<0.f||Base>1.f)return 0.f;
+ if(!Active||!std::isfinite(Extra)||Extra<=0.f)return Base;
+ const float Value=Base+Extra;
+ return Value>1.f?1.f:Value;
+}
 struct RelicSurgeProfile { bool Active; float Damage,Warning; };
 inline RelicSurgeProfile RelicSurge(God G,int Phase,int Resolved,float Damage,float Warning){
  const RelicSurgeProfile Base{false,Damage,Warning};

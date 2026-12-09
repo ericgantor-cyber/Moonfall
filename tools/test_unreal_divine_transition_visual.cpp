@@ -6,6 +6,15 @@
 #include <initializer_list>
 int main(){
  namespace D=MoonfallDivineAbilities;
+ for(int I=0;I<=1000;++I){
+  const float Base=I/1000.f;
+  assert(D::RelicGlow(Base,false,.28f)==Base);
+  const float Enhanced=D::RelicGlow(Base,true,.28f);
+  assert(Enhanced>=Base&&Enhanced<=1.f);
+ }
+ assert(D::RelicGlow(.9f,true,.28f)==1.f);
+ assert(D::RelicGlow(.5f,true,-1.f)==.5f);
+ assert(D::RelicGlow(std::numeric_limits<float>::quiet_NaN(),true,.28f)==0.f);
  for(int G=-1;G<=5;++G)for(int Phase=0;Phase<=5;++Phase)
   for(int Count=-1;Count<60;++Count){
    const auto God=static_cast<D::God>(G);
