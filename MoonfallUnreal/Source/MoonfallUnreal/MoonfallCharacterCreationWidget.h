@@ -151,6 +151,8 @@ private:
  void RefreshAnatomyStatus(bool bApply);
  void RefreshIdentity();
  UFUNCTION() void HandleSaveAppearanceDraft();
+ UFUNCTION() void HandleCommitPlayerShape();
+ TArray<int32> BuildAppearanceDraft() const;
  UFUNCTION() void HandleRestoreAppearanceDraft();
  void RestoreAppearanceDraft();
  UPROPERTY(Transient) TObjectPtr<UTextBlock> AppearanceDraftStatus;
