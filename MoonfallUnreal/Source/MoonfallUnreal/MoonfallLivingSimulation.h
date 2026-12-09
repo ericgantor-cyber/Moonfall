@@ -177,7 +177,40 @@ constexpr int CivicAgeStride=CivicAdultAge+1;
 struct FCivicFamilies {
  int Home[CivicFamilyLimit]{};
  int Age[CivicFamilyLimit][CivicChildSlots]{};
+ // Zero is a founding house; positive links encode parent house and adult offspring slot.
+ int Lineage[CivicFamilyLimit]{};
 };
+constexpr int CivicParentLink(int Parent,int Slot){
+ return Parent>=0&&Parent<CivicFamilyLimit&&Slot>=0&&Slot<CivicChildSlots?1+Parent*CivicChildSlots+Slot:0;
+}
+constexpr int CivicParentHouse(int Link){return Link>0&&Link<=CivicFamilyLimit*CivicChildSlots?(Link-1)/CivicChildSlots:-1;}
+constexpr int CivicParentSlot(int Link){return Link>0&&Link<=CivicFamilyLimit*CivicChildSlots?(Link-1)%CivicChildSlots:-1;}
+constexpr int CivicLineageRoot(const FCivicFamilies& Families,int Id){
+ if(Id<0||Id>=CivicFamilyLimit||Families.Home[Id]<=0)return -1;
+ for(int Depth=0;Depth<CivicFamilyLimit;++Depth){
+  const int Link=Families.Lineage[Id];if(Link==0)return Id;
+  const int Parent=CivicParentHouse(Link);
+  if(Parent<0||Parent>=Id||Families.Home[Parent]<=0)return -1;
+  Id=Parent;
+ }
+ return -1;
+}
+constexpr int CivicGeneration(const FCivicFamilies& Families,int Id){
+ if(Id<0||Id>=CivicFamilyLimit||Families.Home[Id]<=0)return -1;
+ int Generation=1;
+ for(int Depth=0;Depth<CivicFamilyLimit;++Depth){
+  const int Link=Families.Lineage[Id];if(Link==0)return Generation;
+  const int Parent=CivicParentHouse(Link);
+  if(Parent<0||Parent>=Id||Families.Home[Parent]<=0)return -1;
+  Id=Parent;++Generation;
+ }
+ return -1;
+}
+constexpr int CivicDescendantHouse(const FCivicFamilies& Families,int Parent,int Slot){
+ const int Link=CivicParentLink(Parent,Slot);if(!Link)return -1;
+ for(int Id=Parent+1;Id<CivicFamilyLimit;++Id)if(Families.Home[Id]>0&&Families.Lineage[Id]==Link)return Id;
+ return -1;
+}
 constexpr const char* CivicLifeStage(int Age){
  return Age<=0||Age>CivicAdultAge?"EMPTY":Age<12?"BABY":Age<36?"TODDLER":Age<96?"CHILD":Age<CivicAdultAge?"TEEN":"ADULT";
 }
@@ -193,6 +226,7 @@ constexpr bool RestoreCivicChildren(FCivicFamilies& F,int Id,int Record){
 }
 constexpr bool ValidCivicFamilies(const FCivicNetwork& State,const FCivicFamilies& Families){
  int Counts[RegionCount]{};
+ bool Linked[CivicFamilyLimit][CivicChildSlots]{};
  for(int Id=0;Id<CivicFamilyLimit;++Id){
   const int Home=Families.Home[Id];
   if(Home<0||Home>RegionCount)return false;
@@ -200,6 +234,14 @@ constexpr bool ValidCivicFamilies(const FCivicNetwork& State,const FCivicFamilie
   for(int Age:Families.Age[Id])if(Age<0||Age>CivicAdultAge||(!Home&&Age))return false;
   if(!Families.Age[Id][0]&&Families.Age[Id][1])return false;
   if(Families.Age[Id][1]>Families.Age[Id][0])return false;
+  const int Link=Families.Lineage[Id];
+  if(Link!=0){
+   const int Parent=CivicParentHouse(Link),Slot=CivicParentSlot(Link);
+   // Strictly older IDs prevent cycles. Each grown offspring can found only one house.
+   if(!Home||Parent<0||Parent>=Id||Slot<0||!Families.Home[Parent]||
+      Families.Age[Parent][Slot]!=CivicAdultAge||Linked[Parent][Slot])return false;
+   Linked[Parent][Slot]=true;
+  }
  }
  for(int Z=0;Z<RegionCount;++Z)
   if(!ValidCivicGrowth(State.Regions[Z])||Counts[Z]!=State.Regions[Z].Households)return false;
@@ -294,6 +336,24 @@ constexpr void AdvanceCivicChildren(FCivicNetwork& State,FCivicFamilies& Familie
   }
  }
 }
+// Mature offspring may establish their own household, preserving the original
+// family tree record. The new home is a branch of the same surname, not a clone.
+constexpr bool EstablishCivicDescendant(FCivicGrowth& S,FCivicFamilies& Families,int Region,int Danger,EWeather Weather){
+ if(Region<0||Region>=RegionCount||Danger<0||Danger>40||Severe(Weather)||Weather==EWeather::Ash||
+    S.Reserves<70||S.Households>=CivicHouseholdCapacity(CivicGrowthTier(S.Development)))return false;
+ for(int Parent=0;Parent<CivicFamilyLimit;++Parent){
+  if(Families.Home[Parent]!=Region+1)continue;
+  for(int Slot=0;Slot<CivicChildSlots;++Slot){
+   if(Families.Age[Parent][Slot]!=CivicAdultAge||CivicDescendantHouse(Families,Parent,Slot)>=0)continue;
+   for(int Id=Parent+1;Id<CivicFamilyLimit;++Id){
+    if(Families.Home[Id]!=0)continue;
+    Families.Home[Id]=Region+1;Families.Lineage[Id]=CivicParentLink(Parent,Slot);
+    ++S.Households;S.Reserves-=10;return true;
+   }
+  }
+ }
+ return false;
+}
 constexpr FCivicNetwork StepCivicNetwork(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount],const int (&Strain)[RegionCount],FCivicFamilies* Families=nullptr){
  if(Families&&!ValidCivicFamilies(State,*Families))return State;
  for(int Z=0;Z<RegionCount;++Z){
@@ -306,6 +366,8 @@ constexpr FCivicNetwork StepCivicNetwork(FCivicNetwork State,const int (&Danger)
  for(int Z=0;Z<RegionCount;++Z){
   auto& S=State.Regions[Z];
   const int Capacity=CivicHouseholdCapacity(CivicGrowthTier(S.Development));
+  // Prefer a grown local descendant before an unrelated new household.
+  if(Families&&EstablishCivicDescendant(S,*Families,Z,Danger[Z],Weather[Z]))continue;
   if(S.Households<Capacity&&S.Reserves>=70&&Danger[Z]<35&&!Severe(Weather[Z])&&Weather[Z]!=EWeather::Ash){
    if(Families){
     const int Id=FreeCivicFamily(*Families);if(Id<0)continue;
@@ -346,7 +408,7 @@ constexpr FCivicGrowth UnpackCivicGrowth(int Record){
 // V2 extends the existing tagged record; V1 restores four initial households.
 constexpr int CivicRecordStride=10201;
 constexpr bool ValidCivicRecordVersion(int Record,int Version){
- return Version==1?ValidCivicRecord(Record):(Version==2||Version==3||Version==4)&&Record>=0&&Record<CivicRecordStride*(CivicHouseholdsMax+1);
+ return Version==1?ValidCivicRecord(Record):(Version==2||Version==3||Version==4||Version==5)&&Record>=0&&Record<CivicRecordStride*(CivicHouseholdsMax+1);
 }
 constexpr int PackCivicGrowthV2(FCivicGrowth S){
  return ValidCivicGrowth(S)?PackCivicGrowth(S)+S.Households*CivicRecordStride:-1;

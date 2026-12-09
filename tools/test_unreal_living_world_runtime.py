@@ -36,6 +36,18 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertLess(mode.index("LivingArena->UpdateCivicConstruction(this)"),mode.index("if (!bHeroReady) return;"))
         self.assertIn("HOUSEHOLDS %d/%d",arena)
 
+    def test_civic_generational_lineage_and_named_offspring(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        self.assertIn("CivicFamilyLineages",save)
+        self.assertIn("GetRegionalCivicLineages",mode)
+        self.assertIn("CivicOffspringName(CivicFamilies,Parent,Slot)",mode)
+        self.assertIn("CivicDescendantHouse(CivicFamilies,Id,Slot)>=0",mode)
+        self.assertIn("Families.Lineage[Id]=Save->CivicFamilyLineages[Id]",hero)
+        self.assertIn("AppliedWaystationGeneration[Zone]==Generation",arena)
+
     def test_civic_babies_persist_and_update_regional_signs(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -57,7 +69,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertIn("StepCivicNetwork(Network,Danger,Weather,Strain,&CivicFamilies)",mode)
         self.assertIn("CatchUpCivicGrowthNetwork(Network,SavedUtc,NowUtc,&Families)",mode)
         self.assertIn("ValidCivicFamilies(CivicNetwork,Families)",hero)
-        self.assertIn("CaptureCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren)",hero)
+        self.assertIn("CaptureCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren,Save->CivicFamilyLineages)",hero)
 
     def test_authored_family_names_preserve_resident_ids(self):
         import re
@@ -84,8 +96,8 @@ class LivingWorldPolicyTests(unittest.TestCase):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         self.assertIn("RegionalCivicHouseholds[Z]=State.Households",mode)
         self.assertIn("RegionalCivicHouseholds[Z]=Next.Households",mode)
-        self.assertIn("Save->CivicGrowthVersion=4",hero)
-        self.assertIn("Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2&&Save->CivicGrowthVersion!=3&&Save->CivicGrowthVersion!=4",hero)
+        self.assertIn("Save->CivicGrowthVersion=5",hero)
+        self.assertIn("Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2&&Save->CivicGrowthVersion!=3&&Save->CivicGrowthVersion!=4&&Save->CivicGrowthVersion!=5",hero)
         self.assertIn("UnpackCivicGrowthVersion(Records[Z],Version)",mode)
         self.assertIn("AppliedWaystationHouseholds[Zone]==Households",arena)
         self.assertIn("AppliedWaystationHouseholds[Zone]=Households",arena)
@@ -164,9 +176,43 @@ int main(){
   const auto Decoded=UnpackCivicGrowthVersion(Packed,2);
   assert(Decoded.Development==D&&Decoded.Reserves==R&&Decoded.Households==H);
  }
- assert(ValidCivicRecordVersion(0,3)&&ValidCivicRecordVersion(0,4)&&!ValidCivicRecordVersion(0,5));
+ assert(ValidCivicRecordVersion(0,3)&&ValidCivicRecordVersion(0,4)&&ValidCivicRecordVersion(0,5)&&!ValidCivicRecordVersion(0,6));
  assert(!ValidCivicRecordVersion(CivicRecordStride*(CivicHouseholdsMax+1),2));
  assert(UnpackCivicGrowthVersion(10200,1).Households==4);
+ // Multigenerational household formation, lineage and duplicate protection.
+ FCivicNetwork Dynasty{};
+ Dynasty.Regions[0]={100,100,4};
+ auto Lineage=SeedCivicFamilies(Dynasty);
+ Lineage.Age[0][0]=CivicAdultAge;
+ assert(EstablishCivicDescendant(Dynasty.Regions[0],Lineage,0,40,EWeather::Clear));
+ const int Branch=CivicDescendantHouse(Lineage,0,0);
+ assert(Branch>=0&&Lineage.Lineage[Branch]==CivicParentLink(0,0));
+ assert(CivicLineageRoot(Lineage,Branch)==0&&CivicGeneration(Lineage,Branch)==2);
+ assert(Dynasty.Regions[0].Households==5&&Dynasty.Regions[0].Reserves==90);
+ assert(!EstablishCivicDescendant(Dynasty.Regions[0],Lineage,0,40,EWeather::Clear));
+ Lineage.Age[Branch][0]=CivicAdultAge;
+ assert(!EstablishCivicDescendant(Dynasty.Regions[0],Lineage,0,65,EWeather::Clear));
+ assert(!EstablishCivicDescendant(Dynasty.Regions[0],Lineage,0,40,EWeather::Storm));
+ assert(EstablishCivicDescendant(Dynasty.Regions[0],Lineage,0,40,EWeather::Clear));
+ const int Grandchild=CivicDescendantHouse(Lineage,Branch,0);
+ assert(Grandchild>=0&&CivicGeneration(Lineage,Grandchild)==3);
+ assert(CivicLineageRoot(Lineage,Grandchild)==0&&ValidCivicFamilies(Dynasty,Lineage));
+ auto BrokenLineage=Lineage;BrokenLineage.Lineage[0]=CivicParentLink(Grandchild,0);
+ assert(!ValidCivicFamilies(Dynasty,BrokenLineage));
+ BrokenLineage=Lineage;BrokenLineage.Lineage[Grandchild]=CivicParentLink(0,0);
+ assert(!ValidCivicFamilies(Dynasty,BrokenLineage));
+ BrokenLineage=Lineage;BrokenLineage.Age[0][0]=179;
+ assert(!ValidCivicFamilies(Dynasty,BrokenLineage));
+ int DynastyDanger[RegionCount]{},DynastyStrain[RegionCount]{};
+ EWeather DynastyWeather[RegionCount]{};
+ for(int I=0;I<100;++I){
+  Dynasty=StepCivicNetwork(Dynasty,DynastyDanger,DynastyWeather,DynastyStrain,&Lineage);
+  assert(ValidCivicFamilies(Dynasty,Lineage));
+  assert(CivicLineageRoot(Lineage,Grandchild)==0);
+ }
+ Dynasty=CatchUpCivicGrowthNetwork(Dynasty,3600,90000,&Lineage);
+ assert(ValidCivicFamilies(Dynasty,Lineage)&&CivicGeneration(Lineage,Grandchild)==3);
+
  FCivicNetwork BirthWorld{};
  BirthWorld.Regions[0]={85,100,4};
  auto BirthFamilies=SeedCivicFamilies(BirthWorld);
@@ -2910,7 +2956,7 @@ int main(){
         visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("void AMoonfallArena::UpdateRegionWeather(",1)[0]
         self.assertIn("AppliedWaystationSupply[6]",header)
         self.assertIn("for(int32& Tier:AppliedWaystationSupply)Tier=INDEX_NONE;",arena)
-        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households&&AppliedWaystationBabies[Zone]==Babies)continue;",visual)
+        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households&&AppliedWaystationBabies[Zone]==Babies&&AppliedWaystationGeneration[Zone]==Generation)continue;",visual)
         geometry=visual.split("if(!bGeometryCurrent){",1)[1].split("// A supply-only change",1)[0]
         sign=visual.split("// A supply-only change",1)[1]
         self.assertIn("UpdateInstanceTransform",geometry)
