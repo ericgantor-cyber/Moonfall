@@ -5726,7 +5726,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         target = "!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)"
         for callback, next_operation in (
             ("Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(", "const float Dealt"),
-            ("Enemy->ApplyPostureDamage(FMath::Clamp(ParryCounterPostureDamage, 0.f, 100.f));", "Enemy->SwordGuardAngle ="),
+            ("Enemy->ApplyPostureDamage(FMath::Clamp(ParryCounterPostureDamage, 0.f, 100.f));", "Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale"),
             ("Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength))", "const float Window"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f));", "Enemy->RegisterComboMilestone("),
         ):

@@ -5179,6 +5179,17 @@ void AMoonfallHeroPawn::MeleeAttack()
   if(ResolvedSwordAngle==0)AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::HeavyVictory,Challenge);
  }
  const bool bResolvedSwordRiposte = bConnected && bCounterReady;
+ // Re-arm anticipation using the target's actual remaining stance after
+ // pressure resolution. Cleave victims use their own posture and guard.
+ const auto RefreshSwordGuard=[&](AMoonfallEnemy* Target,bool bRiposte){
+  if(!IsValid(Target)||Target->IsActorBeingDestroyed()||Target->GetWorld()!=GetWorld()
+      ||!Target->HasLiveEncounterParent()||!FMath::IsFinite(Target->Health)||Target->Health<=0.f
+      ||!Target->bElite||Target->bBoss||!FMath::IsFinite(Target->PostureBrokenUntil)
+      ||Now<Target->PostureBrokenUntil)return;
+  const float GuardWindow=MoonfallOmniattack::GuardRecoveryWindow(Target->Posture,Target->MaxPosture,bRiposte);
+  Target->SwordGuardAngle=GuardWindow>0.f?MoonfallOmniattack::AnticipatedGuard(ResolvedSwordAngle):-1;
+  Target->SwordGuardUntil=Target->SwordGuardAngle>=0?Now+GuardWindow:-1.f;
+ };
  const bool bEmitSwordImpact = bConnected && FMath::IsFinite(Dealt)
      && !ResolvedSwordImpact.ContainsNaN() && MoonfallOmniattack::ValidAngle(ResolvedSwordAngle);
  if (bConnected) {
@@ -5192,12 +5203,6 @@ void AMoonfallHeroPawn::MeleeAttack()
   }
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
   if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)) { ResetMeleeHitCombo(); return; }
-  if (Enemy->Health > 0.f && Enemy->bElite && !Enemy->bBoss
-      && FMath::IsFinite(Enemy->PostureBrokenUntil) && Now >= Enemy->PostureBrokenUntil) {
-   const float GuardWindow=MoonfallOmniattack::GuardRecoveryWindow(Enemy->Posture,Enemy->MaxPosture,bResolvedSwordRiposte);
-   Enemy->SwordGuardAngle = GuardWindow>0.f?MoonfallOmniattack::AnticipatedGuard(ResolvedSwordAngle):-1;
-   Enemy->SwordGuardUntil = Enemy->SwordGuardAngle>=0?Now+GuardWindow:-1.f;
-  }
   // Low sweeps pressure posture; the original enemy posture-break caps apply.
   if (Enemy->Health > 0.f)
    Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength))
@@ -5225,6 +5230,7 @@ void AMoonfallHeroPawn::MeleeAttack()
   // missed or lethal strike. Do not restart it upon damage resolution.
   // The equipped sword is the right-hand action. The Blueprint event must
   // not label these hits as left-hand casts.
+  RefreshSwordGuard(PrimaryReactionTarget.Get(),bResolvedSwordRiposte);
   OnSuccessfulHitCombo(HitComboStage, false);
  } else {
   // Fully absorbed strikes cannot retain a powered combo.
@@ -5268,8 +5274,10 @@ void AMoonfallHeroPawn::MeleeAttack()
        *MoonfallOmniattack::GuardPostureScale(ResolvedSwordAngle,SideGuardScale,Tier>0.f&&!bCommittedWater));
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
    Extra=Contact.Target.Get();
-   if(IsValid(Extra)&&!Extra->IsActorBeingDestroyed()&&FMath::IsFinite(Extra->Health)&&Extra->Health>0.f)
+   if(IsValid(Extra)&&!Extra->IsActorBeingDestroyed()&&FMath::IsFinite(Extra->Health)&&Extra->Health>0.f){
+    RefreshSwordGuard(Extra,false);
     Extra->NotifySwordHitReaction(ResolvedSwordAngle,SideDealt,true,bCleaveFinisher,bReduceMotion);
+   }
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
    Extra=Contact.Target.Get();
    if(IsValid(Extra)&&!Extra->IsActorBeingDestroyed()&&FMath::IsFinite(Extra->Health)
