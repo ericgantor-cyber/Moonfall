@@ -505,11 +505,8 @@ public:
  bool CanUseResidentVoice() const;
  void TickResidentVoice();
  void BeginResidentConversationTicker();
- void HandleResidentPhrase(const FString& Phrase,TArray<uint8> AudioWav);
+ void HandleResidentPhrase(const FString& Phrase);
  void SubmitResidentText(const FString& Text);
- void OpenResidentGeminiSetup();
- bool bResidentGeminiSetup=false;
- TWeakPtr<SEditableTextBox> ResidentGeminiSecretEditor;
  void CloseResidentTextOverlay();
  TSharedPtr<SWidget> ResidentTextOverlay;
  TWeakObjectPtr<UGameViewportClient> ResidentTextViewport;
@@ -520,7 +517,6 @@ public:
  TArray<FMoonfallLocalDialogueTurn> ResidentAIHistory;
  FString ResidentAIPendingQuestion;
  bool bResidentLastReplyGenerated=false;
- bool bResidentAIHistoryLocal=false;
  struct FResidentLocalAIMemory {
   TWeakObjectPtr<AMoonfallWorldNPC> Resident;
   TArray<FMoonfallLocalDialogueTurn> Turns;
