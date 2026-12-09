@@ -346,6 +346,13 @@ inline constexpr float GuardCostScale(int Angle) noexcept {
 inline constexpr int AnticipatedGuard(int LastAttack) noexcept {
  return ValidAngle(LastAttack) ? (LastAttack + 2) % 4 : -1;
 }
+// A riposte denies immediate re-guard; increasing posture pressure
+// shortens anticipation without changing mitigation or attack timing.
+inline float GuardRecoveryWindow(float Posture,float Maximum,bool Riposte) noexcept {
+ if(Riposte||!std::isfinite(Posture)||!std::isfinite(Maximum)
+    ||Maximum<=0.f||Posture<0.f||Posture>Maximum)return 0.f;
+ return 1.6f-0.8f*(Posture/Maximum);
+}
 inline constexpr float GuardDamageScale(int Attack, int Guard, bool Riposte) noexcept {
  return !Riposte && ValidAngle(Attack) && Attack == Guard ? 0.65f : 1.f;
 }
