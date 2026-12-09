@@ -1,5 +1,6 @@
 #include "MoonfallWaterRules.h"
 #include "MoonfallWaterCurrent.h"
+#include <limits>
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
@@ -105,6 +106,18 @@ bool FMoonfallWaterRulesTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Unprotected frame can still drown"),AdvanceBreathFrame(FrameAir,FrameExposure,0.25f,true,true,false,0.f,1.f));
     TestFalse(TEXT("Paused frame preserves air"),AdvanceBreathFrame(FrameAir,FrameExposure,0.25f,true,true,true,0.f,1.f));
     TestEqual(TEXT("Paused air unchanged"),FrameAir,0.f);
+    float RestoredAir=DrainPerSecond*0.125f, RestoredExposure=0.875f;
+    TestFalse(TEXT("New air breaks continuous drowning exposure"),
+        AdvanceBreathFrame(RestoredAir,RestoredExposure,0.25f,true,true,false,0.f,1.f));
+    TestTrue(TEXT("Only fresh empty time counted"),FMath::IsNearlyEqual(RestoredExposure,0.125f));
+    const float Invalid=std::numeric_limits<float>::quiet_NaN();
+    TestTrue(TEXT("Invalid gear breath base uses default"),FMath::IsNearlyEqual(SetBreathMultiplier(Invalid,2),1.10f));
+    TestTrue(TEXT("Invalid gear swim base uses default"),FMath::IsNearlyEqual(SetSwimMultiplier(Invalid,3),1.10f));
+    float InvalidAir=Invalid, InvalidExposure=0.875f;
+    TestFalse(TEXT("Invalid air recovers to safe default before drain"),
+        AdvanceBreathFrame(InvalidAir,InvalidExposure,0.25f,true,true,false,0.f,1.f));
+    TestTrue(TEXT("Recovered air drains consistently"),FMath::IsNearlyEqual(InvalidAir,MaxAir-DrainPerSecond*0.25f));
+    TestEqual(TEXT("Recovered air clears stale exposure"),InvalidExposure,0.f);
     using MoonfallWaterCurrent::Input;
     TestTrue(TEXT("West current flows north"),FMath::IsNearlyEqual(Input(FVector(-700,0,-200),false,false).Y,0.18));
     TestTrue(TEXT("East current flows south"),FMath::IsNearlyEqual(Input(FVector(700,0,-200),false,false).Y,-0.18));
