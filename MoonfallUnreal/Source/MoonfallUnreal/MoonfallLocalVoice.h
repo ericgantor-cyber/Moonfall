@@ -11,6 +11,8 @@ public:
  FMoonfallLocalVoice(const FMoonfallLocalVoice&)=delete;
  FMoonfallLocalVoice& operator=(const FMoonfallLocalVoice&)=delete;
  bool Start(unsigned Identity=0,int Rate=0,bool bCloudAudio=false);
+ void StartTyped(){Stop();bTyped=true;}
+ bool IsTyped() const{return bTyped;}
  TArray<uint8> TakeRecognizedAudio();
  void Stop();
  bool IsSpeaking() const;
@@ -22,4 +24,5 @@ public:
 private:
  struct FImpl;
  TUniquePtr<FImpl> Impl;
+ bool bTyped=false;
 };
