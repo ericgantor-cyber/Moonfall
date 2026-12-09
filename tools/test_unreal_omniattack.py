@@ -573,8 +573,8 @@ int main() {
                       "GuardDamageScale(CurrentSwordAngle", "CounterMultiplier",
                       "GuardPostureScale(ResolvedSwordAngle,GuardScale,Tier>0.f&&!bCommittedWater)",
                       "Target->bBoss", "Now < Target->PostureBrokenUntil",
-                      "GuardRecoveryWindow(Enemy->Posture,Enemy->MaxPosture,bResolvedSwordRiposte)",
-                      "Enemy->SwordGuardUntil = Enemy->SwordGuardAngle>=0?Now+GuardWindow:-1.f;",
+                      "GuardRecoveryWindow(Target->Posture,Target->MaxPosture,bRiposte)",
+                      "Target->SwordGuardUntil=Target->SwordGuardAngle>=0?Now+GuardWindow:-1.f;",
                       "AnticipatedGuard(ResolvedSwordAngle):-1"):
             self.assertIn(token, melee)
         self.assertLess(melee.index("if (bConnected) {"),
@@ -582,6 +582,24 @@ int main() {
         self.assertLess(melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || Enemy->GetWorld()!=GetWorld()\n     || !Enemy->HasLiveEncounterParent() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {"),
                         melee.index("Enemy->TakeMeleeDamage("))
         self.assertEqual(melee.count("SweepSingleByChannel("), 1)
+
+    def test_guard_refresh_uses_final_confirmed_contact_posture(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        refresh = melee.split("const auto RefreshSwordGuard=", 1)[1].split("const bool bEmitSwordImpact", 1)[0]
+        for token in ("Target->GetWorld()!=GetWorld()", "!Target->HasLiveEncounterParent()",
+                      "Target->Health<=0.f", "!Target->bElite||Target->bBoss",
+                      "Now<Target->PostureBrokenUntil", "AnticipatedGuard(ResolvedSwordAngle)"):
+            self.assertIn(token, refresh)
+        primary = melee.index("RefreshSwordGuard(PrimaryReactionTarget.Get(),bResolvedSwordRiposte);")
+        self.assertLess(melee.index("if (bConnected) {"), primary)
+        self.assertLess(melee.index("Enemy->RegisterComboMilestone(HitComboStage);"), primary)
+        secondary = melee.index("RefreshSwordGuard(Extra,false);")
+        self.assertLess(melee.index("if(SideDealt<=0.f)continue;"), secondary)
+        self.assertLess(melee.index("Extra->ApplyPostureDamage(SideDealt"), secondary)
+        self.assertLess(secondary, melee.index("Extra->NotifySwordHitReaction("))
+        self.assertEqual(melee.count("RefreshSwordGuard("), 2)
 
     def test_posture_break_clears_directional_guard_before_callbacks(self):
         enemy = (SRC / "MoonfallEnemy.cpp").read_text()
