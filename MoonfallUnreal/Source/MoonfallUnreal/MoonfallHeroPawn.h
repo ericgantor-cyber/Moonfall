@@ -533,6 +533,8 @@ public:
  void RefreshCustomPlayerShape();
  UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
  FString GetCustomGarmentFitSummary() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ FString GetCustomCreatorAssetSummary();
  void RefreshCustomGarmentFit();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
  bool CommitCustomPlayerColors(const TArray<int32>& Draft);
