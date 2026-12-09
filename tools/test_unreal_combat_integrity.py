@@ -51,7 +51,7 @@ class CombatIntegrityTests(unittest.TestCase):
             self.assertIn(token, resolution)
         for call in ("Hero->TryRewardPerfectDodge();", "Hero->RegisterDodgeExecutionOpening(this);",
                      "ApplyPostureDamage(DodgePressure);", "OnPerfectDodged(DodgePressure);",
-                     "Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage,bRelicContact,RelicProfile));",
+                     "Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage,bRelicContact,RelicProfile,&GuardFeedback));",
                      "ApplyPostureDamage(FMath::Max(0.f, ParryPostureDamage));",
                      "OnPerfectParried(ParryStaggerSeconds);", "OnEnemyAttack();"):
             self.assertTrue(resolution.split(call,1)[1].lstrip().startswith(
@@ -103,8 +103,8 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("TryPlayBoundedSpellFX(Effect->Get(),Point,MoonfallImpactFeedback::RelicContactScale(bRelicContact,",feedback)
         self.assertIn("FeedbackEpoch!=SpellFXEpoch",feedback)
         self.assertIn("const bool bRelicContact=bDivineSignatureActive&&bCommittedRelicSurge;",self.enemy)
-        self.assertIn("HeroPosition,bRelicContact,RelicProfile);",self.enemy)
-        self.assertIn("Viewer->TryPlayEnemyContactFeedback(Outcome,ImpactPoint,bRelicContact,RelicProfile);",self.enemy)
+        self.assertIn("HeroPosition,bRelicContact,RelicProfile,GuardFeedback);",self.enemy)
+        self.assertIn("Viewer->TryPlayEnemyContactFeedback(bUseGuard?GuardFeedback:Outcome,ImpactPoint,bRelicContact,RelicProfile,bUseGuard?Outcome:NAME_None);",self.enemy)
         self.assertIn("bImportant?EnemyImpactLifetime:EnemyAmbientImpactLifetime",feedback)
         self.assertNotIn("SpawnSystemAtLocation(",feedback)
         self.assertIn("if(bPublishingEnemyContactFeedback||",feedback)
@@ -211,8 +211,15 @@ class CombatIntegrityTests(unittest.TestCase):
         wrapper=self.hero.split("bool AMoonfallHeroPawn::ApplyMoonfallDamageFromMeasured(",1)[1].split("\n}",1)[0]
         self.assertIn("TGuardValue<bool> RelicGuard(bPendingIncomingRelicContact,bRelicContact);",wrapper)
         self.assertLess(wrapper.index("RelicGuard("),wrapper.index("return ApplyMoonfallDamageFrom("))
-        self.assertIn("ActualDamage,bRelicContact,RelicProfile));",self.enemy)
+        self.assertIn("ActualDamage,bRelicContact,RelicProfile,&GuardFeedback));",self.enemy)
         self.assertIn("DefenseEpoch==SpellFXEpoch",damage)
+        self.assertLess(damage.index("PendingIncomingGuardFeedback=nullptr;"),damage.index("OnGuardImpact("))
+        self.assertIn("if(GuardFeedbackResult)*GuardFeedbackResult=FName(",damage)
+        self.assertIn("else TryPlayEnemyContactFeedback(",damage)
+        self.assertIn("ActualDamage,&GuardFeedback)",self.enemy)
+        self.assertIn("const bool bUseGuard=",self.enemy)
+        self.assertIn('FallbackOutcome==FName(TEXT("Hit"))',self.hero)
+
         self.assertLess(damage.index("Health = FMath::Max(0.f, Health - DamageAfterGuard);"),
                         damage.index("TryPlayEnemyContactFeedback("))
         self.assertLess(damage.index("OnHealthChanged(Health, MaxHealth);"),

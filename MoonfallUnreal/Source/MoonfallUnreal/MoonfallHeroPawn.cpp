@@ -4335,7 +4335,7 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
      bHasMix?EnemyImpactAttenuation.Get():nullptr,bHasMix?EnemyImpactConcurrency.Get():nullptr);
 }
 
-void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact,int32 RelicProfile)
+void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact,int32 RelicProfile,FName FallbackOutcome)
 {
  // All enemy audio and Niagara share this local viewer, never per-attacker pools.
  if(bPublishingEnemyContactFeedback||!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
@@ -4371,6 +4371,8 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
    }
   }
  }
+ if((!Sound||!IsValid(Sound->Get()))&&bDefended&&FallbackOutcome==FName(TEXT("Hit")))
+  Sound=EnemyImpactSounds.Find(FallbackOutcome);
  if(Sound&&IsValid(Sound->Get()))
   TryPlayCombatImpactSound(Sound->Get(),Point,bImportant,Now,1.f,
       MoonfallImpactFeedback::RelicFallbackPitch(bRelicContact,bHit,bDefended,bHasRelicVariant));
@@ -4389,6 +4391,8 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
    if(const auto* Variant=EnemyImpactEffects.Find(IndividualKey);Variant&&IsValid(Variant->Get()))Effect=Variant;
   }
  }
+ if((!Effect||!IsValid(Effect->Get()))&&bDefended&&FallbackOutcome==FName(TEXT("Hit")))
+  Effect=EnemyImpactEffects.Find(FallbackOutcome);
  if(Effect&&IsValid(Effect->Get()))
   TryPlayBoundedSpellFX(Effect->Get(),Point,MoonfallImpactFeedback::RelicContactScale(bRelicContact,
       Outcome==FName(TEXT("Hit")),Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Guard"))||Outcome==FName(TEXT("GuardBreak"))),!bImportant,
@@ -6096,8 +6100,10 @@ bool AMoonfallHeroPawn::ApplyMoonfallDamageFrom(float Amount, const FVector& Sou
  return bLastIncomingHitParried;
 }
 
-bool AMoonfallHeroPawn::ApplyMoonfallDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage,bool bRelicContact,int32 RelicProfile) {
+bool AMoonfallHeroPawn::ApplyMoonfallDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage,bool bRelicContact,int32 RelicProfile,FName* GuardFeedback) {
  ActualDamage=0.f;
+ if(GuardFeedback)*GuardFeedback=NAME_None;
+ TGuardValue<FName*> GuardResult(PendingIncomingGuardFeedback,GuardFeedback);
  TGuardValue<bool> RelicGuard(bPendingIncomingRelicContact,bRelicContact);
  TGuardValue<int32> RelicProfileGuard(PendingIncomingRelicProfile,bRelicContact?RelicProfile:0);
  TGuardValue<float*> ResultGuard(PendingIncomingDamageResult,&ActualDamage);
@@ -6109,8 +6115,10 @@ bool AMoonfallHeroPawn::ApplyMoonfallDodgeOnlyDamageFromMeasured(float Amount,co
  TGuardValue<float*> ResultGuard(PendingIncomingDamageResult,&ActualDamage);
  return ApplyMoonfallDodgeOnlyDamageFrom(Amount,SourceLocation);
 }
-bool AMoonfallHeroPawn::ApplyDirectionalSwordDamageFromMeasured(float Amount,const FVector& SourceLocation,int32 Angle,float& ActualDamage) {
+bool AMoonfallHeroPawn::ApplyDirectionalSwordDamageFromMeasured(float Amount,const FVector& SourceLocation,int32 Angle,float& ActualDamage,FName* GuardFeedback) {
  ActualDamage=0.f;
+ if(GuardFeedback)*GuardFeedback=NAME_None;
+ TGuardValue<FName*> GuardResult(PendingIncomingGuardFeedback,GuardFeedback);
  TGuardValue<float*> ResultGuard(PendingIncomingDamageResult,&ActualDamage);
  return ApplyDirectionalSwordDamageFrom(Amount,SourceLocation,Angle);
 }
@@ -6132,6 +6140,9 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  // nested hit gets its own result, never this outer call's stack storage.
  float* const ActualDamageResult=PendingIncomingDamageResult;
  PendingIncomingDamageResult=nullptr;
+ FName* const GuardFeedbackResult=PendingIncomingGuardFeedback;
+ PendingIncomingGuardFeedback=nullptr;
+ if(GuardFeedbackResult)*GuardFeedbackResult=NAME_None;
  // Consume the cosmetic flag before any synchronous callbacks can deal nested damage.
  const bool bRelicContact=bPendingIncomingRelicContact;
  const int32 RelicProfile=PendingIncomingRelicProfile;
@@ -6329,8 +6340,10 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  // No damage changes, extra parry/dodge publication, or cue on respawn.
  const auto GuardCue=MoonfallAttackOutcome::GuardCue(ConfirmedBlocked,bPerfectParry,bConfirmedGuardBreak);
  if(GuardCue!=MoonfallAttackOutcome::EGuardCue::None&&IsValid(this)&&!IsActorBeingDestroyed()
-     &&DefenseWorld.IsValid()&&GetWorld()==DefenseWorld.Get()&&DefenseEpoch==SpellFXEpoch)
-  TryPlayEnemyContactFeedback(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::GuardCueName(GuardCue))),DefensePoint,bRelicContact,RelicProfile);
+     &&DefenseWorld.IsValid()&&GetWorld()==DefenseWorld.Get()&&DefenseEpoch==SpellFXEpoch){
+  if(GuardFeedbackResult)*GuardFeedbackResult=FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::GuardCueName(GuardCue)));
+  else TryPlayEnemyContactFeedback(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::GuardCueName(GuardCue))),DefensePoint,bRelicContact,RelicProfile);
+ }
 }
 
 

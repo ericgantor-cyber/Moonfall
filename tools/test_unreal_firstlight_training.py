@@ -244,7 +244,7 @@ int main() {
         self.assertIn("bCommittedRelicSurge=Surge.Active&&!bSanctuaryPractice;",strike)
         self.assertIn(": IncomingAttackDamage;",part)
         self.assertIn("Hero->TryRewardPerfectDodge();",strike)
-        self.assertRegex(strike, r"Hero->ApplyMoonfallDamageFromMeasured\(EffectiveAttackDamage, GetActorLocation\(\), ActualDamage,bRelicContact(?:,RelicProfile)?\)")
+        self.assertRegex(strike, r"Hero->ApplyMoonfallDamageFromMeasured\(EffectiveAttackDamage, GetActorLocation\(\), ActualDamage,bRelicContact(?:,RelicProfile(?:,&GuardFeedback)?)?\)")
         self.assertIn("Hero->ApplyMoonfallDodgeOnlyDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)",strike)
 
 
