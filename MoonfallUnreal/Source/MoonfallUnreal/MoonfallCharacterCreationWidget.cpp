@@ -93,12 +93,15 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  for(int32& Value:AnatomyValues)Value=0;
  for(int32& Choice:AnatomyChoices)Choice=0;
  AnatomyChannel=0;
+ const TArray<int32> SavedHair=ConfirmationHero.IsValid()?ConfirmationHero->GetCustomHairChoices():TArray<int32>{};
+ HairChoices[0]=SavedHair.Num()==2?SavedHair[0]:0;HairChoices[1]=SavedHair.Num()==2?SavedHair[1]:0;
  RestoreAppearanceDraft();
  RefreshBoundCustomPhysique();
  RefreshFaceStatus(true);
  RefreshProportionStatus(true);
  RefreshColorStatus(true);
  RefreshAnatomyStatus(true);
+ RefreshHairStyles(true);
  RefreshIdentity();
 }
 
@@ -223,6 +226,11 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,AnatomyPanel,TEXT("Increase 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleAnatomyMore);
  AddAction(WidgetTree,AnatomyPanel,TEXT("Reset Adult Body Fit"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetAnatomy);
  AnatomyPanel->SetVisibility(ESlateVisibility::Collapsed);
+ AddLabel(WidgetTree,Right,TEXT("HAIRSTYLES & FACIAL HAIR"),20);
+ HairStyleStatus=AddLabel(WidgetTree,Right,TEXT("Compatible authored hair styles required"),16);
+ AddAction(WidgetTree,Right,TEXT("Next Hairstyle"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextHairStyle);
+ AddAction(WidgetTree,Right,TEXT("Next Facial Hair"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextFacialHairStyle);
+ AddAction(WidgetTree,Right,TEXT("Apply Hair Styles"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitHairStyles);
  AddLabel(WidgetTree, Right, TEXT("RACE DETAILS"), 24);
  AddLabel(WidgetTree, Right, TEXT("PgUp/PgDn: race | D-pad: race/family | Enter / A: continue"), 15);
  AddLabel(WidgetTree, Right, TEXT("Q/E or shoulder buttons: family | Mouse wheel: character zoom"), 15);
@@ -328,6 +336,7 @@ void UMoonfallCharacterCreationWidget::BindPreviewActor(
  RefreshProportionStatus(true);
  RefreshColorStatus(true);
  RefreshAnatomyStatus(true);
+ RefreshHairStyles(true);
 }
 
 void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
@@ -347,6 +356,7 @@ void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
  RefreshProportionStatus(false);
  RefreshColorStatus(false);
  RefreshAnatomyStatus(false);
+ RefreshHairStyles(false);
  if(SculptStatus){
   const TCHAR* Channels[]={TEXT("Upper body"),TEXT("Core"),TEXT("Legs"),TEXT("Conditioning")};
   SculptStatus->SetText(FText::FromString(FString::Printf(TEXT("SCULPT: %s | %s"),Channels[SculptChannel],bCustomSculpt?*FString::Printf(TEXT("%d%%"),SculptValues[SculptChannel]):TEXT("Adjust to customize"))));
@@ -482,6 +492,7 @@ void UMoonfallCharacterCreationWidget::RefreshSelection()
   RefreshProportionStatus(true);
   RefreshColorStatus(true);
   RefreshAnatomyStatus(true);
+ RefreshHairStyles(true);
  }
  if (RaceTitle)
   RaceTitle->SetText(Next.Profile.DisplayName);
@@ -958,4 +969,34 @@ void UMoonfallCharacterCreationWidget::HandleCommitPhysiqueBaseline(){
  if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(Saved?
   TEXT("Starting physique saved; earned development preserved."):
   TEXT("Physique not saved: compatible opted-in body and working save required.")));
+}
+
+void UMoonfallCharacterCreationWidget::RefreshHairStyles(bool bApply){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ const int32 Masks[2]={BoundPreviewActor.IsValid()?BoundPreviewActor->GetHairStyleMask(Hero,0):0,
+  BoundPreviewActor.IsValid()?BoundPreviewActor->GetHairStyleMask(Hero,1):0};
+ if(bApply&&BoundPreviewActor.IsValid()&&IsValid(Hero)&&Hero->GetCustomHairChoices().Num()==2)
+  BoundPreviewActor->PreviewHairStyles(Hero,HairChoices[0],HairChoices[1]);
+ if(HairStyleStatus){
+  const FString Hair=Masks[0]?(HairChoices[0]?FString::Printf(TEXT("Style %d"),HairChoices[0]):FString(TEXT("None"))):FString(TEXT("Unavailable"));
+  const FString Facial=Masks[1]?(HairChoices[1]?FString::Printf(TEXT("Style %d"),HairChoices[1]):FString(TEXT("None"))):FString(TEXT("Unavailable"));
+  HairStyleStatus->SetText(FText::FromString(FString::Printf(TEXT("Hair: %s | Facial hair: %s"),*Hair,*Facial)));
+ }
+}
+void UMoonfallCharacterCreationWidget::CycleHairStyle(int32 Group){
+ if(!BoundPreviewActor.IsValid()||Group<0||Group>1)return;
+ const int32 Mask=BoundPreviewActor->GetHairStyleMask(ConfirmationHero.Get(),Group);
+ for(int32 I=1;I<=9;++I){
+  const int32 Next=(HairChoices[Group]+I)%9;
+  if(Mask&(1<<Next)){HairChoices[Group]=Next;break;}
+ }
+ BoundPreviewActor->PreviewHairStyles(ConfirmationHero.Get(),HairChoices[0],HairChoices[1]);RefreshHairStyles(false);
+}
+void UMoonfallCharacterCreationWidget::HandleNextHairStyle(){CycleHairStyle(0);}
+void UMoonfallCharacterCreationWidget::HandleNextFacialHairStyle(){CycleHairStyle(1);}
+void UMoonfallCharacterCreationWidget::HandleCommitHairStyles(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ const bool Saved=IsValid(Hero)&&Hero->CommitCustomHair(HairChoices[0],HairChoices[1]);
+ if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(Saved?
+  TEXT("Hair styles saved to player."):TEXT("Hair styles not saved: compatible authored parts and working save required.")));
 }

@@ -154,6 +154,13 @@ private:
  UFUNCTION() void HandleCommitPlayerShape();
  UFUNCTION() void HandleCommitPlayerColors();
  UFUNCTION() void HandleCommitPhysiqueBaseline();
+ UFUNCTION() void HandleNextHairStyle();
+ UFUNCTION() void HandleNextFacialHairStyle();
+ UFUNCTION() void HandleCommitHairStyles();
+ void RefreshHairStyles(bool bApply);
+ void CycleHairStyle(int32 Group);
+ int32 HairChoices[2]={0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> HairStyleStatus;
  TArray<int32> BuildAppearanceDraft() const;
  UFUNCTION() void HandleRestoreAppearanceDraft();
  void RestoreAppearanceDraft();

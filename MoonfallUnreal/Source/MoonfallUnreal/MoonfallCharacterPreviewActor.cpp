@@ -2,6 +2,7 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallPhysiquePolicy.h"
 #include "MoonfallCreatorPalette.h"
+#include "MoonfallCreatorHair.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -264,4 +265,21 @@ bool AMoonfallCharacterPreviewActor::PreviewAdultAnatomyChoices(AMoonfallHeroPaw
   CharacterMesh->SetMorphTarget(AnatomyPresent[I],Choices[I]==2?1.f:0.f);
  }
  RefreshPreview();return true;
+}
+
+int32 AMoonfallCharacterPreviewActor::GetHairStyleMask(AMoonfallHeroPawn* Hero,int32 Group){
+ if(Group<0||Group>1||!IsValid(Hero)||!Hero->HasCustomPlayerPhysique()||!IsValid(CharacterMesh)||CharacterMesh==Hero->GetMesh()||
+    !CharacterMesh->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerPreview")))||
+    !CharacterMesh->ComponentHasTag(FName(TEXT("Moonfall.CustomHairPreview")))||
+    CharacterMesh->GetSkeletalMeshAsset()!=Hero->GetMesh()->GetSkeletalMeshAsset())return 0;
+ TArray<MoonfallCreatorHair::FPart> Parts;int32 Masks[2];
+ return MoonfallCreatorHair::Collect(this,CharacterMesh,Parts,Masks)?Masks[Group]&Hero->GetCustomHairMask(Group):0;
+}
+bool AMoonfallCharacterPreviewActor::PreviewHairStyles(AMoonfallHeroPawn* Hero,int32 Hair,int32 FacialHair){
+ const TArray<int32> Choices={Hair,FacialHair};
+ const int32 Common[2]={GetHairStyleMask(Hero,0),GetHairStyleMask(Hero,1)};
+ if(!MoonfallCreatorHair::Supports(Common,Choices))return false;
+ TArray<MoonfallCreatorHair::FPart> Parts;int32 Masks[2];
+ if(!MoonfallCreatorHair::Collect(this,CharacterMesh,Parts,Masks))return false;
+ MoonfallCreatorHair::Apply(Parts,Choices);RefreshPreview();return true;
 }
