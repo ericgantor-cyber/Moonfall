@@ -811,6 +811,7 @@ public:
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX")
  bool bEnableAuthoredSpellVFX = true;
  // Shared optional incoming contact bank: Hit, Parry, Dodge, Cover, Miss, NoDamage, Guard, GuardBreak.
+ // Optional Relic.Hit, Relic.Parry, Relic.Guard, Relic.GuardBreak override the same single voice.
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
  TMap<FName,TObjectPtr<USoundBase>> EnemyImpactSounds;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")

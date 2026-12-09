@@ -4351,8 +4351,21 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
  const float Now=FeedbackWorld->GetTimeSeconds();
  const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"))
      ||Outcome==FName(TEXT("Guard"))||Outcome==FName(TEXT("GuardBreak"));
- if(const auto* Sound=EnemyImpactSounds.Find(Outcome))
-  TryPlayCombatImpactSound(Sound->Get(),Point,bImportant,Now);
+ const bool bHit=Outcome==FName(TEXT("Hit"));
+ const bool bDefended=Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Guard"))||Outcome==FName(TEXT("GuardBreak"));
+ const bool bRelicAudio=MoonfallImpactFeedback::UseRelicContactAudio(bRelicContact,bHit,bDefended);
+ const auto* Sound=EnemyImpactSounds.Find(Outcome);
+ bool bHasRelicVariant=false;
+ if(bRelicAudio){
+  const FName RelicKey(*(FString(TEXT("Relic."))+Outcome.ToString()));
+  if(const auto* Variant=EnemyImpactSounds.Find(RelicKey);Variant&&IsValid(Variant->Get())){
+   Sound=Variant;
+   bHasRelicVariant=true;
+  }
+ }
+ if(Sound&&IsValid(Sound->Get()))
+  TryPlayCombatImpactSound(Sound->Get(),Point,bImportant,Now,1.f,
+      MoonfallImpactFeedback::RelicFallbackPitch(bRelicContact,bHit,bDefended,bHasRelicVariant));
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!IsValid(FeedbackWorld)||FeedbackWorld->IsPaused()
      ||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||bReduceMotion||!bEnableAuthoredSpellVFX
      ||FeedbackEpoch!=SpellFXEpoch)return;

@@ -45,6 +45,14 @@ inline bool AllowEnemyImpactVisual(double DistanceSquared,int Quality,bool bImpo
 constexpr float RelicContactScale(bool Relic,bool Hit,bool Defended){
  return !Relic?1.f:Hit?1.25f:Defended?1.12f:1.f;
 }
+// Relic audio uses an optional alternate bank entry, never a second voice.
+// Generic fallback pitch stays subtle and authored variants play as authored.
+constexpr bool UseRelicContactAudio(bool Relic,bool Hit,bool Defended){
+ return Relic&&(Hit||Defended);
+}
+constexpr float RelicFallbackPitch(bool Relic,bool Hit,bool Defended,bool HasVariant){
+ return !UseRelicContactAudio(Relic,Hit,Defended)||HasVariant?1.f:Hit?.92f:.96f;
+}
 // Only measured health loss earns a native sword contact cue.
 enum class EMeleeCue : unsigned char { None, Hit, Heavy, Critical, Riposte, Kill, Cleave };
 inline EMeleeCue MeleeCue(float Damage,int Angle,bool Critical,bool Riposte,bool Kill,bool Secondary){
