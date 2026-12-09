@@ -1,8 +1,9 @@
 """Offline contract tests: no Google key or network access required."""
+from types import SimpleNamespace
 import io
 import json
 import unittest
-from moonfall_gemini_bridge import translate, extract_reply, generate, SYSTEM_PREFIX
+from moonfall_gemini_bridge import translate, extract_reply, generate, SYSTEM_PREFIX, transcribe, validate_audio, MAX_AUDIO
 
 def request(*history):
     return {"stream": False, "messages": [
@@ -38,6 +39,34 @@ class BridgeTests(unittest.TestCase):
                         response("", "STOP"), response("partial", "MAX_TOKENS")):
             with self.assertRaises(ValueError):
                 extract_reply(payload)
+
+    def test_stt_request_and_bounds(self):
+        class FakeRecognizer:
+            def recognize(self, **kwargs):
+                self.kwargs = kwargs
+                return SimpleNamespace(results=[SimpleNamespace(alternatives=[
+                    SimpleNamespace(transcript="Hello traveler")]),
+                    SimpleNamespace(alternatives=[]),
+                    SimpleNamespace(alternatives=[SimpleNamespace(transcript="How are you?")])])
+        fake = FakeRecognizer()
+        audio = bytes(3200)
+        self.assertEqual(transcribe(audio, fake), "Hello traveler How are you?")
+        self.assertEqual(fake.kwargs["request"]["audio"]["content"], audio)
+        self.assertEqual(fake.kwargs["request"]["config"]["encoding"], "LINEAR16")
+        self.assertEqual(fake.kwargs["request"]["config"]["sample_rate_hertz"], 16000)
+        self.assertEqual(fake.kwargs["timeout"], 15)
+        self.assertIsNone(fake.kwargs["retry"])
+        for bad in (b"", bytes(3199), bytes(3201), bytes(MAX_AUDIO + 2), "not bytes"):
+            with self.assertRaises(ValueError):
+                validate_audio(bad)
+        self.assertEqual(len(validate_audio(bytes(MAX_AUDIO))), MAX_AUDIO)
+
+    def test_stt_failure_is_generic(self):
+        class Failure:
+            def recognize(self, **kwargs):
+                raise OSError("private upstream error")
+        with self.assertRaisesRegex(RuntimeError, "^speech recognition unavailable$"):
+            transcribe(bytes(3200), Failure())
 
     def test_transport(self):
         class FakeOpener:
