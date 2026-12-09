@@ -3,6 +3,7 @@
 #include "Async/Future.h"
 #include "HAL/ThreadSafeBool.h"
 #include "MoonfallGeminiStatus.h"
+#include "MoonfallLocalAIProfile.h"
 
 struct MOONFALLGEMINI_API FMoonfallGeminiTurn {
  FString Question;
@@ -28,7 +29,7 @@ public:
  bool Poll(FString& Reply);
  void Cancel();
  // Pure JSON contracts used by runtime and automation tests.
- static bool BuildLocalPayload(const FString& System,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& SceneJpeg={});
+ static bool BuildLocalPayload(const FString& System,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& SceneJpeg={},MoonfallLocalAIProfile::Mode Profile=MoonfallLocalAIProfile::Mode::Balanced);
  static bool ParseLocalReply(const FString& Json,FString& Reply);
 private:
  TFuture<FMoonfallGeminiResult> Pending;
