@@ -5,6 +5,8 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -163,4 +165,49 @@ bool AMoonfallCharacterPreviewActor::PreviewBodyProportions(AMoonfallHeroPawn* H
   CharacterMesh->SetMorphTarget(ProportionNegative[I],FMath::Max(0.f,-Values[I]));
  }
  RefreshPreview();return true;
+}
+
+int32 AMoonfallCharacterPreviewActor::PreviewColorPalette(AMoonfallHeroPawn* Hero,int32 Skin,int32 Eyes,int32 Hair)
+{
+ const int32 Choices[]={Skin,Eyes,Hair};
+ for(int32 Choice:Choices)if(Choice<0||Choice>6)return 0;
+ if(!IsValid(Hero)||!Hero->HasCustomPlayerPhysique()||!IsValid(Hero->GetMesh())||
+    !IsValid(CharacterMesh)||CharacterMesh==Hero->GetMesh()||
+    !CharacterMesh->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerPreview")))||
+    !CharacterMesh->ComponentHasTag(FName(TEXT("Moonfall.CustomColorPreview")))||
+    !IsValid(CharacterMesh->GetSkeletalMeshAsset())||
+    CharacterMesh->GetSkeletalMeshAsset()!=Hero->GetMesh()->GetSkeletalMeshAsset())return 0;
+ const FName Parameters[]={FName(TEXT("MF_SkinTint")),FName(TEXT("MF_EyeTint")),FName(TEXT("MF_HairTint"))};
+ const FLinearColor Colors[3][6]={
+  {{0.95f,0.72f,0.58f},{0.78f,0.50f,0.34f},{0.56f,0.32f,0.20f},{0.35f,0.19f,0.12f},{0.18f,0.09f,0.06f},{0.62f,0.66f,0.72f}},
+  {{0.24f,0.52f,0.86f},{0.22f,0.56f,0.30f},{0.40f,0.23f,0.10f},{0.72f,0.55f,0.19f},{0.55f,0.28f,0.75f},{0.70f,0.72f,0.76f}},
+  {{0.025f,0.018f,0.015f},{0.23f,0.10f,0.045f},{0.65f,0.40f,0.16f},{0.55f,0.12f,0.055f},{0.76f,0.78f,0.82f},{0.20f,0.12f,0.45f}}
+ };
+ int32 Mask=0;bool Changed=false;
+ for(int32 Slot=0;Slot<CharacterMesh->GetNumMaterials();++Slot){
+  UMaterialInterface* Current=CharacterMesh->GetMaterial(Slot);
+  if(!IsValid(Current))continue;
+  UMaterialInstanceDynamic* Instance=PaletteInstances.FindRef(Slot).Get();
+  UMaterialInterface* Source=PaletteSources.FindRef(Slot).Get();
+  if(Current!=Instance||!IsValid(Source)){
+   PaletteInstances.Remove(Slot);PaletteSources.Remove(Slot);Instance=nullptr;Source=Current;
+   // Do not mutate or derive from externally supplied dynamic instances.
+   if(Cast<UMaterialInstanceDynamic>(Source))continue;
+  }
+  FLinearColor Defaults[3];int32 SlotMask=0;
+  for(int32 I=0;I<3;++I)if(Source->GetVectorParameterValue(FMaterialParameterInfo(Parameters[I]),Defaults[I]))SlotMask|=1<<I;
+  if(!SlotMask)continue;
+  if(!Instance){
+   Instance=UMaterialInstanceDynamic::Create(Source,this);
+   if(!IsValid(Instance))continue;
+   CharacterMesh->SetMaterial(Slot,Instance);
+   PaletteSources.Add(Slot,Source);PaletteInstances.Add(Slot,Instance);
+  }
+  Mask|=SlotMask;
+  for(int32 I=0;I<3;++I)if(SlotMask&(1<<I)){
+   Instance->SetVectorParameterValue(Parameters[I],Choices[I]?Colors[I][Choices[I]-1]:Defaults[I]);Changed=true;
+  }
+ }
+ if(Changed)RefreshPreview();
+ return Mask;
 }
