@@ -80,6 +80,15 @@ int main(){
  assert(Topic("What's happening?")==ETopic::News);
  assert(Topic("What are you up to?")==ETopic::Work);
  assert(Topic("What do you think of me?")==ETopic::Trust);
+ for(auto Q:{"What do you think about the town?","What is your opinion on quests?","How do you feel about your work?","Do you believe the news?","Do you agree with your friend?","Would you rather live in another village?"}){
+  assert(OpinionQuestion(Q));
+  assert(Topic(Q)==ETopic::Unknown);
+  assert(UseAI(Topic(Q),Topic(Q),false));
+ }
+ assert(!OpinionQuestion("I said what do you think about the town"));
+ assert(!OpinionQuestion("What do you think about"));
+ assert(Topic("Forget our conversation")==ETopic::Forget);
+ assert(Topic("What is new?")==ETopic::News);
  assert(Topic("Anything I can do for you?")==ETopic::Quest);
  assert(Topic("Go on")==ETopic::FollowUp);
  assert(Topic("What else?")==ETopic::FollowUp);

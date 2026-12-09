@@ -12158,6 +12158,8 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
    if(Facts.IsEmpty()){StopResidentVoice();return;}
   }else{
    using namespace MoonfallNpcDialogueContext;
+   const FString StableId=Resident->bAmbientVisitor||Resident->ResidentId.IsNone()?FString():Resident->ResidentId.ToString();
+   const FTCHARToUTF8 OutlookId(*StableId);
    const int32 DangerLevel=Resident->GetLocalRegionalDanger();
    const bool bKnownResident=!Resident->bAmbientVisitor&&SupportsResidentContract(Resident->ResidentId);
    const bool bDeedsKnown=bKnownResident&&IsCompanionPartyRestoreReady();
@@ -12169,9 +12171,10 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
     Weather=UTF8_TO_TCHAR(MoonfallLivingSimulation::WeatherName(MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f))));
    // Qualitative facts only; avoid exposing internal IDs, numerical reputation,
    // private player data, hidden quests or unauthored world events.
-   Facts=FString::Printf(TEXT("Name: %s. Role: %s. Style: %s. Mood: %s. Faction disposition: %s. Personal bond: %s. Known past deed: %s. Personal contract: %s. Local danger: %s. Regional weather: %s. Activity: %s. Home: %s."),
+   Facts=FString::Printf(TEXT("Name: %s. Role: %s. Style: %s. Personal outlook: %s. Mood: %s. Faction disposition: %s. Personal bond: %s. Known past deed: %s. Personal contract: %s. Local danger: %s. Regional weather: %s. Activity: %s. Home: %s."),
       *Resident->DisplayName.ToString().Left(64),*Role.Left(32),
       UTF8_TO_TCHAR(ResidentStyle(std::string_view(RoleUtf8.Get(),RoleUtf8.Length()))),
+      UTF8_TO_TCHAR(Outlook(std::string_view(OutlookId.Get(),OutlookId.Length()))),
       UTF8_TO_TCHAR(MoodName(static_cast<int>(Mood))),*Resident->GetSocialDisposition(this).Left(32),
       UTF8_TO_TCHAR(Bond(bKnownResident?Resident->GetBondWithHero(this):101)),
       bDeedsKnown?UTF8_TO_TCHAR(Memory(Deed)):TEXT("unknown"),
