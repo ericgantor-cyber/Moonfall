@@ -587,9 +587,10 @@ public:
  bool bResidentMoralMenu=false;
  bool bResidentCourtshipMenu=false;
  int32 PendingCourtshipAction=INDEX_NONE;
- FName CourtshipResident=NAME_None;
- int32 CourtshipStage=0;
- double LastCourtshipAdvanceAt=-1.0;
+ int32 CourtshipPackedStages=0;
+ int32 CourtshipAgreementMask=0;
+ double LastCourtshipAdvanceAt[4]={-1.0,-1.0,-1.0,-1.0};
+ int32 GetFocusedCourtshipSlot() const;
  bool CanOpenCourtship() const;
  int32 GetResidentBaseRowCount() const;
  int32 GetFocusedCourtshipStage() const;
