@@ -638,7 +638,7 @@ int main() {
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
         hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
         self.assertIn("MoonfallOmniattack::EnemyAngle(Pattern)", enemy)
-        self.assertIn("Hero->ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage", enemy)
+        self.assertIn("Hero->ApplyDirectionalSwordDamageFromMeasured(EffectiveAttackDamage", enemy)
         directional = hero.split("bool AMoonfallHeroPawn::ApplyDirectionalSwordDamageFrom(", 1)[1].split("bool AMoonfallHeroPawn::ApplyMoonfallDamageFrom(", 1)[0]
         self.assertIn("TGuardValue<int32> AngleGuard(IncomingSwordAngle, MoonfallOmniattack::ValidAngle(Angle) ? Angle : -1);", directional)
         self.assertLess(directional.index("TGuardValue<int32> AngleGuard"), directional.index("return ApplyMoonfallDamageFrom("))

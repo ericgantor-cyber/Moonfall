@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallAttackOutcome.h"
 #include "MoonfallArena.h"
 #include "Engine/Texture2D.h"
 #include "Misc/PackageName.h"
@@ -2018,14 +2019,27 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      AquaticAttackSequence=MoonfallAquaticTactics::AfterResolvedAttack(AquaticAttackSequence);
      RefreshAttackTellMarker(Now, Hero->bReduceMotion);
      if (bHitEnvelope) {
+      UWorld* const ContactWorld=GetWorld();
+      const auto CanPublishAquaticContact=[&](){
+       return IsValid(this)&&!IsActorBeingDestroyed()&&ContactWorld&&GetWorld()==ContactWorld
+           &&!ContactWorld->IsPaused()&&FMath::IsFinite(Health)&&Health>0.f&&HasLiveEncounterParent()
+           &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==ContactWorld
+           &&Hero->IsPlayerControlled()&&CachedHero.Get()==Hero
+           &&UGameplayStatics::GetPlayerPawn(this,0)==Hero&&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f;
+      };
+      if(!CanPublishAquaticContact())return;
+      float ActualDamage=0.f;
       const bool bParried = Move.bUnblockable
-       ? Hero->ApplyMoonfallDodgeOnlyDamageFrom(Move.Damage, Position)
-       : Hero->ApplyMoonfallDamageFrom(Move.Damage, Position);
-      if (IsValid(this) && !IsActorBeingDestroyed() && GetWorld()
-          && FMath::IsFinite(Health) && Health > 0.f) {
-       if (bParried) ApplyPostureDamage(ParryPostureDamage);
-       else OnEnemyAttack();
-      }
+       ? Hero->ApplyMoonfallDodgeOnlyDamageFromMeasured(Move.Damage, Position, ActualDamage)
+       : Hero->ApplyMoonfallDamageFromMeasured(Move.Damage, Position, ActualDamage);
+      ActualDamage=MoonfallAttackOutcome::FiniteHealthLoss(ActualDamage);
+      const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,false,ActualDamage);
+      if(!CanPublishAquaticContact())return;
+      if (bParried) ApplyPostureDamage(ParryPostureDamage);
+      else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))OnEnemyAttack();
+      if(CanPublishAquaticContact()&&GetNetMode()!=NM_DedicatedServer&&!Target.ContainsNaN())
+       OnEnemyContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),
+           FName(TEXT("Aquatic")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,Target);
      }
      return;
     }
@@ -2541,12 +2555,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const bool bDodgeOnlyStrike = bBoss
       && Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
       && bDungeonBossAttackDodgeOnly;
+    float ActualDamage=0.f;
     const bool bParried = bDodgeOnlyStrike
-      ? Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation())
+      ? Hero->ApplyMoonfallDodgeOnlyDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)
       : (bElite && !bBoss && !bSanctuaryPractice && MoonfallOmniattack::ValidAngle(ResolvedSwordAngle)
-          ? Hero->ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle)
-          : Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation()));
+          ? Hero->ApplyDirectionalSwordDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle, ActualDamage)
+          : Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage));
     if(!CanContinueResolvedAttack())return;
+    ActualDamage=MoonfallAttackOutcome::FiniteHealthLoss(ActualDamage);
+    const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,bPerfectDodge,ActualDamage);
     if (!bSanctuaryPractice && (bElite || bBoss) && Health>0.f
         && (bPerfectDodge || bParried))
      LearnedDefense.Observe(bParried?1:2,Now);
@@ -2580,8 +2597,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      BossWarningEndTime = -1.f;
      bHasCachedNavigationWaypoint = false;
      CachedWaypoint = FVector::ZeroVector;
-    } else if (!bPerfectDodge) {
+    } else if (MoonfallAttackOutcome::MayPlayHitSound(Outcome)) {
      OnEnemyAttack();
+     if(!CanContinueResolvedAttack())return;
+    }
+    if(GetNetMode()!=NM_DedicatedServer&&!HeroPosition.ContainsNaN()){
+     OnEnemyContactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),
+         FName(TEXT("Melee")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,HeroPosition);
      if(!CanContinueResolvedAttack())return;
     }
    }

@@ -3468,9 +3468,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("!FMath::IsFinite(IncomingAttackDamage) || IncomingAttackDamage <= 0.f", tick)
         self.assertLess(tick.index("!FMath::IsFinite(IncomingAttackDamage)"),
                         tick.index("const bool bPerfectDodge = Hero->TryRewardPerfectDodge();"))
-        for dispatch in ("Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation())",
-                         "Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation())",
-                         "Hero->ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle)"):
+        for dispatch in ("Hero->ApplyMoonfallDodgeOnlyDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)",
+                         "Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)",
+                         "Hero->ApplyDirectionalSwordDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle, ActualDamage)"):
             self.assertIn(dispatch, tick)
             self.assertLess(tick.index("!FMath::IsFinite(EffectiveAttackDamage)"), tick.index(dispatch))
 
@@ -4105,7 +4105,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                         strike.index("HitReactionEndsAt = FMath::Max(HitReactionEndsAt, Now + RecoverySeconds);"))
         self.assertLess(strike.index("HitReactionEndsAt = FMath::Max(HitReactionEndsAt, Now + RecoverySeconds);"),
                         strike.index("OnPerfectDodged(DodgePressure);"))
-        self.assertIn("} else if (!bPerfectDodge) {", self.enemy_cpp)
+        self.assertIn("} else if (MoonfallAttackOutcome::MayPlayHitSound(Outcome)) {", self.enemy_cpp)
         self.assertNotIn('TEXT("GUARD BROKEN")', self.hud)
 
     def test_boss_posture_adapts_with_bounded_growth_and_elite_finisher_ignores_brace(self):
@@ -4841,7 +4841,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_guard_only_catches_front_facing_enemy_strikes(self):
         self.assertIn("ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation)", self.hero_h)
-        self.assertIn("Hero->ApplyMoonfallDamageFrom(", self.enemy_cpp)
+        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(", self.enemy_cpp)
         self.assertIn("GetActorLocation());", self.enemy_cpp)
         self.assertIn("const FVector GuardForward = GetActorForwardVector().GetSafeNormal2D();", self.hero_cpp)
         self.assertIn("const FVector ToSource = (IncomingDamageSource - GetActorLocation()).GetSafeNormal2D();", self.hero_cpp)
@@ -5426,7 +5426,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('"VOID JUDGMENT"', profiles)
         self.assertIn('"ECLIPSE PULSE"', profiles)
         self.assertIn("if (!bDivineSignatureActive && bComboFollowUp", enemy)
-        self.assertIn("Hero->ApplyMoonfallDamageFrom(", enemy)
+        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(", enemy)
         self.assertIn("Hero->TryRewardPerfectDodge()", enemy)
 
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
@@ -7334,8 +7334,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bDungeonBossAttackDodgeOnly = BossSpecialMove == 2", enemy)
         self.assertIn("BossSpecialMove == 3 || BossSpecialMove == 5;", enemy)
         self.assertIn("bDungeonBossAttackDodgeOnly = false;", enemy)
-        self.assertIn("Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation())", enemy)
-        self.assertIn("Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation())", enemy)
+        self.assertIn("Hero->ApplyMoonfallDodgeOnlyDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)", enemy)
+        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)", enemy)
         self.assertIn("bRegionalCue&&bDungeonBossAttackDodgeOnly", enemy)
         self.assertIn("AquaticTarget->GetActiveDefenseCue(WorldTime)", hud)
         self.assertIn("Boss->GetActiveDefenseCue(WorldTime)", hud)

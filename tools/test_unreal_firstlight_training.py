@@ -242,8 +242,8 @@ int main() {
         self.assertIn("MoonfallPracticeAI::NonLethalDamage(IncomingAttackDamage, Hero->Health)",part)
         self.assertIn(": IncomingAttackDamage;",part)
         self.assertIn("Hero->TryRewardPerfectDodge();",strike)
-        self.assertIn("Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation())",strike)
-        self.assertIn("Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation())",strike)
+        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)",strike)
+        self.assertIn("Hero->ApplyMoonfallDodgeOnlyDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)",strike)
 
 
 if __name__=="__main__":
