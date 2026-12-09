@@ -28,8 +28,8 @@ namespace MoonfallNpcDialogueContext {
   if(Settlement=="Crossroads"){
    if(Id=="Alden")return {"I use he and him.","I am a gay man.","Anvilkeeper is my husband."};
    if(Id=="Anvilkeeper")return {"I use he and him.","I am a gay man.","Alden is my husband."};
-   if(Id=="Starweaver")return {"I use she and her.","I am a lesbian.","I prefer to keep my love life private."};
-   if(Id=="Duskveil")return {"I use she and her.","I am a transgender woman.","I prefer to keep my love life private."};
+   if(Id=="Starweaver")return {"I use she and her.","I am a lesbian.","Duskveil is my wife."};
+   if(Id=="Duskveil")return {"I use she and her.","I am a transgender woman and a lesbian.","Starweaver is my wife."};
    if(Id=="Geargrin")return {"I use they and them.","I am nonbinary.","I prefer to keep my love life private."};
    if(Id=="Silverwatch")return {"I use she and her.","I am bisexual.","I prefer to keep my love life private."};
    if(Id=="Leafwhisper")return {"I use they and them.","I am asexual.","I prefer to keep my love life private."};
@@ -39,6 +39,22 @@ namespace MoonfallNpcDialogueContext {
  static_assert(std::string_view(PublicIdentity("Crossroads","Alden").Relationship)=="Anvilkeeper is my husband.");
  static_assert(std::string_view(PublicIdentity("Crossroads","Anvilkeeper").Relationship)=="Alden is my husband.");
  static_assert(std::string_view(PublicIdentity("Other","Alden").Identity)!="I am a gay man.");
+ // Authored stories stay about the resident's own experience, not inferred
+ // history or new quests. No relationship or reputation mutation.
+ constexpr const char* PersonalStory(std::string_view Settlement,std::string_view Id){
+  if(Settlement=="Crossroads"){
+   if(Id=="Alden")return "After a long watch, I look forward to sharing a quiet supper with Anvilkeeper. His company makes this place home.";
+   if(Id=="Anvilkeeper")return "Alden and I have different duties, but we make time for one another. I like hearing about his day while the forge cools.";
+   if(Id=="Starweaver")return "Duskveil and I enjoy debating old manuscripts. We disagree often, but that is part of the joy of being together.";
+   if(Id=="Duskveil")return "Starweaver knows how to make me laugh even when a difficult translation has kept me up all night. I treasure our quiet evenings.";
+   if(Id=="Geargrin")return "I like repairing things that others have given up on. My work and my identity are both parts of who I am.";
+   if(Id=="Silverwatch")return "I take pride in my duty and value people who are honest with me. Being bisexual is simply one part of my life.";
+   if(Id=="Leafwhisper")return "I am asexual, and I value companionship and friendship. I find peace walking beneath the trees.";
+  }
+  return "I would rather keep my personal story to myself for now.";
+ }
+ static_assert(std::string_view(PublicIdentity("Crossroads","Starweaver").Relationship)=="Duskveil is my wife.");
+ static_assert(std::string_view(PublicIdentity("Crossroads","Duskveil").Relationship)=="Starweaver is my wife.");
  constexpr const char* Bond(int value){
   return value < -100 || value > 100 ? "unknown" : value<=-50?"deep distrust":value<=-15?"guarded":value>=50?"strong trust":value>=15?"friendly":"neutral";
  }
