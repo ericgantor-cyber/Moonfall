@@ -82,6 +82,15 @@ int main(){
   assert(!Rememberable(T)&&SavedTopic(T)==0&&!UseAI(T,T,false));
  }
  using MoonfallNpcDialogueContext::PublicIdentity;
+ using namespace MoonfallNpcDialogueContext;
+ assert(ValidCourtship("",0)&&!ValidCourtship("",1));
+ for(auto Id:{"Geargrin","Silverwatch","Mossfang","Birchroot"})for(int S=1;S<=4;++S)assert(ValidCourtship(Id,S));
+ for(auto Id:{"Alden","Anvilkeeper","Starweaver","Duskveil","Leafwhisper",""})assert(!ValidCourtship(Id,1));
+ for(int S=0;S<=4;++S)for(int B=-101;B<=101;++B){
+  const int Need=S==0?15:S==1?30:S==2?60:80;
+  assert(AdvanceCourtship(S,B,true,true)==(S<4&&B>=Need&&B<=100?S+1:S));
+  assert(AdvanceCourtship(S,B,false,true)==S&&AdvanceCourtship(S,B,true,false)==S);
+ }
  assert(std::string_view(PublicIdentity("Crossroads","Geargrin").Pronouns)=="I use they and them.");
  assert(std::string_view(PublicIdentity("Crossroads","Duskveil").Identity)=="I am a transgender woman and a lesbian.");
  assert(std::string_view(PublicIdentity("Crossroads","Starweaver").Identity)=="I am a lesbian.");
