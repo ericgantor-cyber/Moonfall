@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 namespace MoonfallLauncher;
 
-// No automatic installation, downloads, credentials or cloud requests.
+// Explicit user-approved setup. Never send dialogue or credentials to a remote service.
 internal sealed class LocalAiSetup : Form
 {
     private const string Model = "gemma3:4b";
@@ -16,32 +16,35 @@ internal sealed class LocalAiSetup : Form
     }) { BaseAddress = new Uri("http://127.0.0.1:11434/"), Timeout = System.Threading.Timeout.InfiniteTimeSpan,
         MaxResponseContentBufferSize = 1024 * 1024 };
     private readonly Label state;
-    private readonly Button check, install, download, cancel;
+    private readonly Button check, install, download, test, cancel;
+    private bool installing;
     private CancellationTokenSource? pending;
     internal LocalAiSetup()
     {
         Text = "Moonfall | Local NPC AI";
-        ClientSize = new Size(640, 380);
-        MinimumSize = new Size(580, 380);
+        ClientSize = new Size(680, 460);
+        MinimumSize = new Size(600, 460);
         StartPosition = FormStartPosition.CenterParent;
         Font = new Font("Segoe UI", 11);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18),
-            ColumnCount = 1, RowCount = 6 };
+            ColumnCount = 1, RowCount = 7 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        for (int i=0; i<5; i++) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
+        for (int i=0; i<6; i++) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
         state = new Label { Dock = DockStyle.Fill, AccessibleName = "Local AI readiness",
             Text = "No API key required. Setup downloads several GB once; keep Ollama running locally. " +
             "Disable Ollama cloud features for offline use. Moonfall remains playable without this setup." };
         check = MakeButton("CHECK LOCAL AI", 0);
-        install = MakeButton("INSTALL OLLAMA", 1);
+        install = MakeButton("INSTALL LOCAL AI RUNTIME", 1);
         download = MakeButton("DOWNLOAD GEMMA MODEL", 2);
-        cancel = MakeButton("CANCEL CHECK / DOWNLOAD", 3);
+        test = MakeButton("TEST LOCAL AI RESPONSE", 3);
+        cancel = MakeButton("CANCEL CHECK / DOWNLOAD", 4);
         cancel.Enabled = false;
-        var close = MakeButton("CLOSE", 4);
+        var close = MakeButton("CLOSE", 5);
         close.Click += (_, _) => Close();
         check.Click += async (_, _) => await RunAsync(false);
-        install.Click += (_, _) => InstallRuntime();
+        install.Click += async (_, _) => await InstallRuntimeAsync();
+        test.Click += async (_, _) => await TestResponseAsync();
         download.Click += async (_, _) => {
             if (MessageBox.Show(this, "Download the local Gemma model? This requires internet and several GB of disk space. " +
                 "No API key is needed. Cancel stops Moonfall waiting; Ollama may continue its download.",
@@ -53,8 +56,9 @@ internal sealed class LocalAiSetup : Form
         layout.Controls.Add(check,0,1);
         layout.Controls.Add(install,0,2);
         layout.Controls.Add(download,0,3);
-        layout.Controls.Add(cancel,0,4);
-        layout.Controls.Add(close,0,5);
+        layout.Controls.Add(test,0,4);
+        layout.Controls.Add(cancel,0,5);
+        layout.Controls.Add(close,0,6);
         Controls.Add(layout);
         AcceptButton = check;
         Shown += async (_, _) => await RunAsync(false);
@@ -64,18 +68,118 @@ internal sealed class LocalAiSetup : Form
         Text = text, AccessibleName = text, Dock = DockStyle.Fill, TabIndex = index,
         Margin = new Padding(0,3,0,3)
     };
-    private void InstallRuntime()
+    // Resolve the Windows App Installer execution alias, never search the game
+    // directory or a caller-controlled PATH for a similarly named executable.
+    private static string WingetPath() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Microsoft", "WindowsApps", "winget.exe");
+    internal static string[] RuntimeInstallArguments() =>
+        ["install", "--id", "Ollama.Ollama", "--exact", "--source", "winget", "--interactive", "--no-upgrade"];
+
+    private void OpenOfficialDownload()
     {
-        if (pending is not null) return;
-        if (MessageBox.Show(this, "Open the official Ollama Windows download page? Install and start Ollama, " +
-            "then return here and select CHECK LOCAL AI.", "Install local runtime",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (MessageBox.Show(this, "Open the official Ollama Windows download page instead?",
+            "Local runtime", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         try {
             using var process = Process.Start(new ProcessStartInfo("https://ollama.com/download/windows") { UseShellExecute = true });
-            state.Text = "Install and start Ollama from the official download page, then check again.";
+            state.Text = "Install and start Ollama, then return here and check the local AI.";
         } catch (Exception) {
             state.Text = "Could not open the browser. Visit https://ollama.com/download/windows manually.";
         }
+    }
+    private async Task InstallRuntimeAsync()
+    {
+        if (pending is not null || installing || IsDisposed) return;
+        if (!File.Exists(WingetPath())) {
+            state.Text = "Windows Package Manager is unavailable. The official Ollama installer is an alternative.";
+            OpenOfficialDownload();
+            return;
+        }
+        if (MessageBox.Show(this, "Install Ollama using Windows Package Manager? This downloads and runs the " +
+            "Ollama installer. Windows may show installation prompts. No API key is needed. " +
+            "Existing installations will not be upgraded automatically.",
+            "Install local runtime", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        installing = true;
+        check.Enabled = install.Enabled = download.Enabled = test.Enabled = cancel.Enabled = false;
+        bool recheck = false;
+        try {
+            state.Text = "Windows Package Manager is installing Ollama. Complete any prompts in its window.";
+            var info = new ProcessStartInfo(WingetPath()) {
+                UseShellExecute = false, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+            };
+            foreach (var argument in RuntimeInstallArguments()) info.ArgumentList.Add(argument);
+            using var process = Process.Start(info) ?? throw new InvalidOperationException("Windows did not start App Installer.");
+            // Do not forcibly kill an installer or claim that closing this screen
+            // rolls back the package manager's changes.
+            await process.WaitForExitAsync();
+            if (IsDisposed || Disposing) return;
+            if (process.ExitCode == 0) {
+                state.Text = "Package manager finished. Checking whether Ollama is running...";
+                recheck = true;
+            } else {
+                state.Text = "Installation did not confirm success. Check the local runtime or retry the official installer.";
+            }
+        } catch (Exception) {
+            if (!IsDisposed && !Disposing) state.Text = "Windows Package Manager could not run. Use the official installer if needed.";
+        } finally {
+            installing = false;
+            if (!IsDisposed && !Disposing) check.Enabled = install.Enabled = download.Enabled = test.Enabled = true;
+        }
+        if (recheck && !IsDisposed && !Disposing) await RunAsync(false);
+    }
+
+    // A synthetic prompt verifies real local generation, not merely the presence
+    // of model metadata. No player conversation, image or microphone is used.
+    private async Task TestResponseAsync()
+    {
+        if (pending is not null || installing || IsDisposed) return;
+        using var operation = new CancellationTokenSource();
+        pending = operation;
+        check.Enabled = install.Enabled = download.Enabled = test.Enabled = false;
+        cancel.Enabled = true;
+        try {
+            state.Text = "Testing a short synthetic local AI response...";
+            if (!await HasModelAsync(operation.Token)) {
+                state.Text = "Gemma is missing. Download the model first.";
+                return;
+            }
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(operation.Token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(90));
+            using var body = new StringContent(
+                "{\"model\":\"gemma3:4b\",\"stream\":false,\"keep_alive\":\"0s\",\"options\":{\"num_predict\":24,\"num_ctx\":4096},\"messages\":[{\"role\":\"user\",\"content\":\"Say hello to a fictional traveler in one short sentence.\"}]}",
+                Encoding.UTF8, "application/json");
+            using var response = await Local.PostAsync("api/chat", body, deadline.Token);
+            response.EnsureSuccessStatusCode();
+            if (!ValidTestReply(await response.Content.ReadAsStringAsync(deadline.Token)))
+                throw new InvalidDataException("No completed local answer.");
+            if (!IsDisposed) state.Text = "LOCAL AI RESPONSE VERIFIED. No API key needed. Microphone and in-game performance still need separate checks.";
+        } catch (OperationCanceledException) {
+            if (!IsDisposed) state.Text = operation.IsCancellationRequested
+                ? "Test canceled. Local inference may finish on its own."
+                : "Local AI response timed out. The model may be loading or the PC may be too slow.";
+        } catch (Exception) {
+            if (!IsDisposed) state.Text = "Local AI could not produce a valid response. Check Ollama and available memory.";
+        } finally {
+            pending = null;
+            if (!IsDisposed) {
+                check.Enabled = install.Enabled = download.Enabled = test.Enabled = true;
+                cancel.Enabled = false;
+            }
+        }
+    }
+
+    internal static bool ValidTestReply(string json)
+    {
+        try {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object &&
+                root.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True &&
+                root.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.Object &&
+                message.TryGetProperty("role", out var role) && role.ValueKind == JsonValueKind.String && role.GetString() == "assistant" &&
+                message.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String &&
+                !string.IsNullOrWhiteSpace(content.GetString());
+        } catch (JsonException) { return false; }
     }
     private static async Task<bool> HasModelAsync(CancellationToken token)
     {
@@ -108,15 +212,22 @@ internal sealed class LocalAiSetup : Form
                 catch (JsonException) { }
                 catch (InvalidDataException) { }
             }
+            if (!RuntimeInstallArguments().SequenceEqual(new[] {
+                "install", "--id", "Ollama.Ollama", "--exact", "--source", "winget", "--interactive", "--no-upgrade" })) return false;
+            if (!ValidTestReply("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}") ||
+                ValidTestReply("{\"done\":false,\"message\":{\"role\":\"assistant\",\"content\":\"Partial\"}}") ||
+                ValidTestReply("{\"done\":true,\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}") ||
+                ValidTestReply("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\" \"}}") ||
+                ValidTestReply("[]") || ValidTestReply("{")) return false;
             return true;
         } catch (Exception) { return false; }
     }
     private async Task RunAsync(bool pull)
     {
-        if (pending is not null || IsDisposed) return;
+        if (pending is not null || installing || IsDisposed) return;
         using var operation = new CancellationTokenSource();
         pending = operation;
-        check.Enabled = install.Enabled = download.Enabled = false;
+        check.Enabled = install.Enabled = download.Enabled = test.Enabled = false;
         cancel.Enabled = true;
         try {
             state.Text = "Checking the local runtime...";
@@ -148,7 +259,7 @@ internal sealed class LocalAiSetup : Form
         } finally {
             pending = null;
             if (!IsDisposed) {
-                check.Enabled = install.Enabled = download.Enabled = true;
+                check.Enabled = install.Enabled = download.Enabled = test.Enabled = true;
                 cancel.Enabled = false;
             }
         }
@@ -156,6 +267,10 @@ internal sealed class LocalAiSetup : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
+        if (!e.Cancel && installing) {
+            e.Cancel = true;
+            state.Text = "Finish or cancel the Windows installer in its own window before closing this setup.";
+        }
         if (!e.Cancel) pending?.Cancel();
     }
 }
