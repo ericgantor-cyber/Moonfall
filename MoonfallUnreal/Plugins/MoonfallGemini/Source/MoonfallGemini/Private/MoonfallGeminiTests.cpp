@@ -42,6 +42,8 @@ bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  TestTrue(TEXT("Advanced thinking for contextual request"),Payload.Contains(TEXT("low")));
  TestTrue(TEXT("Short fast request"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT("Hello"),{},Payload));
  TestTrue(TEXT("Fast thinking level"),Payload.Contains(TEXT("minimal")));
+ TestTrue(TEXT("Force fast during advanced outage"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT("Question"),History,Payload,{},{},true,true));
+ TestTrue(TEXT("Fallback thinking matches selected model"),Payload.Contains(TEXT("minimal")));
  TestFalse(TEXT("Reject oversize question"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),FString::ChrN(513,'x'),History,Payload));
  TestFalse(TEXT("Reject empty question"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT(" "),History,Payload));
  TestTrue(TEXT("Extract visible response"),FMoonfallGeminiClient::ParseReply(TEXT("{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{\"thought\":true,\"text\":\"private\"},{\"text\":\"Hello, traveler.\"}]}}]}"),Reply));
