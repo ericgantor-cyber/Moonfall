@@ -31,6 +31,9 @@ public:
  // only previews weather while player is inside the prototype continent.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  bool bFollowPlayerProvince=false;
+ // Optional replacement for pine mist particles in Wolfsong Timberlands.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
+ bool bEnableAutumnLeaves=false;
 
  // Maximum range of this local preview. Effects stop outside range.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse",
