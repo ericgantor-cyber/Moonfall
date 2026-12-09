@@ -311,7 +311,18 @@ constexpr FCivicNetwork ExchangeCivicReserves(FCivicNetwork State,const int (&Da
 }
 constexpr int CivicGrowthTier(int Development);
 constexpr int CivicHouseholdCapacity(int Tier);
-// Statistical migration only: no named resident or family is moved or removed.
+// Destination scoring accounts for current housing headroom, reserve pressure
+// and safety. No new persistent state; ties retain deterministic road order.
+constexpr int CivicMigrationScore(int Reserves,int Development,int Danger,int Households,int Capacity){
+ if(Reserves<35||Reserves>100||Development<0||Development>100||
+    Danger<0||Danger>=50||Households<0||Capacity>24||Capacity<=Households)return -1;
+ return Reserves+Development-2*Danger+3*(Capacity-Households);
+}
+static_assert(CivicMigrationScore(60,60,10,5,12)>CivicMigrationScore(60,60,20,5,12));
+static_assert(CivicMigrationScore(60,60,10,5,12)>CivicMigrationScore(60,60,10,11,12));
+static_assert(CivicMigrationScore(60,60,10,12,12)==-1);
+static_assert(CivicMigrationScore(34,60,10,5,12)==-1);
+// Aggregate migration preserves persistent family identities.
 // Snapshot destinations and sources; each source can send at most one household.
 constexpr FCivicNetwork MigrateCivicHouseholds(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount],FCivicFamilies* Families=nullptr){
  if(Families&&!ValidCivicFamilies(State,*Families))return State;
@@ -330,7 +341,7 @@ constexpr FCivicNetwork MigrateCivicHouseholds(FCivicNetwork State,const int (&D
    const auto Dest=Before.Regions[N];
    const int DestCapacity=CivicHouseholdCapacity(CivicGrowthTier(Dest.Development));
    if(Dest.Reserves<35||State.Regions[N].Households>=DestCapacity||Dest.Households>=DestCapacity)continue;
-   const int Score=Dest.Reserves+Dest.Development-Danger[N];
+   const int Score=CivicMigrationScore(Dest.Reserves,Dest.Development,Danger[N],State.Regions[N].Households,DestCapacity);
    if(Score>BestScore){Best=N;BestScore=Score;}
   }
   if(Best>=0&&State.Regions[Z].Households>1){
