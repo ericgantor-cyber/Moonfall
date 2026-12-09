@@ -15,7 +15,7 @@ public class MoonfallUnreal : ModuleRules
         PrivateDependencyModuleNames.Add("ApplicationCore");
         PrivateDependencyModuleNames.Add("HTTP");
         if (Target.Platform == UnrealTargetPlatform.Win64)
-            PublicSystemLibraries.AddRange(new[] { "sapi.lib", "ole32.lib" });
+            PublicSystemLibraries.AddRange(new[] { "sapi.lib", "ole32.lib", "winmm.lib" });
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "NavigationSystem", "Projects", "UMG", "Slate", "SlateCore" });
     }
 }
