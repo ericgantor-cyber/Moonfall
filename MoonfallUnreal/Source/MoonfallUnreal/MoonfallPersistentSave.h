@@ -102,6 +102,10 @@ public:
  // Additive tagged fields: old saves start single.
  UPROPERTY() FName CourtshipResident=NAME_None;
  UPROPERTY() int32 CourtshipStage=0;
+ // V1 poly ledger: old single-partner records migrate without assuming consent.
+ UPROPERTY() int32 CourtshipLedgerVersion=0;
+ UPROPERTY() int32 CourtshipPackedStages=0;
+ UPROPERTY() int32 CourtshipAgreementMask=0;
  // Additive tagged property: legacy saves default to neutral.
  UPROPERTY() int32 MoralityAlignment=0;
  // Additive tagged field: zero means no historically recorded ending.
