@@ -8,6 +8,10 @@ bool FMoonfallFishingCastTest::RunTest(const FString& Parameters)
 {
  using namespace MoonfallFishingCastPolicy;
  const double NaN=std::numeric_limits<double>::quiet_NaN();
+ TestTrue(TEXT("Same province remains eligible"),SameCastProvince(2,2));
+ TestTrue(TEXT("Unassigned legacy water remains eligible"),SameCastProvince(-1,-1));
+ TestFalse(TEXT("Retagged province cannot redirect catch"),SameCastProvince(2,3));
+ TestFalse(TEXT("Lost province cannot redirect catch"),SameCastProvince(2,-1));
  TestTrue(TEXT("Eye at surface"),BankHeight(0,0));
  TestTrue(TEXT("Upper bank height"),BankHeight(300,0));
  TestFalse(TEXT("Too high"),BankHeight(301,0));
@@ -28,6 +32,15 @@ bool FMoonfallFishingCastTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("Invalid school rejected"),PreferSchool(10000,1,8,0,0,-1));
  TestTrue(TEXT("Replace invalid previous distance"),PreferSchool(10000,1,0,NaN,2,1));
  TestTrue(TEXT("Replace invalid previous school"),PreferSchool(10000,1,0,0,2,8));
+ TestTrue(TEXT("First valid open-water candidate"),PreferOpenWater(4,10000,5,-1,0,0));
+ TestTrue(TEXT("Forward cast beats nearer side cast"),PreferOpenWater(0,722500,5,1,10000,1));
+ TestFalse(TEXT("Side cast cannot replace forward cast"),PreferOpenWater(1,10000,1,0,722500,5));
+ TestTrue(TEXT("Closer cast wins at same angle"),PreferOpenWater(0,10000,5,0,40000,1));
+ TestTrue(TEXT("Stable ordinary volume tie"),PreferOpenWater(0,10000,1,0,10000,2));
+ TestFalse(TEXT("Identical ordinary candidate does not replace"),PreferOpenWater(0,10000,1,0,10000,1));
+ TestFalse(TEXT("Invalid ordinary angle rejected"),PreferOpenWater(5,10000,1,-1,0,0));
+ TestFalse(TEXT("Invalid ordinary distance rejected"),PreferOpenWater(0,NaN,1,-1,0,0));
+ TestTrue(TEXT("Invalid previous ordinary candidate replaced"),PreferOpenWater(0,10000,1,0,NaN,2));
  MoonfallFishing::FSchoolStock Stock{};
  Stock.RecoverAt[0]=-1.0;
  TestEqual(TEXT("Invalid recovery stock not collectible"),Stock.Remaining(0,100),0);

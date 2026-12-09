@@ -8260,6 +8260,7 @@ bool AMoonfallHeroPawn::IsFishingWaterValid(bool bCheckSight) const {
  const auto* Volume=FishingWaterVolume.Get();
  if (!IsValid(Volume)||Volume->IsActorBeingDestroyed()||!Volume->bWaterVolume
      ||Volume->GetWorld()!=GetWorld()||FishingBobber.ContainsNaN()) return false;
+ if(!MoonfallFishingCastPolicy::SameCastProvince(FishingProvince,ResolveFishingProvince(Volume)))return false;
  const FBox B=Volume->GetComponentsBoundingBox(true);
  if (!B.IsValid||B.Min.ContainsNaN()||B.Max.ContainsNaN()
      ||!MoonfallFishing::OnCastSurface(FishingBobber.X,FishingBobber.Y,FishingBobber.Z,
@@ -8287,7 +8288,7 @@ bool AMoonfallHeroPawn::CanContinueFishing() const {
      && IsValid(Movement) && Movement->IsMovingOnGround() && !bWaterSwimming
      && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen
      && !bCharacterStatsOpen && !bSpellBookOpen && !bQuestLogOpen
-     && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
+     && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress && !bRespawnInProgress
      && !bResidentContextOpen && !FocusedResident.IsValid()
      && !IsRecentlyInCombatForAmbientAI()
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
@@ -8317,12 +8318,14 @@ int32 ResolveFishingProvince(const APhysicsVolume* Volume) {
  return Region;
 }
 bool DeepWaterSchoolPoint(const FBox& Bounds,int32 Id,float Now,FVector& Out) {
- if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()) return false;
+ if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
+     ||MoonfallFishing::SchoolSpecies(Id)<0||!FMath::IsFinite(Now)||Now<0.f) return false;
  const auto Size=Bounds.GetSize();
- if(Size.X<600||Size.Y<600) return false;
+ if(Size.ContainsNaN()||Size.X<600||Size.Y<600) return false;
  const auto Point=MoonfallFishing::SchoolPosition(Id,Now,Size.X,Size.Y);
  Out=FVector(Bounds.Min.X+Point.X,Bounds.Min.Y+Point.Y,Bounds.Max.Z+2.f);
- return !Out.ContainsNaN();
+ return !Out.ContainsNaN()&&MoonfallFishing::OnCastSurface(Out.X,Out.Y,Out.Z,
+     Bounds.Min.X,Bounds.Min.Y,Bounds.Max.X,Bounds.Max.Y,Bounds.Max.Z);
 }
 }
 
@@ -8377,7 +8380,7 @@ void AMoonfallHeroPawn::RefreshFishingSchools(float Now) {
  NearbyFishingSchools.Reset();
  NextFishingSchoolScan=FMath::IsFinite(Now)?Now+1.f:0.f;
  // Active sessions never show school candidates; skip their extra eligibility/geometry queries.
- if(!FMath::IsFinite(Now)||Fishing.Stage!=MoonfallFishing::EStage::Idle||!CanContinueFishing()) return;
+ if(!FMath::IsFinite(Now)||Now<0.f||Fishing.Stage!=MoonfallFishing::EStage::Idle||!CanContinueFishing()) return;
  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
  if(!IsValid(Preview)||!Preview->CanCatchOceanFish()) return;
  const FVector Start=GetPawnViewLocation();
@@ -8535,36 +8538,57 @@ bool AMoonfallHeroPawn::TryFishingAction() {
   }
  }
  if(BestSchoolId>=0) {
+  if(!IsValid(BestVolume)||BestVolume->IsActorBeingDestroyed()||!BestVolume->bWaterVolume
+      ||BestVolume->GetWorld()!=GetWorld()||!MoonfallFishingCastPolicy::SameCastProvince(BestProvince,ResolveFishingProvince(BestVolume))
+      ||!Preview->IsFishingSchoolAvailable(BestSchoolId,BestProvince))return false;
   if(!Fishing.Start(Now,MoonfallFishing::SchoolWait(MoonfallFishing::CastWait(FMath::FRand(),Preview->GetEffectiveProfessionActions(0))),Preview->GetEffectiveProfessionActions(0))) return false;
   FishingSchoolId=BestSchoolId; FishingProvince=BestProvince; FishingOrigin=GetActorLocation(); FishingBobber=BestSchool; FishingWaterVolume=BestVolume; FishingNoticeUntil=0.f; FishingEndNotice=MoonfallFishing::EEndNotice::None;
   SyncFishingPresentation();
   return true;
  }
+ // Select a single open-water target before starting the fishing session.
+ // The stable preference avoids casting into a side volume when a clear
+ // forward cast exists elsewhere. Only improving candidates need a trace.
+ APhysicsVolume* BestOpenVolume=nullptr;
+ FVector BestOpenTarget=FVector::ZeroVector;
+ int32 BestAngle=-1;
+ double BestOpenDistance=0.0;
+ unsigned BestOpenVolumeId=0;
+ constexpr float Angles[]={0.f,-20.f,20.f,-40.f,40.f};
  for (TActorIterator<APhysicsVolume> It(GetWorld());It;++It) {
   auto* Volume=*It;
   if(!IsValid(Volume)||Volume->IsActorBeingDestroyed()||!Volume->bWaterVolume) continue;
   const FBox Bounds=Volume->GetComponentsBoundingBox(true);
   if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
       ||!MoonfallFishingCastPolicy::BankHeight(Start.Z,Bounds.Max.Z)) continue;
-  for(float Angle : {0.f,-20.f,20.f,-40.f,40.f}) {
-  for(float Reach : {250.f,450.f,650.f,850.f,MaxReach}) {
-   FVector Target=Start+Forward.RotateAngleAxis(Angle,FVector::UpVector)*Reach;
-   Target.Z=Bounds.Max.Z+2.f;
-   if(!MoonfallFishing::OnCastSurface(Target.X,Target.Y,Target.Z,Bounds.Min.X,Bounds.Min.Y,
-       Bounds.Max.X,Bounds.Max.Y,Bounds.Max.Z)
-       ||!MoonfallFishing::InCastRange(FVector::DistSquared2D(Start,Target),MaxReach)) continue;
-   FHitResult Hit;
-   if(GetWorld()->LineTraceSingleByChannel(Hit,Start,Target,ECC_Visibility,Params)) continue;
-   if(!Fishing.Start(Now,MoonfallFishing::CastWait(FMath::FRand(),Preview->GetEffectiveProfessionActions(0)),Preview->GetEffectiveProfessionActions(0))) return false;
-   FishingOrigin=GetActorLocation();
-   FishingBobber=Target;
-   FishingWaterVolume=Volume;
-   FishingProvince=ResolveFishingProvince(Volume);
-   FishingNoticeUntil=0.f; FishingEndNotice=MoonfallFishing::EEndNotice::None;
-   SyncFishingPresentation();
-   return true;
+  const unsigned VolumeId=Volume->GetUniqueID();
+  for(int32 AngleIndex=0;AngleIndex<UE_ARRAY_COUNT(Angles);++AngleIndex) {
+   const FVector Direction=Forward.RotateAngleAxis(Angles[AngleIndex],FVector::UpVector);
+   for(float Reach : {250.f,450.f,650.f,850.f,MaxReach}) {
+    FVector Target=Start+Direction*Reach;
+    Target.Z=Bounds.Max.Z+2.f;
+    if(!MoonfallFishing::OnCastSurface(Target.X,Target.Y,Target.Z,Bounds.Min.X,Bounds.Min.Y,
+        Bounds.Max.X,Bounds.Max.Y,Bounds.Max.Z)
+        ||!MoonfallFishing::InCastRange(FVector::DistSquared2D(Start,Target),MaxReach)) continue;
+    const double Distance=FVector::DistSquared2D(Start,Target);
+    if(!MoonfallFishingCastPolicy::PreferOpenWater(AngleIndex,Distance,VolumeId,
+        BestAngle,BestOpenDistance,BestOpenVolumeId))continue;
+    FHitResult Hit;
+    if(GetWorld()->LineTraceSingleByChannel(Hit,Start,Target,ECC_Visibility,Params)) continue;
+    BestOpenVolume=Volume;BestOpenTarget=Target;BestAngle=AngleIndex;
+    BestOpenDistance=Distance;BestOpenVolumeId=VolumeId;
+   }
   }
-  }
+ }
+ if(auto* Volume=BestOpenVolume;IsValid(Volume)&&!Volume->IsActorBeingDestroyed()&&Volume->bWaterVolume){
+  if(!Fishing.Start(Now,MoonfallFishing::CastWait(FMath::FRand(),Preview->GetEffectiveProfessionActions(0)),Preview->GetEffectiveProfessionActions(0))) return false;
+  FishingOrigin=GetActorLocation();
+  FishingBobber=BestOpenTarget;
+  FishingWaterVolume=Volume;
+  FishingProvince=ResolveFishingProvince(Volume);
+  FishingNoticeUntil=0.f; FishingEndNotice=MoonfallFishing::EEndNotice::None;
+  SyncFishingPresentation();
+  return true;
  }
  return false;
 }
