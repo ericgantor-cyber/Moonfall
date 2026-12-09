@@ -32,6 +32,13 @@ namespace {
   FInternetHandle& operator=(const FInternetHandle&)=delete;
  };
 
+ EMoonfallGeminiStatus LocalTransportFailure(DWORD Error){
+  if(Error==ERROR_WINHTTP_TIMEOUT)return EMoonfallGeminiStatus::Timeout;
+  if(Error==ERROR_WINHTTP_CANNOT_CONNECT||Error==ERROR_WINHTTP_CONNECTION_ERROR)
+   return EMoonfallGeminiStatus::RuntimeOffline;
+  return EMoonfallGeminiStatus::Unavailable;
+ }
+
  // Fixed loopback transport: accepts a requested game scene; never sends raw microphone data or credentials.
  FMoonfallGeminiResult CallLocal(const FString& System,const FString& Question,
       const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& SceneJpeg,const FThreadSafeBool& Cancelled){
@@ -53,16 +60,19 @@ namespace {
   if(!WinHttpSetOption(Request.Handle,WINHTTP_OPTION_REDIRECT_POLICY,&Redirect,sizeof(Redirect))||
      !WinHttpSetOption(Request.Handle,WINHTTP_OPTION_DISABLE_FEATURE,&Disabled,sizeof(Disabled)))return {};
   const FTCHARToUTF8 Utf8(*Payload);
-  if(Expired()||!WinHttpSendRequest(Request.Handle,L"Content-Type: application/json\r\n",DWORD(-1),
-       const_cast<ANSICHAR*>(Utf8.Get()),DWORD(Utf8.Length()),DWORD(Utf8.Length()),0)||
-       Expired()||!WinHttpReceiveResponse(Request.Handle,nullptr))return {};
+  if(Expired())return {};
+  if(!WinHttpSendRequest(Request.Handle,L"Content-Type: application/json\r\n",DWORD(-1),
+       const_cast<ANSICHAR*>(Utf8.Get()),DWORD(Utf8.Length()),DWORD(Utf8.Length()),0))return {FString(),LocalTransportFailure(GetLastError())};
+  if(Expired())return {};
+  if(!WinHttpReceiveResponse(Request.Handle,nullptr))return {FString(),LocalTransportFailure(GetLastError())};
   DWORD Code=0,Size=sizeof(Code);
   if(!WinHttpQueryHeaders(Request.Handle,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
-      WINHTTP_HEADER_NAME_BY_INDEX,&Code,&Size,WINHTTP_NO_HEADER_INDEX)||Code!=200)return {};
+      WINHTTP_HEADER_NAME_BY_INDEX,&Code,&Size,WINHTTP_NO_HEADER_INDEX))return {FString(),LocalTransportFailure(GetLastError())};
+  if(Code!=200)return {FString(),MoonfallGeminiPolicy::LocalHttpStatus(Code)};
   TArray<uint8> Bytes;
   while(!Expired()){
    uint8 Chunk[4096];DWORD Read=0;
-   if(!WinHttpReadData(Request.Handle,Chunk,sizeof(Chunk),&Read))return {};
+   if(!WinHttpReadData(Request.Handle,Chunk,sizeof(Chunk),&Read))return {FString(),LocalTransportFailure(GetLastError())};
    if(Read==0){
     if(Bytes.IsEmpty()||Expired())return {};
     const FUTF8ToTCHAR Decoded(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()),Bytes.Num());
