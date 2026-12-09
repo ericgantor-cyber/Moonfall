@@ -89,10 +89,13 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  ProportionChannel=0;
  for(int32& Choice:ColorChoices)Choice=0;
  ColorChannel=0;ColorMask=0;
+ for(int32& Value:AnatomyValues)Value=0;
+ AnatomyChannel=0;
  RefreshBoundCustomPhysique();
  RefreshFaceStatus(true);
  RefreshProportionStatus(true);
  RefreshColorStatus(true);
+ RefreshAnatomyStatus(true);
 }
 
 void UMoonfallCharacterCreationWidget::BuildLayout()
@@ -182,6 +185,15 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,Right,TEXT("Previous Color"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandlePreviousColor);
  AddAction(WidgetTree,Right,TEXT("Next Color"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextColor);
  AddAction(WidgetTree,Right,TEXT("Restore Default Colors"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetColors);
+ AnatomyPanel=WidgetTree->ConstructWidget<UVerticalBox>();
+ Right->AddChildToVerticalBox(AnatomyPanel);
+ AddLabel(WidgetTree,AnatomyPanel,TEXT("ADULT BODY FIT"),20);
+ AnatomyStatus=AddLabel(WidgetTree,AnatomyPanel,TEXT("Compatible fitted preview required"),16);
+ AddAction(WidgetTree,AnatomyPanel,TEXT("Next Anatomy Feature"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextAnatomyFeature);
+ AddAction(WidgetTree,AnatomyPanel,TEXT("Decrease 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleAnatomyLess);
+ AddAction(WidgetTree,AnatomyPanel,TEXT("Increase 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleAnatomyMore);
+ AddAction(WidgetTree,AnatomyPanel,TEXT("Reset Adult Body Fit"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetAnatomy);
+ AnatomyPanel->SetVisibility(ESlateVisibility::Collapsed);
  AddLabel(WidgetTree, Right, TEXT("RACE DETAILS"), 24);
  AddLabel(WidgetTree, Right, TEXT("PgUp/PgDn: race | D-pad: race/family | Enter / A: continue"), 15);
  AddLabel(WidgetTree, Right, TEXT("Q/E or shoulder buttons: family | Mouse wheel: character zoom"), 15);
@@ -286,6 +298,7 @@ void UMoonfallCharacterCreationWidget::BindPreviewActor(
  RefreshFaceStatus(true);
  RefreshProportionStatus(true);
  RefreshColorStatus(true);
+ RefreshAnatomyStatus(true);
 }
 
 void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
@@ -304,6 +317,7 @@ void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
  RefreshFaceStatus(false);
  RefreshProportionStatus(false);
  RefreshColorStatus(false);
+ RefreshAnatomyStatus(false);
  if(SculptStatus){
   const TCHAR* Channels[]={TEXT("Upper body"),TEXT("Core"),TEXT("Legs"),TEXT("Conditioning")};
   SculptStatus->SetText(FText::FromString(FString::Printf(TEXT("SCULPT: %s | %s"),Channels[SculptChannel],bCustomSculpt?*FString::Printf(TEXT("%d%%"),SculptValues[SculptChannel]):TEXT("Adjust to customize"))));
@@ -438,6 +452,7 @@ void UMoonfallCharacterCreationWidget::RefreshSelection()
   RefreshFaceStatus(true);
   RefreshProportionStatus(true);
   RefreshColorStatus(true);
+  RefreshAnatomyStatus(true);
  }
  if (RaceTitle)
   RaceTitle->SetText(Next.Profile.DisplayName);
@@ -766,4 +781,39 @@ void UMoonfallCharacterCreationWidget::ChangeColor(int32 Delta){
 }
 void UMoonfallCharacterCreationWidget::HandleResetColors(){
  for(int32& Choice:ColorChoices)Choice=0;RefreshColorStatus(true);
+}
+
+void UMoonfallCharacterCreationWidget::RefreshAnatomyStatus(bool bApply){
+ const int32 Mask=BoundPreviewActor.IsValid()?BoundPreviewActor->GetAdultAnatomyMask(ConfirmationHero.Get()):0;
+ if(AnatomyPanel)AnatomyPanel->SetVisibility(Mask?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+ if(!Mask)return;
+ if(!(Mask&(1<<AnatomyChannel))){
+  for(int32 I=0;I<3;++I)if(Mask&(1<<I)){AnatomyChannel=I;break;}
+ }
+ if(bApply){
+  TArray<float> Values;Values.Reserve(3);
+  for(int32 Value:AnatomyValues)Values.Add(Value/100.f);
+  BoundPreviewActor->PreviewAdultAnatomy(ConfirmationHero.Get(),Values);
+ }
+ if(AnatomyStatus){
+  const TCHAR* Labels[]={TEXT("Breast size"),TEXT("Breast shape"),TEXT("Groin fit")};
+  AnatomyStatus->SetText(FText::FromString(FString::Printf(TEXT("%s: %d%% (fitted preview only)"),Labels[AnatomyChannel],AnatomyValues[AnatomyChannel])));
+ }
+}
+void UMoonfallCharacterCreationWidget::HandleNextAnatomyFeature(){
+ if(!BoundPreviewActor.IsValid())return;
+ const int32 Mask=BoundPreviewActor->GetAdultAnatomyMask(ConfirmationHero.Get());
+ for(int32 I=1;I<=3;++I){const int32 Next=(AnatomyChannel+I)%3;if(Mask&(1<<Next)){AnatomyChannel=Next;break;}}
+ RefreshAnatomyStatus(false);
+}
+void UMoonfallCharacterCreationWidget::HandleAnatomyLess(){ChangeAnatomy(-5);}
+void UMoonfallCharacterCreationWidget::HandleAnatomyMore(){ChangeAnatomy(5);}
+void UMoonfallCharacterCreationWidget::ChangeAnatomy(int32 Delta){
+ if(!BoundPreviewActor.IsValid()||!(BoundPreviewActor->GetAdultAnatomyMask(ConfirmationHero.Get())&(1<<AnatomyChannel)))return;
+ AnatomyValues[AnatomyChannel]=FMath::Clamp(AnatomyValues[AnatomyChannel]+Delta,0,100);
+ RefreshAnatomyStatus(true);
+}
+void UMoonfallCharacterCreationWidget::HandleResetAnatomy(){
+ for(int32& Value:AnatomyValues)Value=0;
+ RefreshAnatomyStatus(true);
 }
