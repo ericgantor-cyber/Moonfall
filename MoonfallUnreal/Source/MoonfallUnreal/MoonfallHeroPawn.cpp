@@ -5933,8 +5933,9 @@ bool AMoonfallHeroPawn::ApplyMoonfallDamageFrom(float Amount, const FVector& Sou
  return bLastIncomingHitParried;
 }
 
-bool AMoonfallHeroPawn::ApplyMoonfallDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage) {
+bool AMoonfallHeroPawn::ApplyMoonfallDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage,bool bRelicContact) {
  ActualDamage=0.f;
+ TGuardValue<bool> RelicGuard(bPendingIncomingRelicContact,bRelicContact);
  TGuardValue<float*> ResultGuard(PendingIncomingDamageResult,&ActualDamage);
  return ApplyMoonfallDamageFrom(Amount, SourceLocation);
 }
@@ -5967,6 +5968,9 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  // nested hit gets its own result, never this outer call's stack storage.
  float* const ActualDamageResult=PendingIncomingDamageResult;
  PendingIncomingDamageResult=nullptr;
+ // Consume the cosmetic flag before any synchronous callbacks can deal nested damage.
+ const bool bRelicContact=bPendingIncomingRelicContact;
+ bPendingIncomingRelicContact=false;
  if(ActualDamageResult)*ActualDamageResult=0.f;
  // Consume per-impact metadata before callbacks can cause another damage event.
  const int32 GuardAngle = bHasIncomingDamageSource && !bIncomingDamageDodgeOnly ? IncomingSwordAngle : -1;
@@ -6160,7 +6164,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  const auto GuardCue=MoonfallAttackOutcome::GuardCue(ConfirmedBlocked,bPerfectParry,bConfirmedGuardBreak);
  if(GuardCue!=MoonfallAttackOutcome::EGuardCue::None&&IsValid(this)&&!IsActorBeingDestroyed()
      &&DefenseWorld.IsValid()&&GetWorld()==DefenseWorld.Get()&&DefenseEpoch==SpellFXEpoch)
-  TryPlayEnemyContactFeedback(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::GuardCueName(GuardCue))),DefensePoint);
+  TryPlayEnemyContactFeedback(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::GuardCueName(GuardCue))),DefensePoint,bRelicContact);
 }
 
 
