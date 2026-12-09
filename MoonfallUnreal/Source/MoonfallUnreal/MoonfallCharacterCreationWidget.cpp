@@ -98,6 +98,7 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  for(int32& Value:AnatomyValues)Value=0;
  for(int32& Choice:AnatomyChoices)Choice=0;
  AnatomyChannel=0;
+ bHairPreviewEdited=false;
  const TArray<int32> SavedHair=ConfirmationHero.IsValid()?ConfirmationHero->GetCustomHairChoices():TArray<int32>{};
  HairChoices[0]=SavedHair.Num()==2?SavedHair[0]:0;HairChoices[1]=SavedHair.Num()==2?SavedHair[1]:0;
  MarkingChoices=ConfirmationHero.IsValid()?ConfirmationHero->GetCustomMarkings():TArray<int32>{};
@@ -1041,6 +1042,7 @@ void UMoonfallCharacterCreationWidget::RestoreCommittedAppearance(){
   Hero->GetCustomCommittedShape(),Hero->GetCustomCommittedColors(),Hero->GetCustomPhysiqueBaseline());
  LoadAppearanceValues(D);
  const TArray<int32> Hair=Hero->GetCustomHairChoices();
+ bHairPreviewEdited=false;
  HairChoices[0]=Hair.Num()==2?Hair[0]:0;HairChoices[1]=Hair.Num()==2?Hair[1]:0;
  MarkingChoices=Hero->GetCustomMarkings();
  if(MarkingChoices.Num()!=4)MarkingChoices.Init(0,4);
@@ -1106,7 +1108,7 @@ void UMoonfallCharacterCreationWidget::RefreshHairStyles(bool bApply){
  AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
  const int32 Masks[2]={BoundPreviewActor.IsValid()?BoundPreviewActor->GetHairStyleMask(Hero,0):0,
   BoundPreviewActor.IsValid()?BoundPreviewActor->GetHairStyleMask(Hero,1):0};
- if(bApply&&BoundPreviewActor.IsValid()&&IsValid(Hero)&&Hero->GetCustomHairChoices().Num()==2)
+ if(bApply&&BoundPreviewActor.IsValid()&&IsValid(Hero)&&(bHairPreviewEdited||Hero->GetCustomHairChoices().Num()==2))
   BoundPreviewActor->PreviewHairStyles(Hero,HairChoices[0],HairChoices[1]);
  if(HairStyleStatus){
   const FString Hair=Masks[0]?(HairChoices[0]?FString::Printf(TEXT("Style %d"),HairChoices[0]):FString(TEXT("None"))):FString(TEXT("Unavailable"));
@@ -1119,7 +1121,7 @@ void UMoonfallCharacterCreationWidget::CycleHairStyle(int32 Group){
  const int32 Mask=BoundPreviewActor->GetHairStyleMask(ConfirmationHero.Get(),Group);
  for(int32 I=1;I<=9;++I){
   const int32 Next=(HairChoices[Group]+I)%9;
-  if(Mask&(1<<Next)){HairChoices[Group]=Next;break;}
+  if(Mask&(1<<Next)){HairChoices[Group]=Next;bHairPreviewEdited=true;break;}
  }
  BoundPreviewActor->PreviewHairStyles(ConfirmationHero.Get(),HairChoices[0],HairChoices[1]);RefreshHairStyles(false);
 }
@@ -1195,6 +1197,7 @@ FString UMoonfallCharacterCreationWidget::BuildReviewSummary() const{
  Result+=S.Appearance==Hero->GetCustomAppearanceDraft()?TEXT("Appearance draft: saved\n"):TEXT("Appearance draft: not saved or changed\n");
  Result+=TEXT("Adult anatomy: preview only; not applied to player.\n");
  Result+=Hero->GetCustomGarmentFitSummary();
+ Result+=TEXT("\n\n");Result+=Hero->GetCustomCreatorAssetSummary();
  Result+=TEXT("\n\nFinalize saves identity, supported appearance and permanent ancestry together. Anatomy remains a saved preview. If a selected asset is incompatible or the save fails, nothing new is committed.");
  return Result;
 }
