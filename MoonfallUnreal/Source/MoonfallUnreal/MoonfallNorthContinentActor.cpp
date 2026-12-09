@@ -6,6 +6,7 @@
 #include "MoonfallNorthScenicLayout.h"
 #include "MoonfallNorthScenicRelief.h"
 #include "MoonfallNorthTerrainPolicy.h"
+#include "MoonfallNorthReferenceCorridor.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/SceneComponent.h"
@@ -219,6 +220,30 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
     }
    }
    ReferenceTerrain->CreateMeshSection(Zone,Vertices,Indices,Normals,UV,Colors,Tangents,true);
+  }
+  if(bExpandReferenceTerrain){
+   constexpr int Rows=MoonfallNorth::CorridorSegments,Cols=MoonfallNorth::CorridorColumns;
+   const auto A=MoonfallNorth::ContinentCenters[0],B=MoonfallNorth::ContinentCenters[1];
+   const FVector Start(A.Xcm,A.Ycm,0),End(B.Xcm,B.Ycm,0);
+   const FVector Along=(End-Start).GetSafeNormal(),Across(-Along.Y,Along.X,0);
+   TArray<FVector> V,Normals;
+   TArray<FVector2D> UV;
+   TArray<int32> I;
+   TArray<FColor> Colors;
+   TArray<FProcMeshTangent> Tangents;
+   for(int R=0;R<=Rows;++R)for(int C=0;C<Cols;++C){
+    const double U=double(C)/(Cols-1);
+    const double Side=(U*2-1)*MoonfallNorth::CorridorHalfWidth(R);
+    const FVector P=FMath::Lerp(Start,End,MoonfallNorth::CorridorT(R))+Across*Side;
+    V.Add(P+FVector(0,0,2+MoonfallNorth::CorridorHeight(R,C)));
+    UV.Add(FVector2D(U,double(R)/Rows));
+    Normals.Add(FVector::UpVector);
+    if(R<Rows&&C<Cols-1){
+     const int K=R*Cols+C;
+     I.Append({K,K+1,K+Cols,K+1,K+Cols+1,K+Cols});
+    }
+   }
+   ReferenceTerrain->CreateMeshSection(2,V,I,Normals,UV,Colors,Tangents,true);
   }
  }
  // Optional bounded reference silhouettes; no collision or actor ticks.
