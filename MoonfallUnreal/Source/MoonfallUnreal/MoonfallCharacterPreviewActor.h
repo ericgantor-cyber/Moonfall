@@ -45,6 +45,11 @@ public:
  // Independent regional sculpting requires all four authored morphs.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
  bool PreviewBodySculpt(AMoonfallHeroPawn* Hero,float Upper,float Core,float Legs,float Conditioning);
+ // Opt-in cosmetic face morphs; return a bitmask of supported features.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Preview")
+ int32 GetFaceSculptMask(AMoonfallHeroPawn* Hero) const;
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
+ bool PreviewFaceSculpt(AMoonfallHeroPawn* Hero,const TArray<float>& Values);
 
  // Explicit opt-in: a tagged empty custom preview may adopt the live custom
  // player's mesh. Never replace a pre-existing preview or original art.

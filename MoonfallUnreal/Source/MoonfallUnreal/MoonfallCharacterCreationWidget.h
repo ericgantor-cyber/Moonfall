@@ -125,6 +125,15 @@ private:
  UFUNCTION() void HandleSculptLess();
  UFUNCTION() void HandleSculptMore();
  void ChangeBodySculpt(int32 Delta);
+ UFUNCTION() void HandleNextFaceFeature();
+ UFUNCTION() void HandleFaceLess();
+ UFUNCTION() void HandleFaceMore();
+ UFUNCTION() void HandleResetFace();
+ void ChangeFaceSculpt(int32 Delta);
+ void RefreshFaceStatus(bool bApply);
+ int32 FaceChannel=0;
+ int32 FaceValues[6]={0,0,0,0,0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> FaceStatus;
  int32 SculptChannel=0;
  bool bCustomSculpt=false;
  int32 SculptValues[4]={0,0,0,0};
