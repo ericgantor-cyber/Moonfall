@@ -241,6 +241,20 @@ int main(){
  AdvanceCivicLivelihoods(Economy,Property,EconomyDanger,EconomyWeather);
  assert(Economy.Regions[0].Reserves==83&&Property.Property[3]==4);
  EconomyDanger[0]=0;
+ // The reserve floor is invariant across every legal input.
+ for(int Reserve=0;Reserve<=100;++Reserve)for(int P=0;P<=100;++P)for(int Danger=0;Danger<=100;++Danger){
+  const int Amount=CivicWorkshopInvestment(P,Reserve,Danger);
+  assert(Amount>=0&&Amount<=4&&P+Amount<=100);
+  if(Amount>0)assert(Reserve-Amount>=60&&Danger<45);
+ }
+ FCivicNetwork Floor{};Floor.Regions[0]={85,61,1};
+ auto FloorFamilies=SeedCivicFamilies(Floor);
+ AdvanceCivicLivelihoods(Floor,FloorFamilies,EconomyDanger,EconomyWeather);
+ assert(Floor.Regions[0].Reserves==60&&FloorFamilies.Property[0]==1);
+ EconomyDanger[1]=-1;
+ AdvanceCivicLivelihoods(Floor,FloorFamilies,EconomyDanger,EconomyWeather);
+ assert(Floor.Regions[0].Reserves==60&&FloorFamilies.Property[0]==1);
+ EconomyDanger[1]=0;
  Property.Age[0][0]=CivicAdultAge;
  assert(EstablishCivicDescendant(Economy.Regions[0],Property,0,0,EWeather::Clear));
  const int Heir=CivicDescendantHouse(Property,0,0);
