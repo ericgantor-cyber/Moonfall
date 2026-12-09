@@ -123,6 +123,10 @@ private:
  void SelectCreatorPage(int32 Page);
  UFUNCTION() void HandlePreviousCreatorPage();
  UFUNCTION() void HandleNextCreatorPage();
+ UFUNCTION() void HandleCreatorCategory(FName Id);
+ UPROPERTY(Transient) TArray<TObjectPtr<UButton>> CreatorCategoryButtons;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> RaceListHeading;
+ UPROPERTY(Transient) TObjectPtr<UVerticalBox> CreatorCategoryMenu;
  int32 CreatorPage=0;
  UPROPERTY(Transient) TArray<TObjectPtr<UVerticalBox>> CreatorPages;
  UPROPERTY(Transient) TObjectPtr<UVerticalBox> CreatorPageNavigation;
