@@ -240,7 +240,7 @@ public:
  // Cosmetic contact outcome, independent of attack commitment and damage.
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Presentation")
  void OnEnemyContactResolved(FName Outcome,FName AttackKind,float ActualDamage,FVector ImpactPoint);
- void PublishEnemyContact(FName Outcome,FName AttackKind,float ActualDamage,FVector ImpactPoint,bool bRelicContact=false);
+ void PublishEnemyContact(FName Outcome,FName AttackKind,float ActualDamage,FVector ImpactPoint,bool bRelicContact=false,int32 RelicProfile=0);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Ranged")
  void OnRangedAttackTelegraphed(FVector AimPoint,float WarningSeconds,bool bSpellcaster);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Ranged")
