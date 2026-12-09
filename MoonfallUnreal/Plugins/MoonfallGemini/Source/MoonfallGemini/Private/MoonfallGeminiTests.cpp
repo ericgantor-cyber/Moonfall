@@ -33,6 +33,17 @@ bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
   }
  }
  TestFalse(TEXT("No stale local image"),Payload.Contains(TEXT("images")));
+ using Mode=MoonfallLocalAIProfile::Mode;
+ for(const auto Profile:{Mode::Light,Mode::Rich}){
+  TestTrue(TEXT("Profile payload"),FMoonfallGeminiClient::BuildLocalPayload(TEXT("NPC"),TEXT("Hello"),History,Payload,{},Profile));
+  Root.Reset();
+  if(FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Payload),Root)&&Root.IsValid()){
+   const auto Options=Root->GetObjectField(TEXT("options"));
+   TestEqual(TEXT("Profile context"),int32(Options->GetNumberField(TEXT("num_ctx"))),Profile==Mode::Light?4096:8192);
+   TestEqual(TEXT("Profile output"),int32(Options->GetNumberField(TEXT("num_predict"))),Profile==Mode::Light?64:192);
+   TestEqual(TEXT("Profile history"),Root->GetArrayField(TEXT("messages")).Num(),Profile==Mode::Light?8:14);
+  }else AddError(TEXT("Profile JSON failed"));
+ }
  TArray<uint8> Jpeg={0xff,0xd8,0xff,0xd9};
  TestTrue(TEXT("Local scene payload"),FMoonfallGeminiClient::BuildLocalPayload(TEXT("NPC"),TEXT("Look around"),History,Payload,Jpeg));
  TestTrue(TEXT("Local image attached"),Payload.Contains(TEXT("images"))&&Payload.Contains(FBase64::Encode(Jpeg)));
