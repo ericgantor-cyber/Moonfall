@@ -1145,6 +1145,9 @@ void AMoonfallEnemy::ApplyPostureDamage(float Amount) {
  Posture = 0.f;
  const float VulnerabilitySeconds = bBoss ? 1.5f : (bElite ? 2.f : 2.5f);
  PostureBrokenUntil = Now + VulnerabilitySeconds;
+ // Broken stance cannot retain a directional guard across recovery.
+ SwordGuardAngle = -1;
+ SwordGuardUntil = -1.f;
  CancelDivineSignature();
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  bPostureFinisherAvailable = true;
