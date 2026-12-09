@@ -1281,7 +1281,7 @@ void AMoonfallEnemy::NotifySwordHitReaction(int32 Angle,float AppliedDamage,bool
  OnDirectionalSwordReaction(Angle,AppliedDamage,bSecondary,bFinisher);
 }
 
-void AMoonfallEnemy::PublishEnemyContact(FName Outcome,FName AttackKind,float ActualDamage,FVector ImpactPoint)
+void AMoonfallEnemy::PublishEnemyContact(FName Outcome,FName AttackKind,float ActualDamage,FVector ImpactPoint,bool bRelicContact)
 {
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
      ||GetNetMode()==NM_DedicatedServer||ImpactPoint.ContainsNaN()||!HasLiveEncounterParent()
@@ -1292,7 +1292,7 @@ void AMoonfallEnemy::PublishEnemyContact(FName Outcome,FName AttackKind,float Ac
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!HasLiveEncounterParent()
      ||!FMath::IsFinite(Health)||Health<=0.f||!Viewer.IsValid()
      ||UGameplayStatics::GetPlayerPawn(this,0)!=Viewer.Get())return;
- Viewer->TryPlayEnemyContactFeedback(Outcome,ImpactPoint);
+ Viewer->TryPlayEnemyContactFeedback(Outcome,ImpactPoint,bRelicContact);
 }
 
 void AMoonfallEnemy::TakeMeleeDamage(float Amount) {
@@ -2553,6 +2553,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     bWithinAttackArc && Distance <= AttackRange * CurrentAttackRangeMultiplier;
   const bool bWithinBasicAttack = !bDivineSignatureActive &&
     (ActiveGuardianFootprint >= 0 ? bWithinGuardianFootprint : bOrdinaryDirectionalMelee);
+  const bool bRelicContact=bDivineSignatureActive&&bCommittedRelicSurge;
   // Resolution event is emitted once for either hit or miss, before reset.
   if (bDivineSignatureActive) {
    const FName ResolvedMove = ActiveDivineMoveId;
@@ -2667,7 +2668,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     }
     if(GetNetMode()!=NM_DedicatedServer&&!HeroPosition.ContainsNaN()){
      PublishEnemyContact(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),
-         FName(TEXT("Melee")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,HeroPosition);
+         FName(TEXT("Melee")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,HeroPosition,bRelicContact);
      if(!CanContinueResolvedAttack())return;
     }
    } else if(CanContinueResolvedAttack()&&GetNetMode()!=NM_DedicatedServer&&!SightHit.ImpactPoint.ContainsNaN()) {
