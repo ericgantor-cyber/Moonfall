@@ -230,10 +230,16 @@ int main(){
  EWeather EconomyWeather[RegionCount]{};
  Property.Property[0]=80;Property.Property[1]=60;Property.Property[2]=20;
  AdvanceCivicLivelihoods(Economy,Property,EconomyDanger,EconomyWeather);
- assert(Economy.Regions[0].Reserves==82&&Property.Property[3]==2);
+ // Three businesses produce five units; at 85 reserves the peaceful
+ // workshop invests four in the poorest household, leaving 81.
+ assert(Economy.Regions[0].Reserves==81&&Property.Property[3]==4);
  EconomyDanger[0]=65;
  AdvanceCivicLivelihoods(Economy,Property,EconomyDanger,EconomyWeather);
- assert(Economy.Regions[0].Reserves==82&&Property.Property[3]==2);
+ assert(Economy.Regions[0].Reserves==81&&Property.Property[3]==4);
+ // Moderate danger caps output and prevents investment.
+ EconomyDanger[0]=50;
+ AdvanceCivicLivelihoods(Economy,Property,EconomyDanger,EconomyWeather);
+ assert(Economy.Regions[0].Reserves==83&&Property.Property[3]==4);
  EconomyDanger[0]=0;
  Property.Age[0][0]=CivicAdultAge;
  assert(EstablishCivicDescendant(Economy.Regions[0],Property,0,0,EWeather::Clear));

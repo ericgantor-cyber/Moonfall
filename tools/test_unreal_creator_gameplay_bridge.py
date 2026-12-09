@@ -72,11 +72,15 @@ assert "Selection.Profile.bPlayableCandidate" in confirmation
 assert "ResolveHeroAncestryId(" in confirmation
 assert "if (!IsValid(Hero) || !Hero->IsPlayerControlled())" in confirmation
 assert "if (Hero->bRaceChosen)" in confirmation
-assert "if (!Hero->ChooseRace(SavedAncestryId))" in confirmation
+assert "Hero->FinalizeCustomCharacter(SavedAncestryId" in confirmation
+assert "Hero->ChooseRace(SavedAncestryId)" in confirmation
+assert "if(!Saved)" in confirmation
+assert "Current==ReviewedSnapshot" in confirmation
+assert "ReviewedHero.Get()!=Hero" in confirmation
 assert "Race not saved." in confirmation
 assert "OnGameplayAncestryConfirmed.Broadcast(SavedAncestryId);" in confirmation
 assert "OnRaceConfirmed.Broadcast(Selection.RaceId);" in confirmation
-assert confirmation.index("if (!Hero->ChooseRace(") < confirmation.index(
+assert confirmation.index("Hero->FinalizeCustomCharacter(") < confirmation.index("if(!Saved)") < confirmation.index(
     "OnGameplayAncestryConfirmed.Broadcast")
 assert confirmation.index("OnGameplayAncestryConfirmed.Broadcast") < confirmation.index(
     "OnRaceConfirmed.Broadcast")
@@ -85,7 +89,21 @@ assert "void BindHeroForConfirmation(AMoonfallHeroPawn* Hero);" in creator_h
 assert "FMoonfallGameplayAncestryConfirmed OnGameplayAncestryConfirmed;" in creator_h
 assert "TWeakObjectPtr<AMoonfallHeroPawn> ConfirmationHero;" in creator_h
 assert 'TEXT("GAMEPLAY ANCESTRY SAVED.' in creator
-assert "CONFIRM will save the displayed lineage." in creator
+assert "Review and confirm to save the displayed lineage." in creator
+finalize=hero.split("bool AMoonfallHeroPawn::FinalizeCustomCharacter(",1)[1].split(
+    "bool AMoonfallHeroPawn::ChooseRace(",1)[0]
+assert finalize.count("SaveWorldProgress()")==1
+assert "if(!SaveWorldProgress()){Rollback();return false;}" in finalize
+assert "RaceId=OldRace;bRaceChosen=false;" in finalize
+for record in ("CustomPlayerGivenName","CustomPlayerSurname","CustomAppearanceDraft",
+               "CustomCommittedShape","CustomCommittedColors","CustomPhysiqueBaseline",
+               "CustomHairChoices","CustomMarkings"):
+    assert record in finalize.split("const auto Rollback=",1)[1].split("};",1)[0], record
+assert finalize.index("if(!SaveWorldProgress())") < finalize.index("RefreshPlayerPhysique();")
+for method in ("CommitCustomPlayerShape","CommitCustomPlayerColors","CommitCustomPhysiqueBaseline",
+               "CommitCustomHair","CommitCustomMarkings"):
+    stage=hero.split("bool AMoonfallHeroPawn::Stage"+method+"(",1)[1].split("\n}\n",1)[0]
+    assert stage.index("if(bStageOnly)return true;") < stage.index("if(!SaveWorldProgress())"), method
 
 # The original save path has already-chosen protection and rollback on error.
 choose=hero.split("bool AMoonfallHeroPawn::ChooseRace(int32 NewRaceId)",1)[1].split(
