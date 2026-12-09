@@ -8,7 +8,7 @@ namespace MoonfallVoiceDialogue
  constexpr bool HitButton(float X,float Y){
   return X>=ButtonLeft&&X<=ButtonLeft+ButtonWidth&&Y>=ButtonTop&&Y<=ButtonTop+ButtonHeight;
  }
- enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell, Identity, Place, Mood, Thanks, Repeat, FollowUp, Recall, Forget, Help };
+ enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell, Identity, Place, Mood, Thanks, Repeat, FollowUp, Recall, Forget, Help, SaveRecall };
  constexpr double MaxPlaybackSeconds=60.0;
  constexpr double PlaybackTailSeconds=0.25;
  inline bool PlaybackExpired(double Now,double Started){
@@ -33,6 +33,7 @@ namespace MoonfallVoiceDialogue
   const std::string_view S(Buffer,N);
   if(S=="goodbye"||S=="farewell"||S=="stop listening"||S=="stop microphone"||S=="mute microphone"||S=="good bye")return ETopic::Farewell;
   if(S=="forget our conversation"||S=="forget our quest conversation"||S=="forget our previous conversation"||S=="forget what we talked about"||S=="forget our last conversation")return ETopic::Forget;
+  if(S=="remember this conversation"||S=="save our conversation"||S=="remember our conversation")return ETopic::SaveRecall;
   if(S=="help"||S=="what can i ask"||S=="what can i say")return ETopic::Help;
   return ETopic::Unknown;
  }
@@ -47,6 +48,23 @@ namespace MoonfallVoiceDialogue
  constexpr bool Rememberable(ETopic T){
   return T==ETopic::News||T==ETopic::Work||T==ETopic::Trust||T==ETopic::Quest
       ||T==ETopic::Identity||T==ETopic::Place||T==ETopic::Mood;
+ }
+ // Explicit stable save codes; do not serialize enum ordinals.
+ constexpr int SavedTopic(ETopic T){
+  switch(T){
+   case ETopic::News:return 1;case ETopic::Work:return 2;
+   case ETopic::Trust:return 3;case ETopic::Quest:return 4;
+   case ETopic::Identity:return 5;case ETopic::Place:return 6;
+   case ETopic::Mood:return 7;default:return 0;
+  }
+ }
+ constexpr ETopic LoadTopic(int Code){
+  switch(Code){
+   case 1:return ETopic::News;case 2:return ETopic::Work;
+   case 3:return ETopic::Trust;case 4:return ETopic::Quest;
+   case 5:return ETopic::Identity;case 6:return ETopic::Place;
+   case 7:return ETopic::Mood;default:return ETopic::Unknown;
+  }
  }
  struct FRecall {
   ETopic Last=ETopic::Unknown;
@@ -64,7 +82,7 @@ namespace MoonfallVoiceDialogue
    return Requested==ETopic::FollowUp?Last:Requested;
   }
   void Record(ETopic T){
-   if(T!=ETopic::Unknown&&T!=ETopic::Repeat&&T!=ETopic::Farewell&&T!=ETopic::FollowUp&&T!=ETopic::Thanks&&T!=ETopic::Recall&&T!=ETopic::Forget&&T!=ETopic::Help)Last=T;
+   if(T!=ETopic::Unknown&&T!=ETopic::Repeat&&T!=ETopic::Farewell&&T!=ETopic::FollowUp&&T!=ETopic::Thanks&&T!=ETopic::Recall&&T!=ETopic::Forget&&T!=ETopic::Help&&T!=ETopic::SaveRecall)Last=T;
    if(Turns<1000u)++Turns;
   }
  };
