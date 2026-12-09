@@ -11774,7 +11774,7 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
         case EMoonfallGeminiStatus::Quota:return FText::FromString(TEXT("Local AI unavailable"));
         case EMoonfallGeminiStatus::Busy:
         case EMoonfallGeminiStatus::CoolingDown:return FText::FromString(TEXT("Local dialogue | AI cooling down"));
-        case EMoonfallGeminiStatus::Unavailable:
+        case EMoonfallGeminiStatus::Unavailable:return FText::FromString(TEXT("Local AI unavailable | check launcher setup"));
         case EMoonfallGeminiStatus::Timeout:return FText::FromString(TEXT("Local AI timed out | retry after model loads"));
         case EMoonfallGeminiStatus::InvalidReply:
         case EMoonfallGeminiStatus::Rejected:return FText::FromString(TEXT("Local dialogue | AI unavailable"));
@@ -11893,7 +11893,7 @@ FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
    case EMoonfallGeminiStatus::Quota:return TEXT("MIC ON | LOCAL REPLY");
    case EMoonfallGeminiStatus::Busy:
    case EMoonfallGeminiStatus::CoolingDown:return TEXT("MIC ON | AI WAIT");
-   case EMoonfallGeminiStatus::Unavailable:
+   case EMoonfallGeminiStatus::Unavailable:return TEXT("MIC ON | CHECK AI SETUP");
    case EMoonfallGeminiStatus::Timeout:return TEXT("MIC ON | AI TIMEOUT");
    case EMoonfallGeminiStatus::Rejected:
    case EMoonfallGeminiStatus::InvalidReply:return TEXT("MIC ON | LOCAL REPLY");
