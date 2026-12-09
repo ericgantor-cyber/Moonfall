@@ -1,4 +1,5 @@
 #include "MoonfallVoiceDialoguePolicy.h"
+#include "../MoonfallUnreal/Plugins/MoonfallGemini/Source/MoonfallGemini/Public/MoonfallGeminiIntelligence.h"
 #include "../MoonfallUnreal/Plugins/MoonfallGemini/Source/MoonfallGemini/Public/MoonfallGeminiMedia.h"
 #include <cassert>
 #include <limits>
@@ -136,7 +137,18 @@ int main(){
  for(auto T:{ETopic::Quest,ETopic::Forget,ETopic::SaveRecall,ETopic::Farewell,ETopic::Repeat,ETopic::Help,ETopic::Trust})
   assert(!UseAI(T,T,true));
  assert(AIHistoryDrop(0)==0&&AIHistoryDrop(2)==0);
- assert(AIHistoryDrop(3)==1&&AIHistoryDrop(5)==3);
+ assert(AIHistoryDrop(7)==0&&AIHistoryDrop(8)==1&&AIHistoryDrop(10)==3);
+ using namespace MoonfallGeminiIntelligence;
+ static_assert(AIHistoryTurns==HistoryTurns);
+ assert(SelectModel(10,0,false,false,false)==EModel::Fast);
+ assert(SelectModel(120,0,false,false,false)==EModel::Advanced);
+ assert(SelectModel(10,3,false,false,false)==EModel::Advanced);
+ assert(SelectModel(10,0,true,false,false)==EModel::Advanced);
+ assert(SelectModel(10,0,false,true,false)==EModel::Advanced);
+ assert(SelectModel(10,0,false,false,true)==EModel::Advanced);
+ assert(OutputBudget(EModel::Advanced)==1024&&OutputBudget(EModel::Fast)==256);
+ assert(FailureCount(3)==3&&SpeechCooldown(1)==15&&SpeechCooldown(2)==30&&SpeechCooldown(3)==60);
+ assert(!SpeechReady(9.99,10)&&SpeechReady(10,10));
  assert(!ValidAITextSize(0)&&ValidAITextSize(512)&&!ValidAITextSize(513));
  assert(!AIRequestExpired(34.9,10));
  assert(AIRequestExpired(35,10));

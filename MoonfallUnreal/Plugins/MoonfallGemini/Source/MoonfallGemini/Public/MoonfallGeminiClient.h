@@ -3,6 +3,7 @@
 #include "Async/Future.h"
 #include "HAL/ThreadSafeBool.h"
 #include "MoonfallGeminiStatus.h"
+#include "MoonfallGeminiIntelligence.h"
 
 struct MOONFALLGEMINI_API FMoonfallGeminiTurn {
  FString Question;
@@ -24,7 +25,8 @@ public:
  static bool HasCredential();
  EMoonfallGeminiStatus GetStatus() const {return Status;}
  void Timeout();
- bool Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={});
+ void SpeechTimeout();
+ bool Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={},bool bDivine=false);
  bool Poll(FString& Reply);
  bool StartSpeech(const FString& Reply,unsigned VoiceIdentity,int Mood);
  bool PollSpeech(TArray<uint8>& Pcm);
@@ -32,7 +34,7 @@ public:
  static bool ParseSpeech(const FString& Json,TArray<uint8>& Pcm);
  void Cancel();
  // Pure JSON contracts used by runtime and automation tests.
- static bool BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={});
+ static bool BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={},bool bDivine=false);
  static bool ParseReply(const FString& Json,FString& Reply);
 private:
  TFuture<FMoonfallGeminiResult> Pending;
