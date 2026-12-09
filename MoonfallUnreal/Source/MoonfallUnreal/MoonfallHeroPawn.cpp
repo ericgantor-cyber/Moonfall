@@ -4868,7 +4868,8 @@ void AMoonfallHeroPawn::MeleeAttack()
    }
    // Bias only a recent, nearby target; the real sweep remains authoritative.
    const float Reach=FMath::Clamp(MeleeAttackRange,60.f,350.f);
-   if(Delta.SizeSquared()<=FMath::Square(Reach+50.f)){
+   if(!bWaterSwimming&&ReachableAngles==0u)AvoidAngle=-1;
+   if((bWaterSwimming||ReachableAngles!=0u)&&Delta.SizeSquared()<=FMath::Square(Reach+50.f)){
     const bool bExposed=FMath::IsFinite(Prior->PostureBrokenUntil)&&Now<Prior->PostureBrokenUntil;
     PreferAngle=MoonfallOmniattack::PreferredAngle(Prior->Posture,Prior->MaxPosture,bExposed,bCounterReady);
    }
