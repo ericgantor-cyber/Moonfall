@@ -7,6 +7,10 @@
 #include "Animation/AnimSingleNodeInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "MoonfallPhysiquePolicy.h"
+#include "MoonfallCharacterCreationWidget.h"
+#include "MoonfallCharacterPreviewActor.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 
 AMoonfallCustomPlayerPawn::AMoonfallCustomPlayerPawn()
 {
@@ -18,6 +22,7 @@ AMoonfallCustomPlayerPawn::AMoonfallCustomPlayerPawn()
 void AMoonfallCustomPlayerPawn::PossessedBy(AController* NewController)
 {
  Super::PossessedBy(NewController);
+ bCreatorStartupAttempted=false;
  // Repossession must never carry a previous controller's gait history.
  PreviousPilotGroundInstance.Reset();
  PreviousPilotGroundBody.Reset();
@@ -108,6 +113,12 @@ void AMoonfallCustomPlayerPawn::TryStartPilotLocomotion()
 void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ if(!bCreatorStartupAttempted&&bOpenCreatorOnNewCampaign&&!bUsePilotTestSave&&!bRaceChosen&&
+    IsLocallyControlled()&&HasAuthority()&&GetNetMode()==NM_Standalone&&
+    IsCompanionPartyRestoreReady()&&UGameplayStatics::GetPlayerPawn(this,0)==this&&GetWorld()&&!GetWorld()->IsPaused()){
+  bCreatorStartupAttempted=true;
+  OpenNewCharacterCreator();
+ }
  const auto PreviousInstance=PreviousPilotGroundInstance;
  const auto PreviousBody=PreviousPilotGroundBody;
  const auto PreviousAsset=PreviousPilotGroundAsset;
@@ -191,4 +202,65 @@ void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
   PreviousPilotGroundBlend=Blend;
  }
  Instance->SetBlendSpacePosition(FVector(Blend,0.f,0.f));
+}
+
+bool AMoonfallCustomPlayerPawn::OpenNewCharacterCreator(){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||bUsePilotTestSave||bRaceChosen||
+    !IsCompanionPartyRestoreReady()||!GetWorld()||GetWorld()->IsPaused()||GetNetMode()!=NM_Standalone||
+    IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!HasCustomPlayerPhysique()||
+    !IsValid(GetMesh()->GetSkeletalMeshAsset())||UGameplayStatics::GetPlayerPawn(this,0)!=this||IsValid(ActiveCreator))return false;
+ APlayerController* PC=Cast<APlayerController>(GetController());
+ if(!IsValid(PC)||!PC->IsLocalController())return false;
+ UMoonfallCharacterCreationWidget* Widget=CreateWidget<UMoonfallCharacterCreationWidget>(PC,UMoonfallCharacterCreationWidget::StaticClass());
+ if(!IsValid(Widget))return false;
+ // Do not affect the world until the screen and isolated preview are ready.
+ UClass* StageClass=CreatorPreviewClass?CreatorPreviewClass.Get():AMoonfallCharacterPreviewActor::StaticClass();
+ FActorSpawnParameters Params;Params.Owner=this;Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+ Params.ObjectFlags|=RF_Transient;
+ AMoonfallCharacterPreviewActor* Stage=GetWorld()->SpawnActor<AMoonfallCharacterPreviewActor>(StageClass,GetActorLocation()+FVector(0,0,10000),FRotator::ZeroRotator,Params);
+ if(!IsValid(Stage)||!Stage->PrepareCustomCreatorStage(this)){
+  if(IsValid(Stage))Stage->Destroy();
+  return false;
+ }
+ Widget->BindHeroForConfirmation(this);
+ if(!Widget->InitializeSelection(FName(TEXT("human")),100.f,10.f,600.f)){
+  Stage->Destroy();return false;
+ }
+ Widget->BindPreviewActor(Stage);
+ if(!Widget->ShowFullscreenCreator()){
+  Widget->RemoveFromParent();Stage->Destroy();return false;
+ }
+ if(!PC->SetPause(true)){
+  Widget->RemoveFromParent();Stage->Destroy();return false;
+ }
+ ActiveCreator=Widget;ActiveCreatorPreview=Stage;CreatorController=PC;
+ bCreatorOwnsPause=true;bCreatorPreviousCursor=PC->bShowMouseCursor;
+ Widget->OnGameplayAncestryConfirmed.AddDynamic(this,&AMoonfallCustomPlayerPawn::HandleCreatorSaved);
+ FInputModeUIOnly Mode;Mode.SetWidgetToFocus(Widget->TakeWidget());Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+ PC->SetInputMode(Mode);PC->bShowMouseCursor=true;
+ Widget->SetKeyboardFocus();
+ return true;
+}
+void AMoonfallCustomPlayerPawn::HandleCreatorSaved(int32 SavedRaceId){
+ if(bRaceChosen&&RaceId==SavedRaceId)CloseNewCharacterCreator();
+}
+void AMoonfallCustomPlayerPawn::CloseNewCharacterCreator(){
+ if(IsValid(ActiveCreator)){
+  ActiveCreator->OnGameplayAncestryConfirmed.RemoveDynamic(this,&AMoonfallCustomPlayerPawn::HandleCreatorSaved);
+  ActiveCreator->RemoveFromParent();
+ }
+ ActiveCreator=nullptr;
+ if(IsValid(ActiveCreatorPreview))ActiveCreatorPreview->Destroy();
+ ActiveCreatorPreview=nullptr;
+ if(APlayerController* PC=CreatorController.Get()){
+  if(bCreatorOwnsPause&&GetWorld()&&GetWorld()->IsPaused())PC->SetPause(false);
+  FInputModeGameOnly Mode;PC->SetInputMode(Mode);PC->bShowMouseCursor=bCreatorPreviousCursor;
+ }
+ bCreatorOwnsPause=false;CreatorController.Reset();
+}
+void AMoonfallCustomPlayerPawn::UnPossessed(){
+ CloseNewCharacterCreator();Super::UnPossessed();
+}
+void AMoonfallCustomPlayerPawn::EndPlay(const EEndPlayReason::Type EndPlayReason){
+ CloseNewCharacterCreator();Super::EndPlay(EndPlayReason);
 }
