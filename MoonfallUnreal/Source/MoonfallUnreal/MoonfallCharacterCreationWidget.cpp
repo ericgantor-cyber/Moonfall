@@ -83,7 +83,10 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
    ? Hero : nullptr;
  BodyPreviewPreset=0;
  bCustomSculpt=false;
+ for(int32& Value:FaceValues)Value=0;
+ FaceChannel=0;
  RefreshBoundCustomPhysique();
+ RefreshFaceStatus(true);
 }
 
 void UMoonfallCharacterCreationWidget::BuildLayout()
@@ -155,6 +158,12 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,Right,TEXT("Next Body Region"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSculptChannel);
  AddAction(WidgetTree,Right,TEXT("Decrease by 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSculptLess);
  AddAction(WidgetTree,Right,TEXT("Increase by 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSculptMore);
+ AddLabel(WidgetTree,Right,TEXT("CUSTOM FACE PREVIEW"),20);
+ FaceStatus=AddLabel(WidgetTree,Right,TEXT("Compatible face morphs required"),16);
+ AddAction(WidgetTree,Right,TEXT("Next Facial Feature"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextFaceFeature);
+ AddAction(WidgetTree,Right,TEXT("Face: Decrease 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleFaceLess);
+ AddAction(WidgetTree,Right,TEXT("Face: Increase 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleFaceMore);
+ AddAction(WidgetTree,Right,TEXT("Reset Face Preview"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetFace);
  AddLabel(WidgetTree, Right, TEXT("RACE DETAILS"), 24);
  AddLabel(WidgetTree, Right, TEXT("PgUp/PgDn: race | D-pad: race/family | Enter / A: continue"), 15);
  AddLabel(WidgetTree, Right, TEXT("Q/E or shoulder buttons: family | Mouse wheel: character zoom"), 15);
@@ -256,6 +265,7 @@ void UMoonfallCharacterCreationWidget::BindPreviewActor(
  if (!Selection.RaceId.IsNone())
   OnRacePreviewRequested(Selection.RaceId);
  RefreshBoundCustomPhysique();
+ RefreshFaceStatus(true);
 }
 
 void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
@@ -271,6 +281,7 @@ void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
   const TCHAR* Names[]={TEXT("Current physique"),TEXT("Lean"),TEXT("Athletic"),TEXT("Powerful")};
   BodyPreviewStatus->SetText(FText::FromString(bApplied?FString::Printf(TEXT("%s (preview only)"),bCustomSculpt?TEXT("Custom sculpt"):Names[BodyPreviewPreset]):FString(TEXT("Compatible custom preview required"))));
  }
+ RefreshFaceStatus(false);
  if(SculptStatus){
   const TCHAR* Channels[]={TEXT("Upper body"),TEXT("Core"),TEXT("Legs"),TEXT("Conditioning")};
   SculptStatus->SetText(FText::FromString(FString::Printf(TEXT("SCULPT: %s | %s"),Channels[SculptChannel],bCustomSculpt?*FString::Printf(TEXT("%d%%"),SculptValues[SculptChannel]):TEXT("Adjust to customize"))));
@@ -402,6 +413,7 @@ void UMoonfallCharacterCreationWidget::RefreshSelection()
  if (bRaceChanged) {
   OnRacePreviewRequested(Next.RaceId);
   RefreshBoundCustomPhysique();
+  RefreshFaceStatus(true);
  }
  if (RaceTitle)
   RaceTitle->SetText(Next.Profile.DisplayName);
@@ -649,4 +661,32 @@ void UMoonfallCharacterCreationWidget::ChangeBodySculpt(int32 Delta){
  }
  SculptValues[SculptChannel]=FMath::Clamp(SculptValues[SculptChannel]+Delta,0,100);
  RefreshBoundCustomPhysique();
+}
+
+void UMoonfallCharacterCreationWidget::RefreshFaceStatus(bool bApply){
+ const int32 Mask=BoundPreviewActor.IsValid()?BoundPreviewActor->GetFaceSculptMask(ConfirmationHero.Get()):0;
+ if(bApply&&Mask){
+  TArray<float> Values;Values.Reserve(6);
+  for(int32 Value:FaceValues)Values.Add(Value/100.f);
+  BoundPreviewActor->PreviewFaceSculpt(ConfirmationHero.Get(),Values);
+ }
+ if(!FaceStatus)return;
+ const TCHAR* Labels[]={TEXT("Jaw width"),TEXT("Cheekbones"),TEXT("Nose width"),TEXT("Eye size"),TEXT("Brow"),TEXT("Lip fullness")};
+ FaceStatus->SetText(FText::FromString(!Mask?FString(TEXT("Compatible face morphs required")):
+  (Mask&(1<<FaceChannel))?FString::Printf(TEXT("%s: %d%% (preview only)"),Labels[FaceChannel],FaceValues[FaceChannel]):
+  FString::Printf(TEXT("%s: unavailable on this model"),Labels[FaceChannel])));
+}
+void UMoonfallCharacterCreationWidget::HandleNextFaceFeature(){
+ FaceChannel=(FaceChannel+1)%6;RefreshFaceStatus(false);
+}
+void UMoonfallCharacterCreationWidget::HandleFaceLess(){ChangeFaceSculpt(-5);}
+void UMoonfallCharacterCreationWidget::HandleFaceMore(){ChangeFaceSculpt(5);}
+void UMoonfallCharacterCreationWidget::ChangeFaceSculpt(int32 Delta){
+ if(!BoundPreviewActor.IsValid()||!(BoundPreviewActor->GetFaceSculptMask(ConfirmationHero.Get())&(1<<FaceChannel)))return;
+ FaceValues[FaceChannel]=FMath::Clamp(FaceValues[FaceChannel]+Delta,0,100);
+ RefreshFaceStatus(true);
+}
+void UMoonfallCharacterCreationWidget::HandleResetFace(){
+ for(int32& Value:FaceValues)Value=0;
+ RefreshFaceStatus(true);
 }
