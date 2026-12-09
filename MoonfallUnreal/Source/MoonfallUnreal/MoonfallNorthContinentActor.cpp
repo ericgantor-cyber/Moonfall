@@ -185,7 +185,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
     const auto P=MoonfallNorth::ScenicAt(Zone,I);
     Group->AddInstance(FTransform(FRotator(0.f,static_cast<float>(I*47%360),0.f),
       FVector(Center.Xcm+P.X,Center.Ycm+P.Y,P.Height*.5f),
-      FVector(P.Radius/50.f,P.Radius/50.f,P.Height/100.f)));
+      FVector(P.Radius*.70f/50.f,P.Radius*.70f/50.f,P.Height/100.f)));
     auto* Detail=Zone==1?AutumnCanopyPreview.Get():CoastalScrubPreview.Get();
     if(!IsValid(Detail)||!Detail->GetStaticMesh())continue;
     // Keep the entire layered preview inside the original reserved radius.
