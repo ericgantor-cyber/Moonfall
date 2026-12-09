@@ -3469,10 +3469,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(tick.index("!FMath::IsFinite(IncomingAttackDamage)"),
                         tick.index("const bool bPerfectDodge = Hero->TryRewardPerfectDodge();"))
         for dispatch in ("Hero->ApplyMoonfallDodgeOnlyDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)",
-                         "Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)",
+                         "Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage,bRelicContact",
                          "Hero->ApplyDirectionalSwordDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle, ActualDamage)"):
             self.assertIn(dispatch, tick)
             self.assertLess(tick.index("!FMath::IsFinite(EffectiveAttackDamage)"), tick.index(dispatch))
+        self.assertRegex(tick, r"Hero->ApplyMoonfallDamageFromMeasured\(EffectiveAttackDamage, GetActorLocation\(\), ActualDamage,bRelicContact(?:,RelicProfile)?\)")
 
     def test_boss_batch_invalid_nav_cache_resets_before_chasing(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
@@ -7341,7 +7342,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("BossSpecialMove == 3 || BossSpecialMove == 5;", enemy)
         self.assertIn("bDungeonBossAttackDodgeOnly = false;", enemy)
         self.assertIn("Hero->ApplyMoonfallDodgeOnlyDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)", enemy)
-        self.assertIn("Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage)", enemy)
+        self.assertRegex(enemy, r"Hero->ApplyMoonfallDamageFromMeasured\(EffectiveAttackDamage, GetActorLocation\(\), ActualDamage,bRelicContact(?:,RelicProfile)?\)")
         self.assertIn("bRegionalCue&&bDungeonBossAttackDodgeOnly", enemy)
         self.assertIn("AquaticTarget->GetActiveDefenseCue(WorldTime)", hud)
         self.assertIn("Boss->GetActiveDefenseCue(WorldTime)", hud)
