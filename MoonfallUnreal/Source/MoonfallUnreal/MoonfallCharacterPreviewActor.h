@@ -38,6 +38,10 @@ public:
  // Explicit custom preview only; does not assign or modify the original mesh.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
  bool RefreshCustomPlayerPhysique(AMoonfallHeroPawn* Hero);
+ // Presets affect only an explicitly tagged, compatible preview mesh.
+ // Index zero restores the hero's earned physique; no save writes.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
+ bool PreviewPhysiquePreset(AMoonfallHeroPawn* Hero,int32 Preset);
 
  // Explicit opt-in: a tagged empty custom preview may adopt the live custom
  // player's mesh. Never replace a pre-existing preview or original art.
