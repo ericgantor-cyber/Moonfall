@@ -5200,7 +5200,8 @@ void AMoonfallHeroPawn::MeleeAttack()
   }
   // Low sweeps pressure posture; the original enemy posture-break caps apply.
   if (Enemy->Health > 0.f)
-   Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));
+   Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength))
+       * MoonfallOmniattack::GuardPostureScale(ResolvedSwordAngle,GuardScale,Tier>0.f&&!bCommittedWater));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
   if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)) { ResetMeleeHitCombo(); return; }
   const float Window = FMath::IsFinite(HitComboWindowSeconds)
@@ -5250,8 +5251,9 @@ void AMoonfallHeroPawn::MeleeAttack()
    // A target that teleported away since contact commitment cannot be hit.
    const FVector ExtraPosition=Extra->GetActorLocation();
    if(ExtraPosition.ContainsNaN()||!MoonfallOmniattack::ContactStillLocal(FVector::DistSquared(ExtraPosition,Contact.CapturedPosition)))continue;
+   const float SideGuardScale=MoonfallOmniattack::GuardDamageScale(ResolvedSwordAngle,ReadSwordGuard(Extra),false);
    const float SideDamage=CleaveBase*MoonfallOmniattack::CleaveDamageScale(ResolvedSwordAngle,SecondaryIndex)
-       *MoonfallOmniattack::GuardDamageScale(ResolvedSwordAngle,ReadSwordGuard(Extra),false);
+       *SideGuardScale;
    if(!FMath::IsFinite(SideDamage)||SideDamage<=0.f)continue;
    ++SecondaryIndex;
    const float SideBefore=Extra->Health;
@@ -5262,7 +5264,8 @@ void AMoonfallHeroPawn::MeleeAttack()
    const float SideDealt=FMath::Clamp(SideBefore-Extra->Health,0.f,SideBefore);
    if(SideDealt<=0.f)continue;
    // Secondary posture pressure is half the primary per-damage rate.
-   if(Extra->Health>0.f)Extra->ApplyPostureDamage(SideDealt*Attack.PostureScale*MoonfallOmniattack::CleavePostureRate(bCleaveFinisher));
+   if(Extra->Health>0.f)Extra->ApplyPostureDamage(SideDealt*Attack.PostureScale*MoonfallOmniattack::CleavePostureRate(bCleaveFinisher)
+       *MoonfallOmniattack::GuardPostureScale(ResolvedSwordAngle,SideGuardScale,Tier>0.f&&!bCommittedWater));
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
    Extra=Contact.Target.Get();
    if(IsValid(Extra)&&!Extra->IsActorBeingDestroyed()&&FMath::IsFinite(Extra->Health)&&Extra->Health>0.f)
