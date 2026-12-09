@@ -3395,9 +3395,24 @@ int main(){
         self.assertIn("ResidentGeminiStatus=ResidentVoiceAI->GetStatus();",tick)
         self.assertIn("ResidentGeminiStatus=LocalAI->GetStatus();",tick)
         self.assertIn("FMoonfallGeminiClient::HasCredential()",start)
-        self.assertIn('TEXT("MIC ON | ADD KEY")',pawn)
+        self.assertIn('TEXT("MIC ON | LOCAL AI")',pawn)
         self.assertIn('TEXT("MIC ON | AI LIMIT")',pawn)
 
+        # Keyless inference must never forward microphone bytes, images or a
+        # cloud credential. Keep the existing cloud and native contracts above.
+        local=plugin.split("FMoonfallGeminiResult CallLocal(",1)[1].split("FMoonfallGeminiResult CallGoogle(",1)[0]
+        self.assertIn('L"127.0.0.1",11434',local)
+        self.assertIn('L"/api/chat"',local)
+        self.assertIn('TEXT("gemma3:4b")',local)
+        self.assertIn("WINHTTP_ACCESS_TYPE_NO_PROXY",local)
+        self.assertIn("WINHTTP_OPTION_REDIRECT_POLICY_NEVER",local)
+        self.assertNotIn("CallGoogle(",local)
+        self.assertNotIn("AudioWav",local)
+        self.assertNotIn("SceneJpeg",local)
+        self.assertNotIn("x-goog-api-key",local)
+        keyless=plugin.split("bPendingLocal=false;",1)[1].split("const bool bForceFast=",1)[0]
+        self.assertIn("return CallLocal(SystemInstruction,Question,History,*Flag);",keyless)
+        self.assertIn("bSpeechEntitled=!bPendingLocal",plugin)
         self.assertIn("Async(EAsyncExecution::ThreadPool",plugin)
         self.assertIn("if(Cancelled)*Cancelled=true;",plugin)
         self.assertNotIn("11434",ai)
@@ -3451,7 +3466,7 @@ int main(){
         self.assertNotIn("GameViewport",scene)
 
         self.assertNotIn("transcribe",voice)
-        self.assertIn('TEXT("F12: Gemini cloud A/V")',pawn)
+        self.assertIn('TEXT("F12: NPC voice chat")',pawn)
         self.assertIn('"EnabledByDefault": true',(plugin_root/"MoonfallGemini.uplugin").read_text())
         self.assertIn("(bSceneRequest||UseAI(Requested,Kind,bResidentLastReplyGenerated))&&FMoonfallLocalDialogueAI::Enabled()",tick)
         self.assertIn("ResidentVoice->PauseForReply()",tick)
