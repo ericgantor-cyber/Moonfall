@@ -11760,7 +11760,7 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
        if(Hero->ResidentVoiceAI)return FText::FromString(TEXT("Thinking..."));
        if(Hero->ResidentTextNotice!=TEXT("Ready | microphone off"))return FText::FromString(Hero->ResidentTextNotice);
        switch(Hero->ResidentGeminiStatus){
-        case EMoonfallGeminiStatus::MissingKey:return FText::FromString(TEXT("Local dialogue | add Gemini key"));
+        case EMoonfallGeminiStatus::MissingKey:return FText::FromString(TEXT("Local AI | no key required"));
         case EMoonfallGeminiStatus::Auth:return FText::FromString(TEXT("Local dialogue | check Gemini key"));
         case EMoonfallGeminiStatus::Quota:return FText::FromString(TEXT("Local dialogue | API limit"));
         case EMoonfallGeminiStatus::Busy:
@@ -11768,14 +11768,14 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
         case EMoonfallGeminiStatus::Unavailable:
         case EMoonfallGeminiStatus::Timeout:
         case EMoonfallGeminiStatus::InvalidReply:
-        case EMoonfallGeminiStatus::Rejected:return FText::FromString(TEXT("Local dialogue | Gemini unavailable"));
+        case EMoonfallGeminiStatus::Rejected:return FText::FromString(TEXT("Local dialogue | AI unavailable"));
         default:return FText::FromString(Hero->ResidentTextNotice);
        }
       }
       return FText::GetEmpty();
      })]
      +SVerticalBox::Slot().AutoHeight().Padding(0.f,4.f)
-     [SNew(SButton).Text(FText::FromString(TEXT("Gemini setup"))).ContentPadding(FMargin(8.f,10.f))
+     [SNew(SButton).Text(FText::FromString(TEXT("Optional cloud setup"))).ContentPadding(FMargin(8.f,10.f))
       .OnClicked_Lambda([WeakThis](){if(auto* Hero=WeakThis.Get())Hero->OpenResidentGeminiSetup();return FReply::Handled();})]
      +SVerticalBox::Slot().AutoHeight()
      [
@@ -11932,7 +11932,7 @@ FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
  if(ResidentVoice){
   if(ResidentVoice->IsSpeaking())return TEXT("MIC PAUSED | SPEAKING");
   switch(ResidentGeminiStatus){
-   case EMoonfallGeminiStatus::MissingKey:return TEXT("MIC ON | ADD KEY");
+   case EMoonfallGeminiStatus::MissingKey:return TEXT("MIC ON | LOCAL AI");
    case EMoonfallGeminiStatus::Auth:return TEXT("MIC ON | CHECK KEY");
    case EMoonfallGeminiStatus::Quota:return TEXT("MIC ON | AI LIMIT");
    case EMoonfallGeminiStatus::Busy:
@@ -11944,7 +11944,7 @@ FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
    default:return TEXT("MIC ON | GEMINI AV");
   }
  }
- return TEXT("F12: Gemini cloud A/V");
+ return TEXT("F12: NPC voice chat");
 }
 void AMoonfallHeroPawn::TickResidentVoice(){
  if(!ResidentVoice)return;
