@@ -81,34 +81,13 @@ namespace {
   FInternetHandle& operator=(const FInternetHandle&)=delete;
  };
 
- // Fixed loopback transport: never sends raw microphone data, images or credentials.
+ // Fixed loopback transport: accepts a requested game scene; never sends raw microphone data or credentials.
  FMoonfallGeminiResult CallLocal(const FString& System,const FString& Question,
-      const TArray<FMoonfallGeminiTurn>& History,const FThreadSafeBool& Cancelled){
+      const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& SceneJpeg,const FThreadSafeBool& Cancelled){
   const double Begin=FPlatformTime::Seconds();
   auto Expired=[&](){return bool(Cancelled)||FPlatformTime::Seconds()-Begin>=22.0;};
-  auto Root=MakeShared<FJsonObject>();
-  Root->SetStringField(TEXT("model"),TEXT("gemma3:4b"));
-  Root->SetBoolField(TEXT("stream"),false);
-  Root->SetStringField(TEXT("keep_alive"),TEXT("30s"));
-  auto Options=MakeShared<FJsonObject>();
-  Options->SetNumberField(TEXT("num_predict"),128);
-  Options->SetNumberField(TEXT("num_ctx"),4096);
-  Root->SetObjectField(TEXT("options"),Options);
-  TArray<TSharedPtr<FJsonValue>> Messages;
-  auto Add=[&](const TCHAR* Role,const FString& Value){
-   auto M=MakeShared<FJsonObject>();
-   M->SetStringField(TEXT("role"),Role);M->SetStringField(TEXT("content"),Value);
-   Messages.Add(MakeShared<FJsonValueObject>(M));
-  };
-  Add(TEXT("system"),System);
-  for(int32 I=FMath::Max(0,History.Num()-6);I<History.Num();++I){
-   if(!ValidText(History[I].Question,MaxText)||!ValidText(History[I].Reply,MaxText))continue;
-   Add(TEXT("user"),History[I].Question);Add(TEXT("assistant"),History[I].Reply);
-  }
-  Add(TEXT("user"),Question);
-  Root->SetArrayField(TEXT("messages"),Messages);
   FString Payload;
-  if(!FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Payload))||Payload.Len()>32768||Expired())return {};
+  if(!FMoonfallGeminiClient::BuildLocalPayload(System,Question,History,Payload,SceneJpeg)||Expired())return {};
   FInternetHandle Session(WinHttpOpen(L"MoonfallLocal/1.0",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
   if(!Session.Handle||!WinHttpSetTimeouts(Session.Handle,1000,1000,2000,18000))return {};
   DWORD Retries=0;
@@ -268,6 +247,39 @@ bool FMoonfallGeminiClient::ParseReply(const FString& Json,FString& Reply){
  return !Reply.IsEmpty();
 }
 
+bool FMoonfallGeminiClient::BuildLocalPayload(const FString& System,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& SceneJpeg){
+  Payload.Empty();
+  if(!ValidText(System,2048)||!ValidText(Question,MaxText)||(!SceneJpeg.IsEmpty()&&!ValidJpeg(SceneJpeg)))return false;
+  auto Root=MakeShared<FJsonObject>();
+  Root->SetStringField(TEXT("model"),TEXT("gemma3:4b"));
+  Root->SetBoolField(TEXT("stream"),false);
+  Root->SetStringField(TEXT("keep_alive"),TEXT("30s"));
+  auto Options=MakeShared<FJsonObject>();
+  Options->SetNumberField(TEXT("num_predict"),128);
+  Options->SetNumberField(TEXT("num_ctx"),4096);
+  Root->SetObjectField(TEXT("options"),Options);
+  TArray<TSharedPtr<FJsonValue>> Messages;
+  auto Add=[&](const TCHAR* Role,const FString& Value){
+   auto M=MakeShared<FJsonObject>();
+   M->SetStringField(TEXT("role"),Role);M->SetStringField(TEXT("content"),Value);
+   Messages.Add(MakeShared<FJsonValueObject>(M));
+  };
+  Add(TEXT("system"),System);
+  for(int32 I=FMath::Max(0,History.Num()-6);I<History.Num();++I){
+   if(!ValidText(History[I].Question,MaxText)||!ValidText(History[I].Reply,MaxText))continue;
+   Add(TEXT("user"),History[I].Question);Add(TEXT("assistant"),History[I].Reply);
+  }
+  Add(TEXT("user"),Question);
+  if(!SceneJpeg.IsEmpty()){
+   TArray<TSharedPtr<FJsonValue>> Images;
+   Images.Add(MakeShared<FJsonValueString>(FBase64::Encode(SceneJpeg)));
+   Messages.Last()->AsObject()->SetArrayField(TEXT("images"),Images);
+  }
+  Root->SetArrayField(TEXT("messages"),Messages);
+  FString Encoded;
+  if(!FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Encoded))||Encoded.Len()>(SceneJpeg.IsEmpty()?32768:240000))return false;
+  Payload=MoveTemp(Encoded);return true;
+}
 bool FMoonfallGeminiClient::ParseLocalReply(const FString& Json,FString& Reply){
  Reply.Empty();
  if(Json.IsEmpty()||Json.Len()>MaxResponse)return false;
@@ -339,7 +351,7 @@ bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString
  const FString Key=ReadPersonalKey();
  bPendingLocal=false;
  if(Key.IsEmpty()){
-  if(!ValidText(SystemInstruction,2048)||!ValidText(Question,MaxText)||!SceneJpeg.IsEmpty()){
+  if(!ValidText(SystemInstruction,2048)||!ValidText(Question,MaxText)||(!SceneJpeg.IsEmpty()&&!ValidJpeg(SceneJpeg))){
    Status=EMoonfallGeminiStatus::Rejected;return false;
   }
   if(!MoonfallGeminiPolicy::CanStart(FPlatformTime::Seconds(),NextRequestAt)){Status=EMoonfallGeminiStatus::CoolingDown;return false;}
@@ -348,9 +360,9 @@ bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString
   Status=EMoonfallGeminiStatus::Thinking;NextRequestAt=FPlatformTime::Seconds()+2.0;
   Cancelled=MakeShared<FThreadSafeBool,ESPMode::ThreadSafe>(false);
   const auto Flag=Cancelled;
-  Pending=Async(EAsyncExecution::ThreadPool,[SystemInstruction,Question,History,Flag](){
+  Pending=Async(EAsyncExecution::ThreadPool,[SystemInstruction,Question,History,SceneJpeg,Flag](){
    struct FRelease {~FRelease(){InFlight.Decrement();}} Release;
-   return CallLocal(SystemInstruction,Question,History,*Flag);
+   return CallLocal(SystemInstruction,Question,History,SceneJpeg,*Flag);
   });
   return true;
  }

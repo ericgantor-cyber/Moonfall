@@ -19,3 +19,6 @@ Choose INSTALL LOCAL AI RUNTIME to install the exact Ollama.Ollama package using
 
 ## Download progress
 The setup screen streams bounded newline-delimited JSON from the local pull endpoint. The progress bar reports the current layer only; preparation and verification use an indeterminate bar. Success requires a terminal success frame and a fresh model listing. After a user-confirmed download, the launcher automatically runs a synthetic local inference check. Cancellation stops the client wait and skips that check; the server may continue its download. Offline fixtures exercise success, malformed and oversized frames, invalid byte counts and reported errors. Real Windows download, cancellation and accessibility tests remain pending.
+
+## Local vision
+Gemma 3 4B supports image input. Explicit scene questions use the existing bounded, NPC-facing game-scene capture and send one JPEG in the final user message to the fixed local Ollama chat endpoint when no Gemini credential is configured. No screen capture, continuous recording, raw microphone audio, image history or cloud fallback on that route. The configured cloud route retains its prior behavior. Image payloads are bounded and invalid JPEG markers rejected; native facts and controls remain deterministic. Actual visual inference, latency and Windows runtime testing remain pending.

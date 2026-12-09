@@ -3427,20 +3427,26 @@ int main(){
         self.assertIn('TEXT("MIC ON | LOCAL AI")',pawn)
         self.assertIn('TEXT("MIC ON | AI LIMIT")',pawn)
 
-        # Keyless inference must never forward microphone bytes, images or a
+        # Keyless inference must never forward microphone bytes or a
         # cloud credential. Keep the existing cloud and native contracts above.
         local=plugin.split("FMoonfallGeminiResult CallLocal(",1)[1].split("FMoonfallGeminiResult CallGoogle(",1)[0]
         self.assertIn('L"127.0.0.1",11434',local)
         self.assertIn('L"/api/chat"',local)
-        self.assertIn('TEXT("gemma3:4b")',local)
+        payload=plugin.split('bool FMoonfallGeminiClient::BuildLocalPayload(',1)[1].split('bool FMoonfallGeminiClient::ParseLocalReply(',1)[0]
+        self.assertIn('TEXT("gemma3:4b")',payload)
+        self.assertIn('TEXT("images")',payload)
+        self.assertIn('FBase64::Encode(SceneJpeg)',payload)
+        self.assertNotIn('AudioWav',payload)
+        self.assertNotIn('CallGoogle(',payload)
+        self.assertIn('BuildLocalPayload(System,Question,History,Payload,SceneJpeg)',local)
         self.assertIn("WINHTTP_ACCESS_TYPE_NO_PROXY",local)
         self.assertIn("WINHTTP_OPTION_REDIRECT_POLICY_NEVER",local)
         self.assertNotIn("CallGoogle(",local)
         self.assertNotIn("AudioWav",local)
-        self.assertNotIn("SceneJpeg",local)
+        self.assertIn("SceneJpeg",local)
         self.assertNotIn("x-goog-api-key",local)
         keyless=plugin.split("bPendingLocal=false;",1)[1].split("const bool bForceFast=",1)[0]
-        self.assertIn("return CallLocal(SystemInstruction,Question,History,*Flag);",keyless)
+        self.assertIn("return CallLocal(SystemInstruction,Question,History,SceneJpeg,*Flag);",keyless)
         self.assertIn("bSpeechEntitled=!bPendingLocal",plugin)
         self.assertIn("Async(EAsyncExecution::ThreadPool",plugin)
         self.assertIn("if(Cancelled)*Cancelled=true;",plugin)
@@ -3484,7 +3490,7 @@ int main(){
         self.assertIn("if(Result.Status==EMoonfallGeminiStatus::Answered)Pcm=MoveTemp(Result.AudioPcm)",plugin)
 
         self.assertIn("IsSceneRequest(Words)",tick)
-        self.assertIn("if(bSceneRequest&&FMoonfallGeminiClient::HasCredential())SceneJpeg=CaptureMoonfallGeminiScene(Resident);",tick)
+        self.assertIn("if(bSceneRequest)SceneJpeg=CaptureMoonfallGeminiScene(Resident);",tick)
         self.assertIn('MediaPart(TEXT("audio/wav"),AudioWav)',plugin)
         self.assertIn('MediaPart(TEXT("image/jpeg"),SceneJpeg)',plugin)
         scene=(SRC/"MoonfallGeminiScene.cpp").read_text()
