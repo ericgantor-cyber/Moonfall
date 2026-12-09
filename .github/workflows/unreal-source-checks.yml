@@ -247,7 +247,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for test in tools/test_v27_living_world_policy.cpp tools/test_v27_npc_policy.cpp; do
+          for test in tools/test_v27_living_world_policy.cpp tools/test_v27_npc_policy.cpp tools/test_unreal_voice_dialogue_policy.cpp; do
             g++ -std=c++17 -Wall -Wextra -Werror -pedantic -O2 -I MoonfallUnreal/Source/MoonfallUnreal "$test" -o /tmp/moonfall_v27_policy
             /tmp/moonfall_v27_policy
           done
