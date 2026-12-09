@@ -106,6 +106,8 @@ public:
  UPROPERTY() int32 CourtshipLedgerVersion=0;
  UPROPERTY() int32 CourtshipPackedStages=0;
  UPROPERTY() int32 CourtshipAgreementMask=0;
+ // Additive: one three-bit shared conversation mask per partner.
+ UPROPERTY() int32 CourtshipSharedMoments=0;
  // Additive tagged property: legacy saves default to neutral.
  UPROPERTY() int32 MoralityAlignment=0;
  // Additive tagged field: zero means no historically recorded ending.
