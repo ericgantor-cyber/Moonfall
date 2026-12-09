@@ -4245,6 +4245,7 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
  TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
  UWorld* const FeedbackWorld=GetWorld();
  const uint32 FeedbackEpoch=SpellFXEpoch;
+ const uint32 ContactCombatEpoch=CombatLifecycleEpoch;
  const float Now=FeedbackWorld->GetTimeSeconds();
  const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"))
      ||Outcome==FName(TEXT("Guard"))||Outcome==FName(TEXT("GuardBreak"));
@@ -4275,7 +4276,7 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
       MoonfallImpactFeedback::RelicFallbackPitch(bRelicContact,bHit,bDefended,bHasRelicVariant));
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!IsValid(FeedbackWorld)||FeedbackWorld->IsPaused()
      ||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||bReduceMotion||!bEnableAuthoredSpellVFX
-     ||FeedbackEpoch!=SpellFXEpoch)return;
+     ||FeedbackEpoch!=SpellFXEpoch||!IsCombatLifecycleCurrent(ContactCombatEpoch))return;
  const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
  // The sound call may have moved the viewer. Recompute distance rather
  // than using the pre-audio location or consuming a distant particle slot.
@@ -6038,6 +6039,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  float DamageAfterGuard = ArmoredDamage;
  const TWeakObjectPtr<UWorld> DefenseWorld=GetWorld();
  const uint32 DefenseEpoch=SpellFXEpoch;
+ const uint32 DefenseCombatEpoch=CombatLifecycleEpoch;
  const FVector DefensePoint=GetActorLocation()+FVector::UpVector*65.f;
  float ConfirmedBlocked=0.f;
  bool bConfirmedGuardBreak=false;
@@ -6211,7 +6213,8 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  // No damage changes, extra parry/dodge publication, or cue on respawn.
  const auto GuardCue=MoonfallAttackOutcome::GuardCue(ConfirmedBlocked,bPerfectParry,bConfirmedGuardBreak);
  if(GuardCue!=MoonfallAttackOutcome::EGuardCue::None&&IsValid(this)&&!IsActorBeingDestroyed()
-     &&DefenseWorld.IsValid()&&GetWorld()==DefenseWorld.Get()&&DefenseEpoch==SpellFXEpoch){
+     &&DefenseWorld.IsValid()&&GetWorld()==DefenseWorld.Get()&&DefenseEpoch==SpellFXEpoch
+     &&IsCombatLifecycleCurrent(DefenseCombatEpoch)){
   if(GuardFeedbackResult)*GuardFeedbackResult=FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::GuardCueName(GuardCue)));
   else TryPlayEnemyContactFeedback(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::GuardCueName(GuardCue))),DefensePoint,bRelicContact,RelicProfile);
  }
