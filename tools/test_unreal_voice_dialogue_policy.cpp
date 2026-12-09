@@ -83,13 +83,25 @@ int main(){
  }
  using MoonfallNpcDialogueContext::PublicIdentity;
  assert(std::string_view(PublicIdentity("Crossroads","Geargrin").Pronouns)=="I use they and them.");
- assert(std::string_view(PublicIdentity("Crossroads","Duskveil").Identity)=="I am a transgender woman.");
+ assert(std::string_view(PublicIdentity("Crossroads","Duskveil").Identity)=="I am a transgender woman and a lesbian.");
  assert(std::string_view(PublicIdentity("Crossroads","Starweaver").Identity)=="I am a lesbian.");
  assert(std::string_view(PublicIdentity("Crossroads","Silverwatch").Identity)=="I am bisexual.");
  assert(std::string_view(PublicIdentity("Crossroads","Leafwhisper").Identity)=="I am asexual.");
  assert(std::string_view(PublicIdentity("Crossroads","Alden").Relationship)=="Anvilkeeper is my husband.");
  assert(std::string_view(PublicIdentity("Crossroads","Anvilkeeper").Relationship)=="Alden is my husband.");
  assert(std::string_view(PublicIdentity("Other","Alden").Identity)==PublicIdentity("","").Identity);
+ assert(std::string_view(PublicIdentity("Crossroads","Starweaver").Relationship)=="Duskveil is my wife.");
+ assert(std::string_view(PublicIdentity("Crossroads","Duskveil").Relationship)=="Starweaver is my wife.");
+ for(auto Q:{"Tell me about your life","Tell me about your partner","Tell me your story"})assert(Topic(Q)==ETopic::PersonalStory);
+ using MoonfallNpcDialogueContext::PersonalStory;
+ for(auto Id:{"Alden","Anvilkeeper","Starweaver","Duskveil","Geargrin","Silverwatch","Leafwhisper"})
+  assert(std::string_view(PersonalStory("Crossroads",Id))!=PersonalStory("Other",Id));
+ FConversation PersonalContext;
+ FRecall PersonalRecall;
+ for(auto T:{ETopic::Pronouns,ETopic::PersonalIdentity,ETopic::Relationship,ETopic::PersonalStory}){
+  PersonalContext.Record(T);PersonalRecall.Observe(T);
+  assert(PersonalContext.Resolve(ETopic::FollowUp)==T&&PersonalRecall.Last==ETopic::Unknown&&PersonalRecall.Topics==0&&SavedTopic(T)==0);
+ }
  assert(Topic("HOW are you doing?!")==ETopic::Mood);
  assert(Topic("Are you all right?")==ETopic::Mood);
  assert(Topic("Where do you live?")==ETopic::Place);
