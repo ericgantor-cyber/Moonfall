@@ -1,4 +1,5 @@
 #include "MoonfallVoiceDialoguePolicy.h"
+#include "MoonfallNpcDialogueContext.h"
 #include "../MoonfallUnreal/Plugins/MoonfallGemini/Source/MoonfallGemini/Public/MoonfallGeminiStatus.h"
 #include "../MoonfallUnreal/Plugins/MoonfallGemini/Source/MoonfallGemini/Public/MoonfallGeminiIntelligence.h"
 #include "../MoonfallUnreal/Plugins/MoonfallGemini/Source/MoonfallGemini/Public/MoonfallGeminiMedia.h"
@@ -74,6 +75,21 @@ int main(){
  assert(Context.Resolve(ETopic::FollowUp)==ETopic::Unknown);
  assert(UseAI(ETopic::FollowUp,Context.Resolve(ETopic::FollowUp),true));
  assert(Topic("Who are you?")==ETopic::Identity);
+ for(auto Q:{"What are your pronouns?","Which pronouns do you use?","How should I address you?"})assert(Topic(Q)==ETopic::Pronouns);
+ for(auto Q:{"What is your gender?","Are you gay?","Are you transgender?","Are you nonbinary?","Are you asexual?"})assert(Topic(Q)==ETopic::PersonalIdentity);
+ for(auto Q:{"Are you married?","Who is your partner?","Do you have a husband?"})assert(Topic(Q)==ETopic::Relationship);
+ for(auto T:{ETopic::Pronouns,ETopic::PersonalIdentity,ETopic::Relationship}){
+  assert(!Rememberable(T)&&SavedTopic(T)==0&&!UseAI(T,T,false));
+ }
+ using MoonfallNpcDialogueContext::PublicIdentity;
+ assert(std::string_view(PublicIdentity("Crossroads","Geargrin").Pronouns)=="I use they and them.");
+ assert(std::string_view(PublicIdentity("Crossroads","Duskveil").Identity)=="I am a transgender woman.");
+ assert(std::string_view(PublicIdentity("Crossroads","Starweaver").Identity)=="I am a lesbian.");
+ assert(std::string_view(PublicIdentity("Crossroads","Silverwatch").Identity)=="I am bisexual.");
+ assert(std::string_view(PublicIdentity("Crossroads","Leafwhisper").Identity)=="I am asexual.");
+ assert(std::string_view(PublicIdentity("Crossroads","Alden").Relationship)=="Anvilkeeper is my husband.");
+ assert(std::string_view(PublicIdentity("Crossroads","Anvilkeeper").Relationship)=="Alden is my husband.");
+ assert(std::string_view(PublicIdentity("Other","Alden").Identity)==PublicIdentity("","").Identity);
  assert(Topic("HOW are you doing?!")==ETopic::Mood);
  assert(Topic("Are you all right?")==ETopic::Mood);
  assert(Topic("Where do you live?")==ETopic::Place);
