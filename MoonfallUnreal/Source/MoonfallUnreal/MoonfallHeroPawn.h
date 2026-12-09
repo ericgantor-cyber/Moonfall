@@ -45,6 +45,7 @@ class SWidget;
 class UGameViewportClient;
 class AMoonfallDivineCouncil;
 class FMoonfallLocalVoice;
+class FMoonfallLocalDialogueAI;
 // Runtime-only, explicitly registered visual equipment. Never owns item stats.
 struct FMoonfallEquipmentVisualEntry
 {
@@ -532,6 +533,7 @@ public:
  bool CanUseResidentVoice() const;
  void TickResidentVoice();
  TSharedPtr<FMoonfallLocalVoice> ResidentVoice;
+ TSharedPtr<FMoonfallLocalDialogueAI> ResidentVoiceAI;
  TWeakObjectPtr<AMoonfallWorldNPC> VoiceResident;
  FString ResidentVoiceCaption;
  MoonfallVoiceDialogue::FConversation ResidentVoiceConversation;

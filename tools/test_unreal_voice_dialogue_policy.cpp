@@ -37,6 +37,10 @@ int main(){
  assert(C.Resolve(ETopic::FollowUp)==ETopic::News);
  C.Record(ETopic::Help);assert(C.Last==ETopic::News);
  C={};assert(C.Resolve(ETopic::FollowUp)==ETopic::Unknown);
+ assert(!AIRequestExpired(34.9,10));
+ assert(AIRequestExpired(35,10));
+ assert(AIRequestExpired(9,10));
+ assert(AIRequestExpired(std::numeric_limits<double>::quiet_NaN(),10));
  assert(!PlaybackExpired(69.9,10));
  assert(PlaybackExpired(70,10));
  assert(PlaybackExpired(9,10));

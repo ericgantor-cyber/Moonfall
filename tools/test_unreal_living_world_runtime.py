@@ -3402,6 +3402,17 @@ int main(){
         self.assertLess(tick.index("ResidentVoice->Speak(ResidentVoiceCaption)"),tick.index("ResidentVoiceConversation.Record(Kind)"))
         self.assertLess(voice.index("!Impl->Mute()"),voice.index("SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML"))
         self.assertIn("TSharedPtr<FMoonfallLocalVoice> ResidentVoice;",header)
+        ai=(SRC/"MoonfallLocalDialogueAI.cpp").read_text()
+        self.assertIn('FParse::Param(FCommandLine::Get(),TEXT("MoonfallLocalAI"))',ai)
+        self.assertIn('Request->SetURL(TEXT("http://127.0.0.1:11434/api/chat"))',ai)
+        self.assertIn("AIRequestExpired(Now,Started)",ai)
+        self.assertIn("Response->GetContent().Num()<=16384",ai)
+        self.assertIn("Kind==ETopic::Unknown&&Requested==ETopic::Unknown&&FMoonfallLocalDialogueAI::Enabled()",tick)
+        self.assertIn("ResidentVoice->PauseForReply()",tick)
+        self.assertIn("ResidentVoiceAI->Poll(Generated)",tick)
+        stop=pawn.split("void AMoonfallHeroPawn::StopResidentVoice()",1)[1].split("FString AMoonfallHeroPawn::GetResidentVoiceStatus()",1)[0]
+        self.assertIn("ResidentVoiceAI->Cancel()",stop)
+        self.assertIn("ResidentVoiceAI.Reset()",stop)
 
     def test_unroutable_warning_defers_only_priority_selection(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()

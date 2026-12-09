@@ -15,6 +15,7 @@ public:
  bool IsSpeaking() const;
  // Returns false on backend error. At most one recognized phrase per poll.
  bool Poll(FString& Phrase);
+ bool PauseForReply();
  bool Speak(const FString& Reply);
 private:
  struct FImpl;

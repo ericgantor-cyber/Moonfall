@@ -1,5 +1,6 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallLocalVoice.h"
+#include "MoonfallLocalDialogueAI.h"
 #include "MoonfallVoiceDialoguePolicy.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "Containers/Ticker.h"
@@ -11861,6 +11862,8 @@ void AMoonfallHeroPawn::ToggleResidentVoice(){
  }),0.1f);
 }
 void AMoonfallHeroPawn::StopResidentVoice(){
+ if(ResidentVoiceAI)ResidentVoiceAI->Cancel();
+ ResidentVoiceAI.Reset();
  if(ResidentVoice)ResidentVoice->Stop();
  ResidentVoice.Reset();
  VoiceResident.Reset();
@@ -11871,13 +11874,25 @@ void AMoonfallHeroPawn::StopResidentVoice(){
 FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
  if(!CanUseResidentVoice())return FString();
  if(bResidentVoiceUnavailable)return TEXT("MIC UNAVAILABLE | retry");
- if(ResidentVoice)return ResidentVoice->IsSpeaking()?TEXT("MIC PAUSED | SPEAKING"):TEXT("MIC ON | LISTENING");
- return TEXT("F12: start voice");
+ if(ResidentVoiceAI)return TEXT("MIC PAUSED | THINKING");
+ if(ResidentVoice)return ResidentVoice->IsSpeaking()?TEXT("MIC PAUSED | SPEAKING"):
+    FMoonfallLocalDialogueAI::Enabled()?TEXT("MIC ON | LOCAL AI"):TEXT("MIC ON | LISTENING");
+ return FMoonfallLocalDialogueAI::Enabled()?TEXT("F12: local AI voice"):TEXT("F12: start voice");
 }
 void AMoonfallHeroPawn::TickResidentVoice(){
  if(!ResidentVoice)return;
  if(!CanUseResidentVoice()||VoiceResident.Get()!=FocusedResident.Get()||!FocusedResident->CanHeroInteract(this)){
   StopResidentVoice();return;
+ }
+ if(ResidentVoiceAI){
+  FString Generated;
+  if(!ResidentVoiceAI->Poll(Generated))return;
+  ResidentVoiceAI.Reset();
+  ResidentVoiceCaption=Generated.IsEmpty()?TEXT("I am not sure how to answer. Ask me about my work, news, or quests."):Generated;
+  if(!ResidentVoice->Speak(ResidentVoiceCaption)){
+   StopResidentVoice();bResidentVoiceUnavailable=true;
+  }
+  return;
  }
  FString Phrase;
  if(!ResidentVoice->Poll(Phrase)){
@@ -11892,6 +11907,21 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  const auto Kind=ResidentVoiceConversation.Resolve(Requested);
  const bool bFollowUp=Requested==ETopic::FollowUp;
  const auto Mood=Resident->GetEmotionalState(this);
+ // Only unmatched conversational questions reach the explicitly enabled
+ // local model. Deterministic game facts and commands remain native.
+ if(Kind==ETopic::Unknown&&Requested==ETopic::Unknown&&FMoonfallLocalDialogueAI::Enabled()){
+  const FString Facts=FString::Printf(TEXT("Name: %s. Role: %s. Disposition: %s. Activity: %s. Greeting: %s."),
+      *Resident->DisplayName.ToString(),*Resident->SocialRole.ToString(),
+      *Resident->GetSocialDisposition(this),*Resident->GetCurrentActivity(),*Resident->Greeting.ToString());
+  auto LocalAI=MakeShared<FMoonfallLocalDialogueAI>();
+  if(LocalAI->Start(Facts,Phrase)){
+   if(!ResidentVoice->PauseForReply()){
+    LocalAI->Cancel();StopResidentVoice();bResidentVoiceUnavailable=true;return;
+   }
+   ResidentVoiceAI=MoveTemp(LocalAI);
+   return;
+  }
+ }
  if(Kind==ETopic::Farewell){StopResidentVoice();return;}
  FString Reply;
  switch(Kind){
