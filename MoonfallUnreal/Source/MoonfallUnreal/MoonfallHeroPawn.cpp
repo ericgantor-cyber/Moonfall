@@ -10392,7 +10392,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   if(UGameplayStatics::GetPlayerPawn(this,0)!=this)return false;
   const int64 Utc=FDateTime::UtcNow().ToUnixTimestamp();
   if(!MoonfallLivingSimulation::ValidCivicUtc(Utc)||!CivicMode->CaptureCivicGrowth(Save->CivicGrowthRecords))return false;
-  Save->CivicGrowthVersion=1;Save->CivicGrowthSavedUtc=Utc;
+  Save->CivicGrowthVersion=2;Save->CivicGrowthSavedUtc=Utc;
  }
  // Never overwrite the shrine checkpoint with the hero's current position.
  Save->CheckpointLocation = RespawnCheckpointLocation;
@@ -10611,14 +10611,14 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if(Save->CivicGrowthVersion==0){
   if(!Save->CivicGrowthRecords.IsEmpty()||Save->CivicGrowthSavedUtc!=0){bPersistentSaveWritesBlocked=true;return false;}
  }else{
-  if(Save->CivicGrowthVersion!=1||IsMasteryCheckpointPreview()||GetNetMode()!=NM_Standalone
+  if((Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2)||IsMasteryCheckpointPreview()||GetNetMode()!=NM_Standalone
      ||!IsValid(GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
      ||Save->CivicGrowthRecords.Num()!=MoonfallLivingSimulation::RegionCount
      ||!MoonfallLivingSimulation::ValidCivicUtc(Save->CivicGrowthSavedUtc)){
    bPersistentSaveWritesBlocked=true;return false;
   }
   for(const int32 Record:Save->CivicGrowthRecords)
-   if(!MoonfallLivingSimulation::ValidCivicRecord(Record)){bPersistentSaveWritesBlocked=true;return false;}
+   if(!MoonfallLivingSimulation::ValidCivicRecordVersion(Record,Save->CivicGrowthVersion)){bPersistentSaveWritesBlocked=true;return false;}
  }
  MoonfallSkillMastery::State LoadedMastery{};
  AMoonfallUnrealGameMode* MasteryMode=nullptr;
@@ -11284,8 +11284,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Death and manual checkpoint reload cannot replay offline growth.
  if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone){
   if(auto* CivicMode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();IsValid(CivicMode)){
-   if(Save->CivicGrowthVersion==1)
-    CivicMode->RestoreCivicGrowth(Save->CivicGrowthRecords,Save->CivicGrowthSavedUtc,FDateTime::UtcNow().ToUnixTimestamp());
+   if(Save->CivicGrowthVersion!=0)
+    CivicMode->RestoreCivicGrowth(Save->CivicGrowthRecords,Save->CivicGrowthVersion,Save->CivicGrowthSavedUtc,FDateTime::UtcNow().ToUnixTimestamp());
    else CivicMode->MarkCivicGrowthInitialized();
   }
  }
