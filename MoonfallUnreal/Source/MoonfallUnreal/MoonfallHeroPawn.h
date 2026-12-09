@@ -585,6 +585,16 @@ public:
  UPROPERTY(Transient) TWeakObjectPtr<AMoonfallWorldNPC> FocusedResident;
  bool bResidentContextOpen = false;
  bool bResidentMoralMenu=false;
+ bool bResidentCourtshipMenu=false;
+ int32 PendingCourtshipAction=INDEX_NONE;
+ FName CourtshipResident=NAME_None;
+ int32 CourtshipStage=0;
+ bool CanOpenCourtship() const;
+ int32 GetResidentBaseRowCount() const;
+ int32 GetFocusedCourtshipStage() const;
+ FString GetCourtshipRowLabel(int32 Row) const;
+ FString GetCourtshipStatus() const;
+ bool ChooseCourtshipAction(int32 Choice);
  int32 PendingResidentMoralChoice=INDEX_NONE;
  bool CanOfferResidentMoralChoice() const;
  bool ChooseResidentMoralOutcome(int32 Choice);
