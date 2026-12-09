@@ -240,3 +240,30 @@ bool AMoonfallCharacterPreviewActor::PreviewAdultAnatomy(AMoonfallHeroPawn* Hero
  for(int32 I=0;I<3;++I)if(Mask&(1<<I))CharacterMesh->SetMorphTarget(AdultFitMorphs[I],Values[I]);
  RefreshPreview();return true;
 }
+
+namespace {
+ const FName AnatomyAbsent[]={FName(TEXT("MF_AdultBustAbsent")),FName(TEXT("MF_AdultGroinAbsent"))};
+ const FName AnatomyPresent[]={FName(TEXT("MF_AdultBustPresent")),FName(TEXT("MF_AdultGroinPresent"))};
+}
+int32 AMoonfallCharacterPreviewActor::GetAdultAnatomyChoiceMask(AMoonfallHeroPawn* Hero) const
+{
+ // Reuse the existing explicit adult, fitted and matching-preview guard.
+ if(!GetAdultAnatomyMask(Hero))return 0;
+ const USkeletalMesh* Asset=CharacterMesh->GetSkeletalMeshAsset();
+ int32 Mask=0;
+ for(int32 I=0;I<2;++I)
+  if(Asset->FindMorphTarget(AnatomyAbsent[I])&&Asset->FindMorphTarget(AnatomyPresent[I]))Mask|=1<<I;
+ return Mask;
+}
+bool AMoonfallCharacterPreviewActor::PreviewAdultAnatomyChoices(AMoonfallHeroPawn* Hero,int32 Chest,int32 Groin)
+{
+ if(Chest<0||Chest>2||Groin<0||Groin>2)return false;
+ const int32 Mask=GetAdultAnatomyChoiceMask(Hero);
+ if(!Mask)return false;
+ const int32 Choices[]={Chest,Groin};
+ for(int32 I=0;I<2;++I)if(Mask&(1<<I)){
+  CharacterMesh->SetMorphTarget(AnatomyAbsent[I],Choices[I]==1?1.f:0.f);
+  CharacterMesh->SetMorphTarget(AnatomyPresent[I],Choices[I]==2?1.f:0.f);
+ }
+ RefreshPreview();return true;
+}
