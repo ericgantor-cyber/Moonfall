@@ -3323,7 +3323,13 @@ int main(){
         gate=pawn.split("bool AMoonfallHeroPawn::CanUseResidentVoice()",1)[1].split("void AMoonfallHeroPawn::ToggleResidentVoice()",1)[0]
         for token in ("IsLocallyControlled()", "!GetWorld()->IsPaused()", "IsThisApplicationForeground()", "bResidentContextOpen", "!bResidentMerchantMenu"):
             self.assertIn(token,gate)
-        self.assertLess(start.index("CanUseResidentVoice()"),start.index("Session->Start()"))
+        self.assertLess(start.index("CanUseResidentVoice()"),start.index("Session->Start("))
+        self.assertIn("GetEmotionalState(this)",start)
+        self.assertIn("ResidentVoiceConversation.Resolve(Requested)",tick)
+        self.assertIn("ResidentVoiceConversation.Record(Kind)",tick)
+        self.assertIn("ResidentVoiceConversation={};",pawn.split("void AMoonfallHeroPawn::StopResidentVoice()",1)[1].split("FString AMoonfallHeroPawn::GetResidentVoiceStatus()",1)[0])
+        self.assertIn("Voice->SetVoice(Token)",voice)
+        self.assertIn("Voice->SetRate(FMath::Clamp(Rate,-3,3))",voice)
         self.assertIn("FTSTicker::GetCoreTicker()",start)
         self.assertIn("VoiceResident.Get()!=FocusedResident.Get()",tick)
         self.assertLess(tick.index("CanUseResidentVoice()"),tick.index("ResidentVoice->Poll("))
