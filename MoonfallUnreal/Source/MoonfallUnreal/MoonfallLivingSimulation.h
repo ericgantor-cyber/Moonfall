@@ -619,6 +619,22 @@ constexpr ERegionalRoutine RegionalRoutine(ERole Role,int Danger,bool Eligible){
  default:return ERegionalRoutine::ReturnHome;
  }
 }
+// Night security changes only routine destinations, never regional danger,
+// crime evidence, service access or quest eligibility. Ordinary citizens
+// may retire early in a watch-level province; service roles are unchanged.
+constexpr bool NightRoutineHour(float Hour){return Hour>=0.f&&Hour<24.f&&(Hour<6.f||Hour>=20.f);}
+constexpr ERegionalRoutine NightResidentRoutine(ERole Role,int Danger,bool Eligible,float Hour,bool NightEligible,bool OrdinaryCitizen){
+ const auto Base=RegionalRoutine(Role,Danger,Eligible);
+ if(!Eligible||!NightEligible||!NightRoutineHour(Hour)||Danger<0||Danger>100)return Base;
+ if(Role==ERole::Guard)return ERegionalRoutine::GuardWatch;
+ if(Role==ERole::Citizen&&OrdinaryCitizen&&Danger>=35)return ERegionalRoutine::ReturnHome;
+ return Base;
+}
+static_assert(NightResidentRoutine(ERole::Guard,0,true,20.f,true,false)==ERegionalRoutine::GuardWatch);
+static_assert(NightResidentRoutine(ERole::Guard,0,true,6.f,true,false)==ERegionalRoutine::Normal);
+static_assert(NightResidentRoutine(ERole::Citizen,35,true,23.f,true,true)==ERegionalRoutine::ReturnHome);
+static_assert(NightResidentRoutine(ERole::Merchant,35,true,23.f,true,false)==ERegionalRoutine::CautiousWork);
+static_assert(NightResidentRoutine(ERole::Guard,0,false,23.f,true,false)==ERegionalRoutine::Normal);
 // Severe-weather duty remains local to authored guard posts. A conversation,
  // escort hold, or immediate danger takes precedence over ordinary patrols.
 constexpr bool WeatherGuardPatrol(ERole role,EWeather weather,bool eligible){
