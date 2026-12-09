@@ -2,6 +2,11 @@
 #include <string_view>
 namespace MoonfallVoiceDialogue
 {
+ // Shared logical-pixel bounds for the microphone toggle in the NPC header.
+ constexpr float ButtonWidth=190.f,ButtonHeight=16.f,ButtonLeft=12.f,ButtonTop=36.f;
+ constexpr bool HitButton(float X,float Y){
+  return X>=ButtonLeft&&X<=ButtonLeft+ButtonWidth&&Y>=ButtonTop&&Y<=ButtonTop+ButtonHeight;
+ }
  enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell };
  // Explicit tokens only: speech is never a gameplay command, trade,
  // purchase, quest acceptance, reputation change or arbitrary execution.
