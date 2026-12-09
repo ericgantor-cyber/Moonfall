@@ -1,5 +1,7 @@
 #include "MoonfallGeminiClient.h"
 #include "Misc/Base64.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Async/Async.h"
 #include "HAL/PlatformTime.h"
 #include "HAL/ThreadSafeCounter.h"
@@ -18,6 +20,13 @@ namespace {
  FThreadSafeCounter InFlight;
  // Game-thread-owned local request cooldown.
  double NextRequestAt=0.0;
+ MoonfallLocalAIProfile::Mode ConfiguredProfile(){
+  FString Value;
+  FParse::Value(FCommandLine::Get(),TEXT("MoonfallLocalAI="),Value);
+  if(Value==TEXT("Light"))return MoonfallLocalAIProfile::Mode::Light;
+  if(Value==TEXT("Rich"))return MoonfallLocalAIProfile::Mode::Rich;
+  return MoonfallLocalAIProfile::Mode::Balanced;
+ }
  bool ValidText(const FString& S,int32 Max){return !S.TrimStartAndEnd().IsEmpty()&&S.Len()<=Max;}
  bool ValidJpeg(const TArray<uint8>& Bytes){
   return Bytes.Num()>=4&&Bytes.Num()<=MaxJpeg&&Bytes[0]==0xff&&Bytes[1]==0xd8
@@ -41,12 +50,12 @@ namespace {
 
  // Fixed loopback transport: accepts a requested game scene; never sends raw microphone data or credentials.
  FMoonfallGeminiResult CallLocal(const FString& System,const FString& Question,
-      const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& SceneJpeg,const FThreadSafeBool& Cancelled){
+      const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& SceneJpeg,const FThreadSafeBool& Cancelled,MoonfallLocalAIProfile::Mode Profile){
   const double Begin=FPlatformTime::Seconds();
   const bool bVision=!SceneJpeg.IsEmpty();
   auto Expired=[&](){return bool(Cancelled)||MoonfallGeminiPolicy::RequestExpired(FPlatformTime::Seconds(),Begin,true,bVision);};
   FString Payload;
-  if(!FMoonfallGeminiClient::BuildLocalPayload(System,Question,History,Payload,SceneJpeg)||Expired())return {};
+  if(!FMoonfallGeminiClient::BuildLocalPayload(System,Question,History,Payload,SceneJpeg,Profile)||Expired())return {};
   FInternetHandle Session(WinHttpOpen(L"MoonfallLocal/1.0",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
   if(!Session.Handle||!WinHttpSetTimeouts(Session.Handle,1000,1000,2000,bVision?80000:50000))return {};
   DWORD Retries=0;
@@ -93,16 +102,18 @@ namespace {
 #include "Windows/HideWindowsPlatformTypes.h"
 #endif
 
-bool FMoonfallGeminiClient::BuildLocalPayload(const FString& System,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& SceneJpeg){
+bool FMoonfallGeminiClient::BuildLocalPayload(const FString& System,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& SceneJpeg,MoonfallLocalAIProfile::Mode Profile){
   Payload.Empty();
   if(!ValidText(System,2048)||!ValidText(Question,MaxText)||(!SceneJpeg.IsEmpty()&&!ValidJpeg(SceneJpeg)))return false;
   auto Root=MakeShared<FJsonObject>();
   Root->SetStringField(TEXT("model"),TEXT("gemma3:4b"));
   Root->SetBoolField(TEXT("stream"),false);
-  Root->SetStringField(TEXT("keep_alive"),TEXT("30s"));
+  const bool bVision=!SceneJpeg.IsEmpty();
+  const auto Budget=MoonfallLocalAIProfile::For(Profile,bVision);
+  Root->SetStringField(TEXT("keep_alive"),UTF8_TO_TCHAR(Budget.KeepAlive));
   auto Options=MakeShared<FJsonObject>();
-  Options->SetNumberField(TEXT("num_predict"),128);
-  Options->SetNumberField(TEXT("num_ctx"),4096);
+  Options->SetNumberField(TEXT("num_predict"),Budget.Output);
+  Options->SetNumberField(TEXT("num_ctx"),Budget.Context);
   Options->SetNumberField(TEXT("temperature"),SceneJpeg.IsEmpty()?0.65:0.25);
   Root->SetObjectField(TEXT("options"),Options);
   TArray<TSharedPtr<FJsonValue>> Messages;
@@ -114,9 +125,8 @@ bool FMoonfallGeminiClient::BuildLocalPayload(const FString& System,const FStrin
   Add(TEXT("system"),System);
   // Bound recent complete turns by UTF-8 bytes, not UTF-16 character count.
   // This is a conservative input-size heuristic, not exact model tokenization.
-  const bool bVision=!SceneJpeg.IsEmpty();
-  const int32 MaxPairs=bVision?3:6;
-  int32 Remaining=FMath::Max(0,(bVision?2200:4800)-FTCHARToUTF8(*System).Length()-FTCHARToUTF8(*Question).Length());
+  const int32 MaxPairs=Budget.Pairs;
+  int32 Remaining=FMath::Max(0,Budget.Bytes-FTCHARToUTF8(*System).Length()-FTCHARToUTF8(*Question).Length());
   TArray<int32> Selected;
   for(int32 I=History.Num()-1;I>=FMath::Max(0,History.Num()-6)&&Selected.Num()<MaxPairs;--I){
    const auto& Turn=History[I];
@@ -172,9 +182,10 @@ bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString
   Status=EMoonfallGeminiStatus::Thinking;NextRequestAt=FPlatformTime::Seconds()+2.0;
   Cancelled=MakeShared<FThreadSafeBool,ESPMode::ThreadSafe>(false);
   const auto Flag=Cancelled;
-  Pending=Async(EAsyncExecution::ThreadPool,[SystemInstruction,Question,History,SceneJpeg,Flag](){
+  const auto Profile=ConfiguredProfile();
+  Pending=Async(EAsyncExecution::ThreadPool,[SystemInstruction,Question,History,SceneJpeg,Flag,Profile](){
    struct FRelease {~FRelease(){InFlight.Decrement();}} Release;
-   return CallLocal(SystemInstruction,Question,History,SceneJpeg,*Flag);
+   return CallLocal(SystemInstruction,Question,History,SceneJpeg,*Flag,Profile);
   });
   return true;
 #else
