@@ -55,7 +55,7 @@ namespace MoonfallVoiceDialogue
   if(S.empty())return ETopic::Unknown;
   if(S=="who are you"||S=="who am i talking to"||S=="introduce yourself"||S=="what should i call you"||S=="may i know your name"||S=="what is your name")return ETopic::Identity;
   if(S=="how are you"||S=="how are you doing"||S=="are you okay"||S=="are you all right"||S=="how do you feel today"||S=="how have you been"||S=="how is your day")return ETopic::Mood;
-  if(S=="where do you live"||S=="where are you from"||S=="where is your home"||S=="where were you born"||S=="where do you call home")return ETopic::Place;
+  if(S=="where do you live"||S=="where are you from"||S=="where is your home"||S=="where do you call home")return ETopic::Place;
   if(S=="what s happening"||S=="what is happening"||S=="what have you heard"||S=="anything happening"||S=="what is new"||S=="what s new"||S=="heard anything lately"||S=="any trouble lately")return ETopic::News;
   if(S=="what do you do"||S=="what are you up to"||S=="what do you do here"||S=="what keeps you busy"||S=="what is your profession")return ETopic::Work;
   if(S=="do you like me"||S=="how do you see me"||S=="what do you think of me"||S=="are we friends"||S=="can you trust me")return ETopic::Trust;
