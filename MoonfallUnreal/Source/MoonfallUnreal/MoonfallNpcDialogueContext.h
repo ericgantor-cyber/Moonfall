@@ -1,6 +1,26 @@
 #pragma once
 #include "MoonfallLivingWorldPolicy.h"
+#include <string_view>
+#include <cstdint>
 namespace MoonfallNpcDialogueContext {
+ // Stable fictional personality tendencies, independent of save state and
+ // actor allocation order. They are not facts about relationships or lore.
+ constexpr std::uint32_t IdentityHash(std::string_view Id){
+  std::uint32_t H=2166136261u;
+  for(unsigned char C:Id){H^=C;H*=16777619u;}
+  return H;
+ }
+ constexpr const char* Outlook(std::string_view Id){
+  if(Id.empty())return "consider different viewpoints";
+  switch(IdentityHash(Id)%6u){
+   case 0:return "values tradition and continuity";
+   case 1:return "values curiosity and change";
+   case 2:return "values compassion and cooperation";
+   case 3:return "values independence and practical results";
+   case 4:return "values fairness and responsibility";
+   default:return "values caution and careful evidence";
+  }
+ }
  constexpr const char* Bond(int value){
   return value < -100 || value > 100 ? "unknown" : value<=-50?"deep distrust":value<=-15?"guarded":value>=50?"strong trust":value>=15?"friendly":"neutral";
  }
