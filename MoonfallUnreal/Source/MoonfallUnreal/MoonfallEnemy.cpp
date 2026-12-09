@@ -1292,9 +1292,7 @@ void AMoonfallEnemy::PublishEnemyContact(FName Outcome,FName AttackKind,float Ac
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!HasLiveEncounterParent()
      ||!FMath::IsFinite(Health)||Health<=0.f||!Viewer.IsValid()
      ||UGameplayStatics::GetPlayerPawn(this,0)!=Viewer.Get())return;
- const bool bUseGuard=(Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("NoDamage")))&&
-     (GuardFeedback==FName(TEXT("Guard"))||GuardFeedback==FName(TEXT("GuardBreak")));
- Viewer->TryPlayEnemyContactFeedback(bUseGuard?GuardFeedback:Outcome,ImpactPoint,bRelicContact,RelicProfile,bUseGuard?Outcome:NAME_None);
+ Viewer->TryPlayEnemyContactFeedback(Outcome,ImpactPoint,bRelicContact,RelicProfile,GuardFeedback);
 }
 
 void AMoonfallEnemy::TakeMeleeDamage(float Amount) {
@@ -2087,9 +2085,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      if(!CanPublishAquaticContact())return;
      if (bHitEnvelope) {
       float ActualDamage=0.f;
+      FName GuardFeedback=NAME_None;
       const bool bParried = Move.bUnblockable
        ? Hero->ApplyMoonfallDodgeOnlyDamageFromMeasured(Move.Damage, Position, ActualDamage)
-       : Hero->ApplyMoonfallDamageFromMeasured(Move.Damage, Position, ActualDamage);
+       : Hero->ApplyMoonfallDamageFromMeasured(Move.Damage, Position, ActualDamage,false,0,&GuardFeedback);
       ActualDamage=MoonfallAttackOutcome::FiniteHealthLoss(ActualDamage);
       const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,false,ActualDamage);
       if(!CanPublishAquaticContact())return;
@@ -2097,7 +2096,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))OnEnemyAttack();
       if(CanPublishAquaticContact()&&GetNetMode()!=NM_DedicatedServer&&!Target.ContainsNaN())
        PublishEnemyContact(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),
-           FName(TEXT("Aquatic")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,Target);
+           FName(TEXT("Aquatic")),Outcome==MoonfallAttackOutcome::EResult::Hit?ActualDamage:0.f,Target,false,0,GuardFeedback);
      } else if(CanPublishAquaticContact()&&GetNetMode()!=NM_DedicatedServer&&!Position.ContainsNaN()) {
       // Only a resolved out-of-envelope move is a miss. Losing sight
       // earlier cancels the windup and does not publish an impact.
