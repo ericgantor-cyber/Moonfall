@@ -16,6 +16,8 @@
 namespace {
  constexpr int32 MaxText=512,MaxHistory=3,MaxResponse=65536;
  FThreadSafeCounter InFlight;
+ // Accessed only on the game thread. No automatic billable retries.
+ double NextRequestAt=0.0;
  bool ValidText(const FString& S,int32 Max){return !S.TrimStartAndEnd().IsEmpty()&&S.Len()<=Max;}
  TSharedRef<FJsonObject> TextPart(const FString& Text){
   auto Part=MakeShared<FJsonObject>();Part->SetStringField(TEXT("text"),Text);
@@ -50,7 +52,7 @@ namespace {
   FInternetHandle(const FInternetHandle&)=delete;
   FInternetHandle& operator=(const FInternetHandle&)=delete;
  };
- FString CallGoogle(const FString& Key,const FString& Payload,const FThreadSafeBool& Cancelled){
+ FMoonfallGeminiResult CallGoogle(const FString& Key,const FString& Payload,const FThreadSafeBool& Cancelled){
   const double Begin=FPlatformTime::Seconds();
   auto Expired=[&](){return bool(Cancelled)||FPlatformTime::Seconds()-Begin>=24.0;};
   if(Expired())return {};
@@ -72,7 +74,8 @@ namespace {
       ||Expired()||!WinHttpReceiveResponse(Request.Handle,nullptr))return {};
   DWORD Code=0,Size=sizeof(Code);
   if(!WinHttpQueryHeaders(Request.Handle,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
-      WINHTTP_HEADER_NAME_BY_INDEX,&Code,&Size,WINHTTP_NO_HEADER_INDEX)||Code!=200)return {};
+      WINHTTP_HEADER_NAME_BY_INDEX,&Code,&Size,WINHTTP_NO_HEADER_INDEX))return {};
+  if(Code!=200)return {FString(),MoonfallGeminiPolicy::HttpStatus(Code)};
   TArray<uint8> Bytes;
   while(!Expired()){
    uint8 Chunk[4096];DWORD Read=0;
@@ -81,8 +84,9 @@ namespace {
     if(Bytes.IsEmpty()||Expired())return {};
     const FUTF8ToTCHAR Decoded(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()),Bytes.Num());
     FString Reply;
-    FMoonfallGeminiClient::ParseReply(FString(Decoded.Length(),Decoded.Get()),Reply);
-    return Reply;
+    if(!FMoonfallGeminiClient::ParseReply(FString(Decoded.Length(),Decoded.Get()),Reply))
+     return {FString(),EMoonfallGeminiStatus::InvalidReply};
+    return {MoveTemp(Reply),EMoonfallGeminiStatus::Answered};
    }
    if(Read>DWORD(MaxResponse-Bytes.Num()))return {};
    Bytes.Append(Chunk,int32(Read));
@@ -153,12 +157,16 @@ FMoonfallGeminiClient::~FMoonfallGeminiClient(){Cancel();}
 bool FMoonfallGeminiClient::HasCredential(){return !ReadPersonalKey().IsEmpty();}
 bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History){
  check(IsInGameThread());
- if(Pending.IsValid())return false;
+ if(Pending.IsValid()){Status=EMoonfallGeminiStatus::Busy;return false;}
 #if PLATFORM_WINDOWS
  const FString Key=ReadPersonalKey();
  FString Payload;
- if(Key.IsEmpty()||!BuildPayload(SystemInstruction,Question,History,Payload))return false;
- if(InFlight.Increment()!=1){InFlight.Decrement();return false;}
+ if(Key.IsEmpty()){Status=EMoonfallGeminiStatus::MissingKey;return false;}
+ if(!BuildPayload(SystemInstruction,Question,History,Payload)){Status=EMoonfallGeminiStatus::Rejected;return false;}
+ if(!MoonfallGeminiPolicy::CanStart(FPlatformTime::Seconds(),NextRequestAt)){Status=EMoonfallGeminiStatus::CoolingDown;return false;}
+ if(InFlight.Increment()!=1){InFlight.Decrement();Status=EMoonfallGeminiStatus::Busy;return false;}
+ Status=EMoonfallGeminiStatus::Thinking;
+ NextRequestAt=FPlatformTime::Seconds()+2.0;
  Cancelled=MakeShared<FThreadSafeBool,ESPMode::ThreadSafe>(false);
  const auto Flag=Cancelled;
  Pending=Async(EAsyncExecution::ThreadPool,[Key,Payload,Flag](){
@@ -167,16 +175,24 @@ bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString
  });
  return true;
 #else
- return false;
+ Status=EMoonfallGeminiStatus::MissingKey;return false;
 #endif
 }
 bool FMoonfallGeminiClient::Poll(FString& Reply){
  check(IsInGameThread());Reply.Empty();
  if(!Pending.IsValid())return true;
  if(!Pending.IsReady())return false;
- Reply=Pending.Get();Pending=TFuture<FString>();Cancelled.Reset();return true;
+ auto Result=Pending.Get();Pending=TFuture<FMoonfallGeminiResult>();Cancelled.Reset();
+ Status=Result.Status;Reply=MoveTemp(Result.Reply);
+ NextRequestAt=FMath::Max(NextRequestAt,FPlatformTime::Seconds()+MoonfallGeminiPolicy::Cooldown(Status));
+ return true;
 }
 void FMoonfallGeminiClient::Cancel(){
  if(Cancelled)*Cancelled=true;
- Pending=TFuture<FString>();Cancelled.Reset();
+ Pending=TFuture<FMoonfallGeminiResult>();Cancelled.Reset();
+}
+void FMoonfallGeminiClient::Timeout(){
+ check(IsInGameThread());
+ Cancel();Status=EMoonfallGeminiStatus::Timeout;
+ NextRequestAt=FMath::Max(NextRequestAt,FPlatformTime::Seconds()+MoonfallGeminiPolicy::Cooldown(Status));
 }

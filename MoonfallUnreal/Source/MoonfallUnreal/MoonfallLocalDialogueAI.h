@@ -11,6 +11,7 @@ class FMoonfallLocalDialogueAI
 public:
  ~FMoonfallLocalDialogueAI();
  static bool Enabled();
+ EMoonfallGeminiStatus GetStatus() const {return Client.GetStatus();}
  bool Start(const FString& CharacterContext,const FString& Question,const TArray<FMoonfallLocalDialogueTurn>& History);
  bool Poll(FString& Reply);
  void Cancel();
