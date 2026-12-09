@@ -58,6 +58,7 @@ public:
  // Optional campaign-only civic ledger; legacy checkpoints have no record.
  UPROPERTY() int32 CivicGrowthVersion=0;
  UPROPERTY() TArray<int32> CivicGrowthRecords;
+ UPROPERTY() TArray<int32> CivicFamilyHomes;
  UPROPERTY() int64 CivicGrowthSavedUtc=0;
  // Optional independent mastery record; absent in existing V17 checkpoints.
  UPROPERTY() int32 SkillMasteryVersion = 0;

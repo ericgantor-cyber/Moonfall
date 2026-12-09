@@ -36,6 +36,17 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertLess(mode.index("LivingArena->UpdateCivicConstruction(this)"),mode.index("if (!bHeroReady) return;"))
         self.assertIn("HOUSEHOLDS %d/%d",arena)
 
+    def test_persistent_civic_family_roster(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        self.assertIn("TArray<int32> CivicFamilyHomes",save)
+        self.assertIn("GetRegionalFamilyNames",mode)
+        self.assertIn("StepCivicNetwork(Network,Danger,Weather,Strain,&CivicFamilies)",mode)
+        self.assertIn("CatchUpCivicGrowthNetwork(Network,SavedUtc,NowUtc,&Families)",mode)
+        self.assertIn("ValidCivicFamilies(CivicNetwork,Families)",hero)
+        self.assertIn("CaptureCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes)",hero)
+
     def test_authored_family_names_preserve_resident_ids(self):
         import re
         catalog=(SRC/"MoonfallResidentNames.h").read_text()
@@ -61,8 +72,8 @@ class LivingWorldPolicyTests(unittest.TestCase):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         self.assertIn("RegionalCivicHouseholds[Z]=State.Households",mode)
         self.assertIn("RegionalCivicHouseholds[Z]=Next.Households",mode)
-        self.assertIn("Save->CivicGrowthVersion=2",hero)
-        self.assertIn("Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2",hero)
+        self.assertIn("Save->CivicGrowthVersion=3",hero)
+        self.assertIn("Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2&&Save->CivicGrowthVersion!=3",hero)
         self.assertIn("UnpackCivicGrowthVersion(Records[Z],Version)",mode)
         self.assertIn("AppliedWaystationHouseholds[Zone]==Households",arena)
         self.assertIn("AppliedWaystationHouseholds[Zone]=Households",arena)
@@ -141,9 +152,30 @@ int main(){
   const auto Decoded=UnpackCivicGrowthVersion(Packed,2);
   assert(Decoded.Development==D&&Decoded.Reserves==R&&Decoded.Households==H);
  }
- assert(!ValidCivicRecordVersion(0,3));
+ assert(ValidCivicRecordVersion(0,3)&&!ValidCivicRecordVersion(0,4));
  assert(!ValidCivicRecordVersion(CivicRecordStride*(CivicHouseholdsMax+1),2));
  assert(UnpackCivicGrowthVersion(10200,1).Households==4);
+ FCivicNetwork Named{};
+ Named.Regions[0]={20,15,6};Named.Regions[1]={85,80,4};
+ auto Houses=SeedCivicFamilies(Named);
+ assert(ValidCivicFamilies(Named,Houses));
+ int NamedDanger[RegionCount]{},NamedStrain[RegionCount]{};
+ EWeather NamedWeather[RegionCount]{};
+ NamedDanger[0]=65;
+ const int Moving=5;
+ auto Moved=MigrateCivicHouseholds(Named,NamedDanger,NamedWeather,&Houses);
+ assert(ValidCivicFamilies(Moved,Houses)&&Houses.Home[Moving]==2);
+ assert(Moved.Regions[0].Households==5&&Moved.Regions[1].Households==5);
+ NamedDanger[0]=0;
+ for(int I=0;I<100;++I){
+  Moved=StepCivicNetwork(Moved,NamedDanger,NamedWeather,NamedStrain,&Houses);
+  assert(ValidCivicFamilies(Moved,Houses));
+ }
+ const auto OfflineHouses=CatchUpCivicGrowthNetwork(Moved,3600,90000,&Houses);
+ assert(ValidCivicFamilies(OfflineHouses,Houses));
+ auto InvalidHouses=Houses;InvalidHouses.Home[0]=7;
+ assert(!ValidCivicFamilies(OfflineHouses,InvalidHouses));
+
  int MigrationDanger[RegionCount]{};
  EWeather MigrationWeather[RegionCount]{};
  for(int A=1;A<=CivicHouseholdsMax;++A)for(int B=0;B<=CivicHouseholdsMax;++B){
