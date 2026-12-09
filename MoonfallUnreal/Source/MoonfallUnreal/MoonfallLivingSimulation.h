@@ -369,6 +369,24 @@ constexpr bool EstablishCivicDescendant(FCivicGrowth& S,FCivicFamilies& Families
  }
  return false;
 }
+// Workshops preserve their capital during temporary closures. In calm regions
+// diversified mature workshops can support additional production, while
+// moderate danger reduces surplus before it reaches the communal ledger.
+constexpr int CivicWorkshopSurplus(int Output,int Danger){
+ if(Output<=0||Danger<0||Danger>=65)return 0;
+ const int Cap=Danger>=45?2:6;
+ return Output<Cap?Output:Cap;
+}
+constexpr int CivicWorkshopInvestment(int Property,int Reserves,int Danger){
+ if(!ValidCivicProperty(Property)||Property>=CivicPropertyMax||Reserves<60||Danger<0||Danger>=45)return 0;
+ const int Budget=Reserves>=85&&Danger<25?4:2;
+ return Property>CivicPropertyMax-Budget?CivicPropertyMax-Property:Budget;
+}
+static_assert(CivicWorkshopSurplus(12,20)==6&&CivicWorkshopSurplus(12,50)==2);
+static_assert(CivicWorkshopSurplus(12,65)==0&&CivicWorkshopSurplus(-1,0)==0);
+static_assert(CivicWorkshopInvestment(98,90,10)==2);
+static_assert(CivicWorkshopInvestment(20,85,24)==4&&CivicWorkshopInvestment(20,85,25)==2);
+static_assert(CivicWorkshopInvestment(20,59,0)==0&&CivicWorkshopInvestment(20,90,45)==0);
 // Existing mature workshops contribute to communal reserves. Investment
 // is a real reserve expense, bounded to one house per region per step.
 constexpr void AdvanceCivicLivelihoods(FCivicNetwork& State,FCivicFamilies& Families,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
@@ -382,9 +400,9 @@ constexpr void AdvanceCivicLivelihoods(FCivicNetwork& State,FCivicFamilies& Fami
    if(Property>=CivicBusinessThreshold)Output+=Property>=60?2:1;
    if(Property<CivicPropertyMax&&(Invest<0||Property<Families.Property[Invest]))Invest=Id;
   }
-  S.Reserves=CivicClamp(S.Reserves+(Output>4?4:Output));
+  S.Reserves=CivicClamp(S.Reserves+CivicWorkshopSurplus(Output,Danger[Z]));
   if(Danger[Z]<45&&S.Reserves>=60&&Invest>=0){
-   const int Amount=Families.Property[Invest]<CivicPropertyMax-2?2:CivicPropertyMax-Families.Property[Invest];
+   const int Amount=CivicWorkshopInvestment(Families.Property[Invest],S.Reserves,Danger[Z]);
    Families.Property[Invest]+=Amount;S.Reserves-=Amount;
   }
  }
