@@ -242,6 +242,9 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  float ActualDamage=0.f;
  FName GuardFeedback=NAME_None;
  const bool bParried=Hero->ApplyMoonfallDamageFromMeasured(Damage,DamageSource,ActualDamage,false,0,&GuardFeedback);
+ // A restore during the damage callback invalidates this flight, even if the same pawn survives.
+ if(!IsValid(this)||IsActorBeingDestroyed())return;
+ if(!IsValid(Hero)||!Hero->IsCombatLifecycleCurrent(IntendedCombatEpoch)){Destroy();return;}
  ActualDamage=MoonfallAttackOutcome::FiniteHealthLoss(ActualDamage);
  const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,false,ActualDamage);
  if(auto* Source=LiveSource()){
