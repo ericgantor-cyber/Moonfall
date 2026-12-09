@@ -1,0 +1,29 @@
+#pragma once
+#include <cmath>
+enum class EMoonfallGeminiStatus {
+ Ready, MissingKey, Busy, CoolingDown, Thinking, Answered,
+ Auth, Quota, Unavailable, Rejected, Timeout, InvalidReply
+};
+namespace MoonfallGeminiPolicy {
+ constexpr EMoonfallGeminiStatus HttpStatus(unsigned Code){
+  if(Code==200)return EMoonfallGeminiStatus::Answered;
+  if(Code==401||Code==403)return EMoonfallGeminiStatus::Auth;
+  if(Code==429)return EMoonfallGeminiStatus::Quota;
+  if(Code>=500||Code==408)return EMoonfallGeminiStatus::Unavailable;
+  return EMoonfallGeminiStatus::Rejected;
+ }
+ constexpr double Cooldown(EMoonfallGeminiStatus S){
+  switch(S){
+   case EMoonfallGeminiStatus::Auth:return 30.0;
+   case EMoonfallGeminiStatus::Quota:return 60.0;
+   case EMoonfallGeminiStatus::Unavailable:
+   case EMoonfallGeminiStatus::Timeout:return 10.0;
+   case EMoonfallGeminiStatus::Rejected:
+   case EMoonfallGeminiStatus::InvalidReply:return 5.0;
+   default:return 2.0;
+  }
+ }
+ inline bool CanStart(double Now,double Next){
+  return std::isfinite(Now)&&std::isfinite(Next)&&Now>=Next;
+ }
+}
