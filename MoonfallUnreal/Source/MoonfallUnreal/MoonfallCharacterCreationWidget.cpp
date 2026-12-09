@@ -143,7 +143,7 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  Frame->SetPadding(FMargin(16.f));
  UVerticalBox* Screen=WidgetTree->ConstructWidget<UVerticalBox>();
  Frame->AddChild(Screen);
- WidgetTree->RootWidget=Frame;
+ WidgetTree->RootWidget = Frame;
  AddLabel(WidgetTree,Screen,TEXT("MOONFALL  |  CHARACTER CREATION"),26);
  UHorizontalBox* Root=WidgetTree->ConstructWidget<UHorizontalBox>();
  Screen->AddChildToVerticalBox(Root)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -510,7 +510,7 @@ void UMoonfallCharacterCreationWidget::ZoomPreview(float ZoomSteps)
   if (!FMath::IsFinite(Distance))
    return;
   PreviewZoomArm->TargetArmLength =
-    FMath::Clamp(Distance - ZoomSteps * 40.f, 125.f, 650.f);
+    FMath::Clamp(Distance - ZoomSteps * 40.f, 125.f, FMath::Max(650.f,InitialPreviewArmLength));
   if (BoundPreviewActor.IsValid())
    RefreshBoundCustomPhysique();
   return;
