@@ -179,7 +179,19 @@ struct FCivicFamilies {
  int Age[CivicFamilyLimit][CivicChildSlots]{};
  // Zero is a founding house; positive links encode parent house and adult offspring slot.
  int Lineage[CivicFamilyLimit]{};
+ // Portable productive property, not land deeds or player inventory.
+ int Property[CivicFamilyLimit]{};
 };
+constexpr int CivicPropertyMax=100;
+constexpr int CivicBusinessThreshold=20;
+constexpr int CivicBusinessKind(int Id){return Id>=0&&Id<CivicFamilyLimit?Id%6:-1;}
+constexpr const char* CivicBusinessName(int Kind){
+ return Kind==0?"FARMING":Kind==1?"SMITHING":Kind==2?"WEAVING":Kind==3?"TRADING":Kind==4?"HERBALISM":Kind==5?"CARPENTRY":"UNKNOWN";
+}
+constexpr int CivicPropertyGrant(int ParentProperty){
+ return ParentProperty>=20?(ParentProperty/4>10?10:ParentProperty/4):0;
+}
+constexpr bool ValidCivicProperty(int Property){return Property>=0&&Property<=CivicPropertyMax;}
 constexpr int CivicParentLink(int Parent,int Slot){
  return Parent>=0&&Parent<CivicFamilyLimit&&Slot>=0&&Slot<CivicChildSlots?1+Parent*CivicChildSlots+Slot:0;
 }
@@ -229,7 +241,7 @@ constexpr bool ValidCivicFamilies(const FCivicNetwork& State,const FCivicFamilie
  bool Linked[CivicFamilyLimit][CivicChildSlots]{};
  for(int Id=0;Id<CivicFamilyLimit;++Id){
   const int Home=Families.Home[Id];
-  if(Home<0||Home>RegionCount)return false;
+  if(Home<0||Home>RegionCount||!ValidCivicProperty(Families.Property[Id])||(!Home&&Families.Property[Id]))return false;
   if(Home>0)++Counts[Home-1];
   for(int Age:Families.Age[Id])if(Age<0||Age>CivicAdultAge||(!Home&&Age))return false;
   if(!Families.Age[Id][0]&&Families.Age[Id][1])return false;
@@ -348,11 +360,33 @@ constexpr bool EstablishCivicDescendant(FCivicGrowth& S,FCivicFamilies& Families
    for(int Id=Parent+1;Id<CivicFamilyLimit;++Id){
     if(Families.Home[Id]!=0)continue;
     Families.Home[Id]=Region+1;Families.Lineage[Id]=CivicParentLink(Parent,Slot);
+    const int Grant=CivicPropertyGrant(Families.Property[Parent]);
+    Families.Property[Parent]-=Grant;Families.Property[Id]=Grant;
     ++S.Households;S.Reserves-=10;return true;
    }
   }
  }
  return false;
+}
+// Existing mature workshops contribute to communal reserves. Investment
+// is a real reserve expense, bounded to one house per region per step.
+constexpr void AdvanceCivicLivelihoods(FCivicNetwork& State,FCivicFamilies& Families,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
+ for(int Z=0;Z<RegionCount;++Z){
+  auto& S=State.Regions[Z];
+  if(Danger[Z]>=65||Severe(Weather[Z])||Weather[Z]==EWeather::Ash)continue;
+  int Output=0,Invest=-1;
+  for(int Id=0;Id<CivicFamilyLimit;++Id){
+   if(Families.Home[Id]!=Z+1)continue;
+   const int Property=Families.Property[Id];
+   if(Property>=CivicBusinessThreshold)Output+=Property>=60?2:1;
+   if(Property<CivicPropertyMax&&(Invest<0||Property<Families.Property[Invest]))Invest=Id;
+  }
+  S.Reserves=CivicClamp(S.Reserves+(Output>4?4:Output));
+  if(Danger[Z]<45&&S.Reserves>=60&&Invest>=0){
+   const int Amount=Families.Property[Invest]<CivicPropertyMax-2?2:CivicPropertyMax-Families.Property[Invest];
+   Families.Property[Invest]+=Amount;S.Reserves-=Amount;
+  }
+ }
 }
 constexpr FCivicNetwork StepCivicNetwork(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount],const int (&Strain)[RegionCount],FCivicFamilies* Families=nullptr){
  if(Families&&!ValidCivicFamilies(State,*Families))return State;
@@ -377,7 +411,10 @@ constexpr FCivicNetwork StepCivicNetwork(FCivicNetwork State,const int (&Danger)
   }
  }
  State=MigrateCivicHouseholds(State,Danger,Weather,Families);
- if(Families)AdvanceCivicChildren(State,*Families,Danger,Weather);
+ if(Families){
+  AdvanceCivicChildren(State,*Families,Danger,Weather);
+  AdvanceCivicLivelihoods(State,*Families,Danger,Weather);
+ }
  return State;
 }
 constexpr int CivicGrowthTier(int Development){
@@ -408,7 +445,7 @@ constexpr FCivicGrowth UnpackCivicGrowth(int Record){
 // V2 extends the existing tagged record; V1 restores four initial households.
 constexpr int CivicRecordStride=10201;
 constexpr bool ValidCivicRecordVersion(int Record,int Version){
- return Version==1?ValidCivicRecord(Record):(Version==2||Version==3||Version==4||Version==5)&&Record>=0&&Record<CivicRecordStride*(CivicHouseholdsMax+1);
+ return Version==1?ValidCivicRecord(Record):(Version==2||Version==3||Version==4||Version==5||Version==6)&&Record>=0&&Record<CivicRecordStride*(CivicHouseholdsMax+1);
 }
 constexpr int PackCivicGrowthV2(FCivicGrowth S){
  return ValidCivicGrowth(S)?PackCivicGrowth(S)+S.Households*CivicRecordStride:-1;
