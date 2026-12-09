@@ -522,6 +522,8 @@ public:
  TArray<int32> GetCustomAppearanceDraft() const {return CustomAppearanceDraft;}
  static bool ValidCustomAppearanceDraft(const TArray<int32>& Draft);
  static bool ValidCustomCommittedShape(const TArray<int32>& Shape);
+ TArray<int32> GetCustomCommittedShape() const {return CustomCommittedShape;}
+ TArray<int32> GetCustomCommittedColors() const {return CustomCommittedColors;}
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
  bool CommitCustomPlayerShape(const TArray<int32>& Draft);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")

@@ -4,6 +4,7 @@
 #include "Blueprint/UserWidget.h"
 #include "Components/Button.h"
 #include "MoonfallRaceLibrary.h"
+#include "MoonfallCreatorReview.h"
 #include "MoonfallCharacterCreationWidget.generated.h"
 
 class AMoonfallCharacterPreviewActor;
@@ -228,6 +229,13 @@ private:
  UFUNCTION() void HandleZoomOut();
  UFUNCTION() void HandleCancelReview();
  void RefreshReviewState();
+ MoonfallCreatorReview::FSnapshot CaptureReviewSnapshot() const;
+ FString BuildReviewSummary() const;
+ MoonfallCreatorReview::FSnapshot ReviewedSnapshot;
+ TWeakObjectPtr<AMoonfallHeroPawn> ReviewedHero;
+ UPROPERTY(Transient) TObjectPtr<UVerticalBox> ReviewPanel;
+ UPROPERTY(Transient) TObjectPtr<UVerticalBox> EditPanel;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> ReviewSummary;
  bool bReviewPending=false;
  FName ReviewedRace=NAME_None;
  UPROPERTY(Transient) TObjectPtr<UButton> ConfirmButton;
