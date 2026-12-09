@@ -36,6 +36,23 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertLess(mode.index("LivingArena->UpdateCivicConstruction(this)"),mode.index("if (!bHeroReady) return;"))
         self.assertIn("HOUSEHOLDS %d/%d",arena)
 
+    def test_civic_market_brokers_reuse_named_resident_transactions(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        journal=(SRC/"MoonfallQuestJournal.h").read_text()
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        broker=mode.split("bool AMoonfallUnrealGameMode::IsCivicMarketBroker(",1)[1].split("FString AMoonfallUnrealGameMode::GetCivicMarketLotLabel",1)[0]
+        for token in ("HasAuthority()", "bAmbientVisitor", "bResidentDefeated", "CivicBrokerRegion", "RegionFromWorldX", "CivicBrokerOpen"):
+            self.assertIn(token,broker)
+        for resident in ("waystation_ashen_artisan","waystation_moonveil_scholar","waystation_hollows_tinker","waystation_foundry_tinker","waystation_frost_scholar","waystation_eclipse_elder"):
+            self.assertIn(resident,policy)
+            self.assertIn(resident,journal)
+        gate=hero.split("bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {",1)[1].split("void AMoonfallHeroPawn::SelectMerchantSaleItem",1)[0]
+        for token in ("IsNamedMoonfallResident", "IsCivicMarketBroker(Resident)", "bPersistentSaveWritesBlocked", "bWorldProgressLoadInProgress"):
+            self.assertIn(token,gate)
+        self.assertIn("Trade at family market",hud)
+
     def test_civic_market_visuals_reuse_existing_lots(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -353,6 +370,14 @@ int main(){
  MarketFamilies.Home[1]=2;
  assert(CivicMarketPlan(MarketFamilies,0,3).Owner[0]==2);
  assert(CivicMarketPlan(MarketFamilies,1,3).Owner[0]==1);
+ for(int Z=0;Z<RegionCount;++Z){
+  assert(CivicBrokerRegion(CivicBrokerIds[Z])==Z);
+  for(int Tier=-1;Tier<=4;++Tier)for(int Owner=-1;Owner<=CivicFamilyLimit;++Owner)
+   assert(CivicBrokerOpen(Z,Tier,Owner)==(Tier>=1&&Tier<=3&&Owner>=0&&Owner<CivicFamilyLimit));
+ }
+ assert(CivicBrokerRegion("Alden")==-1&&CivicBrokerRegion("")==-1);
+ assert(!CivicBrokerOpen(-1,3,0)&&!CivicBrokerOpen(RegionCount,3,0));
+
 
  for(int Z=0;Z<RegionCount;++Z)for(int L=0;L<CivicConstructionLots;++L)
   for(int P=0;P<CivicPiecesPerLot;++P)assert(CivicPieceIndex(Z,L,P)==Z*9+L*3+P);
