@@ -202,14 +202,17 @@ void AMoonfallNorthWeatherActor::RefreshWeatherParticles() {
   return;
  }
  const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
- const int32 Count=MoonfallNorth::ClimatePrecipitationBudget(ProvinceIndex,Settings?Settings->GetVisualEffectQuality():3);
+ const int Quality=Settings?Settings->GetVisualEffectQuality():3;
+ const bool bLeaves=bEnableAutumnLeaves&&ProvinceIndex==1;
+ const int32 Count=bLeaves?MoonfallNorth::AutumnLeafBudget(Quality):MoonfallNorth::ClimatePrecipitationBudget(ProvinceIndex,Quality);
+ if(Count==0){if(WeatherParticles->GetInstanceCount()>0)WeatherParticles->ClearInstances();return;}
  const bool bInitialBuild =
    WeatherParticles->GetInstanceCount()!=Count;
  if(bInitialBuild) WeatherParticles->ClearInstances();
  TArray<FTransform> Transforms;
  Transforms.Reserve(Count);
  for(int32 Slot=0;Slot<Count;++Slot) {
-  const auto P=MoonfallNorth::PrecipitationAt(ProvinceIndex,Slot,ParticleStep);
+  const auto P=bLeaves?MoonfallNorth::AutumnLeafAt(Slot,ParticleStep):MoonfallNorth::PrecipitationAt(ProvinceIndex,Slot,ParticleStep);
   const FVector Center(static_cast<float>(P.Xcm),static_cast<float>(P.Ycm),
     static_cast<float>(P.Zcm));
   const FVector Scale(static_cast<float>(P.HalfWidthCm)/50.f,
