@@ -1,0 +1,136 @@
+name: Moonfall Discord development notifications
+on:
+  workflow_run:
+    workflows:
+      - Unreal source structure checks
+      - Moonfall Unreal C++ compile (trusted Windows runner)
+      - Moonfall Unreal Windows build (self-hosted)
+      - Moonfall Windows launcher real build and install checks
+    types: [completed]
+  pull_request_target:
+    types: [closed]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate a sample notification without contacting Discord
+        type: boolean
+        default: true
+permissions: {}
+jobs:
+  notify:
+    # No checkout, artifacts, caches, or code from the upstream PR/run.
+    if: github.repository == 'ericgantor-cyber/Moonfall'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Format and deliver bounded notification
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.MOONFALL_DISCORD_WEBHOOK }}
+          BRANCH_FAILURES: ${{ vars.MOONFALL_DISCORD_BRANCH_FAILURES }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.error
+          from urllib.parse import urlsplit
+
+          REPO = "ericgantor-cyber/Moonfall"
+          BASE = "https://github.com/" + REPO
+          def payload(title, url, detail):
+              return {"username": "Moonfall Development",
+                      "content": f"**{title}**\n{detail}\n<{url}>",
+                      "allowed_mentions": {"parse": []}}
+          def number(value):
+              return value if type(value) is int and value > 0 else None
+          def message(event, data, branch_failures=False):
+              if event == "workflow_run":
+                  r = data.get("workflow_run", {})
+                  if (r.get("head_repository") or {}).get("full_name") != REPO:
+                      return None
+                  rid = number(r.get("id"))
+                  conclusion = r.get("conclusion")
+                  labels = {
+                      "Unreal source structure checks": "UE5 source checks",
+                      "Moonfall Unreal C++ compile (trusted Windows runner)": "Native UE5 compilation",
+                      "Moonfall Unreal Windows build (self-hosted)": "Windows game build",
+                      "Moonfall Windows launcher real build and install checks": "Windows launcher verification",
+                  }
+                  label = labels.get(r.get("name"))
+                  if not rid or not label or conclusion not in ("success", "failure", "timed_out"):
+                      return None
+                  main = r.get("head_branch") == "main"
+                  if not main and (not branch_failures or conclusion == "success"):
+                      return None
+                  return payload(label, f"{BASE}/actions/runs/{rid}",
+                                 f"Result: {conclusion}. Scope: {'main' if main else 'development branch'}.")
+              if event == "pull_request_target":
+                  pr = data.get("pull_request", {})
+                  n = number(pr.get("number"))
+                  if pr.get("merged") is True and n and pr.get("base", {}).get("ref") == "main":
+                      return payload("Pull request merged into main", f"{BASE}/pull/{n}", f"PR #{n}")
+              if event == "release" and data.get("action") == "published":
+                  if number(data.get("release", {}).get("id")):
+                      return payload("Release published", f"{BASE}/releases", "Open GitHub for release details.")
+              return None
+          def webhook_valid(url):
+              try:
+                  p = urlsplit(url)
+                  return (p.scheme == "https" and p.netloc == "discord.com"
+                          and not p.query and not p.fragment
+                          and re.fullmatch(r"/api/(?:v10/)?webhooks/[0-9]+/[A-Za-z0-9_-]+", p.path) is not None)
+              except ValueError:
+                  return False
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          # Always run offline assertions; never echo a real webhook or event body.
+          sample = {"workflow_run": {"id": 123, "name": "Unreal source structure checks",
+                    "head_repository": {"full_name": REPO}, "head_branch": "main", "conclusion": "failure"}}
+          assert message("workflow_run", sample)["allowed_mentions"] == {"parse": []}
+          assert message("workflow_run", sample)["content"].endswith("/actions/runs/123>")
+          sample["workflow_run"]["head_branch"] = "other"
+          assert message("workflow_run", sample) is None
+          assert message("workflow_run", sample, True)
+          sample["workflow_run"]["head_repository"]["full_name"] = "other/repo"
+          assert message("workflow_run", sample, True) is None
+          assert message("pull_request_target", {"pull_request":{"merged":False,"number":3}}) is None
+          assert message("pull_request_target", {"pull_request":{"merged":True,"number":3,"base":{"ref":"main"}}})
+          assert webhook_valid("https://discord.com/api/webhooks/123/synthetic-token")
+          assert not webhook_valid("https://discord.com.evil/api/webhooks/123/token")
+          assert not webhook_valid("https://discord.com/api/webhooks/123/token?x=1")
+          event = os.environ["GITHUB_EVENT_NAME"]
+          if event == "workflow_dispatch":
+              msg = payload("Moonfall notification test", BASE, "Synthetic test; no gameplay or build result.")
+              if os.environ.get("DRY_RUN", "").lower() != "false":
+                  print("Offline notification checks passed; dry run, no Discord request.")
+                  raise SystemExit(0)
+          else:
+              with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+                  data = json.load(f)
+              msg = message(event, data, os.environ.get("BRANCH_FAILURES", "").lower() == "true")
+              if not msg:
+                  print("Event filtered; no notification.")
+                  raise SystemExit(0)
+          secret = os.environ.get("DISCORD_WEBHOOK_URL", "")
+          if not secret:
+              print("Discord not configured; no request.")
+              raise SystemExit(0)
+          if not webhook_valid(secret):
+              raise SystemExit("Invalid Discord webhook format; check repository secret.")
+          # Avoid environment proxies and redirects; do not leak response bodies
+          # or exception URLs. No automatic retry of potentially delivered messages.
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          request = urllib.request.Request(secret + "?wait=true", data=json.dumps(msg).encode(),
+              headers={"Content-Type":"application/json", "User-Agent":"MoonfallDevelopment/1.0"}, method="POST")
+          try:
+              with opener.open(request, timeout=12) as response:
+                  if response.status not in (200, 204):
+                      raise SystemExit("Discord did not confirm delivery.")
+          except urllib.error.HTTPError as exc:
+              raise SystemExit(f"Discord delivery failed (HTTP {exc.code}).")
+          except Exception:
+              raise SystemExit("Discord delivery failed; check webhook and connectivity.")
+          print("Discord confirmed notification.")
+          PY
