@@ -11042,7 +11042,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
      ResidentVoiceSavedTopics.Add(Pair.Key,Pair.Value);
   }
  }
- CourtshipResident=Save->CourtshipResident;CourtshipStage=Save->CourtshipStage;
+ CourtshipResident=Save->CourtshipResident;CourtshipStage=Save->CourtshipStage;LastCourtshipAdvanceAt=-1.0;
  bResidentCourtshipMenu=false;PendingCourtshipAction=INDEX_NONE;
  ResidentBonds.Reset();
  if (Save->Version >= 5) {
@@ -12171,6 +12171,8 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
    const FTCHARToUTF8 OutlookId(*StableId);
    const FTCHARToUTF8 IdentitySettlement(*(Resident->bAmbientVisitor?FString():Resident->SettlementId.ToString()));
    const auto Identity=PublicIdentity(IdentitySettlement.Get(),OutlookId.Get());
+   const int32 PlayerStage=GetFocusedCourtshipStage();
+   const FString PublicRelationship=PlayerStage>0?FString::Printf(TEXT("Current relationship with the player: %s."),UTF8_TO_TCHAR(CourtshipLabel(PlayerStage))):FString(UTF8_TO_TCHAR(Identity.Relationship));
    const int32 DangerLevel=Resident->GetLocalRegionalDanger();
    const bool bKnownResident=!Resident->bAmbientVisitor&&SupportsResidentContract(Resident->ResidentId);
    const bool bDeedsKnown=bKnownResident&&IsCompanionPartyRestoreReady();
@@ -12184,7 +12186,7 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
    // private player data, hidden quests or unauthored world events.
    Facts=FString::Printf(TEXT("Name: %s. Role: %s. Public self-description: %s %s %s Personal story: %s Style: %s. Personal outlook: %s. Mood: %s. Faction disposition: %s. Personal bond: %s. Known past deed: %s. Personal contract: %s. Local danger: %s. Regional weather: %s. Activity: %s. Home: %s."),
       *Resident->DisplayName.ToString().Left(64),*Role.Left(32),
-      UTF8_TO_TCHAR(Identity.Pronouns),UTF8_TO_TCHAR(Identity.Identity),UTF8_TO_TCHAR(Identity.Relationship),
+      UTF8_TO_TCHAR(Identity.Pronouns),UTF8_TO_TCHAR(Identity.Identity),*PublicRelationship,
       UTF8_TO_TCHAR(PersonalStory(IdentitySettlement.Get(),OutlookId.Get())),
       UTF8_TO_TCHAR(ResidentStyle(std::string_view(RoleUtf8.Get(),RoleUtf8.Length()))),
       UTF8_TO_TCHAR(Outlook(std::string_view(OutlookId.Get(),OutlookId.Length()))),
@@ -12287,6 +12289,9 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
    const FTCHARToUTF8 Id(*(Resident->bAmbientVisitor?FString():Resident->ResidentId.ToString()));
    const FTCHARToUTF8 Settlement(*(Resident->bAmbientVisitor||IsValid(DivineCouncil)?FString():Resident->SettlementId.ToString()));
    const auto Profile=MoonfallNpcDialogueContext::PublicIdentity(Settlement.Get(),Id.Get());
+   if(Kind==ETopic::Relationship&&GetFocusedCourtshipStage()>0){
+    Reply=FString::Printf(TEXT("Our relationship is: %s."),UTF8_TO_TCHAR(MoonfallNpcDialogueContext::CourtshipLabel(GetFocusedCourtshipStage())));break;
+   }
    Reply=UTF8_TO_TCHAR(Kind==ETopic::Pronouns?Profile.Pronouns:Kind==ETopic::PersonalIdentity?Profile.Identity:
        Kind==ETopic::PersonalStory||(Kind==ETopic::Relationship&&bFollowUp)?MoonfallNpcDialogueContext::PersonalStory(Settlement.Get(),Id.Get()):Profile.Relationship);
    break;
@@ -13075,6 +13080,9 @@ bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
  }
  if(Choice!=0&&Choice!=1)return false;
  if(!CourtshipResident.IsNone()&&CourtshipResident!=R->ResidentId)return Feedback(TEXT("You already have a partner or romantic interest."),false);
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.0)return false;
+ if(Choice==0&&LastCourtshipAdvanceAt>=0.0&&Now-LastCourtshipAdvanceAt<10.0)return Feedback(TEXT("Let us take our time."),false);
  const FName OldId=CourtshipResident;const int32 OldStage=CourtshipStage;
  if(Choice==1){if(Stage==0)return false;CourtshipResident=NAME_None;CourtshipStage=0;}
  else {
@@ -13084,6 +13092,7 @@ bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
   CourtshipResident=R->ResidentId;CourtshipStage=Next;
  }
  if(!SaveWorldProgress()){CourtshipResident=OldId;CourtshipStage=OldStage;return Feedback(TEXT("Relationship change could not be saved."),false);}
+ LastCourtshipAdvanceAt=Choice==1?-1.0:Now;
  return Feedback(Choice==1?TEXT("We have agreed to part ways."):CourtshipStage==1?TEXT("I would like to get to know you better."):CourtshipStage==2?TEXT("I enjoyed sharing that moment."):CourtshipStage==3?TEXT("Yes, let us be partners."):TEXT("Yes, I would love to marry you."),true);
 }
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
