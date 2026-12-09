@@ -539,6 +539,10 @@ public:
  TArray<int32> GetCustomHairChoices() const {return CustomHairChoices;}
  int32 GetCustomHairMask(int32 Group);
  void RefreshCustomHair();
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomMarkings(const TArray<int32>& Choices);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ TArray<int32> GetCustomMarkings() const {return CustomMarkings;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
  TArray<int32> GetCustomPhysiqueBaseline() const {return CustomPhysiqueBaseline;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") FString GetRaceName() const;
@@ -1391,6 +1395,7 @@ private:
  TArray<int32> CustomCommittedColors;
  TArray<int32> CustomPhysiqueBaseline;
  TArray<int32> CustomHairChoices;
+ TArray<int32> CustomMarkings;
  UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInterface>> CustomColorSources;
  UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInstanceDynamic>> CustomColorInstances;
  void ReleaseCustomPlayerColors();
