@@ -1,5 +1,6 @@
 #pragma once
 #include <string_view>
+#include <cmath>
 namespace MoonfallVoiceDialogue
 {
  // Shared logical-pixel bounds for the microphone toggle in the NPC header.
@@ -7,7 +8,34 @@ namespace MoonfallVoiceDialogue
  constexpr bool HitButton(float X,float Y){
   return X>=ButtonLeft&&X<=ButtonLeft+ButtonWidth&&Y>=ButtonTop&&Y<=ButtonTop+ButtonHeight;
  }
- enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell, Identity, Place, Mood, Thanks, Repeat, FollowUp, Recall, Forget };
+ enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell, Identity, Place, Mood, Thanks, Repeat, FollowUp, Recall, Forget, Help };
+ constexpr double MaxPlaybackSeconds=60.0;
+ constexpr double PlaybackTailSeconds=0.25;
+ inline bool PlaybackExpired(double Now,double Started){
+  return !std::isfinite(Now)||!std::isfinite(Started)||Started<0.0||Now<Started||Now-Started>=MaxPlaybackSeconds;
+ }
+ inline bool CanRearm(double Now,double Completed,bool QueueEmpty){
+  return QueueEmpty&&std::isfinite(Now)&&std::isfinite(Completed)&&Completed>=0.0
+      &&Now>=Completed&&Now-Completed>=PlaybackTailSeconds;
+ }
+ // Lifecycle-changing controls must match a full, normalized phrase.
+ // A question about forgetting or a quoted farewell must not stop or clear.
+ inline ETopic Control(std::string_view Text){
+  if(Text.empty()||Text.size()>512)return ETopic::Unknown;
+  char Buffer[512]{};unsigned N=0;bool Gap=false;
+  for(char C:Text){
+   if(C>='A'&&C<='Z')C=char(C-'A'+'a');
+   if(C>='a'&&C<='z'){
+    if(Gap&&N)Buffer[N++]=' ';
+    Buffer[N++]=C;Gap=false;
+   }else Gap=true;
+  }
+  const std::string_view S(Buffer,N);
+  if(S=="goodbye"||S=="farewell"||S=="stop listening"||S=="stop microphone"||S=="mute microphone"||S=="good bye")return ETopic::Farewell;
+  if(S=="forget our conversation"||S=="forget our quest conversation"||S=="forget our previous conversation"||S=="forget what we talked about"||S=="forget our last conversation")return ETopic::Forget;
+  if(S=="help"||S=="what can i ask"||S=="what can i say")return ETopic::Help;
+  return ETopic::Unknown;
+ }
  constexpr int VoiceRate(unsigned Identity,int Mood){
   // Stable variation, with softer pacing for wary/afraid residents.
   const int Base=int(Identity%3u)-1;
@@ -36,7 +64,7 @@ namespace MoonfallVoiceDialogue
    return Requested==ETopic::FollowUp?Last:Requested;
   }
   void Record(ETopic T){
-   if(T!=ETopic::Unknown&&T!=ETopic::Repeat&&T!=ETopic::Farewell&&T!=ETopic::FollowUp&&T!=ETopic::Thanks&&T!=ETopic::Recall&&T!=ETopic::Forget)Last=T;
+   if(T!=ETopic::Unknown&&T!=ETopic::Repeat&&T!=ETopic::Farewell&&T!=ETopic::FollowUp&&T!=ETopic::Thanks&&T!=ETopic::Recall&&T!=ETopic::Forget&&T!=ETopic::Help)Last=T;
    if(Turns<1000u)++Turns;
   }
  };
@@ -44,6 +72,8 @@ namespace MoonfallVoiceDialogue
  // purchase, quest acceptance, reputation change or arbitrary execution.
  inline ETopic Topic(std::string_view Text){
   if(Text.empty()||Text.size()>512)return ETopic::Unknown;
+  const auto Cmd=Control(Text);
+  if(Cmd!=ETopic::Unknown)return Cmd;
   char Word[32]{};
   unsigned Len=0;
   bool TooLong=false;
@@ -51,7 +81,6 @@ namespace MoonfallVoiceDialogue
   const auto Finish=[&](){
    if(!TooLong&&Len){
     const std::string_view W(Word,Len);
-    if(W=="goodbye"||W=="farewell")Mask|=1u;
     if(W=="quest"||W=="contract"||W=="quests")Mask|=2u;
     if(W=="rumor"||W=="rumors"||W=="news"||W=="rumour"||W=="rumours")Mask|=4u;
     if(W=="work"||W=="job"||W=="doing"||W=="role"||W=="activity")Mask|=8u;
@@ -64,7 +93,6 @@ namespace MoonfallVoiceDialogue
     if(W=="repeat"||W=="again")Mask|=1024u;
     if(W=="more"||W=="elaborate")Mask|=2048u;
     if(W=="remember"||W=="recall")Mask|=4096u;
-    if(W=="forget")Mask|=8192u;
    }
    Len=0;TooLong=false;
   };
@@ -75,8 +103,6 @@ namespace MoonfallVoiceDialogue
    }else Finish();
   }
   Finish();
-  if(Mask&1u)return ETopic::Farewell;
-  if(Mask&8192u)return ETopic::Forget;
   if(Mask&4096u)return ETopic::Recall;
   if(Mask&2u)return ETopic::Quest;
   if(Mask&4u)return ETopic::News;
