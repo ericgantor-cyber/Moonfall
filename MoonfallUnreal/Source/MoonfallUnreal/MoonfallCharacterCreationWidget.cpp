@@ -81,6 +81,7 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  // Only a live, locally controlled player can commit a permanent ancestry.
  ConfirmationHero = IsValid(Hero) && Hero->IsPlayerControlled()
    ? Hero : nullptr;
+ BodyPreviewPreset=0;
  RefreshBoundCustomPhysique();
 }
 
@@ -143,6 +144,10 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree, Center, TEXT("Zoom Out"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleZoomOut);
  RefreshReviewState();
 
+ AddLabel(WidgetTree, Right, TEXT("CUSTOM BODY PREVIEW"), 20);
+ BodyPreviewStatus=AddLabel(WidgetTree,Right,TEXT("Current physique (preview only)"),15);
+ AddAction(WidgetTree,Right,TEXT("Next Body Preset"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextBodyPreview);
+ AddAction(WidgetTree,Right,TEXT("Restore Current Body"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetBodyPreview);
  AddLabel(WidgetTree, Right, TEXT("RACE DETAILS"), 24);
  AddLabel(WidgetTree, Right, TEXT("PgUp/PgDn: race | D-pad: race/family | Enter / A: continue"), 15);
  AddLabel(WidgetTree, Right, TEXT("Q/E or shoulder buttons: family | Mouse wheel: character zoom"), 15);
@@ -248,9 +253,15 @@ void UMoonfallCharacterCreationWidget::BindPreviewActor(
 
 void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
 {
- if(!BoundPreviewActor.IsValid())return;
- if(!BoundPreviewActor->RefreshCustomPlayerPhysique(ConfirmationHero.Get()))
-  BoundPreviewActor->RefreshPreview();
+ const bool bApplied=BoundPreviewActor.IsValid()&&BoundPreviewActor->PreviewPhysiquePreset(ConfirmationHero.Get(),BodyPreviewPreset);
+ if(!bApplied){
+  BodyPreviewPreset=0;
+  if(BoundPreviewActor.IsValid())BoundPreviewActor->RefreshPreview();
+ }
+ if(BodyPreviewStatus){
+  const TCHAR* Names[]={TEXT("Current physique"),TEXT("Lean"),TEXT("Athletic"),TEXT("Powerful")};
+  BodyPreviewStatus->SetText(FText::FromString(bApplied?FString::Printf(TEXT("%s (preview only)"),Names[BodyPreviewPreset]):TEXT("Compatible custom preview required")));
+ }
 }
 
 void UMoonfallCharacterCreationWidget::BindPreviewRig(
@@ -598,4 +609,11 @@ FReply UMoonfallCharacterCreationWidget::NativeOnKeyDown(
  if (Key == EKeys::R || Key == EKeys::Home || Key == EKeys::Gamepad_FaceButton_Top)
  { ResetPreviewView(); return FReply::Handled(); }
  return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+}
+
+void UMoonfallCharacterCreationWidget::HandleNextBodyPreview(){
+ BodyPreviewPreset=(BodyPreviewPreset+1)%4;RefreshBoundCustomPhysique();
+}
+void UMoonfallCharacterCreationWidget::HandleResetBodyPreview(){
+ BodyPreviewPreset=0;RefreshBoundCustomPhysique();
 }
