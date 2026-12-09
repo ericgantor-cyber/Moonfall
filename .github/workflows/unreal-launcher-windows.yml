@@ -39,6 +39,11 @@ jobs:
           $size = (Get-Item $exe).Length
           if ($size -le 0) { throw 'Launcher executable is empty.' }
           "MoonfallLauncher.exe compiled: $size bytes" >> $env:GITHUB_STEP_SUMMARY
+      - name: Verify local AI model-list parser (no network)
+        run: |
+          $launcher = (Resolve-Path '.\LauncherBuild\MoonfallLauncher.exe').Path
+          $result = Start-Process -FilePath $launcher -ArgumentList '--test-local-ai' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Local AI parser self-test failed: $($result.ExitCode)" }
       - name: Verify launcher refuses missing game files
         run: |
           $ErrorActionPreference = 'Stop'
@@ -147,8 +152,9 @@ jobs:
             # overwrite any existing user's shortcut or uninstall entry.
             $desktopShortcut = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Moonfall Unreal.lnk'
             $menuShortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Moonfall Unreal\Moonfall Unreal.lnk'
+            $aiShortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Moonfall Unreal\Local NPC AI Setup.lnk'
             $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MoonfallUnreal'
-            foreach ($oldShortcut in @($desktopShortcut, $menuShortcut)) {
+            foreach ($oldShortcut in @($desktopShortcut, $menuShortcut, $aiShortcut)) {
               if (Test-Path -LiteralPath $oldShortcut) {
                 throw "Refusing to alter preexisting shortcut: $oldShortcut"
               }
@@ -164,7 +170,7 @@ jobs:
               }
             }
             $shell = New-Object -ComObject WScript.Shell
-            foreach ($shortcut in @($desktopShortcut, $menuShortcut)) {
+            foreach ($shortcut in @($desktopShortcut, $menuShortcut, $aiShortcut)) {
               if (-not (Test-Path -LiteralPath $shortcut -PathType Leaf)) {
                 throw "Installer did not create Moonfall shortcut: $shortcut"
               }
@@ -175,6 +181,9 @@ jobs:
                   [StringComparison]::OrdinalIgnoreCase)) {
                 throw "Shortcut has wrong target: $shortcut"
               }
+            }
+            if ($shell.CreateShortcut($aiShortcut).Arguments -ne '--local-ai-setup') {
+              throw 'Local AI shortcut does not open setup mode.'
             }
             if (-not (Test-Path -LiteralPath $uninstallKey)) {
               throw 'Installer did not register Moonfall in Windows uninstall settings.'
@@ -194,7 +203,7 @@ jobs:
             if (Test-Path -LiteralPath (Join-Path $installRoot 'MoonfallUnreal.exe')) {
               throw 'NSIS uninstall left test game files behind.'
             }
-            foreach ($shortcut in @($desktopShortcut, $menuShortcut)) {
+            foreach ($shortcut in @($desktopShortcut, $menuShortcut, $aiShortcut)) {
               if (Test-Path -LiteralPath $shortcut) {
                 throw "NSIS uninstall left a shortcut behind: $shortcut"
               }
@@ -202,7 +211,7 @@ jobs:
             if (Test-Path -LiteralPath $uninstallKey) {
               throw 'NSIS uninstall left Windows uninstall registration behind.'
             }
-            "NSIS install, launcher verification, two shortcut targets, uninstall registration, and uninstall cleanup all passed with synthetic files." >> $env:GITHUB_STEP_SUMMARY
+            "NSIS install, launcher verification, three shortcut targets, uninstall registration, and uninstall cleanup all passed with synthetic files." >> $env:GITHUB_STEP_SUMMARY
             "No playable Moonfall Unreal game or real release installer was created." >> $env:GITHUB_STEP_SUMMARY
           } finally {
             if (Test-Path -LiteralPath $installer) {
