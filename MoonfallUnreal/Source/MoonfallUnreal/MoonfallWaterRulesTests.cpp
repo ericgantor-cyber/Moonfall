@@ -1,5 +1,6 @@
 #include "MoonfallWaterRules.h"
 #include "MoonfallWaterCurrent.h"
+#include <limits>
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
@@ -22,6 +23,7 @@ bool FMoonfallWaterRulesTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Moving eye refreshes candidates"),RefreshPocketCandidates(1.01,1.0,100.0));
     TestTrue(TEXT("Timed pocket refresh"),RefreshPocketCandidates(1.2,1.0,0.0));
     TestTrue(TEXT("Clock reset refresh"),RefreshPocketCandidates(0.5,1.0,0.0));
+    TestTrue(TEXT("Invalid negative distance refresh"),RefreshPocketCandidates(1.05,1.0,-1.0));
     TestEqual(TEXT("Dive from surface"),ResolveVerticalIntent(-1,true,0.f),-1);
     TestEqual(TEXT("Rise below surface"),ResolveVerticalIntent(1,true,100.f),1);
     TestEqual(TEXT("Rise stops at surface"),ResolveVerticalIntent(1,true,0.f),0);
@@ -105,6 +107,26 @@ bool FMoonfallWaterRulesTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Unprotected frame can still drown"),AdvanceBreathFrame(FrameAir,FrameExposure,0.25f,true,true,false,0.f,1.f));
     TestFalse(TEXT("Paused frame preserves air"),AdvanceBreathFrame(FrameAir,FrameExposure,0.25f,true,true,true,0.f,1.f));
     TestEqual(TEXT("Paused air unchanged"),FrameAir,0.f);
+    float RestoredAir=DrainPerSecond*0.125f, RestoredExposure=0.875f;
+    TestFalse(TEXT("New air breaks continuous drowning exposure"),
+        AdvanceBreathFrame(RestoredAir,RestoredExposure,0.25f,true,true,false,0.f,1.f));
+    TestTrue(TEXT("Only fresh empty time counted"),FMath::IsNearlyEqual(RestoredExposure,0.125f));
+    const float Invalid=std::numeric_limits<float>::quiet_NaN();
+    float PausedAir=Invalid, PausedExposure=0.875f;
+    TestFalse(TEXT("Paused invalid oxygen cannot cause damage"),AdvanceBreathFrame(PausedAir,PausedExposure,0.25f,true,true,true,0.f,1.f));
+    TestEqual(TEXT("Paused oxygen normalizes"),PausedAir,MaxAir);
+    TestEqual(TEXT("Restored air clears exposure even paused"),PausedExposure,0.f);
+    PausedAir=0.f;PausedExposure=0.875f;
+    TestFalse(TEXT("Paused breathable source cannot cause damage"),AdvanceBreathFrame(PausedAir,PausedExposure,0.25f,true,false,true,0.f,1.f));
+    TestEqual(TEXT("Breathable source clears stale exposure"),PausedExposure,0.f);
+    TestEqual(TEXT("Pause never refills oxygen"),PausedAir,0.f);
+    TestTrue(TEXT("Invalid gear breath base uses default"),FMath::IsNearlyEqual(SetBreathMultiplier(Invalid,2),1.10f));
+    TestTrue(TEXT("Invalid gear swim base uses default"),FMath::IsNearlyEqual(SetSwimMultiplier(Invalid,3),1.10f));
+    float InvalidAir=Invalid, InvalidExposure=0.875f;
+    TestFalse(TEXT("Invalid air recovers to safe default before drain"),
+        AdvanceBreathFrame(InvalidAir,InvalidExposure,0.25f,true,true,false,0.f,1.f));
+    TestTrue(TEXT("Recovered air drains consistently"),FMath::IsNearlyEqual(InvalidAir,MaxAir-DrainPerSecond*0.25f));
+    TestEqual(TEXT("Recovered air clears stale exposure"),InvalidExposure,0.f);
     using MoonfallWaterCurrent::Input;
     TestTrue(TEXT("West current flows north"),FMath::IsNearlyEqual(Input(FVector(-700,0,-200),false,false).Y,0.18));
     TestTrue(TEXT("East current flows south"),FMath::IsNearlyEqual(Input(FVector(700,0,-200),false,false).Y,-0.18));

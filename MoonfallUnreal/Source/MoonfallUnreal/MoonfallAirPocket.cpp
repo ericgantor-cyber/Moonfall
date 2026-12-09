@@ -19,9 +19,12 @@ bool AMoonfallAirPocket::GetBreathingSphere(FVector& Center,float& Radius) const
     Center=FVector::ZeroVector; Radius=0.f;
     if (IsActorBeingDestroyed() || !GetActorEnableCollision() || !IsValid(BreathingZone)
         || !BreathingZone->IsQueryCollisionEnabled()) return false;
-    Center=BreathingZone->GetComponentLocation();
-    Radius=BreathingZone->GetScaledSphereRadius();
-    return !Center.ContainsNaN() && FMath::IsFinite(Radius) && Radius>0.f;
+    const FVector CandidateCenter=BreathingZone->GetComponentLocation();
+    const float CandidateRadius=BreathingZone->GetScaledSphereRadius();
+    if (CandidateCenter.ContainsNaN() || !FMath::IsFinite(CandidateRadius) || CandidateRadius<=0.f) return false;
+    Center=CandidateCenter;
+    Radius=CandidateRadius;
+    return true;
 }
 
 bool AMoonfallAirPocket::ContainsEye(const FVector& EyeLocation) const
