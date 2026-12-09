@@ -141,10 +141,12 @@ constexpr bool Severe(EWeather w){return w==EWeather::Storm||w==EWeather::Snow;}
 // Session-local abstract civic development. No spawned population, player
 // rewards, quest completion or territory ownership changes are implied.
 constexpr float CivicGrowthPeriod=60.f;
-struct FCivicGrowth { int Development=20; int Reserves=50; };
+constexpr int CivicHouseholdsMax=24;
+struct FCivicGrowth { int Development=20; int Reserves=50; int Households=4; };
 constexpr int CivicClamp(int Value){return Value<0?0:Value>100?100:Value;}
 constexpr bool ValidCivicGrowth(FCivicGrowth S){
- return S.Development>=0&&S.Development<=100&&S.Reserves>=0&&S.Reserves<=100;
+ return S.Development>=0&&S.Development<=100&&S.Reserves>=0&&S.Reserves<=100
+     &&S.Households>=0&&S.Households<=CivicHouseholdsMax;
 }
 constexpr FCivicGrowth StepCivicGrowth(FCivicGrowth S,EWeather Weather,int Danger,int TradeStrain){
  if(!ValidCivicGrowth(S)||Danger<0||Danger>100||TradeStrain<0||TradeStrain>100||
@@ -184,9 +186,50 @@ constexpr FCivicNetwork ExchangeCivicReserves(FCivicNetwork State,const int (&Da
  }
  return State;
 }
+constexpr int CivicGrowthTier(int Development);
+constexpr int CivicHouseholdCapacity(int Tier);
+// Statistical migration only: no named resident or family is moved or removed.
+// Snapshot destinations and sources; each source can send at most one household.
+constexpr FCivicNetwork MigrateCivicHouseholds(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
+ for(int Z=0;Z<RegionCount;++Z)if(!ValidCivicGrowth(State.Regions[Z])||Danger[Z]<0||Danger[Z]>100||
+     static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return State;
+ const FCivicNetwork Before=State;
+ for(int Z=0;Z<RegionCount;++Z){
+  const auto Source=Before.Regions[Z];
+  const int Capacity=CivicHouseholdCapacity(CivicGrowthTier(Source.Development));
+  if(Source.Households<=1||Severe(Weather[Z])||
+     !(Danger[Z]>=65||Source.Reserves<20||Source.Households>Capacity))continue;
+  int Best=-1,BestScore=-1;
+  for(int N=Z-1;N<=Z+1;N+=2){
+   if(N<0||N>=RegionCount||Danger[N]>=50||Severe(Weather[N])||Weather[N]==EWeather::Ash)continue;
+   const auto Dest=Before.Regions[N];
+   const int DestCapacity=CivicHouseholdCapacity(CivicGrowthTier(Dest.Development));
+   if(Dest.Reserves<35||State.Regions[N].Households>=DestCapacity||Dest.Households>=DestCapacity)continue;
+   const int Score=Dest.Reserves+Dest.Development-Danger[N];
+   if(Score>BestScore){Best=N;BestScore=Score;}
+  }
+  if(Best>=0&&State.Regions[Z].Households>1){
+   --State.Regions[Z].Households;++State.Regions[Best].Households;
+  }
+ }
+ return State;
+}
 constexpr FCivicNetwork StepCivicNetwork(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount],const int (&Strain)[RegionCount]){
+ for(int Z=0;Z<RegionCount;++Z){
+  if(!ValidCivicGrowth(State.Regions[Z])||Danger[Z]<0||Danger[Z]>100||Strain[Z]<0||Strain[Z]>100||
+      static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return State;
+ }
  for(int Z=0;Z<RegionCount;++Z)State.Regions[Z]=StepCivicGrowth(State.Regions[Z],Weather[Z],Danger[Z],Strain[Z]);
- return ExchangeCivicReserves(State,Danger,Weather);
+ State=ExchangeCivicReserves(State,Danger,Weather);
+ // New households represent aggregate settlement formation, not instant births.
+ for(int Z=0;Z<RegionCount;++Z){
+  auto& S=State.Regions[Z];
+  const int Capacity=CivicHouseholdCapacity(CivicGrowthTier(S.Development));
+  if(S.Households<Capacity&&S.Reserves>=70&&Danger[Z]<35&&!Severe(Weather[Z])&&Weather[Z]!=EWeather::Ash){
+   ++S.Households;S.Reserves-=10;
+  }
+ }
+ return MigrateCivicHouseholds(State,Danger,Weather);
 }
 constexpr int CivicGrowthTier(int Development){
  return Development<0||Development>100?-1:Development<35?0:Development<60?1:Development<85?2:3;
@@ -213,6 +256,21 @@ constexpr bool ValidCivicRecord(int Record){return Record>=0&&Record<=10200;}
 constexpr FCivicGrowth UnpackCivicGrowth(int Record){
  return ValidCivicRecord(Record)?FCivicGrowth{Record/101,Record%101}:FCivicGrowth{};
 }
+// V2 extends the existing tagged record; V1 restores four initial households.
+constexpr int CivicRecordStride=10201;
+constexpr bool ValidCivicRecordVersion(int Record,int Version){
+ return Version==1?ValidCivicRecord(Record):Version==2&&Record>=0&&Record<CivicRecordStride*(CivicHouseholdsMax+1);
+}
+constexpr int PackCivicGrowthV2(FCivicGrowth S){
+ return ValidCivicGrowth(S)?PackCivicGrowth(S)+S.Households*CivicRecordStride:-1;
+}
+constexpr FCivicGrowth UnpackCivicGrowthVersion(int Record,int Version){
+ if(!ValidCivicRecordVersion(Record,Version))return FCivicGrowth{};
+ if(Version==1)return UnpackCivicGrowth(Record);
+ auto S=UnpackCivicGrowth(Record%CivicRecordStride);S.Households=Record/CivicRecordStride;return S;
+}
+static_assert(UnpackCivicGrowthVersion(10200,1).Households==4);
+static_assert(UnpackCivicGrowthVersion(PackCivicGrowthV2({100,100,24}),2).Households==24);
 constexpr long long CivicMaxUtc=253402300799LL;
 constexpr bool ValidCivicUtc(long long Utc){return Utc>0&&Utc<=CivicMaxUtc;}
 // One simulated step per full offline hour, maximum 24 steps per load.
