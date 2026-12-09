@@ -37,6 +37,14 @@ int main(){
  assert(C.Resolve(ETopic::FollowUp)==ETopic::News);
  C.Record(ETopic::Help);assert(C.Last==ETopic::News);
  C={};assert(C.Resolve(ETopic::FollowUp)==ETopic::Unknown);
+ assert(UseAI(ETopic::Unknown,ETopic::Unknown,false));
+ assert(UseAI(ETopic::FollowUp,ETopic::News,true));
+ assert(!UseAI(ETopic::FollowUp,ETopic::News,false));
+ for(auto T:{ETopic::Quest,ETopic::Forget,ETopic::SaveRecall,ETopic::Farewell,ETopic::Repeat,ETopic::Help,ETopic::Trust})
+  assert(!UseAI(T,T,true));
+ assert(AIHistoryDrop(0)==0&&AIHistoryDrop(2)==0);
+ assert(AIHistoryDrop(3)==1&&AIHistoryDrop(5)==3);
+ assert(!ValidAITextSize(0)&&ValidAITextSize(512)&&!ValidAITextSize(513));
  assert(!AIRequestExpired(34.9,10));
  assert(AIRequestExpired(35,10));
  assert(AIRequestExpired(9,10));
