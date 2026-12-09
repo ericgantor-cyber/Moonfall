@@ -753,9 +753,9 @@ public:
  // Enemy strikes provide an origin so guard only catches frontal blows.
  bool ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation);
  // Reports only the health mutation caused by this specific sourced hit.
- bool ApplyMoonfallDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage,bool bRelicContact=false,int32 RelicProfile=0);
+ bool ApplyMoonfallDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage,bool bRelicContact=false,int32 RelicProfile=0,FName* GuardFeedback=nullptr);
  bool ApplyMoonfallDodgeOnlyDamageFromMeasured(float Amount,const FVector& SourceLocation,float& ActualDamage);
- bool ApplyDirectionalSwordDamageFromMeasured(float Amount,const FVector& SourceLocation,int32 Angle,float& ActualDamage);
+ bool ApplyDirectionalSwordDamageFromMeasured(float Amount,const FVector& SourceLocation,int32 Angle,float& ActualDamage,FName* GuardFeedback=nullptr);
  bool ApplyDirectionalSwordDamageFrom(float Amount, const FVector& SourceLocation, int32 Angle);
  // Explicit dodge-only boss hit, preserving the normal attack API.
  bool ApplyMoonfallDodgeOnlyDamageFrom(float Amount, const FVector& SourceLocation);
@@ -1487,6 +1487,7 @@ private:
  bool bLastIncomingHitParried = false;
  // Transient stack-scoped result sink; consumed before damage callbacks.
  float* PendingIncomingDamageResult=nullptr;
+ FName* PendingIncomingGuardFeedback=nullptr;
  bool bPendingIncomingRelicContact=false;
  int32 PendingIncomingRelicProfile=0;
  float ParryWindowEndsAt = -1.f;
