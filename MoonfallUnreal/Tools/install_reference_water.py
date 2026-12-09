@@ -1,6 +1,6 @@
 """Place two visual-only water surfaces in the isolated Northern preview.
-Uses the existing animated Deep Waters material. Does not create swimming
-volumes, alter terrain, enable reflections, or save the level.
+Uses the existing animated Deep Waters material by default, or optional lit
+regional materials. Does not create swimming volumes or save the level.
 """
 MAP = "/Game/NorthernExpanse/Maps/NorthernExpansePreview"
 TAG = "MoonfallReferenceWater"
@@ -11,7 +11,9 @@ PROFILES = (
     (1, "Autumn lake preview", (-2900, 0, -80), (1200, 1500)),
 )
 
-def run():
+USE_LIT_WATER = False
+
+def run(use_lit=USE_LIT_WATER):
     import unreal
     world = unreal.EditorLevelLibrary.get_editor_world()
     if not world or world.get_path_name().split(".")[0] != MAP:
@@ -33,18 +35,23 @@ def run():
     if any(abs(v) > 0.01 for v in (rotation.pitch, rotation.yaw, rotation.roll)) or any(abs(v-1.0) > 0.001 for v in (scale.x, scale.y, scale.z)):
         raise RuntimeError("Preview installer requires an unrotated, unit-scale continent.")
     plane = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Plane.Plane")
-    material = unreal.EditorAssetLibrary.load_asset("/Game/DeepWaters/Materials/M_DeepWatersSurface")
-    if plane is None or material is None:
-        raise RuntimeError("Run create_deep_waters_material.py first.")
+    paths = (
+        ("/Game/MoonfallProduction/ReferenceScenery/M_ReferenceCoastalSea",
+         "/Game/MoonfallProduction/ReferenceScenery/M_ReferenceAutumnLake")
+        if use_lit else ("/Game/DeepWaters/Materials/M_DeepWatersSurface",)*2
+    )
+    materials = [unreal.EditorAssetLibrary.load_asset(path) for path in paths]
+    if plane is None or any(not isinstance(m, unreal.MaterialInterface) for m in materials):
+        raise RuntimeError("Generate the selected water material tier first.")
     prepared = []
     for zone, label, offset, half in PROFILES:
         center = continent.get_province_center_world_location(zone)
         prepared.append((label, unreal.Vector(center.x+offset[0], center.y+offset[1],
-                         center.z-100+offset[2]), half))
+                         center.z-100+offset[2]), half, materials[zone]))
     created = []
     with unreal.ScopedEditorTransaction("Install reference water preview"):
         try:
-            for label, position, half in prepared:
+            for label, position, half, material in prepared:
                 actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, position, unreal.Rotator(0,0,0))
                 if actor is None:
                     raise RuntimeError("Unable to place " + label)
