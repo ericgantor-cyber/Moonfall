@@ -144,6 +144,7 @@ public:
  UPROPERTY() TArray<int32> CustomCommittedColors;
  UPROPERTY() TArray<int32> CustomPhysiqueBaseline;
  UPROPERTY() TArray<int32> CustomHairChoices;
+ UPROPERTY() TArray<int32> CustomMarkings;
  // For V7 this location changes on shrine discovery, not during autosave.
  // V1-V6 retain their last saved location as a legacy checkpoint.
  UPROPERTY() FVector CheckpointLocation = FVector::ZeroVector;

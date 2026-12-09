@@ -3,6 +3,7 @@
 #include "MoonfallPhysiquePolicy.h"
 #include "MoonfallCreatorPalette.h"
 #include "MoonfallCreatorHair.h"
+#include "MoonfallCreatorMarkings.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -282,4 +283,34 @@ bool AMoonfallCharacterPreviewActor::PreviewHairStyles(AMoonfallHeroPawn* Hero,i
  TArray<MoonfallCreatorHair::FPart> Parts;int32 Masks[2];
  if(!MoonfallCreatorHair::Collect(this,CharacterMesh,Parts,Masks))return false;
  MoonfallCreatorHair::Apply(Parts,Choices);RefreshPreview();return true;
+}
+
+int32 AMoonfallCharacterPreviewActor::PreviewMarkings(AMoonfallHeroPawn* Hero,const TArray<int32>& Choices){
+ if(!MoonfallCreatorMarkings::Valid(Choices)||Choices.IsEmpty()||!IsValid(Hero)||!Hero->HasCustomPlayerPhysique()||
+    !IsValid(CharacterMesh)||CharacterMesh==Hero->GetMesh()||
+    !CharacterMesh->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerPreview")))||
+    !CharacterMesh->ComponentHasTag(FName(TEXT("Moonfall.CustomMarkingsPreview")))||
+    !IsValid(CharacterMesh->GetSkeletalMeshAsset())||
+    CharacterMesh->GetSkeletalMeshAsset()!=Hero->GetMesh()->GetSkeletalMeshAsset())return 0;
+ int32 Mask=0;
+ for(int32 Slot=0;Slot<CharacterMesh->GetNumMaterials();++Slot){
+  UMaterialInterface* Current=CharacterMesh->GetMaterial(Slot);
+  if(!IsValid(Current))continue;
+  UMaterialInterface* Source=PaletteSources.FindRef(Slot).Get();
+  UMaterialInstanceDynamic* Instance=PaletteInstances.FindRef(Slot).Get();
+  if(Current!=Instance||!IsValid(Source)){
+   PaletteInstances.Remove(Slot);PaletteSources.Remove(Slot);Instance=nullptr;Source=Current;
+   if(Cast<UMaterialInstanceDynamic>(Source))continue;
+  }
+  const int32 SlotMask=MoonfallCreatorMarkings::Mask(Source);
+  if(!SlotMask)continue;
+  if(!Instance){
+   Instance=UMaterialInstanceDynamic::Create(Source,this);
+   if(!IsValid(Instance))continue;
+   CharacterMesh->SetMaterial(Slot,Instance);PaletteSources.Add(Slot,Source);PaletteInstances.Add(Slot,Instance);
+  }
+  Mask|=SlotMask;MoonfallCreatorMarkings::Apply(Instance,Source,Choices);
+ }
+ if(Mask)RefreshPreview();
+ return Mask;
 }

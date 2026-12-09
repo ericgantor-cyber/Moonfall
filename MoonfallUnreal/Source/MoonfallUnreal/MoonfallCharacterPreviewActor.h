@@ -71,6 +71,7 @@ public:
  bool PreviewAdultAnatomyChoices(AMoonfallHeroPawn* Hero,int32 Chest,int32 Groin);
  int32 GetHairStyleMask(AMoonfallHeroPawn* Hero,int32 Group);
  bool PreviewHairStyles(AMoonfallHeroPawn* Hero,int32 Hair,int32 FacialHair);
+ int32 PreviewMarkings(AMoonfallHeroPawn* Hero,const TArray<int32>& Choices);
 private:
  UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInterface>> PaletteSources;
  UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInstanceDynamic>> PaletteInstances;

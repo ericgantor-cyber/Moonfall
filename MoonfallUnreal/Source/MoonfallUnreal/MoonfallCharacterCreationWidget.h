@@ -158,6 +158,14 @@ private:
  UFUNCTION() void HandleNextFacialHairStyle();
  UFUNCTION() void HandleCommitHairStyles();
  void RefreshHairStyles(bool bApply);
+ UFUNCTION() void HandleNextMarkingChannel();
+ UFUNCTION() void HandleNextMarkingStyle();
+ UFUNCTION() void HandleCommitMarkings();
+ UFUNCTION() void HandleClearMarkings();
+ void RefreshMarkings(bool bApply);
+ int32 MarkingChannel=0,MarkingMask=0;
+ TArray<int32> MarkingChoices={0,0,0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> MarkingStatus;
  void CycleHairStyle(int32 Group);
  int32 HairChoices[2]={0,0};
  UPROPERTY(Transient) TObjectPtr<UTextBlock> HairStyleStatus;
