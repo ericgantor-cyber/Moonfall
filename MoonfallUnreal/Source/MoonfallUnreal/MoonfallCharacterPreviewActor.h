@@ -64,6 +64,11 @@ public:
  int32 GetAdultAnatomyMask(AMoonfallHeroPawn* Hero) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
  bool PreviewAdultAnatomy(AMoonfallHeroPawn* Hero,const TArray<float>& Values);
+ // Independent authored covered silhouette options: 0 default, 1 absent, 2 present.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Preview")
+ int32 GetAdultAnatomyChoiceMask(AMoonfallHeroPawn* Hero) const;
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
+ bool PreviewAdultAnatomyChoices(AMoonfallHeroPawn* Hero,int32 Chest,int32 Groin);
 private:
  UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInterface>> PaletteSources;
  UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInstanceDynamic>> PaletteInstances;
