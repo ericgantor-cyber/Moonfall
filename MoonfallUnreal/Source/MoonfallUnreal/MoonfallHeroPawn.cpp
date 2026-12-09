@@ -13355,6 +13355,9 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
   CloseResidentContext();
   return;
  }
+ if(CanUseResidentVoice()&&MoonfallVoiceDialogue::HitTextButton(MouseX-Left,MouseY-Top)){
+  OpenResidentTextDialogue();return;
+ }
  if(CanUseResidentVoice()&&MoonfallVoiceDialogue::HitButton(MouseX-Left,MouseY-Top)){
   ToggleResidentVoice();return;
  }
