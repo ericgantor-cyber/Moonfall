@@ -51,7 +51,7 @@ class CombatIntegrityTests(unittest.TestCase):
             self.assertIn(token, resolution)
         for call in ("Hero->TryRewardPerfectDodge();", "Hero->RegisterDodgeExecutionOpening(this);",
                      "ApplyPostureDamage(DodgePressure);", "OnPerfectDodged(DodgePressure);",
-                     "Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage));",
+                     "Hero->ApplyMoonfallDamageFromMeasured(EffectiveAttackDamage, GetActorLocation(), ActualDamage,bRelicContact));",
                      "ApplyPostureDamage(FMath::Max(0.f, ParryPostureDamage));",
                      "OnPerfectParried(ParryStaggerSeconds);", "OnEnemyAttack();"):
             self.assertTrue(resolution.split(call,1)[1].lstrip().startswith(
@@ -190,6 +190,15 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("ConfirmedBlocked=ArmoredDamage-DamageAfterGuard;",damage)
         self.assertEqual(damage.count("bConfirmedGuardBreak=true;"),2)
         self.assertIn("GuardCue(ConfirmedBlocked,bPerfectParry,bConfirmedGuardBreak)",damage)
+        self.assertIn("DefensePoint,bRelicContact);",damage)
+        consume="bPendingIncomingRelicContact=false;"
+        self.assertLess(damage.index("const bool bRelicContact=bPendingIncomingRelicContact;"),damage.index(consume))
+        self.assertLess(damage.index(consume),damage.index("OnGuardImpact("))
+        self.assertLess(damage.index(consume),damage.index("BreakGuard();"))
+        wrapper=self.hero.split("bool AMoonfallHeroPawn::ApplyMoonfallDamageFromMeasured(",1)[1].split("\n}",1)[0]
+        self.assertIn("TGuardValue<bool> RelicGuard(bPendingIncomingRelicContact,bRelicContact);",wrapper)
+        self.assertLess(wrapper.index("RelicGuard("),wrapper.index("return ApplyMoonfallDamageFrom("))
+        self.assertIn("ActualDamage,bRelicContact));",self.enemy)
         self.assertIn("DefenseEpoch==SpellFXEpoch",damage)
         self.assertLess(damage.index("Health = FMath::Max(0.f, Health - DamageAfterGuard);"),
                         damage.index("TryPlayEnemyContactFeedback("))
