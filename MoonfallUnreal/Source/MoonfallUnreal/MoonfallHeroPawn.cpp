@@ -31,6 +31,7 @@
 #include "MoonfallChronicleUI.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallJourneyGearRewards.h"
 #include "MoonfallMasterySave.h"
 #include "MoonfallMasteryOrb.h"
 #include "Misc/CommandLine.h"
@@ -10238,6 +10239,52 @@ bool AMoonfallHeroPawn::TryWaitCelestialHours(int32 Hours) {
   CelestialSessionAnchor=PreviousAnchor;
   return false;
  }
+ SecondsSinceLastWorldSave=0.f;
+ return true;
+}
+
+int32 AMoonfallHeroPawn::GetJourneyAvailableMask() const {
+ return static_cast<int32>(MoonfallJourney::Available(JourneyProgress));
+}
+int32 AMoonfallHeroPawn::GetJourneyRewardCode(int32 Milestone,int32 Choice) const {
+ if(Milestone<0||Milestone>=3||Choice<0||Choice>=3||
+    !(GetJourneyAvailableMask()&(1<<Milestone))||Level<1||Level>100)return 0;
+ // Fixed milestone tiers make offers stable across level-ups and reloads.
+ const int32 Tier=5+Milestone*5;
+ return MoonfallJourney::BuildChoices(Milestone,Tier,MoonfallEquipmentLayout::ActiveSlotCount)[Choice];
+}
+bool AMoonfallHeroPawn::ClaimJourneyReward(int32 Milestone,int32 Choice) {
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+    ||!bWorldProgressInitialized||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress
+    ||bWorldProgressSaveInProgress||bMerchantSaleInProgress||bEquipmentCraftInProgress
+    ||bEquipBestInProgress||bTalentAllocationInProgress||bResolvingCombatAction
+    ||!HasAlignedInventoryInstances()||!HasBagRoom()||InventoryItemCodes.Num()>=10000
+    ||NextInventoryInstanceId<=0||NextInventoryInstanceId>=MAX_int64)return false;
+ if(!GetJourneyRewardCode(Milestone,Choice))return false;
+ const int32 Tier=5+Milestone*5;
+ const MoonfallJourney::FOffer Offer{static_cast<unsigned>(Milestone),Tier,
+    MoonfallJourney::BuildChoices(Milestone,Tier,MoonfallEquipmentLayout::ActiveSlotCount)};
+ MoonfallJourney::FClaim Candidate{};
+ if(!MoonfallJourney::PrepareReward(JourneyProgress,Offer,static_cast<unsigned>(Choice),
+    MoonfallEquipmentLayout::ActiveSlotCount,true,Candidate)||!ValidMoonfallItemCode(Candidate.ItemCode))return false;
+ TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
+ const auto PreviousJourney=JourneyProgress;
+ const int64 PreviousNextId=NextInventoryInstanceId;
+ const int64 Id=AllocateInventoryInstanceId();
+ if(Id<=0)return false;
+ const int32 AddedIndex=InventoryItemCodes.Add(Candidate.ItemCode);
+ BagInstanceIds.Add(Id);
+ JourneyProgress=Candidate.Progress;
+ MarkEquipmentInventoryDirty();
+ if(!SaveWorldProgress()){
+  JourneyProgress=PreviousJourney;
+  InventoryItemCodes.RemoveAt(AddedIndex);
+  BagInstanceIds.RemoveAt(AddedIndex);
+  NextInventoryInstanceId=PreviousNextId;
+  MarkEquipmentInventoryDirty();
+  return false;
+ }
+ ReconcileCraftedInventorySelection();
  SecondsSinceLastWorldSave=0.f;
  return true;
 }
