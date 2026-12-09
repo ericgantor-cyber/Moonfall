@@ -1,4 +1,5 @@
 #include "MoonfallCombatHUD.h"
+#include "MoonfallVoiceDialoguePolicy.h"
 #include "MoonfallGeneratedRecipes.h"
 #include "MoonfallMasterMenu.h"
 #include "MoonfallCurrencyLayout.h"
@@ -1382,7 +1383,12 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(DisplayContext,
      FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, (Hero->bResidentMoralMenu||bShowLocalWelfare)&&W<440.f?0.60f:0.76f);
    const FString VoiceStatus=Hero->GetResidentVoiceStatus();
-   if(!VoiceStatus.IsEmpty())DrawText(VoiceStatus,FLinearColor(0.65f,0.92f,0.96f),L+18.f,T+38.f,nullptr,0.66f);
+   if(!VoiceStatus.IsEmpty()){
+    using namespace MoonfallVoiceDialogue;
+    DrawRect(FLinearColor(0.08f,0.18f,0.24f,0.96f),L+ButtonLeft,T+ButtonTop,ButtonWidth,ButtonHeight);
+    DrawHoverFrame(L+ButtonLeft,T+ButtonTop,ButtonWidth,ButtonHeight);
+    DrawText(VoiceStatus,FLinearColor(0.65f,0.92f,0.96f),L+18.f,T+38.f,nullptr,0.66f);
+   }
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
     if(Hero->bResidentMoralMenu)DrawText(FString::Printf(TEXT("Available salvage: %d"),Hero->Salvage),FLinearColor(0.76f,0.87f,0.68f),L+18.f,T+H-58.f,nullptr,0.72f);
     else if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString(),false,ResidentScale);
