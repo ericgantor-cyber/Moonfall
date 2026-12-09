@@ -63,9 +63,13 @@ namespace {
    while(Key.Len()>0&&Key[Key.Len()-1]==0)Key.LeftChopInline(1);
    Key=Key.TrimStartAndEnd();
   }
+  if(Credential->CredentialBlob&&Credential->CredentialBlobSize<=512)
+   SecureZeroMemory(Credential->CredentialBlob,Credential->CredentialBlobSize);
   CredFree(Credential);
-  if(Key.Len()<16||Key.Len()>256)return {};
-  for(TCHAR C:Key)if(!((C>='a'&&C<='z')||(C>='A'&&C<='Z')||(C>='0'&&C<='9')||C=='-'||C=='_'||C=='.'))return {};
+  if(!FMoonfallGeminiClient::IsCredentialFormatValid(Key)){
+   if(!Key.IsEmpty())SecureZeroMemory(Key.GetCharArray().GetData(),Key.Len()*sizeof(TCHAR));
+   return {};
+  }
   return Key;
  }
  struct FInternetHandle {
@@ -197,7 +201,50 @@ bool FMoonfallGeminiClient::ParseReply(const FString& Json,FString& Reply){
  return !Reply.IsEmpty();
 }
 FMoonfallGeminiClient::~FMoonfallGeminiClient(){Cancel();}
-bool FMoonfallGeminiClient::HasCredential(){return !ReadPersonalKey().IsEmpty();}
+bool FMoonfallGeminiClient::IsCredentialFormatValid(const FString& Key){
+ if(Key.Len()<16||Key.Len()>256)return false;
+ for(TCHAR C:Key)if(!((C>='a'&&C<='z')||(C>='A'&&C<='Z')||(C>='0'&&C<='9')||C=='-'||C=='_'||C=='.'))return false;
+ return true;
+}
+bool FMoonfallGeminiClient::HasCredential(){
+#if PLATFORM_WINDOWS
+ FString Key=ReadPersonalKey();
+ const bool bValid=!Key.IsEmpty();
+ if(bValid)FMemory::Memzero(Key.GetCharArray().GetData(),Key.Len()*sizeof(TCHAR));
+ return bValid;
+#else
+ return false;
+#endif
+}
+bool FMoonfallGeminiClient::SavePersonalCredential(const FString& Key){
+ check(IsInGameThread());
+#if PLATFORM_WINDOWS
+ if(!IsCredentialFormatValid(Key)||InFlight.GetValue()!=0)return false;
+ CREDENTIALW Entry{};
+ WCHAR Target[]=L"Moonfall/Gemini",User[]=L"Gemini";
+ Entry.Type=CRED_TYPE_GENERIC;
+ Entry.TargetName=Target;Entry.UserName=User;
+ Entry.CredentialBlobSize=DWORD(Key.Len()*sizeof(TCHAR));
+ Entry.CredentialBlob=reinterpret_cast<LPBYTE>(const_cast<TCHAR*>(*Key));
+ Entry.Persist=CRED_PERSIST_LOCAL_MACHINE;
+ if(!CredWriteW(&Entry,0))return false;
+ NextRequestAt=0.0;NextSpeechAt=0.0;SpeechFailures=0;
+ return true;
+#else
+ return false;
+#endif
+}
+bool FMoonfallGeminiClient::RemovePersonalCredential(){
+ check(IsInGameThread());
+#if PLATFORM_WINDOWS
+ if(InFlight.GetValue()!=0)return false;
+ if(!CredDeleteW(L"Moonfall/Gemini",CRED_TYPE_GENERIC,0)&&GetLastError()!=ERROR_NOT_FOUND)return false;
+ NextRequestAt=0.0;NextSpeechAt=0.0;SpeechFailures=0;
+ return true;
+#else
+ return false;
+#endif
+}
 bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav,const TArray<uint8>& SceneJpeg,bool bDivine){
  check(IsInGameThread());
  if(Pending.IsValid()){Status=EMoonfallGeminiStatus::Busy;return false;}
