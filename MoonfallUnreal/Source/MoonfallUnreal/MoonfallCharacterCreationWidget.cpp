@@ -95,6 +95,9 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  AnatomyChannel=0;
  const TArray<int32> SavedHair=ConfirmationHero.IsValid()?ConfirmationHero->GetCustomHairChoices():TArray<int32>{};
  HairChoices[0]=SavedHair.Num()==2?SavedHair[0]:0;HairChoices[1]=SavedHair.Num()==2?SavedHair[1]:0;
+ MarkingChoices=ConfirmationHero.IsValid()?ConfirmationHero->GetCustomMarkings():TArray<int32>{};
+ if(MarkingChoices.Num()!=4)MarkingChoices.Init(0,4);
+ MarkingChannel=0;MarkingMask=0;
  RestoreAppearanceDraft();
  RefreshBoundCustomPhysique();
  RefreshFaceStatus(true);
@@ -102,6 +105,7 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  RefreshColorStatus(true);
  RefreshAnatomyStatus(true);
  RefreshHairStyles(true);
+ RefreshMarkings(true);
  RefreshIdentity();
 }
 
@@ -231,6 +235,12 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,Right,TEXT("Next Hairstyle"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextHairStyle);
  AddAction(WidgetTree,Right,TEXT("Next Facial Hair"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextFacialHairStyle);
  AddAction(WidgetTree,Right,TEXT("Apply Hair Styles"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitHairStyles);
+ AddLabel(WidgetTree,Right,TEXT("SCARS & TATTOOS"),20);
+ MarkingStatus=AddLabel(WidgetTree,Right,TEXT("Compatible marking materials required"),16);
+ AddAction(WidgetTree,Right,TEXT("Next Marking Region"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextMarkingChannel);
+ AddAction(WidgetTree,Right,TEXT("Next Marking Style"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextMarkingStyle);
+ AddAction(WidgetTree,Right,TEXT("Clear Markings"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleClearMarkings);
+ AddAction(WidgetTree,Right,TEXT("Apply Markings to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitMarkings);
  AddLabel(WidgetTree, Right, TEXT("RACE DETAILS"), 24);
  AddLabel(WidgetTree, Right, TEXT("PgUp/PgDn: race | D-pad: race/family | Enter / A: continue"), 15);
  AddLabel(WidgetTree, Right, TEXT("Q/E or shoulder buttons: family | Mouse wheel: character zoom"), 15);
@@ -337,6 +347,7 @@ void UMoonfallCharacterCreationWidget::BindPreviewActor(
  RefreshColorStatus(true);
  RefreshAnatomyStatus(true);
  RefreshHairStyles(true);
+ RefreshMarkings(true);
 }
 
 void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
@@ -357,6 +368,7 @@ void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
  RefreshColorStatus(false);
  RefreshAnatomyStatus(false);
  RefreshHairStyles(false);
+ RefreshMarkings(false);
  if(SculptStatus){
   const TCHAR* Channels[]={TEXT("Upper body"),TEXT("Core"),TEXT("Legs"),TEXT("Conditioning")};
   SculptStatus->SetText(FText::FromString(FString::Printf(TEXT("SCULPT: %s | %s"),Channels[SculptChannel],bCustomSculpt?*FString::Printf(TEXT("%d%%"),SculptValues[SculptChannel]):TEXT("Adjust to customize"))));
@@ -493,6 +505,7 @@ void UMoonfallCharacterCreationWidget::RefreshSelection()
   RefreshColorStatus(true);
   RefreshAnatomyStatus(true);
  RefreshHairStyles(true);
+ RefreshMarkings(true);
  }
  if (RaceTitle)
   RaceTitle->SetText(Next.Profile.DisplayName);
@@ -999,4 +1012,27 @@ void UMoonfallCharacterCreationWidget::HandleCommitHairStyles(){
  const bool Saved=IsValid(Hero)&&Hero->CommitCustomHair(HairChoices[0],HairChoices[1]);
  if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(Saved?
   TEXT("Hair styles saved to player."):TEXT("Hair styles not saved: compatible authored parts and working save required.")));
+}
+
+void UMoonfallCharacterCreationWidget::RefreshMarkings(bool bApply){
+ if(!BoundPreviewActor.IsValid())MarkingMask=0;
+ else if(bApply)MarkingMask=BoundPreviewActor->PreviewMarkings(ConfirmationHero.Get(),MarkingChoices);
+ if(!MarkingStatus)return;
+ const TCHAR* Names[]={TEXT("Face scars"),TEXT("Body scars"),TEXT("Face tattoos"),TEXT("Body tattoos")};
+ const FString Style=MarkingChoices[MarkingChannel]?FString::Printf(TEXT("Style %d"),MarkingChoices[MarkingChannel]):FString(TEXT("None"));
+ MarkingStatus->SetText(FText::FromString(FString::Printf(TEXT("%s: %s"),Names[MarkingChannel],(MarkingMask&(1<<MarkingChannel))?*Style:TEXT("Unavailable"))));
+}
+void UMoonfallCharacterCreationWidget::HandleNextMarkingChannel(){
+ MarkingChannel=(MarkingChannel+1)%4;RefreshMarkings(false);
+}
+void UMoonfallCharacterCreationWidget::HandleNextMarkingStyle(){
+ if(!(MarkingMask&(1<<MarkingChannel)))return;
+ MarkingChoices[MarkingChannel]=(MarkingChoices[MarkingChannel]+1)%7;RefreshMarkings(true);
+}
+void UMoonfallCharacterCreationWidget::HandleClearMarkings(){MarkingChoices.Init(0,4);RefreshMarkings(true);}
+void UMoonfallCharacterCreationWidget::HandleCommitMarkings(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ const bool Saved=IsValid(Hero)&&Hero->CommitCustomMarkings(MarkingChoices);
+ if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(Saved?
+  TEXT("Scars and tattoos saved to player."):TEXT("Markings not saved: compatible material layers and working save required.")));
 }
