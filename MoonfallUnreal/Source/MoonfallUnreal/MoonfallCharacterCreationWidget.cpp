@@ -90,6 +90,7 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  for(int32& Choice:ColorChoices)Choice=0;
  ColorChannel=0;ColorMask=0;
  for(int32& Value:AnatomyValues)Value=0;
+ for(int32& Choice:AnatomyChoices)Choice=0;
  AnatomyChannel=0;
  RefreshBoundCustomPhysique();
  RefreshFaceStatus(true);
@@ -189,6 +190,9 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  Right->AddChildToVerticalBox(AnatomyPanel);
  AddLabel(WidgetTree,AnatomyPanel,TEXT("ADULT BODY FIT"),20);
  AnatomyStatus=AddLabel(WidgetTree,AnatomyPanel,TEXT("Compatible fitted preview required"),16);
+ AnatomyChoiceStatus=AddLabel(WidgetTree,AnatomyPanel,TEXT("Independent anatomy choices"),16);
+ AddAction(WidgetTree,AnatomyPanel,TEXT("Cycle Breast Presence"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleChestChoice);
+ AddAction(WidgetTree,AnatomyPanel,TEXT("Cycle Groin Presence"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleGroinChoice);
  AddAction(WidgetTree,AnatomyPanel,TEXT("Next Anatomy Feature"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextAnatomyFeature);
  AddAction(WidgetTree,AnatomyPanel,TEXT("Decrease 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleAnatomyLess);
  AddAction(WidgetTree,AnatomyPanel,TEXT("Increase 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleAnatomyMore);
@@ -787,13 +791,22 @@ void UMoonfallCharacterCreationWidget::RefreshAnatomyStatus(bool bApply){
  const int32 Mask=BoundPreviewActor.IsValid()?BoundPreviewActor->GetAdultAnatomyMask(ConfirmationHero.Get()):0;
  if(AnatomyPanel)AnatomyPanel->SetVisibility(Mask?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
  if(!Mask)return;
+ const int32 ChoiceMask=BoundPreviewActor->GetAdultAnatomyChoiceMask(ConfirmationHero.Get());
+ if(AnatomyChoiceStatus){
+  const TCHAR* Names[]={TEXT("Default"),TEXT("Absent"),TEXT("Present")};
+  AnatomyChoiceStatus->SetText(FText::FromString(FString::Printf(TEXT("Breasts: %s | Groin: %s"),(ChoiceMask&1)?Names[AnatomyChoices[0]]:TEXT("Unavailable"),(ChoiceMask&2)?Names[AnatomyChoices[1]]:TEXT("Unavailable"))));
+ }
  if(!(Mask&(1<<AnatomyChannel))){
   for(int32 I=0;I<3;++I)if(Mask&(1<<I)){AnatomyChannel=I;break;}
  }
  if(bApply){
   TArray<float> Values;Values.Reserve(3);
-  for(int32 Value:AnatomyValues)Values.Add(Value/100.f);
+  for(int32 I=0;I<3;++I){
+   const int32 Group=I<2?0:1;
+   Values.Add((ChoiceMask&(1<<Group))&&AnatomyChoices[Group]==1?0.f:AnatomyValues[I]/100.f);
+  }
   BoundPreviewActor->PreviewAdultAnatomy(ConfirmationHero.Get(),Values);
+  if(ChoiceMask)BoundPreviewActor->PreviewAdultAnatomyChoices(ConfirmationHero.Get(),AnatomyChoices[0],AnatomyChoices[1]);
  }
  if(AnatomyStatus){
   const TCHAR* Labels[]={TEXT("Breast size"),TEXT("Breast shape"),TEXT("Groin fit")};
@@ -815,5 +828,15 @@ void UMoonfallCharacterCreationWidget::ChangeAnatomy(int32 Delta){
 }
 void UMoonfallCharacterCreationWidget::HandleResetAnatomy(){
  for(int32& Value:AnatomyValues)Value=0;
+ for(int32& Choice:AnatomyChoices)Choice=0;
  RefreshAnatomyStatus(true);
+}
+
+void UMoonfallCharacterCreationWidget::HandleChestChoice(){
+ if(!BoundPreviewActor.IsValid()||!(BoundPreviewActor->GetAdultAnatomyChoiceMask(ConfirmationHero.Get())&1))return;
+ AnatomyChoices[0]=(AnatomyChoices[0]+1)%3;RefreshAnatomyStatus(true);
+}
+void UMoonfallCharacterCreationWidget::HandleGroinChoice(){
+ if(!BoundPreviewActor.IsValid()||!(BoundPreviewActor->GetAdultAnatomyChoiceMask(ConfirmationHero.Get())&2))return;
+ AnatomyChoices[1]=(AnatomyChoices[1]+1)%3;RefreshAnatomyStatus(true);
 }
