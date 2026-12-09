@@ -1232,11 +1232,22 @@ int32 AMoonfallUnrealGameMode::GetCivicMarketLotKey(int32 Region,int32 Lot) cons
  const int Id=Plan.Owner[Lot];
  return Id>=0?CivicMarketVisualKey(Id,CivicFamilies.Property[Id]):0;
 }
+bool AMoonfallUnrealGameMode::IsCivicMarketBroker(const AMoonfallWorldNPC* Resident) const {
+ using namespace MoonfallLivingSimulation;
+ if(!bEnableLivingWorldPulse||!HasAuthority()||!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
+    ||Resident->IsActorBeingDestroyed()||Resident->bAmbientVisitor||Resident->bResidentDefeated
+    ||Resident->AuthoredHomeLocation.ContainsNaN()||Resident->AuthoredHomeLocation.Y>-1800.f)return false;
+ const FTCHARToUTF8 Id(*Resident->ResidentId.ToString());
+ const int Region=CivicBrokerRegion(Id.Get());
+ if(Region<0||RegionFromWorldX(Resident->AuthoredHomeLocation.X)!=Region)return false;
+ const int Tier=CivicGrowthTier(GetRegionalCivicDevelopment(Region));
+ return CivicBrokerOpen(Region,Tier,CivicMarketPlan(CivicFamilies,Region,Tier).Owner[0]);
+}
 FString AMoonfallUnrealGameMode::GetCivicMarketLotLabel(int32 Region,int32 Lot) const {
  using namespace MoonfallLivingSimulation;
  const int Key=GetCivicMarketLotKey(Region,Lot),Id=CivicMarketVisualOwner(Key);
  if(Id<0)return FString();
- return FString::Printf(TEXT("%s | %s\n%s"),*CivicSurname(CivicFamilies,Id),
+ return FString::Printf(TEXT("%s | %s\n%s | TRADE VIA LOCAL BROKER"),*CivicSurname(CivicFamilies,Id),
     UTF8_TO_TCHAR(CivicBusinessName(CivicBusinessKind(Id))),CivicMarketVisualTier(Key)==2?TEXT("MASTER WORKSHOP"):TEXT("FAMILY BUSINESS"));
 }
 TArray<FString> AMoonfallUnrealGameMode::GetRegionalCivicLivelihoods(int32 Region) const {

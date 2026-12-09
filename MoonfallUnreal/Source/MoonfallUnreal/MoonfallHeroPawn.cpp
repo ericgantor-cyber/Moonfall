@@ -12611,8 +12611,10 @@ void AMoonfallHeroPawn::ReleaseInventoryPointer()
 
 bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {
  const auto* Resident=FocusedResident.Get();
+ const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
  return bResidentContextOpen&&IsValid(Resident)&&!Resident->bAmbientVisitor&&IsNamedMoonfallResident(Resident->ResidentId)
-  &&Resident->SocialRole==FName(TEXT("Merchant"))&&!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
+  &&(Resident->SocialRole==FName(TEXT("Merchant"))||(IsValid(Mode)&&Mode->IsCivicMarketBroker(Resident)))
+  &&!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
   &&HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&bWorldProgressInitialized
   &&!bPersistentSaveWritesBlocked&&!bWorldProgressLoadInProgress;
 }
