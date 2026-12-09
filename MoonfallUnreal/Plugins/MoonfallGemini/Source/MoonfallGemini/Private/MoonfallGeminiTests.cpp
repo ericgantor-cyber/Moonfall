@@ -67,6 +67,14 @@ bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  TestTrue(TEXT("Valid PCM WAV header"),Header(Head,3200));
  TArray<uint8> Wav;Wav.Append(Head,WavHeaderBytes);Wav.AddZeroed(3200);
  TArray<uint8> Jpeg={0xff,0xd8,0xff,0xd9};
+ TestTrue(TEXT("Local scene payload"),FMoonfallGeminiClient::BuildLocalPayload(TEXT("NPC"),TEXT("Look around"),History,Payload,Jpeg));
+ TestTrue(TEXT("Local image attached"),Payload.Contains(TEXT("images"))&&Payload.Contains(FBase64::Encode(Jpeg)));
+ TestFalse(TEXT("No cloud media envelope"),Payload.Contains(TEXT("inlineData")));
+ TestTrue(TEXT("Local text payload"),FMoonfallGeminiClient::BuildLocalPayload(TEXT("NPC"),TEXT("Hello"),History,Payload));
+ TestFalse(TEXT("No stale local image"),Payload.Contains(TEXT("images")));
+ const TArray<uint8> BadJpeg={0,1,2,3};
+ TestFalse(TEXT("Reject malformed local image"),FMoonfallGeminiClient::BuildLocalPayload(TEXT("NPC"),TEXT("Look"),History,Payload,BadJpeg));
+ TestTrue(TEXT("Invalid local payload cleared"),Payload.IsEmpty());
  TestTrue(TEXT("Multimodal request"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT("Look around"),History,Payload,Wav,Jpeg));
  TestTrue(TEXT("Audio attached"),Payload.Contains(TEXT("audio/wav")));
  TestTrue(TEXT("Scene attached"),Payload.Contains(TEXT("image/jpeg")));
