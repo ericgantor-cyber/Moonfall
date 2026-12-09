@@ -165,6 +165,14 @@ bool FMoonfallLocalVoice::Poll(FString& Phrase){
  return false;
 #endif
 }
+bool FMoonfallLocalVoice::PauseForReply(){
+ check(IsInGameThread());
+#if PLATFORM_WINDOWS
+ return Impl&&!Impl->bSpeaking&&Impl->Mute();
+#else
+ return false;
+#endif
+}
 bool FMoonfallLocalVoice::Speak(const FString& Reply){
  check(IsInGameThread());
 #if PLATFORM_WINDOWS
