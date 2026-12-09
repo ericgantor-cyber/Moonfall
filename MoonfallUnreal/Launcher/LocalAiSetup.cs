@@ -51,7 +51,7 @@ internal sealed class LocalAiSetup : Form
         test.Click += async (_, _) => await TestResponseAsync();
         download.Click += async (_, _) => {
             if (MessageBox.Show(this, "Download the local Gemma model? This requires internet and several GB of disk space. " +
-                "No API key is needed. Cancel stops Moonfall waiting; Ollama may continue its download.",
+                "No API key is needed. Moonfall will test a synthetic local response after setup. Cancel stops Moonfall waiting; Ollama may continue its download.",
                 "Local model download", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                 await RunAsync(true);
         };
@@ -318,6 +318,7 @@ internal sealed class LocalAiSetup : Form
         pending = operation;
         check.Enabled = install.Enabled = download.Enabled = test.Enabled = false;
         cancel.Enabled = true;
+        bool testAfterDownload = false;
         try {
             state.Text = "Checking the local runtime...";
             bool ready = await HasModelAsync(operation.Token);
@@ -328,6 +329,7 @@ internal sealed class LocalAiSetup : Form
                 await DownloadModelAsync(operation.Token);
                 ready = await HasModelAsync(operation.Token);
             }
+            testAfterDownload = pull && ready && !operation.IsCancellationRequested;
             if (!IsDisposed) state.Text = ready
                 ? "LOCAL MODEL FOUND. No API key needed. Open Moonfall and use F4/CHAT or F12. First response may take longer."
                 : "Ollama is running, but Gemma is missing. Select DOWNLOAD GEMMA MODEL.";
@@ -347,6 +349,8 @@ internal sealed class LocalAiSetup : Form
                 modelProgress.Visible = false;
             }
         }
+        if (testAfterDownload && !IsDisposed && !Disposing && !operation.IsCancellationRequested)
+            await TestResponseAsync();
     }
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
