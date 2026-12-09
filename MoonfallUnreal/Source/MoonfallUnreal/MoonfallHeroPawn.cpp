@@ -14,6 +14,7 @@
 #include "MoonfallProfessionUI.h"
 #include "MoonfallFishingCastPolicy.h"
 #include "MoonfallGearAdvisorPolicy.h"
+#include "MoonfallForgeForecast.h"
 #include "MoonfallQuestXP.h"
 #include "MoonfallQuestJournal.h"
 #include "MoonfallImpactFeedback.h"
@@ -6722,8 +6723,8 @@ bool AMoonfallHeroPawn::UpgradeInventoryItem(int32 InventoryIndex)
  // Reading after EquipInventoryItem reports zero gain for worn upgrades.
  const int32 PreviousEquippedTier = GetValidatedEquippedTier(Slot);
  // Higher tiers and rarities consume more of the salvage recovered from drops.
- const int32 Cost = 4 + Tier * 2 + Rarity * 3;
- if (Salvage < Cost) return false;
+ const int32 Cost = MoonfallForgeForecast::Cost(Tier, Rarity);
+ if (Cost <= 0 || Salvage < Cost) return false;
  const int32 NewCode = MoonfallEquipmentLayout::FullUpgradeCode(Code,MoonfallEquipmentLayout::ActiveSlotCount);
  if (NewCode <= 0) return false;
  TGuardValue<bool> CraftGuard(bEquipmentCraftInProgress, true);
@@ -6869,9 +6870,9 @@ void AMoonfallHeroPawn::AscendSelectedInventoryItem()
 
 int32 AMoonfallHeroPawn::ForgeInventoryItemLevels(int32 InventoryIndex, int32 MaxLevels)
 {
- if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !bWorldProgressInitialized || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bPersistentSaveWritesBlocked || IsRecentlyInCombatForAmbientAI()
-     || bEquipBestInProgress || !FMath::IsFinite(MaxHealth) || MaxHealth < 1.f) return 0;
+     || bEquipBestInProgress || bMerchantSaleInProgress || !FMath::IsFinite(MaxHealth) || MaxHealth < 1.f) return 0;
  if (bEquipmentCraftInProgress) return 0;
  // Reject the wrong inventory page before initiating any batch transaction.
  if (!bInventoryOpen || bCharacterStatsOpen || bSpellBookOpen
@@ -6883,13 +6884,14 @@ int32 AMoonfallHeroPawn::ForgeInventoryItemLevels(int32 InventoryIndex, int32 Ma
  const int32 Limit = FMath::Clamp(MaxLevels, 0, 5);
  int32 Upgraded = 0;
  const int32 InitialCode = InventoryItemCodes[InventoryIndex];
- if (!ValidMoonfallItemCode(InitialCode)) return 0;
+ const int64 InitialInstanceId = GetBagItemInstanceId(InventoryIndex);
+ if (!ValidMoonfallItemCode(InitialCode) || InitialInstanceId <= 0) return 0;
  for (int32 Step = 0; Step < Limit; ++Step) {
   // A synchronous crafting notification may destroy the hero, close the
   // inventory, or begin another transaction. Stop before touching the bag.
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
       || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked
-      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bEquipBestInProgress
+      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bEquipBestInProgress || bMerchantSaleInProgress
       || !bInventoryOpen || bOptionsOpen || bCharacterStatsOpen || bSpellBookOpen
       || bTalentWebOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()
       || !FMath::IsFinite(MaxHealth) || MaxHealth < 1.f
@@ -6897,6 +6899,7 @@ int32 AMoonfallHeroPawn::ForgeInventoryItemLevels(int32 InventoryIndex, int32 Ma
   // Craft callbacks can change inventory selection or contents. Never
   // apply the next upgrade to an unrelated item that moved into this slot.
   if (!InventoryItemCodes.IsValidIndex(InventoryIndex)
+      || GetBagItemInstanceId(InventoryIndex) != InitialInstanceId
       || InventoryItemCodes[InventoryIndex] != InitialCode + Upgraded) break;
   if (!UpgradeInventoryItem(InventoryIndex)) break;
   ++Upgraded;
