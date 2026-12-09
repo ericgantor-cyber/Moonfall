@@ -14,8 +14,11 @@ constexpr int TerrainHeight(int Zone,int X,int Y){
  for(int B=0;B<ZoneCount;++B)if(Linked(Zone,B)){
   const int DX=ContinentCenters[B].Xcm-ContinentCenters[Zone].Xcm;
   const int DY=ContinentCenters[B].Ycm-ContinentCenters[Zone].Ycm;
-  // Infinite line is intentionally more conservative than the actual road ray.
-  const int Distance=AbsTerrain(X*DY-Y*DX)/(AbsTerrain(DX)+AbsTerrain(DY));
+  // Behind the road origin, distance to the origin is a conservative
+  // lower bound; ahead, use a conservative perpendicular distance.
+  // This preserves the approach while allowing hills on the opposite side.
+  const int Distance=X*DX+Y*DY<=0?MaxTerrain(AbsTerrain(X),AbsTerrain(Y)):
+   AbsTerrain(X*DY-Y*DX)/(AbsTerrain(DX)+AbsTerrain(DY));
   Clearance=MinTerrain(Clearance,Distance-RoadHalfWidthCm-150);
  }
  const int Cap=Zone==0?100:140;
@@ -30,6 +33,12 @@ constexpr bool ValidTerrain(){
    if(H<0||H>140)return false;
    if((AbsTerrain(X)==1500||AbsTerrain(Y)==1500||MaxTerrain(AbsTerrain(X),AbsTerrain(Y))<=650)&&H!=0)return false;
    if(X<1500&&AbsTerrain(H-TerrainHeight(Z,X+TerrainStep,Y))>25)return false;
+   if(X<1500&&Y<1500&&AbsTerrain(H-TerrainHeight(Z,X+TerrainStep,Y+TerrainStep))>50)return false;
+   for(int B=0;B<ZoneCount;++B)if(Linked(Z,B)){
+    const int DX=ContinentCenters[B].Xcm-ContinentCenters[Z].Xcm,DY=ContinentCenters[B].Ycm-ContinentCenters[Z].Ycm;
+    const double Cross=double(X)*DY-double(Y)*DX;
+    if(X*DX+Y*DY>=0&&Cross*Cross<=double(RoadHalfWidthCm)*RoadHalfWidthCm*(double(DX)*DX+double(DY)*DY)&&H!=0)return false;
+   }
    if(Y<1500&&AbsTerrain(H-TerrainHeight(Z,X,Y+TerrainStep))>25)return false;
   }
   if(!Elevated)return false;
