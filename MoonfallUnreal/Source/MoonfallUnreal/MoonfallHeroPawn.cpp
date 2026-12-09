@@ -10443,6 +10443,12 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->PlayerUpperBody=MoonfallPhysique::Sanitize(PlayerUpperBody);
  Save->PlayerCore=MoonfallPhysique::Sanitize(PlayerCore);
  Save->PlayerLegs=MoonfallPhysique::Sanitize(PlayerLegs);
+ if(!ValidCustomPlayerIdentity(CustomPlayerGivenName,CustomPlayerSurname,CustomPlayerBackground))return false;
+ if(UsesCustomPlayerSaveSlot()){
+  Save->CustomPlayerGivenName=CustomPlayerGivenName;
+  Save->CustomPlayerSurname=CustomPlayerSurname;
+  Save->CustomPlayerBackground=CustomPlayerBackground;
+ }
  const float Cooldown = GetRacePowerCooldownRemaining();
  Save->RacePowerReadyUtc = Cooldown > 0.f
      ? FDateTime::UtcNow().ToUnixTimestamp() + FMath::CeilToInt64(FMath::Min(Cooldown, 45.f)) : 0;
@@ -10571,6 +10577,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(!ValidCustomPlayerIdentity(Save->CustomPlayerGivenName,Save->CustomPlayerSurname,Save->CustomPlayerBackground)
+    ||(!UsesCustomPlayerSaveSlot()&&(!Save->CustomPlayerGivenName.IsEmpty()||!Save->CustomPlayerSurname.IsEmpty()||Save->CustomPlayerBackground!=0))){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(!MoonfallDivineAbilities::ValidDefeatHistory(Save->DivineDefeatHistory)
     ||(IsMasteryCheckpointPreview()&&Save->DivineDefeatHistory!=0)){
@@ -11117,6 +11127,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  PlayerLegs=MoonfallPhysique::Sanitize(Save->bPlayerRegionalPhysique?Save->PlayerLegs:LegacyMuscle);
  PlayerMuscle=MoonfallPhysique::WholeBody(PlayerUpperBody,PlayerCore,PlayerLegs);
  PlayerConditioning=MoonfallPhysique::Sanitize(Save->PlayerConditioning);
+ CustomPlayerGivenName=Save->CustomPlayerGivenName;
+ CustomPlayerSurname=Save->CustomPlayerSurname;
+ CustomPlayerBackground=Save->CustomPlayerBackground;
  for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
  NextPhysiqueHitAt=0.f;
  NextPhysiqueArmorRefreshAt=0.f;
@@ -11510,6 +11523,38 @@ constexpr FMoonfallRaceProfile MoonfallRaces[] = {
 const FMoonfallRaceProfile& RaceProfile(int32 Id) {
  return MoonfallRaces[FMath::Clamp(Id, 0, 11)];
 }
+}
+bool AMoonfallHeroPawn::ValidCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background){
+ if(Background<0||Background>5)return false;
+ if(Given.IsEmpty())return Surname.IsEmpty()&&Background==0;
+ const auto ValidName=[](const FString& Name,bool Optional){
+  if(Name.IsEmpty())return Optional;
+  if(Name.Len()>32||!FChar::IsAlpha(Name[0])||!FChar::IsAlpha(Name[Name.Len()-1]))return false;
+  bool PreviousSeparator=false;
+  for(TCHAR Ch:Name){
+   const bool Letter=FChar::IsAlpha(Ch);
+   if(!Letter&&(PreviousSeparator||(Ch!=TEXT(' ')&&Ch!=TEXT('-')&&Ch!=TEXT('\''))))return false;
+   PreviousSeparator=!Letter;
+  }
+  return true;
+ };
+ return ValidName(Given,false)&&ValidName(Surname,true);
+}
+bool AMoonfallHeroPawn::SaveCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress)return false;
+ const FString CleanGiven=Given.TrimStartAndEnd(),CleanSurname=Surname.TrimStartAndEnd();
+ if(CleanGiven.IsEmpty()||!ValidCustomPlayerIdentity(CleanGiven,CleanSurname,Background))return false;
+ const FString OldGiven=CustomPlayerGivenName,OldSurname=CustomPlayerSurname;
+ const int32 OldBackground=CustomPlayerBackground;
+ CustomPlayerGivenName=CleanGiven;CustomPlayerSurname=CleanSurname;CustomPlayerBackground=Background;
+ if(!SaveWorldProgress()){
+  CustomPlayerGivenName=OldGiven;CustomPlayerSurname=OldSurname;CustomPlayerBackground=OldBackground;return false;
+ }
+ return true;
 }
 bool AMoonfallHeroPawn::ChooseRace(int32 NewRaceId) {
  if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
