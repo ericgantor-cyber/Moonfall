@@ -1,5 +1,6 @@
 #include "MoonfallCharacterCreationWidget.h"
 #include "MoonfallCreatorRestore.h"
+#include "MoonfallCreatorPages.h"
 #include "MoonfallCharacterPreviewActor.h"
 #include "MoonfallHeroPawn.h"
 #include "Kismet/GameplayStatics.h"
@@ -30,6 +31,7 @@ namespace
  {
   UTextBlock* Label = Tree->ConstructWidget<UTextBlock>();
   Label->SetText(FText::FromString(Text));
+  Label->SetAutoWrapText(true);
   FSlateFontInfo Font = Label->GetFont();
   Font.Size = FontSize;
   Label->SetFont(Font);
@@ -43,6 +45,7 @@ namespace
   UButton* Button = Tree->ConstructWidget<UButton>();
   UTextBlock* Text = Tree->ConstructWidget<UTextBlock>();
   Text->SetText(FText::FromString(Name));
+  Text->SetAutoWrapText(true);
   Button->SetBackgroundColor(FLinearColor(0.23f, 0.19f, 0.12f, 1.f));
   Button->SetContentPadding(FMargin(12.f, 9.f));
   FSlateFontInfo Font = Text->GetFont();
@@ -111,7 +114,7 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  RefreshAnatomyStatus(true);
  RefreshHairStyles(true);
  RefreshMarkings(true);
- RefreshIdentity();RefreshReviewState();
+ RefreshIdentity();RefreshCreatorPage();RefreshReviewState();
 }
 
 void UMoonfallCharacterCreationWidget::BuildLayout()
@@ -136,6 +139,18 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  RightScroll->AddChild(RightContainer);
  RightContainer->AddChildToVerticalBox(Right);
  EditPanel=Right;
+ CreatorPageScroll=RightScroll;
+ CreatorPageNavigation=WidgetTree->ConstructWidget<UVerticalBox>();
+ Right->AddChildToVerticalBox(CreatorPageNavigation);
+ CreatorPageTitle=AddLabel(WidgetTree,CreatorPageNavigation,TEXT("CATEGORY"),22);
+ AddAction(WidgetTree,CreatorPageNavigation,TEXT("Previous category"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandlePreviousCreatorPage);
+ AddAction(WidgetTree,CreatorPageNavigation,TEXT("Next category"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextCreatorPage);
+ AddLabel(WidgetTree,CreatorPageNavigation,TEXT("1 Race | 2 Identity | 3 Body | 4 Face | 5 Proportions | 6 Colors | 7 Hair | 8 Markings | 9 Adult fit"),14);
+ CreatorPages.Reset();
+ for(int32 I=0;I<MoonfallCreatorPages::Count;++I){
+  UVerticalBox* Page=WidgetTree->ConstructWidget<UVerticalBox>();
+  Right->AddChildToVerticalBox(Page);CreatorPages.Add(Page);
+ }
  ReviewPanel=WidgetTree->ConstructWidget<UVerticalBox>();
  RightContainer->AddChildToVerticalBox(ReviewPanel);
  AddLabel(WidgetTree,ReviewPanel,TEXT("CHARACTER REVIEW"),24);
@@ -186,7 +201,7 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  RefreshReviewState();
 
  IdentityPanel=WidgetTree->ConstructWidget<UVerticalBox>();
- Right->AddChildToVerticalBox(IdentityPanel);
+ CreatorPages[1]->AddChildToVerticalBox(IdentityPanel);
  AddLabel(WidgetTree,IdentityPanel,TEXT("CHARACTER IDENTITY"),20);
  AddLabel(WidgetTree,IdentityPanel,TEXT("First name"),16);
  GivenNameInput=WidgetTree->ConstructWidget<UEditableTextBox>();
@@ -201,42 +216,43 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,IdentityPanel,TEXT("Save Identity"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSaveIdentity);
  IdentityStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Names and background are cosmetic."),15);
  AddAction(WidgetTree,IdentityPanel,TEXT("Save Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSaveAppearanceDraft);
- AddAction(WidgetTree,IdentityPanel,TEXT("Apply Face & Proportions to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPlayerShape);
- GarmentFitStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Adaptive fit: compatible authored garments required"),15);
- AddAction(WidgetTree,IdentityPanel,TEXT("Apply Colors to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPlayerColors);
- AddAction(WidgetTree,IdentityPanel,TEXT("Apply Starting Physique to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPhysiqueBaseline);
+ AddAction(WidgetTree,CreatorPages[4],TEXT("Apply Face & Proportions to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPlayerShape);
+ GarmentFitStatus=AddLabel(WidgetTree,CreatorPages[4],TEXT("Adaptive fit: compatible authored garments required"),15);
+ AddAction(WidgetTree,CreatorPages[5],TEXT("Apply Colors to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPlayerColors);
+ AddAction(WidgetTree,CreatorPages[2],TEXT("Apply Starting Physique to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPhysiqueBaseline);
  AddAction(WidgetTree,IdentityPanel,TEXT("Restore Saved Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRestoreAppearanceDraft);
  AddAction(WidgetTree,IdentityPanel,TEXT("Restore Current Player Appearance"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRestoreCommittedAppearance);
- AppearanceDraftStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Saved drafts restore creator settings only."),15);
+ AppearanceDraftStatus=AddLabel(WidgetTree,Center,TEXT("Saved drafts restore creator settings only."),15);
  RefreshIdentity();
- AddLabel(WidgetTree, Right, TEXT("CUSTOM BODY PREVIEW"), 20);
- BodyPreviewStatus=AddLabel(WidgetTree,Right,TEXT("Current physique (preview only)"),15);
- AddAction(WidgetTree,Right,TEXT("Next Body Preset"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextBodyPreview);
- AddAction(WidgetTree,Right,TEXT("Restore Current Body"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetBodyPreview);
- SculptStatus=AddLabel(WidgetTree,Right,TEXT("SCULPT: Upper body"),17);
- AddAction(WidgetTree,Right,TEXT("Next Body Region"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSculptChannel);
- AddAction(WidgetTree,Right,TEXT("Decrease by 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSculptLess);
- AddAction(WidgetTree,Right,TEXT("Increase by 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSculptMore);
- AddLabel(WidgetTree,Right,TEXT("CUSTOM FACE PREVIEW"),20);
- FaceStatus=AddLabel(WidgetTree,Right,TEXT("Compatible face morphs required"),16);
- AddAction(WidgetTree,Right,TEXT("Next Facial Feature"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextFaceFeature);
- AddAction(WidgetTree,Right,TEXT("Face: Decrease 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleFaceLess);
- AddAction(WidgetTree,Right,TEXT("Face: Increase 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleFaceMore);
- AddAction(WidgetTree,Right,TEXT("Reset Face Preview"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetFace);
- AddLabel(WidgetTree,Right,TEXT("BODY PROPORTIONS"),20);
- ProportionStatus=AddLabel(WidgetTree,Right,TEXT("Compatible proportion morphs required"),16);
- AddAction(WidgetTree,Right,TEXT("Next Proportion"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextProportion);
- AddAction(WidgetTree,Right,TEXT("Proportion: Decrease 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleProportionLess);
- AddAction(WidgetTree,Right,TEXT("Proportion: Increase 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleProportionMore);
- AddAction(WidgetTree,Right,TEXT("Reset Proportions"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetProportions);
- AddLabel(WidgetTree,Right,TEXT("SKIN, EYES & HAIR"),20);
- ColorStatus=AddLabel(WidgetTree,Right,TEXT("Compatible color materials required"),16);
- AddAction(WidgetTree,Right,TEXT("Next Color Category"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextColorChannel);
- AddAction(WidgetTree,Right,TEXT("Previous Color"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandlePreviousColor);
- AddAction(WidgetTree,Right,TEXT("Next Color"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextColor);
- AddAction(WidgetTree,Right,TEXT("Restore Default Colors"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetColors);
+ AddLabel(WidgetTree,CreatorPages[2], TEXT("CUSTOM BODY PREVIEW"), 20);
+ BodyPreviewStatus=AddLabel(WidgetTree,CreatorPages[2],TEXT("Current physique (preview only)"),15);
+ AddAction(WidgetTree,CreatorPages[2],TEXT("Next Body Preset"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextBodyPreview);
+ AddAction(WidgetTree,CreatorPages[2],TEXT("Restore Current Body"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetBodyPreview);
+ SculptStatus=AddLabel(WidgetTree,CreatorPages[2],TEXT("SCULPT: Upper body"),17);
+ AddAction(WidgetTree,CreatorPages[2],TEXT("Next Body Region"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSculptChannel);
+ AddAction(WidgetTree,CreatorPages[2],TEXT("Decrease by 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSculptLess);
+ AddAction(WidgetTree,CreatorPages[2],TEXT("Increase by 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSculptMore);
+ AddLabel(WidgetTree,CreatorPages[3],TEXT("CUSTOM FACE PREVIEW"),20);
+ FaceStatus=AddLabel(WidgetTree,CreatorPages[3],TEXT("Compatible face morphs required"),16);
+ AddAction(WidgetTree,CreatorPages[3],TEXT("Next Facial Feature"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextFaceFeature);
+ AddAction(WidgetTree,CreatorPages[3],TEXT("Face: Decrease 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleFaceLess);
+ AddAction(WidgetTree,CreatorPages[3],TEXT("Face: Increase 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleFaceMore);
+ AddAction(WidgetTree,CreatorPages[3],TEXT("Reset Face Preview"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetFace);
+ AddLabel(WidgetTree,CreatorPages[4],TEXT("BODY PROPORTIONS"),20);
+ ProportionStatus=AddLabel(WidgetTree,CreatorPages[4],TEXT("Compatible proportion morphs required"),16);
+ AddAction(WidgetTree,CreatorPages[4],TEXT("Next Proportion"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextProportion);
+ AddAction(WidgetTree,CreatorPages[4],TEXT("Proportion: Decrease 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleProportionLess);
+ AddAction(WidgetTree,CreatorPages[4],TEXT("Proportion: Increase 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleProportionMore);
+ AddAction(WidgetTree,CreatorPages[4],TEXT("Reset Proportions"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetProportions);
+ AddLabel(WidgetTree,CreatorPages[5],TEXT("SKIN, EYES & HAIR"),20);
+ ColorStatus=AddLabel(WidgetTree,CreatorPages[5],TEXT("Compatible color materials required"),16);
+ AddAction(WidgetTree,CreatorPages[5],TEXT("Next Color Category"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextColorChannel);
+ AddAction(WidgetTree,CreatorPages[5],TEXT("Previous Color"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandlePreviousColor);
+ AddAction(WidgetTree,CreatorPages[5],TEXT("Next Color"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextColor);
+ AddAction(WidgetTree,CreatorPages[5],TEXT("Restore Default Colors"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetColors);
+ AddLabel(WidgetTree,CreatorPages[8],TEXT("Fitted previews require explicitly compatible adult body assets."),15);
  AnatomyPanel=WidgetTree->ConstructWidget<UVerticalBox>();
- Right->AddChildToVerticalBox(AnatomyPanel);
+ CreatorPages[8]->AddChildToVerticalBox(AnatomyPanel);
  AddLabel(WidgetTree,AnatomyPanel,TEXT("ADULT BODY FIT"),20);
  AnatomyStatus=AddLabel(WidgetTree,AnatomyPanel,TEXT("Compatible fitted preview required"),16);
  AnatomyChoiceStatus=AddLabel(WidgetTree,AnatomyPanel,TEXT("Independent anatomy choices"),16);
@@ -247,28 +263,29 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,AnatomyPanel,TEXT("Increase 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleAnatomyMore);
  AddAction(WidgetTree,AnatomyPanel,TEXT("Reset Adult Body Fit"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetAnatomy);
  AnatomyPanel->SetVisibility(ESlateVisibility::Collapsed);
- AddLabel(WidgetTree,Right,TEXT("HAIRSTYLES & FACIAL HAIR"),20);
- HairStyleStatus=AddLabel(WidgetTree,Right,TEXT("Compatible authored hair styles required"),16);
- AddAction(WidgetTree,Right,TEXT("Next Hairstyle"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextHairStyle);
- AddAction(WidgetTree,Right,TEXT("Next Facial Hair"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextFacialHairStyle);
- AddAction(WidgetTree,Right,TEXT("Apply Hair Styles"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitHairStyles);
- AddLabel(WidgetTree,Right,TEXT("SCARS & TATTOOS"),20);
- MarkingStatus=AddLabel(WidgetTree,Right,TEXT("Compatible marking materials required"),16);
- AddAction(WidgetTree,Right,TEXT("Next Marking Region"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextMarkingChannel);
- AddAction(WidgetTree,Right,TEXT("Next Marking Style"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextMarkingStyle);
- AddAction(WidgetTree,Right,TEXT("Clear Markings"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleClearMarkings);
- AddAction(WidgetTree,Right,TEXT("Apply Markings to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitMarkings);
- AddLabel(WidgetTree, Right, TEXT("RACE DETAILS"), 24);
- AddLabel(WidgetTree, Right, TEXT("PgUp/PgDn: race | D-pad: race/family | Enter / A: continue"), 15);
- AddLabel(WidgetTree, Right, TEXT("Q/E or shoulder buttons: family | Mouse wheel: character zoom"), 15);
- RaceTitle = AddLabel(WidgetTree, Right, TEXT(""), 23);
- FamilyTitle = AddLabel(WidgetTree, Right, TEXT(""), 17);
- StatDetails = AddLabel(WidgetTree, Right, TEXT(""), 17);
- UButton* PreviousFamily = AddAction(WidgetTree, Right, TEXT("Previous Family"));
- UButton* NextFamily = AddAction(WidgetTree, Right, TEXT("Next Family"));
+ AddLabel(WidgetTree,CreatorPages[6],TEXT("HAIRSTYLES & FACIAL HAIR"),20);
+ HairStyleStatus=AddLabel(WidgetTree,CreatorPages[6],TEXT("Compatible authored hair styles required"),16);
+ AddAction(WidgetTree,CreatorPages[6],TEXT("Next Hairstyle"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextHairStyle);
+ AddAction(WidgetTree,CreatorPages[6],TEXT("Next Facial Hair"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextFacialHairStyle);
+ AddAction(WidgetTree,CreatorPages[6],TEXT("Apply Hair Styles"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitHairStyles);
+ AddLabel(WidgetTree,CreatorPages[7],TEXT("SCARS & TATTOOS"),20);
+ MarkingStatus=AddLabel(WidgetTree,CreatorPages[7],TEXT("Compatible marking materials required"),16);
+ AddAction(WidgetTree,CreatorPages[7],TEXT("Next Marking Region"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextMarkingChannel);
+ AddAction(WidgetTree,CreatorPages[7],TEXT("Next Marking Style"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextMarkingStyle);
+ AddAction(WidgetTree,CreatorPages[7],TEXT("Clear Markings"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleClearMarkings);
+ AddAction(WidgetTree,CreatorPages[7],TEXT("Apply Markings to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitMarkings);
+ AddLabel(WidgetTree,CreatorPages[0], TEXT("RACE DETAILS"), 24);
+ AddLabel(WidgetTree,CreatorPages[0], TEXT("PgUp/PgDn: race | D-pad: race/family | Enter / A: continue"), 15);
+ AddLabel(WidgetTree,CreatorPages[0], TEXT("Q/E or shoulder buttons: family | Mouse wheel: character zoom"), 15);
+ RaceTitle = AddLabel(WidgetTree,CreatorPages[0], TEXT(""), 23);
+ FamilyTitle = AddLabel(WidgetTree,CreatorPages[0], TEXT(""), 17);
+ StatDetails = AddLabel(WidgetTree,CreatorPages[0], TEXT(""), 17);
+ UButton* PreviousFamily = AddAction(WidgetTree,CreatorPages[0], TEXT("Previous Family"));
+ UButton* NextFamily = AddAction(WidgetTree,CreatorPages[0], TEXT("Next Family"));
  PreviousFamily->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandlePreviousFamily);
  NextFamily->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleNextFamily);
 
+ RefreshCreatorPage();
  // Preserve a preview source bound before NativeConstruct rebuilt the layout.
  if (PreviewTarget)
   SetPreviewRenderTarget(PreviewTarget);
@@ -731,6 +748,14 @@ FReply UMoonfallCharacterCreationWidget::NativeOnKeyDown(
  if((GivenNameInput&&GivenNameInput->HasKeyboardFocus())||(SurnameInput&&SurnameInput->HasKeyboardFocus()))
   return Super::NativeOnKeyDown(InGeometry,InKeyEvent);
  const FKey Key = InKeyEvent.GetKey();
+ const AMoonfallHeroPawn* PageHero=ConfirmationHero.Get();
+ if(!bReviewPending&&IsValid(PageHero)&&PageHero->UsesCustomPlayerSaveSlot()&&PageHero->HasCustomPlayerPhysique()){
+  const FKey PageKeys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
+  for(int32 I=0;I<MoonfallCreatorPages::Count;++I)if(Key==PageKeys[I]){
+   if(!InKeyEvent.IsRepeat())SelectCreatorPage(I);
+   return FReply::Handled();
+  }
+ }
  if (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom)
  { if(!InKeyEvent.IsRepeat()) HandleConfirmRace(); return FReply::Handled(); }
  if(bReviewPending&&(Key==EKeys::Escape||Key==EKeys::Gamepad_FaceButton_Right))
@@ -1138,4 +1163,26 @@ FString UMoonfallCharacterCreationWidget::BuildReviewSummary() const{
  Result+=Hero->GetCustomGarmentFitSummary();
  Result+=TEXT("\n\nFinalize saves identity, supported appearance and permanent ancestry together. Anatomy remains a saved preview. If a selected asset is incompatible or the save fails, nothing new is committed.");
  return Result;
+}
+
+void UMoonfallCharacterCreationWidget::RefreshCreatorPage(bool bResetScroll){
+ const AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ const bool Custom=IsValid(Hero)&&Hero->UsesCustomPlayerSaveSlot()&&Hero->HasCustomPlayerPhysique();
+ CreatorPage=MoonfallCreatorPages::Normalize(CreatorPage,Custom);
+ if(CreatorPageNavigation)CreatorPageNavigation->SetVisibility(Custom?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+ for(int32 I=0;I<CreatorPages.Num();++I)if(CreatorPages[I])
+  CreatorPages[I]->SetVisibility(I==CreatorPage?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+ const TCHAR* Names[]={TEXT("Race"),TEXT("Identity & saves"),TEXT("Body"),TEXT("Face"),TEXT("Proportions"),TEXT("Colors"),TEXT("Hair"),TEXT("Markings"),TEXT("Adult fit preview")};
+ if(CreatorPageTitle)CreatorPageTitle->SetText(FText::FromString(FString::Printf(TEXT("%d / %d  %s"),CreatorPage+1,MoonfallCreatorPages::Count,Names[CreatorPage])));
+ if(bResetScroll&&CreatorPageScroll)CreatorPageScroll->ScrollToStart();
+}
+void UMoonfallCharacterCreationWidget::SelectCreatorPage(int32 Page){
+ if(bReviewPending)return;
+ CreatorPage=Page;RefreshCreatorPage(true);
+}
+void UMoonfallCharacterCreationWidget::HandlePreviousCreatorPage(){
+ SelectCreatorPage(MoonfallCreatorPages::Step(CreatorPage,-1,true));
+}
+void UMoonfallCharacterCreationWidget::HandleNextCreatorPage(){
+ SelectCreatorPage(MoonfallCreatorPages::Step(CreatorPage,1,true));
 }
