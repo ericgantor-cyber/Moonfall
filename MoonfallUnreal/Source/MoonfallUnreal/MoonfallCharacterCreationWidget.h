@@ -142,6 +142,16 @@ private:
  UFUNCTION() void HandlePreviousColor();
  UFUNCTION() void HandleResetColors();
  void RefreshColorStatus(bool bApply);
+ UFUNCTION() void HandleNextAnatomyFeature();
+ UFUNCTION() void HandleAnatomyLess();
+ UFUNCTION() void HandleAnatomyMore();
+ UFUNCTION() void HandleResetAnatomy();
+ void ChangeAnatomy(int32 Delta);
+ void RefreshAnatomyStatus(bool bApply);
+ int32 AnatomyChannel=0;
+ int32 AnatomyValues[3]={0,0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> AnatomyStatus;
+ UPROPERTY(Transient) TObjectPtr<UVerticalBox> AnatomyPanel;
  void ChangeColor(int32 Delta);
  int32 ColorChannel=0;
  int32 ColorChoices[3]={0,0,0};

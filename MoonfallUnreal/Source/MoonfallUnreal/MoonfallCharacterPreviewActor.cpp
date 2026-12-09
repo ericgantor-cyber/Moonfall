@@ -211,3 +211,32 @@ int32 AMoonfallCharacterPreviewActor::PreviewColorPalette(AMoonfallHeroPawn* Her
  if(Changed)RefreshPreview();
  return Mask;
 }
+
+namespace {
+ const FName AdultFitMorphs[]={FName(TEXT("MF_AdultBustSize")),FName(TEXT("MF_AdultBustShape")),FName(TEXT("MF_AdultGroinFit"))};
+}
+int32 AMoonfallCharacterPreviewActor::GetAdultAnatomyMask(AMoonfallHeroPawn* Hero) const
+{
+ if(!IsInGameThread()||!IsValid(Hero)||!Hero->IsLocallyControlled()||!Hero->bEnableAdultModularWardrobe||
+    !Hero->HasCustomPlayerPhysique()||!IsValid(Hero->GetMesh())||
+    !Hero->GetMesh()->ComponentHasTag(FName(TEXT("Moonfall.ModularAdultBody")))||
+    !IsValid(CharacterMesh)||CharacterMesh==Hero->GetMesh()||
+    !CharacterMesh->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerPreview")))||
+    !CharacterMesh->ComponentHasTag(FName(TEXT("Moonfall.AdultFittedAnatomyPreview"))))return 0;
+ const USkeletalMesh* Asset=CharacterMesh->GetSkeletalMeshAsset();
+ if(!IsValid(Asset)||Asset!=Hero->GetMesh()->GetSkeletalMeshAsset())return 0;
+ // Explicit content-author tags confirm that this is a fitted, covered preview.
+ // Never remove clothing or infer adult eligibility from shape or appearance.
+ int32 Mask=0;
+ for(int32 I=0;I<3;++I)if(Asset->FindMorphTarget(AdultFitMorphs[I]))Mask|=1<<I;
+ return Mask;
+}
+bool AMoonfallCharacterPreviewActor::PreviewAdultAnatomy(AMoonfallHeroPawn* Hero,const TArray<float>& Values)
+{
+ if(Values.Num()!=3)return false;
+ for(float Value:Values)if(!FMath::IsFinite(Value)||Value<0.f||Value>1.f)return false;
+ const int32 Mask=GetAdultAnatomyMask(Hero);
+ if(!Mask)return false;
+ for(int32 I=0;I<3;++I)if(Mask&(1<<I))CharacterMesh->SetMorphTarget(AdultFitMorphs[I],Values[I]);
+ RefreshPreview();return true;
+}
