@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallJourneySavePolicy.h"
 #include "MoonfallOmniattack.h"
 #include "MoonfallCombatInputBuffer.h"
 #include "MoonfallFirstlightTutorial.h"
@@ -83,8 +84,8 @@ struct FMoonfallWardrobeLayerPolicy
   const int32* Highest = HighestLayer.Find(Group);
   return Highest && Priority == *Highest;
  }
-
-private:
+ private:
+ MoonfallJourney::FProgress JourneyProgress{};
  TMap<FName, int32, TInlineSetAllocator<64>> HighestLayer;
 };
 
@@ -832,6 +833,7 @@ public:
  // A single permanent world checkpoint. Death never erases experience or items.
  UFUNCTION(BlueprintPure, Category="Moonfall|World") double GetCelestialClockSeconds() const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|World") bool TryWaitCelestialHours(int32 Hours);
+ const MoonfallJourney::FProgress& GetJourneyProgress() const {return JourneyProgress;}
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool SaveWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool LoadWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") void RespawnAtCheckpoint();
