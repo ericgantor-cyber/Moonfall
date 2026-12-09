@@ -63,6 +63,11 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation|Gameplay")
  void BindHeroForConfirmation(AMoonfallHeroPawn* Hero);
 
+ // Present the creator in the full game viewport, not a floating panel.
+ // The owning game retains responsibility for input mode and pause state.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool ShowFullscreenCreator();
+
  // Request the existing character image/model for this race. Owning game
  // decides whether to provide an original Moonfall portrait or preview.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Character Creation")
@@ -127,6 +132,7 @@ private:
  UPROPERTY(Transient) TArray<TObjectPtr<UButton>> CreatorCategoryButtons;
  UPROPERTY(Transient) TObjectPtr<UTextBlock> RaceListHeading;
  UPROPERTY(Transient) TObjectPtr<UVerticalBox> CreatorCategoryMenu;
+ UPROPERTY(Transient) TObjectPtr<UScrollBox> CreatorCategoryScroll;
  int32 CreatorPage=0;
  UPROPERTY(Transient) TArray<TObjectPtr<UVerticalBox>> CreatorPages;
  UPROPERTY(Transient) TObjectPtr<UVerticalBox> CreatorPageNavigation;
