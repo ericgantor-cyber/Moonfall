@@ -48,6 +48,17 @@ bool FMoonfallVoiceDialogueTest::RunTest(const FString& Parameters){
  TestEqual(TEXT("Recall count saturates"),A.Visits,1000u);
  A={};
  TestTrue(TEXT("Forget resets summary"),A.Last==ETopic::Unknown&&A.Visits==0);
+ TestTrue(TEXT("Explicit mic stop"),Topic("STOP LISTENING!")==ETopic::Farewell);
+ TestTrue(TEXT("Do not stop for mentioned goodbye"),Topic("I heard someone say goodbye")!=ETopic::Farewell);
+ TestTrue(TEXT("Negated forget is not deletion"),Topic("Do not forget our quest")!=ETopic::Forget);
+ TestTrue(TEXT("Explicit forget remains supported"),Topic("Forget our conversation.")==ETopic::Forget);
+ TestTrue(TEXT("Help is read only"),Topic("What can I ask?")==ETopic::Help);
+ TestFalse(TEXT("Playback valid before timeout"),PlaybackExpired(69.9,10.0));
+ TestTrue(TEXT("Playback watchdog deadline"),PlaybackExpired(70.0,10.0));
+ TestTrue(TEXT("Playback clock reversal fails closed"),PlaybackExpired(9.0,10.0));
+ TestFalse(TEXT("Do not rearm with old events"),CanRearm(11.0,10.0,false));
+ TestFalse(TEXT("Wait for audio tail"),CanRearm(10.1,10.0,true));
+ TestTrue(TEXT("Rearm after clean tail"),CanRearm(10.25,10.0,true));
  return true;
 }
 #endif
