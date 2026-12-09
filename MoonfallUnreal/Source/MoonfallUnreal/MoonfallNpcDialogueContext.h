@@ -117,7 +117,19 @@ namespace MoonfallNpcDialogueContext {
   return Slot>=0&&Slot<CourtshipSlots&&Moment>=0&&Moment<3?Packed|(1<<(3*Slot+Moment)):Packed;
  }
  // Live encounter duration is independent of frame rate; no timed button press.
- constexpr double MomentDuration(int Moment){return Moment==0?8.0:Moment==1?10.0:Moment==2?6.0:0.0;}
+ // Affection is a repeatable encounter, not a progression reward. Each
+ // request must meet its own authored comfort and proximity conditions.
+ constexpr bool IsAffection(int Moment){return Moment>=3&&Moment<=6;}
+ constexpr bool CanRequestAffection(int Slot,int Stage,int Moment,int Trust,bool Safe,double DistanceSquared){
+  if(!PolyWilling(Slot)||!IsAffection(Moment)||!Safe||Trust<0||Trust>100||
+     !(DistanceSquared>=0.0)||DistanceSquared>180.0*180.0||Stage<1||Stage>4)return false;
+  // Birchroot prefers handholding and hugs while dating, reserving kisses
+  // and cuddles for commitment. Everyone may decline when trust is low.
+  const int NeedStage=Moment==3?1:Moment==4?2:Moment==5?(Slot==3?3:2):3;
+  const int NeedTrust=Moment==3?20:Moment==4?30:Moment==5?45:60;
+  return Stage>=NeedStage&&Trust>=NeedTrust;
+ }
+ constexpr double MomentDuration(int Moment){return Moment==0?8.0:Moment==1?10.0:Moment==2?6.0:Moment==3?4.0:Moment==4?4.0:Moment==5?3.0:Moment==6?6.0:0.0;}
  enum class ELiveMoment { Cancel, Wait, Complete };
  constexpr ELiveMoment LiveMomentState(int Moment,double Started,double Now,bool Safe){
   const double Duration=MomentDuration(Moment);
@@ -125,10 +137,19 @@ namespace MoonfallNpcDialogueContext {
   return Now-Started>=Duration?ELiveMoment::Complete:ELiveMoment::Wait;
  }
  constexpr const char* MomentCue(int Moment){
-  return Moment==0?"Relationship.Meal":Moment==1?"Relationship.Stargaze":Moment==2?"Relationship.Conversation":"";
+  return Moment==0?"Relationship.Meal":Moment==1?"Relationship.Stargaze":Moment==2?"Relationship.Conversation":Moment==3?"Relationship.HoldHands":Moment==4?"Relationship.Hug":Moment==5?"Relationship.Kiss":Moment==6?"Relationship.Cuddle":"";
  }
  constexpr const char* MomentLabel(int Moment){
-  return Moment==0?"Share a quiet meal":Moment==1?"Talk beneath the stars":Moment==2?"Share hopes for the future":"";
+  return Moment==0?"Share a quiet meal":Moment==1?"Talk beneath the stars":Moment==2?"Share hopes for the future":Moment==3?"Hold hands":Moment==4?"Hug":Moment==5?"Kiss":Moment==6?"Cuddle":"";
+ }
+ constexpr const char* AffectionReply(int Slot,int Moment){
+  constexpr const char* Lines[4][4]={
+   {"Your hand feels comforting in mine.","I needed a warm hug today.","That was lovely.","I could stay here with you a little longer."},
+   {"It is nice to be close to you.","Thank you for that hug.","I am glad we have this time together.","For once, I can relax with someone I trust."},
+   {"I like holding your hand.","Come here, my dear.","You make me smile.","It is good to have a peaceful moment with you."},
+   {"Let us enjoy this quiet moment together.","A hug can say so much.","I treasure the closeness we have built.","I feel at ease here beside you."}
+  };
+  return Slot>=0&&Slot<4&&IsAffection(Moment)?Lines[Slot][Moment-3]:"";
  }
  constexpr const char* MomentReply(int Slot,int Moment){
   constexpr const char* Lines[4][3]={
