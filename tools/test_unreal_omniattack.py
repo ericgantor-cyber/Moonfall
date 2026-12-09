@@ -327,9 +327,18 @@ int main() {
         self.assertEqual(melee.count("OverlapMultiByObjectType("), 1)
         self.assertLess(melee.index("if (Stamina < Cost) return;"),
                         melee.index("OverlapMultiByObjectType("))
-        self.assertIn("CrowdReachable|=MoonfallOmniattack::ReachMask(", melee)
+        self.assertIn("const unsigned CandidateMask=MoonfallOmniattack::ReachMask(", melee)
+        self.assertIn("CrowdReachable|=CandidateMask;", melee)
         self.assertIn("ContextReachMask(ReachableAngles,CrowdReachable)", melee)
-        self.assertIn("if(ReachableAngles==0&&CrowdReachable!=15u)", melee)
+        self.assertIn("if(ReachableAngles==0&&(CrowdReachable!=15u||ForwardDot>=0.5f))", melee)
+        self.assertIn("if(!bWaterSwimming&&ReachableAngles==0u)AvoidAngle=-1;", melee)
+        self.assertIn("if((bWaterSwimming||ReachableAngles!=0u)&&Delta.SizeSquared()", melee)
+        self.assertIn("ForwardDot>=0.5f&&CandidateMask!=0u", melee)
+        self.assertIn("ReachableAngles==0u&&Crowd.Left+Crowd.Center+Crowd.Right==1u&&IsValid(OpeningTarget)", melee)
+        self.assertIn("ReachableAngles=OpeningMask;", melee)
+        self.assertIn("AvoidAngle=ReadSwordGuard(OpeningTarget);", melee)
+        self.assertIn("PreferredAngle(OpeningTarget->Posture,OpeningTarget->MaxPosture,bExposed,false)", melee)
+        self.assertIn("if(PreferAngle<0)PreferAngle=MoonfallOmniattack::CrowdPreference(Crowd);", melee)
         self.assertLess(melee.index("PreferAngle=MoonfallOmniattack::CrowdPreference(Crowd);"),
                         melee.index("MoonfallOmniattack::Next("))
         for token in ("Tier>0.f&&!bWaterSwimming&&!bCounterReady&&PreferAngle<0",
