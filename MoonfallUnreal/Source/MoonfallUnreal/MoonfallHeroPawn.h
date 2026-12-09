@@ -793,7 +793,7 @@ public:
  float EnemyImpactLifetime=.9f;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
  float EnemyAmbientImpactLifetime=.45f;
- void TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact=false,int32 RelicProfile=0);
+ void TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact=false,int32 RelicProfile=0,FName FallbackOutcome=NAME_None);
  // Optional native sword-contact banks; missing special assets fall back to Hit.
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
  TMap<FName,TObjectPtr<USoundBase>> PlayerMeleeImpactSounds;
