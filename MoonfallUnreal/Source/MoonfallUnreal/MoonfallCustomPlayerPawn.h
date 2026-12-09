@@ -61,6 +61,8 @@ private:
  void CloseNewCharacterCreator();
  UFUNCTION() void HandleCreatorSaved(int32 SavedRaceId);
  bool bCreatorStartupAttempted=false;
+ int32 CreatorStartupAttempts=0;
+ double NextCreatorStartupAttempt=0.0;
  bool bCreatorOwnsPause=false;
  bool bCreatorPreviousCursor=false;
  UPROPERTY(Transient) TObjectPtr<UMoonfallCharacterCreationWidget> ActiveCreator;
