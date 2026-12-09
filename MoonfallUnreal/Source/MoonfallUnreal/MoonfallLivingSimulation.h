@@ -138,6 +138,20 @@ constexpr const char* WeatherName(EWeather w) {
  }return "CLEAR";
 }
 constexpr bool Severe(EWeather w){return w==EWeather::Storm||w==EWeather::Snow;}
+// A nocturnal road hunter uses the existing monster slot, never an extra
+// spawn. Civilian events, weather rescues and liberated regions stay intact.
+struct FRoadMonsterProfile {float Health=35.f;float Damage=4.f;bool Nocturnal=false;};
+constexpr bool RoadNight(int Minute){return Minute>=0&&Minute<1440&&(Minute<360||Minute>=1200);}
+constexpr FRoadMonsterProfile RoadMonsterProfile(int Minute,EWeather Weather,int Danger,int Victories){
+ if(!RoadNight(Minute)||Severe(Weather)||Danger<0||Danger>100||Victories<0||Victories>=5)return {};
+ return Danger>=65?FRoadMonsterProfile{45.f,5.f,true}:FRoadMonsterProfile{42.f,4.5f,true};
+}
+static_assert(!RoadMonsterProfile(360,EWeather::Clear,40,0).Nocturnal);
+static_assert(RoadMonsterProfile(1200,EWeather::Clear,40,0).Health==42.f);
+static_assert(RoadMonsterProfile(0,EWeather::Fog,65,0).Damage==5.f);
+static_assert(!RoadMonsterProfile(0,EWeather::Storm,80,0).Nocturnal);
+static_assert(!RoadMonsterProfile(0,EWeather::Clear,40,5).Nocturnal);
+
 constexpr EActivity ActivityFor(ERole role,int phase,EWeather weather) {
  const int shift=phase<0?0:phase%4;
  if(Severe(weather))return role==ERole::Guard?EActivity::Patrol:EActivity::Shelter;
