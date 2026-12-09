@@ -12,6 +12,14 @@ int main(){
  assert(Topic("Forget our conversation")==ETopic::Forget);
  assert(Topic("Do not forget our quest")==ETopic::Quest);
  assert(Topic("Do you remember me?")==ETopic::Recall);
+ assert(Topic("Remember this conversation")==ETopic::SaveRecall);
+ assert(Topic("Don't remember this conversation")!=ETopic::SaveRecall);
+ for(int Code=1;Code<=7;++Code){
+  assert(Rememberable(LoadTopic(Code)));
+  assert(SavedTopic(LoadTopic(Code))==Code);
+ }
+ assert(LoadTopic(-1)==ETopic::Unknown&&LoadTopic(8)==ETopic::Unknown);
+ assert(SavedTopic(ETopic::SaveRecall)==0&&SavedTopic(ETopic::Help)==0);
  assert(Topic("What can I ask?")==ETopic::Help);
  assert(Topic("Tell me more")==ETopic::FollowUp);
  assert(Topic("repeat")==ETopic::Repeat);
