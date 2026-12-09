@@ -33,3 +33,6 @@ The existing explicit remember/save conversation command now stores a bounded se
 
 ## Local runtime recovery
 The NPC dialogue HUD distinguishes a disconnected local service, missing model or unsupported endpoint, busy inference and timeouts. Check LOCAL NPC AI in the launcher for model installation or restart Ollama if disconnected. No automatic downloads, cloud fallback, or credential access occur during gameplay. HTTP 404 is not proof of a missing model: the endpoint can also be unsupported. Native authored topics remain usable while inference is unavailable. New portable policy fixtures and runtime source assertions cover the recovery classifications; real Windows error injection and native compilation remain pending.
+
+## Adaptive context budget
+Local text requests retain at most six recent complete exchanges; scene requests retain at most three to reserve space for visual input. A UTF-8 byte heuristic further reduces history when prior exchanges are long, preserving the system facts and current question before historical text. No changes to the saved or session memory capacity. Text uses temperature 0.65 and vision 0.25 to favor restrained visual descriptions. These budgets are not a tokenizer or a measured speed improvement. Native inference, response quality and FPS impact remain to be verified.
