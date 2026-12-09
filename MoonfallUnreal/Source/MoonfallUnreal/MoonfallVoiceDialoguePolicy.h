@@ -7,7 +7,25 @@ namespace MoonfallVoiceDialogue
  constexpr bool HitButton(float X,float Y){
   return X>=ButtonLeft&&X<=ButtonLeft+ButtonWidth&&Y>=ButtonTop&&Y<=ButtonTop+ButtonHeight;
  }
- enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell };
+ enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell, Identity, Place, Mood, Thanks, Repeat, FollowUp };
+ constexpr int VoiceRate(unsigned Identity,int Mood){
+  // Stable variation, with softer pacing for wary/afraid residents.
+  const int Base=int(Identity%3u)-1;
+  const int Offset=(Mood==1||Mood==2||Mood==4||Mood==5)?-1:(Mood==6||Mood==7)?1:0;
+  return Base+Offset;
+ }
+ constexpr unsigned VoiceSlot(unsigned Identity,unsigned Count){return Count?Identity%Count:0u;}
+ struct FConversation {
+  ETopic Last=ETopic::Unknown;
+  unsigned Turns=0;
+  ETopic Resolve(ETopic Requested) const {
+   return Requested==ETopic::FollowUp?Last:Requested;
+  }
+  void Record(ETopic T){
+   if(T!=ETopic::Unknown&&T!=ETopic::Repeat&&T!=ETopic::Farewell&&T!=ETopic::FollowUp&&T!=ETopic::Thanks)Last=T;
+   if(Turns<1000u)++Turns;
+  }
+ };
  // Explicit tokens only: speech is never a gameplay command, trade,
  // purchase, quest acceptance, reputation change or arbitrary execution.
  inline ETopic Topic(std::string_view Text){
@@ -25,6 +43,12 @@ namespace MoonfallVoiceDialogue
     if(W=="work"||W=="job"||W=="doing"||W=="role"||W=="activity")Mask|=8u;
     if(W=="trust"||W=="reputation"||W=="friend")Mask|=16u;
     if(W=="hello"||W=="hi"||W=="greetings"||W=="hey")Mask|=32u;
+    if(W=="name"||W=="identity"||W=="yourself")Mask|=64u;
+    if(W=="town"||W=="settlement"||W=="village"||W=="where")Mask|=128u;
+    if(W=="feel"||W=="feeling"||W=="mood")Mask|=256u;
+    if(W=="thanks"||W=="thank")Mask|=512u;
+    if(W=="repeat"||W=="again")Mask|=1024u;
+    if(W=="more"||W=="elaborate")Mask|=2048u;
    }
    Len=0;TooLong=false;
   };
@@ -40,6 +64,12 @@ namespace MoonfallVoiceDialogue
   if(Mask&4u)return ETopic::News;
   if(Mask&8u)return ETopic::Work;
   if(Mask&16u)return ETopic::Trust;
+  if(Mask&64u)return ETopic::Identity;
+  if(Mask&128u)return ETopic::Place;
+  if(Mask&256u)return ETopic::Mood;
+  if(Mask&1024u)return ETopic::Repeat;
+  if(Mask&2048u)return ETopic::FollowUp;
+  if(Mask&512u)return ETopic::Thanks;
   if(Mask&32u)return ETopic::Greeting;
   return ETopic::Unknown;
  }

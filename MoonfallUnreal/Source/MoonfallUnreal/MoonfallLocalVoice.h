@@ -10,7 +10,7 @@ public:
  ~FMoonfallLocalVoice();
  FMoonfallLocalVoice(const FMoonfallLocalVoice&)=delete;
  FMoonfallLocalVoice& operator=(const FMoonfallLocalVoice&)=delete;
- bool Start();
+ bool Start(unsigned Identity=0,int Rate=0);
  void Stop();
  bool IsSpeaking() const;
  // Returns false on backend error. At most one recognized phrase per poll.
