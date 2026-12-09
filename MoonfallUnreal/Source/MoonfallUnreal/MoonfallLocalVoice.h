@@ -18,6 +18,7 @@ public:
  bool Poll(FString& Phrase);
  bool PauseForReply();
  bool Speak(const FString& Reply);
+ bool SpeakGenerated(const FString& Reply,TArray<uint8>&& Pcm);
 private:
  struct FImpl;
  TUniquePtr<FImpl> Impl;
