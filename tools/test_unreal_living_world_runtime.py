@@ -3373,9 +3373,9 @@ int main(){
         self.assertIn("ResidentVoiceConversation.Last=FindResidentVoiceRecall(Resident).Last;",start)
         self.assertIn("case ETopic::Forget:{",tick)
         self.assertIn("case ETopic::SaveRecall:{",tick)
-        self.assertIn("UpdateSavedResidentVoiceTopic(Resident,Memory.Last)",tick)
+        self.assertIn("UpdateSavedResidentVoiceTopic(Resident,Memory.Last,Memory.Topics)",tick)
         save_recall=tick.split("case ETopic::SaveRecall:",1)[1].split("case ETopic::Forget:",1)[0]
-        self.assertLess(save_recall.index("bResidentLastReplyGenerated||ResidentLastDivineQuestion.Kind!=EDivineQuestion::None"),save_recall.index("UpdateSavedResidentVoiceTopic(Resident,Memory.Last)"))
+        self.assertLess(save_recall.index("bResidentLastReplyGenerated||ResidentLastDivineQuestion.Kind!=EDivineQuestion::None"),save_recall.index("UpdateSavedResidentVoiceTopic(Resident,Memory.Last,Memory.Topics)"))
 
         self.assertIn("UpdateSavedResidentVoiceTopic(Resident,ETopic::Unknown)",tick)
         save_topic=pawn.split("bool AMoonfallHeroPawn::UpdateSavedResidentVoiceTopic(",1)[1].split("MoonfallVoiceDialogue::FRecall AMoonfallHeroPawn::FindResidentVoiceRecall",1)[0]
@@ -3383,6 +3383,9 @@ int main(){
         self.assertIn("if(SaveWorldProgress())return true;",save_topic)
         self.assertIn("else ResidentVoiceSavedTopics.Add(Id,Previous);",save_topic)
         self.assertIn("Save->ResidentVoiceSavedTopics=ResidentVoiceSavedTopics;",pawn)
+        self.assertIn("MoonfallVoiceDialogue::ValidRecallCode(Pair.Value)",pawn)
+        self.assertIn("Saved.Topics=MoonfallVoiceDialogue::RecallMask(Code)",pawn)
+        self.assertIn("MoonfallVoiceDialogue::RecallMask(Previous)",save_topic)
         self.assertIn("ResidentVoiceSavedTopics.Add(Pair.Key,Pair.Value);",pawn)
         self.assertIn("UPROPERTY() TMap<FName,int32> ResidentVoiceSavedTopics;",(SRC/"MoonfallPersistentSave.h").read_text())
         self.assertIn("ForgetResidentVoiceTopic(Resident);",tick)

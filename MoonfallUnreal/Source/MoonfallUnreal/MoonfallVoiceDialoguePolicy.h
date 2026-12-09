@@ -179,12 +179,31 @@ namespace MoonfallVoiceDialogue
    case 7:return ETopic::Mood;default:return ETopic::Unknown;
   }
  }
+ // Legacy codes 1..7 remain readable. Packed records use bit 10 as a
+ // marker, bits 3..9 for the seven authored topics, bits 0..2 for last.
+ constexpr unsigned TopicBit(ETopic T){const int Code=SavedTopic(T);return Code>0?1u<<(Code-1):0u;}
+ constexpr bool ValidRecallCode(int Code){
+  if(Code>=1&&Code<=7)return true;
+  if(Code<1024||Code>2047)return false;
+  const unsigned Last=unsigned(Code)&7u,Mask=(unsigned(Code)>>3)&127u;
+  return Last>0&&(Mask&(1u<<(Last-1)))!=0;
+ }
+ constexpr int RecallCode(ETopic Last,unsigned Mask){
+  const unsigned Bit=TopicBit(Last);
+  return Bit&&Mask<=127u&&(Mask&Bit)?int(1024u|(Mask<<3)|unsigned(SavedTopic(Last))):0;
+ }
+ constexpr unsigned RecallMask(int Code){
+  return !ValidRecallCode(Code)?0u:Code<=7?TopicBit(LoadTopic(Code)):(unsigned(Code)>>3)&127u;
+ }
+ constexpr ETopic RecallLast(int Code){return ValidRecallCode(Code)?LoadTopic(Code&7):ETopic::Unknown;}
  struct FRecall {
   ETopic Last=ETopic::Unknown;
   unsigned Visits=0;
+  unsigned Topics=0;
   void Observe(ETopic T){
    if(!Rememberable(T))return;
    Last=T;
+   Topics|=TopicBit(T);
    if(Visits<1000u)++Visits;
   }
  };

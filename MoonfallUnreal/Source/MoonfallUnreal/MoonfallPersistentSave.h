@@ -97,7 +97,7 @@ public:
  UPROPERTY() int32 DiscoveredDungeonMask = 0;
  UPROPERTY() TMap<FName, int32> ResidentQuestStates;
  UPROPERTY() TMap<FName, int32> ResidentBonds;
- // Optional tagged field: explicit player-saved NPC topic codes, no speech or audio.
+ // Optional tagged field: explicit player-saved NPC topic codes or packed topic sets, no speech or audio.
  UPROPERTY() TMap<FName,int32> ResidentVoiceSavedTopics;
  // Additive tagged property: legacy saves default to neutral.
  UPROPERTY() int32 MoralityAlignment=0;
