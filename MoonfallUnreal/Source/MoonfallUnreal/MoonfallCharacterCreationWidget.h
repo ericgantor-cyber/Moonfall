@@ -134,6 +134,17 @@ private:
  UFUNCTION() void HandleRaceChoice(FName RaceId);
  UFUNCTION() void HandleConfirmRace();
  UFUNCTION() void HandleResetPreview();
+ UFUNCTION() void HandleRotateLeft();
+ UFUNCTION() void HandleRotateRight();
+ UFUNCTION() void HandleZoomIn();
+ UFUNCTION() void HandleZoomOut();
+ UFUNCTION() void HandleCancelReview();
+ void RefreshReviewState();
+ bool bReviewPending=false;
+ FName ReviewedRace=NAME_None;
+ UPROPERTY(Transient) TObjectPtr<UButton> ConfirmButton;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> ConfirmLabel;
+ UPROPERTY(Transient) TObjectPtr<UButton> CancelReviewButton;
 
  UPROPERTY(Transient) TObjectPtr<UScrollBox> RaceList;
  UPROPERTY(Transient) TObjectPtr<UTextBlock> RaceTitle;
