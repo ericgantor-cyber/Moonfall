@@ -1,0 +1,23 @@
+# NPC microphone dialogue — Windows prototype
+
+This is an opt-in local speech prototype, not a generative NPC AI service.
+
+1. Open the normal NPC interaction menu (right-click or D-pad Up).
+2. Press F12 once or click the microphone status button.
+3. Speak a question, for example “Hello”, “Any news?”, “What are you doing?”, “Do you trust me?”, or “What quests are available?”
+4. The NPC answers with the installed Windows SAPI voice. Recognition pauses while the response plays, then automatically resumes; no sustained key hold.
+5. Say “goodbye”, click the mic button again, press F12, select a menu action or close the NPC menu to stop.
+
+The mic starts off by default, is never auto-enabled or persisted, and is scoped to the focused resident. The game closes capture on loss of foreground focus, pause, invalid NPC/hero, context change, or end play; a core ticker checks those conditions even while the world is paused. No application audio files, cloud connection, account or API key. Recognition needs an installed compatible Windows desktop speech recognizer, default microphone, voice, and microphone permissions. Language/accent recognition is not guaranteed. Non-Windows builds retain the normal dialogue menu. The fallback response is topic-based, not free-form intelligence; captions show a compact preview, with the full reply available to UI via GetResidentVoiceCaption.
+
+Spoken questions are read-only: no purchase, inventory transfer, moral choice, quest acceptance, or progression action. Those still use existing explicit menu confirmations. The prototype uses a single system voice rather than custom voices for each character. Existing NPCs accessible through the resident context are supported by the design; hostile combat-only bosses do not acquire a new conversation entry point.
+
+## Native acceptance gate
+- Compile and package UE 5.4 Win64 with the Windows SDK; exercise actual microphone permission, missing/default recognizer, and audio output.
+- Verify F12 and pointer toggles, automatic re-listen, no speech feedback loop, pause/alt-tab, leaving range, destroyed NPC, hero defeat and level teardown. Confirm speech stops and microphone is released.
+- Confirm ordinary quests, trade, keyboard/controller input and accessibility are unchanged.
+- Measure the initial speech-engine startup and teardown latency; Windows COM initialization currently occurs on the game thread at explicit start, and may hitch.
+- Verify full keyboard/mouse/controller fallback, caption readability and screen scaling.
+
+## Future provider phase
+Add a separately consented generative dialogue provider with bounded lore and quest context, per-NPC personalities and memory, distinct voices, cancellable requests, and a secure server-side credential strategy. No provider integration or cloud audio is included in this PR.

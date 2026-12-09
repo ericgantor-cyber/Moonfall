@@ -43,6 +43,7 @@ class UNiagaraComponent;
 class SWidget;
 class UGameViewportClient;
 class AMoonfallDivineCouncil;
+class FMoonfallLocalVoice;
 // Runtime-only, explicitly registered visual equipment. Never owns item stats.
 struct FMoonfallEquipmentVisualEntry
 {
@@ -522,6 +523,17 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|NPC") void CastRightMouse();
  UFUNCTION(BlueprintCallable, Category="Moonfall|NPC") bool ChooseResidentContextAction(int32 Choice);
  UFUNCTION(BlueprintCallable, Category="Moonfall|NPC") void CloseResidentContext();
+ // Runtime-only voice conversation; never saved or enabled automatically.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|NPC|Voice") void ToggleResidentVoice();
+ UFUNCTION(BlueprintCallable, Category="Moonfall|NPC|Voice") void StopResidentVoice();
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Voice") FString GetResidentVoiceStatus() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Voice") FString GetResidentVoiceCaption() const {return ResidentVoiceCaption;}
+ bool CanUseResidentVoice() const;
+ void TickResidentVoice();
+ TSharedPtr<FMoonfallLocalVoice> ResidentVoice;
+ TWeakObjectPtr<AMoonfallWorldNPC> VoiceResident;
+ FString ResidentVoiceCaption;
+ bool bResidentVoiceUnavailable=false;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC") void OnResidentContextOpened(AMoonfallWorldNPC* Resident, FText ResidentName, int32 QuestState, int32 SalvageCost);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC") void OnResidentContextClosed();
  UFUNCTION(BlueprintCallable, Category="Moonfall|NPC") void TalkToNearestNPC();
