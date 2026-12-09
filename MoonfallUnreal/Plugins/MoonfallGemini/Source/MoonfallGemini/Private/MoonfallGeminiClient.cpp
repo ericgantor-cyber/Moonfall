@@ -21,6 +21,7 @@ namespace {
  // Accessed only on the game thread. No automatic billable retries.
  double NextRequestAt=0.0;
  double NextSpeechAt=0.0;
+ double NextAdvancedAt=0.0;
  unsigned SpeechFailures=0;
  void RecordSpeechOutcome(bool bSuccess){
   SpeechFailures=bSuccess?0:MoonfallGeminiIntelligence::FailureCount(SpeechFailures);
@@ -104,7 +105,7 @@ namespace {
   DWORD Code=0,Size=sizeof(Code);
   if(!WinHttpQueryHeaders(Request.Handle,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
       WINHTTP_HEADER_NAME_BY_INDEX,&Code,&Size,WINHTTP_NO_HEADER_INDEX))return {};
-  if(Code!=200)return {FString(),MoonfallGeminiPolicy::HttpStatus(Code)};
+  if(Code!=200){FMoonfallGeminiResult Result;Result.Status=MoonfallGeminiPolicy::HttpStatus(Code);Result.HttpCode=Code;return Result;}
   const int32 Limit=bSpeech?MaxSpeechResponse:MaxResponse;
   TArray<uint8> Bytes;
   while(!Expired()){
@@ -138,7 +139,7 @@ namespace {
 #include "Windows/HideWindowsPlatformTypes.h"
 #endif
 
-bool FMoonfallGeminiClient::BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& AudioWav,const TArray<uint8>& SceneJpeg,bool bDivine){
+bool FMoonfallGeminiClient::BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& AudioWav,const TArray<uint8>& SceneJpeg,bool bDivine,bool bForceFast){
  Payload.Empty();
  if(!ValidText(SystemInstruction,2048)||!ValidText(Question,MaxText))return false;
  auto Root=MakeShared<FJsonObject>();
@@ -161,7 +162,7 @@ bool FMoonfallGeminiClient::BuildPayload(const FString& SystemInstruction,const 
  Contents.Add(MakeShared<FJsonValueObject>(Current));
  Root->SetArrayField(TEXT("contents"),Contents);
  auto Config=MakeShared<FJsonObject>();
- const auto Model=MoonfallGeminiIntelligence::SelectModel(Question.Len(),History.Num(),!AudioWav.IsEmpty(),!SceneJpeg.IsEmpty(),bDivine);
+ const auto Model=MoonfallGeminiIntelligence::AvailableModel(MoonfallGeminiIntelligence::SelectModel(Question.Len(),History.Num(),!AudioWav.IsEmpty(),!SceneJpeg.IsEmpty(),bDivine),!bForceFast);
  Config->SetNumberField(TEXT("maxOutputTokens"),MoonfallGeminiIntelligence::OutputBudget(Model));
  auto Thinking=MakeShared<FJsonObject>();Thinking->SetStringField(TEXT("thinkingLevel"),Model==MoonfallGeminiIntelligence::EModel::Advanced?TEXT("low"):TEXT("minimal"));
  Config->SetObjectField(TEXT("thinkingConfig"),Thinking);
@@ -228,7 +229,7 @@ bool FMoonfallGeminiClient::SavePersonalCredential(const FString& Key){
  Entry.CredentialBlob=reinterpret_cast<LPBYTE>(const_cast<TCHAR*>(*Key));
  Entry.Persist=CRED_PERSIST_LOCAL_MACHINE;
  if(!CredWriteW(&Entry,0))return false;
- NextRequestAt=0.0;NextSpeechAt=0.0;SpeechFailures=0;
+ // Preserve provider-wide backoff across credential changes.
  return true;
 #else
  return false;
@@ -239,7 +240,7 @@ bool FMoonfallGeminiClient::RemovePersonalCredential(){
 #if PLATFORM_WINDOWS
  if(InFlight.GetValue()!=0)return false;
  if(!CredDeleteW(L"Moonfall/Gemini",CRED_TYPE_GENERIC,0)&&GetLastError()!=ERROR_NOT_FOUND)return false;
- NextRequestAt=0.0;NextSpeechAt=0.0;SpeechFailures=0;
+ // Preserve provider-wide backoff across credential changes.
  return true;
 #else
  return false;
@@ -257,18 +258,20 @@ bool FMoonfallGeminiClient::Start(const FString& SystemInstruction,const FString
      ||SceneJpeg.Num()>MaxJpeg){Status=EMoonfallGeminiStatus::Rejected;return false;}
  if(!MoonfallGeminiPolicy::CanStart(FPlatformTime::Seconds(),NextRequestAt)){Status=EMoonfallGeminiStatus::CoolingDown;return false;}
  if(InFlight.Increment()!=1){InFlight.Decrement();Status=EMoonfallGeminiStatus::Busy;return false;}
+ const bool bForceFast=FPlatformTime::Seconds()<NextAdvancedAt;
+ const auto Selected=MoonfallGeminiIntelligence::AvailableModel(MoonfallGeminiIntelligence::SelectModel(Question.Len(),History.Num(),!AudioWav.IsEmpty(),!SceneJpeg.IsEmpty(),bDivine),!bForceFast);
+ bPendingAdvanced=Selected==MoonfallGeminiIntelligence::EModel::Advanced;
  Status=EMoonfallGeminiStatus::Thinking;
  NextRequestAt=FPlatformTime::Seconds()+2.0;
  Cancelled=MakeShared<FThreadSafeBool,ESPMode::ThreadSafe>(false);
  const auto Flag=Cancelled;
- Pending=Async(EAsyncExecution::ThreadPool,[Key,SystemInstruction,Question,History,AudioWav,SceneJpeg,Flag,bDivine](){
+ Pending=Async(EAsyncExecution::ThreadPool,[Key,SystemInstruction,Question,History,AudioWav,SceneJpeg,Flag,bDivine,bForceFast,Selected](){
   struct FRelease {~FRelease(){InFlight.Decrement();}} Release;
   if(bool(*Flag))return FMoonfallGeminiResult{};
   FString Payload;
-  if(!BuildPayload(SystemInstruction,Question,History,Payload,AudioWav,SceneJpeg,bDivine))
+  if(!BuildPayload(SystemInstruction,Question,History,Payload,AudioWav,SceneJpeg,bDivine,bForceFast))
    return FMoonfallGeminiResult{FString(),EMoonfallGeminiStatus::Rejected};
-  const auto Model=MoonfallGeminiIntelligence::SelectModel(Question.Len(),History.Num(),!AudioWav.IsEmpty(),!SceneJpeg.IsEmpty(),bDivine);
-  return CallGoogle(Key,Payload,*Flag,false,Model==MoonfallGeminiIntelligence::EModel::Advanced);
+  return CallGoogle(Key,Payload,*Flag,false,Selected==MoonfallGeminiIntelligence::EModel::Advanced);
  });
  return true;
 #else
@@ -280,12 +283,18 @@ bool FMoonfallGeminiClient::Poll(FString& Reply){
  if(!Pending.IsValid())return true;
  if(!Pending.IsReady())return false;
  auto Result=Pending.Get();Pending=TFuture<FMoonfallGeminiResult>();Cancelled.Reset();
+ if(bPendingAdvanced){
+  const double Delay=MoonfallGeminiIntelligence::ModelCooldown(Result.HttpCode);
+  if(Delay>0.0)NextAdvancedAt=FMath::Max(NextAdvancedAt,FPlatformTime::Seconds()+Delay);
+ }
+ bPendingAdvanced=false;
  Status=Result.Status;Reply=MoveTemp(Result.Reply);
  bSpeechEntitled=Status==EMoonfallGeminiStatus::Answered&&!Reply.IsEmpty();
  NextRequestAt=FMath::Max(NextRequestAt,FPlatformTime::Seconds()+MoonfallGeminiPolicy::Cooldown(Status));
  return true;
 }
 void FMoonfallGeminiClient::Cancel(){
+ bPendingAdvanced=false;
  bSpeechEntitled=false;
  if(Cancelled)*Cancelled=true;
  Pending=TFuture<FMoonfallGeminiResult>();Cancelled.Reset();
