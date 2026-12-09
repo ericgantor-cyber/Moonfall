@@ -15,7 +15,8 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertIn("if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized()",writer)
         self.assertLess(reader.index("ValidCivicRecordVersion(Record,Save->CivicGrowthVersion)"),reader.index("TeleportTo(SavedCheckpoint"))
         self.assertLess(reader.index("OnHealthChanged(Health, MaxHealth)"),reader.index("CivicMode->RestoreCivicGrowth"))
-        self.assertIn("if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone)",reader)
+        self.assertIn("if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone",reader)
+        self.assertIn("&&UGameplayStatics::GetPlayerPawn(this,0)==this",reader)
         restore=mode.split("void AMoonfallUnrealGameMode::RestoreCivicGrowth(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
         self.assertIn("bCivicGrowthInitialized",restore)
         self.assertIn("CatchUpCivicGrowth",restore)
@@ -49,9 +50,14 @@ class LivingWorldPolicyTests(unittest.TestCase):
             self.assertIn(resident,policy)
             self.assertIn(resident,journal)
         gate=hero.split("bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {",1)[1].split("void AMoonfallHeroPawn::SelectMerchantSaleItem",1)[0]
-        for token in ("IsNamedMoonfallResident", "IsCivicMarketBroker(Resident)", "bPersistentSaveWritesBlocked", "bWorldProgressLoadInProgress"):
+        for token in ("IsNamedMoonfallResident", "CanTradeNewMerchantStock()", "IsCivicMarketBroker(Resident,false)", "GetMerchantBuybackHistory().Count>0", "bPersistentSaveWritesBlocked", "bWorldProgressLoadInProgress"):
             self.assertIn(token,gate)
         self.assertIn("Trade at family market",hud)
+        self.assertIn("Recover sold items",hud)
+        self.assertIn("Market closed; buyback only",hero)
+        self.assertIn("CanTradeNewMerchantStock()?0:2",hero)
+        self.assertIn("if((Choice==5||Choice==6)&&!CanTradeNewMerchantStock())return false;",hero)
+        self.assertIn("Arena->bEnableRegionalWaystations",broker)
 
     def test_civic_market_visuals_reuse_existing_lots(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()
@@ -348,6 +354,8 @@ int main(){
  MigrationWeather[0]=EWeather::Storm;
  Family.Regions[0]={20,10,6};
  assert(MigrateCivicHouseholds(Family,MigrationDanger,MigrationWeather).Regions[0].Households==6);
+ MigrationWeather[0]=EWeather::Ash;
+ assert(MigrateCivicHouseholds(Family,MigrationDanger,MigrationWeather).Regions[0].Households==6);
 
  assert(StepCivicGrowth({100,70},EWeather::Clear,40,0).Reserves==74);
  FCivicNetwork MarketWorld{};
@@ -403,6 +411,8 @@ int main(){
  CivicDanger[1]=65;
  assert(ExchangeCivicReserves(Surplus,CivicDanger,CivicWeather).Regions[1].Reserves==65);
  CivicDanger[1]=0;CivicWeather[1]=EWeather::Storm;
+ assert(ExchangeCivicReserves(Surplus,CivicDanger,CivicWeather).Regions[1].Reserves==65);
+ CivicWeather[1]=EWeather::Ash;
  assert(ExchangeCivicReserves(Surplus,CivicDanger,CivicWeather).Regions[1].Reserves==65);
  CivicWeather[1]=EWeather::Clear;
  assert(ValidCivicGrowth(StepCivicNetwork(Surplus,CivicDanger,CivicWeather,CivicStrain).Regions[1]));

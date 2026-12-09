@@ -66,7 +66,7 @@ public:
  int32 GetRegionalCivicBusinesses(int32 Region) const;
  int32 GetCivicMarketLotKey(int32 Region,int32 Lot) const;
  FString GetCivicMarketLotLabel(int32 Region,int32 Lot) const;
- bool IsCivicMarketBroker(const AMoonfallWorldNPC* Resident) const;
+ bool IsCivicMarketBroker(const AMoonfallWorldNPC* Resident,bool bRequireOpen=true) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  TArray<FString> GetRegionalCivicLivelihoods(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")

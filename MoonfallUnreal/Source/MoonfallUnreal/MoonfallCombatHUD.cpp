@@ -1189,7 +1189,7 @@ void AMoonfallCombatHUD::DrawHUD()
        ? FString(TEXT("Confirm turn-in")) : QuestAction,
      TEXT("Close"), TEXT("Report deeds"), TEXT("Talents") };
    if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
-   if(Hero->CanOpenCoinMerchant())Names[3]=Resident->SocialRole==FName(TEXT("Merchant"))?TEXT("Trade equipment"):TEXT("Trade at family market");
+   if(Hero->CanOpenCoinMerchant())Names[3]=!Hero->CanTradeNewMerchantStock()?TEXT("Recover sold items"):Resident->SocialRole==FName(TEXT("Merchant"))?TEXT("Trade equipment"):TEXT("Trade at family market");
    if(Hero->bResidentMerchantMenu){
     const int32 Mode=Hero->MerchantTradeMode;
     const FString Quote=Hero->GetMerchantTradeQuoteText();
@@ -1200,6 +1200,9 @@ void AMoonfallCombatHUD::DrawHUD()
     Names[4]=TEXT("Back");
     Names[5]=Hero->GetBagUpgradeText();
     Names[6]=TEXT("Storage vault");
+    if(!Hero->CanTradeNewMerchantStock()){
+     Names[3]=TEXT("Buyback only");Names[5]=TEXT("Market closed");Names[6]=TEXT("Market closed");
+    }
     if(Mode==0){Names[0]=TEXT("Prev item");Names[1]=TEXT("Next item");Names[7]=TEXT("Previous 25 bag items");Names[8]=TEXT("Next 25 bag items");
      if(W<420.f){Names[7]=TEXT("Prev 25");Names[8]=TEXT("Next 25");}}
     if(Hero->bResidentVaultMenu){

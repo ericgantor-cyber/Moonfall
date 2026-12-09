@@ -1232,14 +1232,18 @@ int32 AMoonfallUnrealGameMode::GetCivicMarketLotKey(int32 Region,int32 Lot) cons
  const int Id=Plan.Owner[Lot];
  return Id>=0?CivicMarketVisualKey(Id,CivicFamilies.Property[Id]):0;
 }
-bool AMoonfallUnrealGameMode::IsCivicMarketBroker(const AMoonfallWorldNPC* Resident) const {
+bool AMoonfallUnrealGameMode::IsCivicMarketBroker(const AMoonfallWorldNPC* Resident,bool bRequireOpen) const {
  using namespace MoonfallLivingSimulation;
- if(!bEnableLivingWorldPulse||!HasAuthority()||!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
+ if(!HasAuthority()||!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
     ||Resident->IsActorBeingDestroyed()||Resident->bAmbientVisitor||Resident->bResidentDefeated
     ||Resident->AuthoredHomeLocation.ContainsNaN()||Resident->AuthoredHomeLocation.Y>-1800.f)return false;
  const FTCHARToUTF8 Id(*Resident->ResidentId.ToString());
  const int Region=CivicBrokerRegion(Id.Get());
  if(Region<0||RegionFromWorldX(Resident->AuthoredHomeLocation.X)!=Region)return false;
+ const auto* Arena=Cast<AMoonfallArena>(Resident->GetOwner());
+ if(!IsValid(Arena)||Arena->GetWorld()!=GetWorld()||!Arena->bEnableRegionalWaystations)return false;
+ if(!bRequireOpen)return true;
+ if(!bEnableLivingWorldPulse)return false;
  const int Tier=CivicGrowthTier(GetRegionalCivicDevelopment(Region));
  return CivicBrokerOpen(Region,Tier,CivicMarketPlan(CivicFamilies,Region,Tier).Owner[0]);
 }

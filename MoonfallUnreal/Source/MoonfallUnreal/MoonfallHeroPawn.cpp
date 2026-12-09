@@ -11306,7 +11306,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return false;
  // Civic state is published only once, after successful initial restoration.
  // Death and manual checkpoint reload cannot replay offline growth.
- if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone){
+ if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone
+    &&UGameplayStatics::GetPlayerPawn(this,0)==this){
   if(auto* CivicMode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();IsValid(CivicMode)){
    if(Save->CivicGrowthVersion!=0)
     CivicMode->RestoreCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren,Save->CivicFamilyLineages,Save->CivicFamilyProperty,Save->CivicGrowthVersion,Save->CivicGrowthSavedUtc,FDateTime::UtcNow().ToUnixTimestamp());
@@ -12609,11 +12610,16 @@ void AMoonfallHeroPawn::ReleaseInventoryPointer()
  }
 }
 
+bool AMoonfallHeroPawn::CanTradeNewMerchantStock() const {
+ const auto* Resident=FocusedResident.Get();
+ const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+ return IsValid(Resident)&&(Resident->SocialRole==FName(TEXT("Merchant"))||(IsValid(Mode)&&Mode->IsCivicMarketBroker(Resident)));
+}
 bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {
  const auto* Resident=FocusedResident.Get();
  const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
  return bResidentContextOpen&&IsValid(Resident)&&!Resident->bAmbientVisitor&&IsNamedMoonfallResident(Resident->ResidentId)
-  &&(Resident->SocialRole==FName(TEXT("Merchant"))||(IsValid(Mode)&&Mode->IsCivicMarketBroker(Resident)))
+  &&(CanTradeNewMerchantStock()||(IsValid(Mode)&&Mode->IsCivicMarketBroker(Resident,false)&&GetMerchantBuybackHistory().Count>0))
   &&!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
   &&HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&bWorldProgressInitialized
   &&!bPersistentSaveWritesBlocked&&!bWorldProgressLoadInProgress;
@@ -12626,7 +12632,7 @@ void AMoonfallHeroPawn::SelectMerchantSaleItem(int32 Direction) {
  MerchantSellCode=InventoryItemCodes[MerchantSellIndex];
 }
 int64 AMoonfallHeroPawn::GetMerchantSaleQuote() const {
- if(!CanOpenCoinMerchant()||!bResidentMerchantMenu||!InventoryItemCodes.IsValidIndex(MerchantSellIndex)
+ if(!CanOpenCoinMerchant()||!CanTradeNewMerchantStock()||!bResidentMerchantMenu||!InventoryItemCodes.IsValidIndex(MerchantSellIndex)
     ||InventoryItemCodes[MerchantSellIndex]!=MerchantSellCode) return 0;
  MoonfallEquipmentLayout::FFullLoadout Worn{};
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot) Worn[Slot]=GetRawEquipmentSlotCode(Slot);
@@ -12757,7 +12763,7 @@ int32 AMoonfallHeroPawn::GetMerchantBuybackCode() const {
  return GetMerchantBuybackHistory().Get(MerchantBuybackIndex).Code;
 }
 MoonfallMoney::FMarketQuote AMoonfallHeroPawn::GetMerchantMarketQuote(int32 Code) const {
- if(!CanOpenCoinMerchant()||!bResidentMerchantMenu||MerchantTradeMode!=1)return {};
+ if(!CanOpenCoinMerchant()||!CanTradeNewMerchantStock()||!bResidentMerchantMenu||MerchantTradeMode!=1)return {};
  if(IsMerchantSpecialtySelected()&&GetMerchantSpecialtyWait()!=0)return {};
  const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Code);
  if(!Item.IsValid())return {};
@@ -12818,6 +12824,7 @@ bool AMoonfallHeroPawn::IsMerchantConfirmationCurrent() const {
 FString AMoonfallHeroPawn::GetMerchantTradeStatusText() const {
  if(IsMerchantConfirmationCurrent())return TEXT("Review item and price; confirm or go back");
  if(IsRecentlyInCombatForAmbientAI())return TEXT("Trading unavailable in combat");
+ if(!CanTradeNewMerchantStock()&&MerchantTradeMode!=2)return TEXT("Market closed; buyback only");
  const int64 Price=GetMerchantTradeQuote();
  if(Price<=0)return MerchantTradeMode==0?TEXT("No spare sellable copy selected"):TEXT("Item unavailable");
  MoonfallMoney::FWallet Candidate{WalletCopper};
@@ -13790,12 +13797,13 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  }
  if(bResidentVaultMenu)return ChooseVaultAction(Choice);
  if(bResidentMerchantMenu){
+  if((Choice==5||Choice==6)&&!CanTradeNewMerchantStock())return false;
   if(Choice==6){if(!CanOpenCoinMerchant())return false;ClearMerchantConfirmation();bResidentVaultMenu=true;bVaultWithdraw=false;VaultSelection=0;ResidentContextSelection=0;return true;}
   if(Choice==5)return ConfirmBagUpgrade();
   if(PendingBagUpgradeCapacity!=0)ClearMerchantConfirmation();
   if(Choice==4){ClearMerchantConfirmation();bResidentMerchantMenu=false;ResidentContextSelection=0;return true;}
   if(!CanOpenCoinMerchant()){CloseResidentContext();return false;}
-  if(Choice==3){ClearMerchantConfirmation();MerchantTradeMode=MoonfallMoney::TradeMode(MerchantTradeMode);ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+  if(Choice==3){ClearMerchantConfirmation();MerchantTradeMode=CanTradeNewMerchantStock()?MoonfallMoney::TradeMode(MerchantTradeMode):2;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
   if(Choice==7||Choice==8){
    if(MerchantTradeMode!=0)return false;
    ClearMerchantConfirmation();ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;
@@ -13985,7 +13993,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  if(Choice==3&&CanOpenCoinMerchant()){
   bResidentTurnInPending=false;bResidentMerchantMenu=true;bResidentVaultMenu=false;MerchantSellIndex=0;
   ClearMerchantConfirmation();
-  MerchantTradeMode=0;MerchantStockIndex=0;MerchantStockLevel=Level;MerchantBuybackIndex=0;
+  MerchantTradeMode=CanTradeNewMerchantStock()?0:2;MerchantStockIndex=0;MerchantStockLevel=Level;MerchantBuybackIndex=0;
   MerchantStockStanding=GetFactionReputation(Resident->FactionId);
   MerchantStockFaction=Resident->FactionId==FName(TEXT("AshenClans"))?1:
     Resident->FactionId==FName(TEXT("StoneHearth"))?2:Resident->FactionId==FName(TEXT("Wanderers"))?3:0;

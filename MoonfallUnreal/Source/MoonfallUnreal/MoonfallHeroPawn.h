@@ -594,6 +594,7 @@ public:
  int32 MerchantSellIndex=0;
  int32 MerchantSellCode=0;
  bool CanOpenCoinMerchant() const;
+ bool CanTradeNewMerchantStock() const;
  void SelectMerchantSaleItem(int32 Direction);
  int64 GetMerchantSaleQuote() const;
  FString GetMerchantSaleItemText() const;

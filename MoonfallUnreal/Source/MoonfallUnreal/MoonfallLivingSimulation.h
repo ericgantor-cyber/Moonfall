@@ -282,7 +282,7 @@ constexpr FCivicNetwork ExchangeCivicReserves(FCivicNetwork State,const int (&Da
      static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return State;
  const FCivicNetwork Before=State;
  for(int Z=0;Z<RegionCount-1;++Z){
-  if(Danger[Z]>=65||Danger[Z+1]>=65||Severe(Weather[Z])||Severe(Weather[Z+1]))continue;
+  if(Danger[Z]>=65||Danger[Z+1]>=65||Severe(Weather[Z])||Severe(Weather[Z+1])||Weather[Z]==EWeather::Ash||Weather[Z+1]==EWeather::Ash)continue;
   const int A=Before.Regions[Z].Reserves,B=Before.Regions[Z+1].Reserves;
   const int Donor=A>=65&&B<=35?Z:B>=65&&A<=35?Z+1:-1;
   if(Donor<0)continue;
@@ -309,7 +309,7 @@ constexpr FCivicNetwork MigrateCivicHouseholds(FCivicNetwork State,const int (&D
  for(int Z=0;Z<RegionCount;++Z){
   const auto Source=Before.Regions[Z];
   const int Capacity=CivicHouseholdCapacity(CivicGrowthTier(Source.Development));
-  if(Source.Households<=1||Severe(Weather[Z])||
+  if(Source.Households<=1||Severe(Weather[Z])||Weather[Z]==EWeather::Ash||
      !(Danger[Z]>=65||Source.Reserves<20||Source.Households>Capacity))continue;
   int Best=-1,BestScore=-1;
   for(int N=Z-1;N<=Z+1;N+=2){
