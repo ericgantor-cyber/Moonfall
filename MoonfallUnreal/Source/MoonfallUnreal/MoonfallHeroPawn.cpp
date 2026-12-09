@@ -12297,7 +12297,8 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
    const FTCHARToUTF8 Settlement(*(Resident->bAmbientVisitor||IsValid(DivineCouncil)?FString():Resident->SettlementId.ToString()));
    const auto Profile=MoonfallNpcDialogueContext::PublicIdentity(Settlement.Get(),Id.Get());
    if(Kind==ETopic::Relationship&&GetFocusedCourtshipStage()>0){
-    Reply=FString::Printf(TEXT("Our relationship is: %s."),UTF8_TO_TCHAR(MoonfallNpcDialogueContext::CourtshipLabel(GetFocusedCourtshipStage())));break;
+    const int Slot=GetFocusedCourtshipSlot();
+    Reply=FString::Printf(TEXT("Our relationship is: %s. %s"),UTF8_TO_TCHAR(MoonfallNpcDialogueContext::CourtshipLabel(GetFocusedCourtshipStage())),Slot>=0&&(CourtshipAgreementMask&(1<<Slot))?TEXT("We have agreed that other consenting partners are welcome."):TEXT("We have not agreed to an open relationship."));break;
    }
    Reply=UTF8_TO_TCHAR(Kind==ETopic::Pronouns?Profile.Pronouns:Kind==ETopic::PersonalIdentity?Profile.Identity:
        Kind==ETopic::PersonalStory||(Kind==ETopic::Relationship&&bFollowUp)?MoonfallNpcDialogueContext::PersonalStory(Settlement.Get(),Id.Get()):Profile.Relationship);
@@ -13070,7 +13071,11 @@ FString AMoonfallHeroPawn::GetCourtshipStatus() const {
 }
 FString AMoonfallHeroPawn::GetCourtshipRowLabel(int32 Row) const {
  if(!bResidentCourtshipMenu)return CanOpenCourtship()&&Row==GetResidentBaseRowCount()?TEXT("Relationships"):FString();
- if(PendingCourtshipAction!=INDEX_NONE)return Row==0?(PendingCourtshipAction==1?TEXT("Confirm separation"):PendingCourtshipAction==2?TEXT("Confirm relationship agreement"):TEXT("Confirm proposal")):TEXT("Cancel");
+ if(PendingCourtshipAction!=INDEX_NONE){
+  const int Slot=GetFocusedCourtshipSlot();
+  const bool bAgreed=Slot>=0&&(CourtshipAgreementMask&(1<<Slot));
+  return Row==0?(PendingCourtshipAction==1?TEXT("Confirm separation"):PendingCourtshipAction==2?(bAgreed?TEXT("Confirm withdrawal"):TEXT("Agree to other consenting partners")):TEXT("Confirm proposal")):TEXT("Cancel");
+ }
  if(Row==0)return UTF8_TO_TCHAR(MoonfallNpcDialogueContext::CourtshipActionLabel(GetFocusedCourtshipStage()));
  if(Row==1)return TEXT("End relationship");
  if(Row==2){const int Slot=GetFocusedCourtshipSlot();return Slot>=0&&(CourtshipAgreementMask&(1<<Slot))?TEXT("Discuss withdrawing open agreement"):TEXT("Discuss polyamory");}
