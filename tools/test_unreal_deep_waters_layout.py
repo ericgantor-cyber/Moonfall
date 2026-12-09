@@ -70,6 +70,12 @@ class DeepWatersLayoutTests(unittest.TestCase):
         self.assertNotIn("RequestedWater", cast)
         self.assertIn("FishingWaterVolume=Volume;", cast)
         self.assertIn("FishingWaterVolume=BestVolume;", cast)
+        self.assertIn("BestVolume->GetWorld()!=GetWorld()",cast)
+        self.assertIn("SameCastProvince(BestProvince,ResolveFishingProvince(BestVolume))",cast)
+        self.assertIn("!Preview->IsFishingSchoolAvailable(BestSchoolId,BestProvince)",cast)
+        water_valid=source.split("bool AMoonfallHeroPawn::IsFishingWaterValid(",1)[1].split("\n}",1)[0]
+        self.assertIn("SameCastProvince(FishingProvince,ResolveFishingProvince(Volume))",water_valid)
+        self.assertIn("!bRespawnInProgress",source.split("bool AMoonfallHeroPawn::CanContinueFishing()",1)[1].split("\n}",1)[0])
         self.assertIn("MoonfallFishingCastPolicy::PreferOpenWater(AngleIndex,Distance,VolumeId", cast)
         self.assertLess(cast.index("BestOpenVolume=Volume;"), cast.rindex("Fishing.Start("))
         self.assertIn("FishingBobber=BestOpenTarget;", cast)
