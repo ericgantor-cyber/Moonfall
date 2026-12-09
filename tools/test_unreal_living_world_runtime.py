@@ -302,6 +302,18 @@ int main(){
   assert(ReactiveEncounter(EEvent::Dispute,EWeather::Clear,danger,0)==(danger>=35?EEvent::Patrol:EEvent::Dispute));
   assert(ReactiveEncounter(EEvent::Dispute,EWeather::Storm,danger,0)==EEvent::Rescue);
  }
+ for(int Role=0;Role<7;++Role)for(int Danger=-1;Danger<=101;++Danger)
+  for(float Hour:{-1.f,0.f,5.99f,6.f,12.f,19.99f,20.f,23.99f,24.f})
+   for(int Eligible=0;Eligible<2;++Eligible)for(int NightEligible=0;NightEligible<2;++NightEligible)
+    for(int Citizen=0;Citizen<2;++Citizen){
+     const auto R=static_cast<ERole>(Role);
+     const auto Base=RegionalRoutine(R,Danger,Eligible!=0);
+     const bool Night=Eligible&&NightEligible&&Hour>=0.f&&Hour<24.f&&(Hour<6.f||Hour>=20.f)&&Danger>=0&&Danger<=100;
+     const auto Expected=Night&&R==ERole::Guard?ERegionalRoutine::GuardWatch:
+       Night&&R==ERole::Citizen&&Citizen&&Danger>=35?ERegionalRoutine::ReturnHome:Base;
+     assert(NightResidentRoutine(R,Danger,Eligible!=0,Hour,NightEligible!=0,Citizen!=0)==Expected);
+    }
+ assert(NightResidentRoutine(ERole::Guard,0,true,std::numeric_limits<float>::quiet_NaN(),true,false)==ERegionalRoutine::Normal);
  assert(RoutineRetryCount(0)==1&&RoutineRetryCount(6)==1&&RoutineRetryCount(-1)==1);
  assert(RoutineRetryAngle(1,0)==40.f&&RoutineRetryAngle(3,0)==-40.f);
  assert(RoutineRetryAngle(2,0)==0.f&&RoutineRetryAngle(4,1)==0.f);
@@ -434,6 +446,20 @@ int main(){
             compiled = subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror","-I",str(SRC),str(source),"-o",str(exe)],capture_output=True,text=True)
             self.assertEqual(compiled.returncode,0,compiled.stdout+"\n"+compiled.stderr)
             subprocess.run([str(exe)],check=True)
+    def test_night_settlement_routines_share_existing_motion_and_activity(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        activity=npc.split("FString AMoonfallWorldNPC::GetCurrentActivity()",1)[1]
+        self.assertIn("NightResidentRoutine(Role,RoutineDanger,",move)
+        self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost&&!MoonfallLivingSimulation::Severe(Weather)",move)
+        self.assertIn('DailyHour,bUsePersonalityRoutines&&!bCompanionDowned,SocialRole==FName(TEXT("Citizen"))',move)
+        self.assertIn('bRegionalWatch?(bNightWatch?TEXT("Night Watch"):TEXT("Regional Watch"))',move)
+        self.assertIn("NightResidentRoutine(Role,",activity)
+        self.assertIn("LastDailyRoutineHour,bFreshRoutine&&!bAmbientVisitor&&bUsePersonalityRoutines&&!bCompanionDowned",activity)
+        self.assertIn('case R::GuardWatch:return ActivityDanger<35?TEXT("Night Watch"):TEXT("Regional Watch");',activity)
+        self.assertIn("if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}",move)
+        self.assertNotIn("SetTimer(",move)
+
     def test_night_road_hunters_preserve_existing_encounter_budget(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady",1)[0]
