@@ -92,3 +92,19 @@ bool AMoonfallCharacterPreviewActor::PreviewPhysiquePreset(AMoonfallHeroPawn* He
  Set(Upper,UseWhole?0.f:B[0]);Set(Core,UseWhole?0.f:B[1]);Set(Legs,UseWhole?0.f:B[2]);Set(Conditioning,B[3]);
  RefreshPreview();return true;
 }
+
+bool AMoonfallCharacterPreviewActor::PreviewBodySculpt(AMoonfallHeroPawn* Hero,float Upper,float Core,float Legs,float Conditioning)
+{
+ const float Values[]={Upper,Core,Legs,Conditioning};
+ for(float Value:Values)if(!FMath::IsFinite(Value)||Value<0.f||Value>1.f)return false;
+ if(!IsValid(Hero)||!Hero->HasCustomPlayerPhysique()||!IsValid(CharacterMesh)||CharacterMesh==Hero->GetMesh())return false;
+ if(!Hero->ApplyPlayerPhysiqueToPreview(CharacterMesh)&&!BindEmptyCustomPlayerBody(Hero))return false;
+ const USkeletalMesh* Asset=CharacterMesh->GetSkeletalMeshAsset();
+ if(!IsValid(Asset))return false;
+ const FName Names[]={FName(TEXT("MF_PlayerUpperBody")),FName(TEXT("MF_PlayerCore")),FName(TEXT("MF_PlayerLegs")),FName(TEXT("MF_PlayerConditioning"))};
+ for(FName Name:Names)if(!Asset->FindMorphTarget(Name)){RefreshPreview();return false;}
+ const FName Whole(TEXT("MF_PlayerMuscle"));
+ if(Asset->FindMorphTarget(Whole))CharacterMesh->SetMorphTarget(Whole,0.f);
+ for(int32 I=0;I<4;++I)CharacterMesh->SetMorphTarget(Names[I],Values[I]);
+ RefreshPreview();return true;
+}

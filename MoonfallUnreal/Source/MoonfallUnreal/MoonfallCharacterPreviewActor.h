@@ -42,6 +42,9 @@ public:
  // Index zero restores the hero's earned physique; no save writes.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
  bool PreviewPhysiquePreset(AMoonfallHeroPawn* Hero,int32 Preset);
+ // Independent regional sculpting requires all four authored morphs.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
+ bool PreviewBodySculpt(AMoonfallHeroPawn* Hero,float Upper,float Core,float Legs,float Conditioning);
 
  // Explicit opt-in: a tagged empty custom preview may adopt the live custom
  // player's mesh. Never replace a pre-existing preview or original art.

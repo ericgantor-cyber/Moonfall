@@ -82,6 +82,7 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  ConfirmationHero = IsValid(Hero) && Hero->IsPlayerControlled()
    ? Hero : nullptr;
  BodyPreviewPreset=0;
+ bCustomSculpt=false;
  RefreshBoundCustomPhysique();
 }
 
@@ -102,7 +103,9 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  UVerticalBox* Right = WidgetTree->ConstructWidget<UVerticalBox>();
  UHorizontalBoxSlot* LeftSlot = Root->AddChildToHorizontalBox(Left);
  UHorizontalBoxSlot* CenterSlot = Root->AddChildToHorizontalBox(Center);
- UHorizontalBoxSlot* RightSlot = Root->AddChildToHorizontalBox(Right);
+ UScrollBox* RightScroll=WidgetTree->ConstructWidget<UScrollBox>();
+ RightScroll->AddChild(Right);
+ UHorizontalBoxSlot* RightSlot = Root->AddChildToHorizontalBox(RightScroll);
  LeftSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
  CenterSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
  RightSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -148,6 +151,10 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  BodyPreviewStatus=AddLabel(WidgetTree,Right,TEXT("Current physique (preview only)"),15);
  AddAction(WidgetTree,Right,TEXT("Next Body Preset"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextBodyPreview);
  AddAction(WidgetTree,Right,TEXT("Restore Current Body"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetBodyPreview);
+ SculptStatus=AddLabel(WidgetTree,Right,TEXT("SCULPT: Upper body"),17);
+ AddAction(WidgetTree,Right,TEXT("Next Body Region"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSculptChannel);
+ AddAction(WidgetTree,Right,TEXT("Decrease by 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSculptLess);
+ AddAction(WidgetTree,Right,TEXT("Increase by 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSculptMore);
  AddLabel(WidgetTree, Right, TEXT("RACE DETAILS"), 24);
  AddLabel(WidgetTree, Right, TEXT("PgUp/PgDn: race | D-pad: race/family | Enter / A: continue"), 15);
  AddLabel(WidgetTree, Right, TEXT("Q/E or shoulder buttons: family | Mouse wheel: character zoom"), 15);
@@ -253,14 +260,20 @@ void UMoonfallCharacterCreationWidget::BindPreviewActor(
 
 void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
 {
- const bool bApplied=BoundPreviewActor.IsValid()&&BoundPreviewActor->PreviewPhysiquePreset(ConfirmationHero.Get(),BodyPreviewPreset);
+ const bool bApplied=BoundPreviewActor.IsValid()&&(bCustomSculpt?
+  BoundPreviewActor->PreviewBodySculpt(ConfirmationHero.Get(),SculptValues[0]/100.f,SculptValues[1]/100.f,SculptValues[2]/100.f,SculptValues[3]/100.f):
+  BoundPreviewActor->PreviewPhysiquePreset(ConfirmationHero.Get(),BodyPreviewPreset));
  if(!bApplied){
-  BodyPreviewPreset=0;
+  BodyPreviewPreset=0;bCustomSculpt=false;
   if(BoundPreviewActor.IsValid())BoundPreviewActor->RefreshPreview();
  }
  if(BodyPreviewStatus){
   const TCHAR* Names[]={TEXT("Current physique"),TEXT("Lean"),TEXT("Athletic"),TEXT("Powerful")};
-  BodyPreviewStatus->SetText(FText::FromString(bApplied?FString::Printf(TEXT("%s (preview only)"),Names[BodyPreviewPreset]):TEXT("Compatible custom preview required")));
+  BodyPreviewStatus->SetText(FText::FromString(bApplied?FString::Printf(TEXT("%s (preview only)"),bCustomSculpt?TEXT("Custom sculpt"):Names[BodyPreviewPreset]):FString(TEXT("Compatible custom preview required"))));
+ }
+ if(SculptStatus){
+  const TCHAR* Channels[]={TEXT("Upper body"),TEXT("Core"),TEXT("Legs"),TEXT("Conditioning")};
+  SculptStatus->SetText(FText::FromString(FString::Printf(TEXT("SCULPT: %s | %s"),Channels[SculptChannel],bCustomSculpt?*FString::Printf(TEXT("%d%%"),SculptValues[SculptChannel]):TEXT("Adjust to customize"))));
  }
 }
 
@@ -612,8 +625,28 @@ FReply UMoonfallCharacterCreationWidget::NativeOnKeyDown(
 }
 
 void UMoonfallCharacterCreationWidget::HandleNextBodyPreview(){
- BodyPreviewPreset=(BodyPreviewPreset+1)%4;RefreshBoundCustomPhysique();
+ bCustomSculpt=false;BodyPreviewPreset=(BodyPreviewPreset+1)%4;RefreshBoundCustomPhysique();
 }
 void UMoonfallCharacterCreationWidget::HandleResetBodyPreview(){
- BodyPreviewPreset=0;RefreshBoundCustomPhysique();
+ bCustomSculpt=false;BodyPreviewPreset=0;RefreshBoundCustomPhysique();
+}
+
+void UMoonfallCharacterCreationWidget::HandleSculptChannel(){
+ SculptChannel=(SculptChannel+1)%4;RefreshBoundCustomPhysique();
+}
+void UMoonfallCharacterCreationWidget::HandleSculptLess(){ChangeBodySculpt(-5);}
+void UMoonfallCharacterCreationWidget::HandleSculptMore(){ChangeBodySculpt(5);}
+void UMoonfallCharacterCreationWidget::ChangeBodySculpt(int32 Delta){
+ if(!BoundPreviewActor.IsValid()||!ConfirmationHero.IsValid())return;
+ if(!bCustomSculpt){
+  const int32 Presets[3][4]={{15,15,15,35},{45,40,50,65},{80,65,75,55}};
+  if(BodyPreviewPreset>0){for(int32 I=0;I<4;++I)SculptValues[I]=Presets[BodyPreviewPreset-1][I];}
+  else {
+   const float Current[]={ConfirmationHero->GetPlayerUpperBody(),ConfirmationHero->GetPlayerCore(),ConfirmationHero->GetPlayerLegs(),ConfirmationHero->GetPlayerConditioning()};
+   for(int32 I=0;I<4;++I)SculptValues[I]=FMath::RoundToInt(FMath::IsFinite(Current[I])?FMath::Clamp(Current[I],0.f,1.f)*100.f:0.f);
+  }
+  bCustomSculpt=true;
+ }
+ SculptValues[SculptChannel]=FMath::Clamp(SculptValues[SculptChannel]+Delta,0,100);
+ RefreshBoundCustomPhysique();
 }
