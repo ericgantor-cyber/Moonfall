@@ -33,6 +33,8 @@ public:
  UInstancedStaticMeshComponent* RegionalCivicConstruction;
  void UpdateCivicConstruction(const AMoonfallUnrealGameMode* Mode);
  int32 AppliedCivicConstruction[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
+ int32 AppliedCivicMarket[18]{};
+ UPROPERTY(Transient) TArray<TObjectPtr<UTextRenderComponent>> CivicMarketSigns;
  UPROPERTY(Transient) TArray<TObjectPtr<UTextRenderComponent>> RegionalWaystationSigns;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|World|Waystations")
  bool bEnableRegionalWaystations = true;
