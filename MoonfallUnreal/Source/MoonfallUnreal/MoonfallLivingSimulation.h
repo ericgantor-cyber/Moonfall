@@ -402,18 +402,24 @@ constexpr int CivicWorkshopSurplus(int Output,int Danger){
  return Output<Cap?Output:Cap;
 }
 constexpr int CivicWorkshopInvestment(int Property,int Reserves,int Danger){
- if(!ValidCivicProperty(Property)||Property>=CivicPropertyMax||Reserves<60||Danger<0||Danger>=45)return 0;
+ if(!ValidCivicProperty(Property)||Property>=CivicPropertyMax||Reserves<=60||Reserves>100||Danger<0||Danger>=45)return 0;
  const int Budget=Reserves>=85&&Danger<25?4:2;
- return Property>CivicPropertyMax-Budget?CivicPropertyMax-Property:Budget;
+ const int Affordable=Reserves-60<Budget?Reserves-60:Budget;
+ return Property>CivicPropertyMax-Affordable?CivicPropertyMax-Property:Affordable;
 }
 static_assert(CivicWorkshopSurplus(12,20)==6&&CivicWorkshopSurplus(12,50)==2);
 static_assert(CivicWorkshopSurplus(12,65)==0&&CivicWorkshopSurplus(-1,0)==0);
 static_assert(CivicWorkshopInvestment(98,90,10)==2);
 static_assert(CivicWorkshopInvestment(20,85,24)==4&&CivicWorkshopInvestment(20,85,25)==2);
 static_assert(CivicWorkshopInvestment(20,59,0)==0&&CivicWorkshopInvestment(20,90,45)==0);
+static_assert(CivicWorkshopInvestment(20,60,0)==0&&CivicWorkshopInvestment(20,61,0)==1);
+static_assert(CivicWorkshopInvestment(20,101,0)==0);
 // Existing mature workshops contribute to communal reserves. Investment
 // is a real reserve expense, bounded to one house per region per step.
 constexpr void AdvanceCivicLivelihoods(FCivicNetwork& State,FCivicFamilies& Families,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
+ if(!ValidCivicFamilies(State,Families))return;
+ for(int Z=0;Z<RegionCount;++Z)if(Danger[Z]<0||Danger[Z]>100||
+    static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return;
  for(int Z=0;Z<RegionCount;++Z){
   auto& S=State.Regions[Z];
   if(Danger[Z]>=65||Severe(Weather[Z])||Weather[Z]==EWeather::Ash)continue;
