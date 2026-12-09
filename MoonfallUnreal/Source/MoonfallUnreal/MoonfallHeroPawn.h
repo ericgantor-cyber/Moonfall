@@ -810,7 +810,7 @@ public:
  TArray<TObjectPtr<UNiagaraSystem>> SpellImpactSystems;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX")
  bool bEnableAuthoredSpellVFX = true;
- // Shared optional enemy outcome bank: Hit, Parry, Dodge, Cover, Miss, NoDamage.
+ // Shared optional incoming contact bank: Hit, Parry, Dodge, Cover, Miss, NoDamage, Guard, GuardBreak.
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
  TMap<FName,TObjectPtr<USoundBase>> EnemyImpactSounds;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")

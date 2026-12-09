@@ -4909,7 +4909,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("StaminaRegenStartsAt = FMath::Max(FMath::IsFinite(StaminaRegenStartsAt) ? StaminaRegenStartsAt : Now, Now + 0.8f);", damage)
         self.assertIn("FMath::IsFinite(PerfectParryStaminaReward)", damage)
         self.assertIn("Stamina + PerfectParryStaminaReward", damage)
-        self.assertIn("if (Stamina < GuardStaminaCost) BreakGuard();", damage)
+        self.assertIn("if (Stamina < GuardStaminaCost && bGuarding)", damage)
         self.assertIn("Insufficient stamina breaks guard", damage)
         self.assertNotIn("Mana -=", damage)
         self.assertNotIn("Mana = FMath::Min", damage)
@@ -4945,7 +4945,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("if (bPerfectParry) {", damage)
         self.assertIn("Stamina + PerfectParryStaminaReward", damage)
         self.assertIn("const float HitGuardCost =", damage)
-        self.assertIn("if (Stamina < GuardStaminaCost) BreakGuard();", damage)
+        self.assertIn("if (Stamina < GuardStaminaCost && bGuarding)", damage)
         tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split(
             "void AMoonfallHeroPawn::SetupPlayerInputComponent", 1)[0]
         self.assertIn("Stamina - GuardDrain * StaminaDelta", tick)
@@ -5831,8 +5831,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("GetWorld()->GetTimeSeconds() < GuardBrokenUntil", guard_start)
         damage = self.hero_cpp.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
             "void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[0]
-        self.assertIn("if (Stamina < GuardStaminaCost) BreakGuard();", damage)
+        self.assertIn("if (Stamina < GuardStaminaCost && bGuarding)", damage)
         self.assertIn("Insufficient stamina breaks guard without granting free damage reduction.", damage)
+        self.assertIn("bConfirmedGuardBreak=true;\n   BreakGuard();",damage)
         self.assertIn("BreakGuard();", damage)
         self.assertNotIn('TEXT("GUARD BROKEN")', self.hud)
         self.assertNotIn("Hero->GuardBrokenUntil", self.hud)
@@ -5852,7 +5853,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("DamageAfterGuard *= 0.4f", self.hero_cpp)
         self.assertIn("Stamina = FMath::Clamp(Stamina - RequiredGuardCost, 0.f, MaxStamina)", self.hero_cpp)
         self.assertNotIn("Mana -= 4.f", self.hero_cpp)
-        self.assertIn("if (Stamina < GuardStaminaCost) BreakGuard();", self.hero_cpp)
+        self.assertIn("if (Stamina < GuardStaminaCost && bGuarding)", self.hero_cpp)
         self.assertIn("OnGuardImpact(ArmoredDamage - DamageAfterGuard, bPerfectParry)", self.hero_cpp)
         self.assertIn('void AMoonfallHeroPawn::OpenOptions() {', self.hero_cpp)
 
