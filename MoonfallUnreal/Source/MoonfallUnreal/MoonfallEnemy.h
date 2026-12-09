@@ -218,6 +218,7 @@ public:
  UFUNCTION(BlueprintPure, Category="Boss|Divine") TSoftObjectPtr<UTexture2D> GetDivinePortrait() const;
  // Read-only committed signature; never predict a move from the current phase.
  UFUNCTION(BlueprintPure, Category="Boss|Divine") FName GetActiveDivineMove(float Now) const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") bool IsDivineRelicSurgeActive(float Now) const;
  UFUNCTION(BlueprintPure, Category="Boss|Divine") bool IsDivinePhaseTransition(float Now) const;
  // Sample on the game thread; blend authored additive poses only.
  UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivineBodyPose GetDivineBodyPose(bool bReduceMotion) const;
@@ -438,6 +439,7 @@ private:
  void ClearDivineRecoveryPose();
  void RecordDivineRecoveryPose(FName Move, EMoonfallDivineVisualOutcome Outcome);
  int32 DivineSignatureCastCount = 0;
+ bool bCommittedRelicSurge=false;
  MoonfallDivineAbilities::Rotation DivineRotation;
  int32 CommittedDivineIndex=-1;
  FVector DivineSignatureCenter = FVector::ZeroVector;

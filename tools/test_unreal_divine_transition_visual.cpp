@@ -6,6 +6,19 @@
 #include <initializer_list>
 int main(){
  namespace D=MoonfallDivineAbilities;
+ for(int G=-1;G<=5;++G)for(int Phase=0;Phase<=5;++Phase)
+  for(int Count=-1;Count<60;++Count){
+   const auto God=static_cast<D::God>(G);
+   const auto Surge=D::RelicSurge(God,Phase,Count,1.5f,1.5f);
+   const bool Active=G>=1&&G<=4&&Phase>=2&&Phase<=4&&Count>=0&&Count%3==2;
+   assert(Surge.Active==Active);
+   if(Active){assert(Surge.Damage>1.5f&&Surge.Damage<=2.3f);assert(Surge.Warning>1.5f&&Surge.Warning<=5.f);}
+   else assert(Surge.Damage==1.5f&&Surge.Warning==1.5f);
+  }
+ assert(D::RelicSurge(D::God::Dom,4,2,2.2f,4.9f).Damage==2.3f);
+ assert(D::RelicSurge(D::God::Dom,4,2,2.2f,4.9f).Warning==5.f);
+ assert(!D::RelicSurge(D::God::Z,4,100000,1.f,1.f).Active);
+ assert(!D::RelicSurge(D::God::Z,4,2,std::numeric_limits<float>::quiet_NaN(),1.f).Active);
  for(int G=-1;G<=5;++G){
   const auto God=static_cast<D::God>(G);
   const bool Known=G>=1&&G<=4;

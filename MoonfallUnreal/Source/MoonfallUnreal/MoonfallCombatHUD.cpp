@@ -4963,7 +4963,9 @@ void AMoonfallCombatHUD::DrawHUD()
   if (bDivine) {
    const bool bTransition=Boss->IsDivinePhaseTransition(WorldTime);
    const FString Form=UTF8_TO_TCHAR(MoonfallDivineAbilities::FormName(TransformationGod,Boss->BossPhase));
-   HudText(bTransition?FString(TEXT("ASCENDING | "))+Form:Form,DivineInk,X,Y-48.f,nullptr,0.76f);
+   const FString FormStatus=bTransition?FString(TEXT("ASCENDING | "))+Form
+      :Boss->IsDivineRelicSurgeActive(WorldTime)?FString(TEXT("RELIC SURGE | "))+Form:Form;
+   HudText(FormStatus,DivineInk,X,Y-48.f,nullptr,0.76f);
   } else if (bRegionalBoss) {
    HudText(FString::Printf(TEXT("REGIONAL BOSS  |  RANK %d / 5"),Boss->DungeonBossRank),
      FLinearColor(0.83f,0.87f,1.f),X,Y-48.f,nullptr,0.76f);
