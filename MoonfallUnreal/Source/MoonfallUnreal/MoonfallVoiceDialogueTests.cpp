@@ -4,6 +4,8 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallVoiceDialogueTest,"Moonfall.Accessibility.VoiceDialogueTopics",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FMoonfallVoiceDialogueTest::RunTest(const FString& Parameters){
  using namespace MoonfallVoiceDialogue;
+ TestTrue(TEXT("Mic toggle hit"),HitButton(ButtonLeft+1,ButtonTop+1));
+ TestFalse(TEXT("Mic toggle excludes dialogue rows"),HitButton(ButtonLeft+1,100));
  TestTrue(TEXT("Case-insensitive greeting"),Topic("Hello there!")==ETopic::Greeting);
  TestTrue(TEXT("Natural news question"),Topic("Have you heard any rumours?")==ETopic::News);
  TestTrue(TEXT("Read-only quest topic"),Topic("What quests are available?")==ETopic::Quest);
