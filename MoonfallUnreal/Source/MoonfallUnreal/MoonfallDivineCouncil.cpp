@@ -141,7 +141,7 @@ int32 AMoonfallDivineCouncil::GetVoiceGod(const AMoonfallWorldNPC* Participant,c
     ||Participant->IsActorBeingDestroyed()||Hero->IsActorBeingDestroyed()
     ||Participant->GetOwner()!=this||Participant->GetWorld()!=GetWorld()||Hero->GetWorld()!=GetWorld()
     ||!HasAuthority()||UGameplayStatics::GetPlayerPawn(this,0)!=Hero
-    ||!Hero->IsCompanionPartyRestoreReady()||!Participant->CanHeroInteract(Hero))return 0;
+    ||!Hero->IsCompanionPartyRestoreReady()||Participant->IsHidden())return 0;
  const int History=Hero->GetDivineDefeatHistory();
  if(!ValidDefeatHistory(History))return 0;
  for(int I=0;I<4&&I<Participants.Num();++I)
