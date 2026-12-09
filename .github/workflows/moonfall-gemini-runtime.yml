@@ -1,4 +1,4 @@
-name: Moonfall Gemini runtime regressions
+name: Moonfall local NPC AI runtime regressions
 on:
   pull_request:
     paths:
