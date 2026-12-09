@@ -121,6 +121,14 @@ private:
  void RefreshBoundCustomPhysique();
  UFUNCTION() void HandleNextBodyPreview();
  UFUNCTION() void HandleResetBodyPreview();
+ UFUNCTION() void HandleSculptChannel();
+ UFUNCTION() void HandleSculptLess();
+ UFUNCTION() void HandleSculptMore();
+ void ChangeBodySculpt(int32 Delta);
+ int32 SculptChannel=0;
+ bool bCustomSculpt=false;
+ int32 SculptValues[4]={0,0,0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> SculptStatus;
  int32 BodyPreviewPreset=0;
  UPROPERTY(Transient) TObjectPtr<UTextBlock> BodyPreviewStatus;
  void RefreshRaceList();
