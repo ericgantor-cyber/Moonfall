@@ -3337,7 +3337,17 @@ int main(){
         for token in ("ChooseResidentContextAction(", "TryTalk(", "SaveWorldProgress(", "BuyMerchantItem(", "AdjustNpcRelationship("):
             self.assertNotIn(token,tick)
         self.assertIn("StopResidentVoice();",pawn.split("void AMoonfallHeroPawn::CloseResidentContext()",1)[1].split("void AMoonfallHeroPawn::OpenFocusedResidentContext()",1)[0])
-        self.assertIn("StopResidentVoice();",pawn.split("void AMoonfallHeroPawn::EndPlay(",1)[1].split("void AMoonfallHeroPawn::ExportBugReport()",1)[0])
+        self.assertIn("ClearResidentVoiceRecall();",pawn.split("void AMoonfallHeroPawn::EndPlay(",1)[1].split("void AMoonfallHeroPawn::ExportBugReport()",1)[0])
+        clear=pawn.split("void AMoonfallHeroPawn::ClearResidentVoiceRecall()",1)[1].split("void AMoonfallHeroPawn::RememberResidentVoiceTopic(",1)[0]
+        self.assertIn("StopResidentVoice();",clear)
+        self.assertIn("ResidentVoiceRecall.Reset();",clear)
+        self.assertIn("ResidentVoiceConversation.Last=FindResidentVoiceRecall(Resident).Last;",start)
+        self.assertIn("case ETopic::Forget:",tick)
+        self.assertIn("ForgetResidentVoiceTopic(Resident);",tick)
+        self.assertLess(tick.index("ResidentVoice->Speak(ResidentVoiceCaption)"),tick.index("RememberResidentVoiceTopic(Resident,Kind)"))
+        self.assertIn("Entry.Resident.Get()==Resident",pawn)
+        self.assertIn("ResidentVoiceRecall.RemoveAt(0)",pawn)
+        self.assertIn("ClearResidentVoiceRecall();",pawn.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()",1)[1].split("++CombatLifecycleEpoch;",1)[0])
         self.assertIn("MoonfallVoiceDialogue::HitButton(MouseX-Left,MouseY-Top)",pawn)
         self.assertIn("GetResidentVoiceStatus()",hud)
         self.assertIn("L+ButtonLeft,T+ButtonTop,ButtonWidth,ButtonHeight",hud)
