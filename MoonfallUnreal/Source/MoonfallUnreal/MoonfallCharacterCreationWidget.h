@@ -153,6 +153,7 @@ private:
  UFUNCTION() void HandleSaveAppearanceDraft();
  UFUNCTION() void HandleCommitPlayerShape();
  UFUNCTION() void HandleCommitPlayerColors();
+ UFUNCTION() void HandleCommitPhysiqueBaseline();
  TArray<int32> BuildAppearanceDraft() const;
  UFUNCTION() void HandleRestoreAppearanceDraft();
  void RestoreAppearanceDraft();
