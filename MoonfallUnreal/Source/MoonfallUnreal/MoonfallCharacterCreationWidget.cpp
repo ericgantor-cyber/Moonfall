@@ -179,6 +179,7 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,IdentityPanel,TEXT("Save Identity"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSaveIdentity);
  IdentityStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Names and background are cosmetic."),15);
  AddAction(WidgetTree,IdentityPanel,TEXT("Save Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSaveAppearanceDraft);
+ AddAction(WidgetTree,IdentityPanel,TEXT("Apply Face & Proportions to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPlayerShape);
  AddAction(WidgetTree,IdentityPanel,TEXT("Restore Saved Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRestoreAppearanceDraft);
  AppearanceDraftStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Saved drafts restore creator settings only."),15);
  RefreshIdentity();
@@ -916,13 +917,23 @@ void UMoonfallCharacterCreationWidget::HandleRestoreAppearanceDraft(){
  RefreshColorStatus(true);RefreshAnatomyStatus(true);
  if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(TEXT("Saved draft restored; compatible preview assets required.")));
 }
-void UMoonfallCharacterCreationWidget::HandleSaveAppearanceDraft(){
- AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
- if(!IsValid(Hero))return;
+TArray<int32> UMoonfallCharacterCreationWidget::BuildAppearanceDraft() const{
  TArray<int32> D={1,BodyPreviewPreset,bCustomSculpt?1:0};
  D.Append(SculptValues,4);D.Append(FaceValues,6);D.Append(ProportionValues,5);
  D.Append(ColorChoices,3);D.Append(AnatomyValues,3);D.Append(AnatomyChoices,2);
- const bool Saved=Hero->SaveCustomAppearanceDraft(D);
+ return D;
+}
+void UMoonfallCharacterCreationWidget::HandleCommitPlayerShape(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ const bool Saved=IsValid(Hero)&&Hero->CommitCustomPlayerShape(BuildAppearanceDraft());
+ if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(Saved?
+  TEXT("Face and proportions saved to player. Other settings remain draft only."):
+  TEXT("Shape not applied: compatible opted-in body and working save required.")));
+}
+void UMoonfallCharacterCreationWidget::HandleSaveAppearanceDraft(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ if(!IsValid(Hero))return;
+ const bool Saved=Hero->SaveCustomAppearanceDraft(BuildAppearanceDraft());
  if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(Saved?
   TEXT("Appearance draft saved. Gameplay appearance unchanged."):
   TEXT("Appearance draft not saved; previous draft retained.")));
