@@ -56,6 +56,17 @@ inline constexpr const char* HousePrefixes[]={"Amber","Briar","Cobalt","Dawn","E
 inline constexpr const char* HouseSuffixes[]={"brook","cairn","dell","field","glen","haven","mere","peak","ridge","shore","spire","wood"};
 constexpr const char* HousePrefix(int Id){return Id>=0&&Id<144?HousePrefixes[Id/12]:"";}
 constexpr const char* HouseSuffix(int Id){return Id>=0&&Id<144?HouseSuffixes[Id%12]:"";}
+// Stable personal names derive from the original parent house and birth slot.
+inline constexpr const char* GivenStarts[]={"Ael","Bel","Cael","Daer","Eli","Fael","Galen","Halen","Iri","Jor","Kael","Lio","Maer","Neri","Orin","Phae","Quin","Rael","Sera","Talen","Uri","Vael","Wyn","Yara"};
+inline constexpr const char* GivenEnds[]={"an","el","en","ia","in","is","on","or","ra","ren","wyn","ys"};
+constexpr const char* ChildNameStart(int Parent,int Slot){
+ const int Id=Parent>=0&&Parent<144&&Slot>=0&&Slot<2?Parent*2+Slot:-1;
+ return Id>=0?GivenStarts[Id/12]:"";
+}
+constexpr const char* ChildNameEnd(int Parent,int Slot){
+ const int Id=Parent>=0&&Parent<144&&Slot>=0&&Slot<2?Parent*2+Slot:-1;
+ return Id>=0?GivenEnds[Id%12]:"";
+}
 static_assert(std::string_view(HousePrefix(0))=="Amber"&&std::string_view(HouseSuffix(143))=="wood");
 static_assert(ValidCatalog());
 static_assert(sizeof(Names)/sizeof(Names[0])==27);
