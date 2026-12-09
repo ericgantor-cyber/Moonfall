@@ -36,6 +36,17 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertLess(mode.index("LivingArena->UpdateCivicConstruction(this)"),mode.index("if (!bHeroReady) return;"))
         self.assertIn("HOUSEHOLDS %d/%d",arena)
 
+    def test_civic_market_visuals_reuse_existing_lots(self):
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        visual=arena.split("void AMoonfallArena::UpdateCivicConstruction(",1)[1].split("void AMoonfallArena::UpdateWaystationWelfare(",1)[0]
+        self.assertIn("AppliedCivicMarket[MarketIndex]==MarketKey",visual)
+        self.assertIn("Mode->GetCivicMarketLotLabel(Zone,Lot)",visual)
+        self.assertIn("Sign->SetVisibility(MarketKey>0)",visual)
+        self.assertIn("CivicMarketSigns.SetNum",arena)
+        self.assertIn("MarketSign->SetCanEverAffectNavigation(false)",arena)
+        self.assertIn("CivicMarketPlan(CivicFamilies,Region",mode)
+
     def test_civic_family_businesses_persist(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -322,6 +333,27 @@ int main(){
  assert(MigrateCivicHouseholds(Family,MigrationDanger,MigrationWeather).Regions[0].Households==6);
 
  assert(StepCivicGrowth({100,70},EWeather::Clear,40,0).Reserves==74);
+ FCivicNetwork MarketWorld{};
+ auto MarketFamilies=SeedCivicFamilies(MarketWorld);
+ MarketFamilies.Property[0]=20;MarketFamilies.Property[1]=80;
+ MarketFamilies.Property[2]=80;MarketFamilies.Property[3]=19;
+ const auto Plan=CivicMarketPlan(MarketFamilies,0,3);
+ assert(Plan.Owner[0]==1&&Plan.Owner[1]==2&&Plan.Owner[2]==0);
+ assert(CivicMarketPlan(MarketFamilies,0,0).Owner[0]==-1);
+ assert(CivicMarketPlan(MarketFamilies,0,1).Owner[1]==-1);
+ assert(CivicMarketPlan(MarketFamilies,1,3).Owner[0]==-1);
+ for(int Owner=0;Owner<CivicFamilyLimit;++Owner)for(int Value=0;Value<=100;++Value){
+  const int Key=CivicMarketVisualKey(Owner,Value);
+  if(Value<20)assert(Key==0);
+  else {
+   assert(CivicMarketVisualOwner(Key)==Owner);
+   assert(CivicMarketVisualTier(Key)==(Value<60?1:2));
+  }
+ }
+ MarketFamilies.Home[1]=2;
+ assert(CivicMarketPlan(MarketFamilies,0,3).Owner[0]==2);
+ assert(CivicMarketPlan(MarketFamilies,1,3).Owner[0]==1);
+
  for(int Z=0;Z<RegionCount;++Z)for(int L=0;L<CivicConstructionLots;++L)
   for(int P=0;P<CivicPiecesPerLot;++P)assert(CivicPieceIndex(Z,L,P)==Z*9+L*3+P);
  int CivicDanger[RegionCount]{};
