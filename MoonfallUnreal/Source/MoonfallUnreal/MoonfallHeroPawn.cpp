@@ -11767,13 +11767,15 @@ void AMoonfallHeroPawn::OpenResidentTextDialogue(){
        if(Hero->ResidentVoiceAI)return FText::FromString(TEXT("Thinking..."));
        if(Hero->ResidentTextNotice!=TEXT("Ready | microphone off"))return FText::FromString(Hero->ResidentTextNotice);
        switch(Hero->ResidentGeminiStatus){
+        case EMoonfallGeminiStatus::RuntimeOffline:return FText::FromString(TEXT("Local AI disconnected | start Ollama, then retry"));
+        case EMoonfallGeminiStatus::ModelMissing:return FText::FromString(TEXT("Local model or endpoint unavailable | check LOCAL NPC AI in launcher"));
         case EMoonfallGeminiStatus::MissingKey:return FText::FromString(TEXT("Local AI | no key required"));
         case EMoonfallGeminiStatus::Auth:
         case EMoonfallGeminiStatus::Quota:return FText::FromString(TEXT("Local AI unavailable"));
         case EMoonfallGeminiStatus::Busy:
         case EMoonfallGeminiStatus::CoolingDown:return FText::FromString(TEXT("Local dialogue | AI cooling down"));
         case EMoonfallGeminiStatus::Unavailable:
-        case EMoonfallGeminiStatus::Timeout:
+        case EMoonfallGeminiStatus::Timeout:return FText::FromString(TEXT("Local AI timed out | retry after model loads"));
         case EMoonfallGeminiStatus::InvalidReply:
         case EMoonfallGeminiStatus::Rejected:return FText::FromString(TEXT("Local dialogue | AI unavailable"));
         default:return FText::FromString(Hero->ResidentTextNotice);
@@ -11884,13 +11886,15 @@ FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
  if(ResidentVoice){
   if(ResidentVoice->IsSpeaking())return TEXT("MIC PAUSED | SPEAKING");
   switch(ResidentGeminiStatus){
+   case EMoonfallGeminiStatus::RuntimeOffline:return TEXT("MIC ON | START OLLAMA");
+   case EMoonfallGeminiStatus::ModelMissing:return TEXT("MIC ON | CHECK AI SETUP");
    case EMoonfallGeminiStatus::MissingKey:return TEXT("MIC ON | LOCAL AI");
    case EMoonfallGeminiStatus::Auth:
    case EMoonfallGeminiStatus::Quota:return TEXT("MIC ON | LOCAL REPLY");
    case EMoonfallGeminiStatus::Busy:
    case EMoonfallGeminiStatus::CoolingDown:return TEXT("MIC ON | AI WAIT");
    case EMoonfallGeminiStatus::Unavailable:
-   case EMoonfallGeminiStatus::Timeout:
+   case EMoonfallGeminiStatus::Timeout:return TEXT("MIC ON | AI TIMEOUT");
    case EMoonfallGeminiStatus::Rejected:
    case EMoonfallGeminiStatus::InvalidReply:return TEXT("MIC ON | LOCAL REPLY");
    default:return TEXT("MIC ON | LOCAL AI");
