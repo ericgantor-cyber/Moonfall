@@ -39,10 +39,11 @@ public:
  void Cancel();
  // Pure JSON contracts used by runtime and automation tests.
  static bool BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={},bool bDivine=false,bool bForceFast=false);
+ static bool ParseLocalReply(const FString& Json,FString& Reply);
  static bool ParseReply(const FString& Json,FString& Reply);
 private:
  TFuture<FMoonfallGeminiResult> Pending;
- bool bSpeechEntitled=false,bPendingAdvanced=false;
+ bool bSpeechEntitled=false,bPendingAdvanced=false,bPendingLocal=false;
  EMoonfallGeminiStatus Status=EMoonfallGeminiStatus::Ready;
  TSharedPtr<FThreadSafeBool,ESPMode::ThreadSafe> Cancelled;
 };

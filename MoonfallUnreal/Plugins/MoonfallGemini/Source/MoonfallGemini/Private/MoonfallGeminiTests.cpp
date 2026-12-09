@@ -9,6 +9,17 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallGeminiContractTest,"Moonfall.Accessibility.GeminiTextContract",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  FString Payload,Reply;
+
+ TestTrue(TEXT("Local assistant reply accepted"),FMoonfallGeminiClient::ParseLocalReply(TEXT("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"Hello, traveler.\"}}"),Reply));
+ TestEqual(TEXT("Local visible reply"),Reply,FString(TEXT("Hello, traveler.")));
+ TestFalse(TEXT("Local incomplete reply rejected"),FMoonfallGeminiClient::ParseLocalReply(TEXT("{\"done\":false,\"message\":{\"role\":\"assistant\",\"content\":\"Partial\"}}"),Reply));
+ TestTrue(TEXT("Local failure clears stale reply"),Reply.IsEmpty());
+ TestFalse(TEXT("Local wrong role rejected"),FMoonfallGeminiClient::ParseLocalReply(TEXT("{\"done\":true,\"message\":{\"role\":\"user\",\"content\":\"Invalid\"}}"),Reply));
+ TestFalse(TEXT("Local empty answer rejected"),FMoonfallGeminiClient::ParseLocalReply(TEXT("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\" \"}}"),Reply));
+ TestFalse(TEXT("Local malformed JSON rejected"),FMoonfallGeminiClient::ParseLocalReply(TEXT("{"),Reply));
+ TestTrue(TEXT("Local oversized answer bounded"),FMoonfallGeminiClient::ParseLocalReply(TEXT("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"")+FString::ChrN(600,'x')+TEXT("\"}}"),Reply));
+ TestEqual(TEXT("Local reply limit"),Reply.Len(),512);
+
  // Synthetic fixtures only; never read or mutate actual credentials in tests.
  TestTrue(TEXT("Valid opaque key format"),FMoonfallGeminiClient::IsCredentialFormatValid(FString::ChrN(32,'x')));
  TestFalse(TEXT("Empty key rejected"),FMoonfallGeminiClient::IsCredentialFormatValid(FString()));
