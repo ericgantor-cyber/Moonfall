@@ -36,6 +36,7 @@ public:
 
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
  void RefreshPreview();
+ bool PrepareCustomCreatorStage(AMoonfallHeroPawn* Hero);
 
  // Explicit custom preview only; does not assign or modify the original mesh.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
