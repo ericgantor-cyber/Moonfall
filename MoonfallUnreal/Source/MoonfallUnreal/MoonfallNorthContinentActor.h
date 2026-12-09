@@ -39,6 +39,9 @@ public:
  // Opt-in shallow walkable terrain for the two reference provinces.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
  bool bEnableReferenceTerrain=false;
+ // Quadruple the footprint without increasing triangle count.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
+ bool bExpandReferenceTerrain=false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  TObjectPtr<UProceduralMeshComponent> ReferenceTerrain;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
