@@ -56,7 +56,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_merchant_sale_page_navigation_clears_pending_trade(self):
         hero = self.hero_cpp
-        rows = hero.split("int32 AMoonfallHeroPawn::GetResidentContextRowCount()", 1)[1].split("\n}", 1)[0]
+        rows = hero.split("int32 AMoonfallHeroPawn::GetResidentBaseRowCount()", 1)[1].split("\n}", 1)[0]
+        wrapper = hero.split("int32 AMoonfallHeroPawn::GetResidentContextRowCount()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("GetResidentBaseRowCount()+(CanOpenCourtship()?1:0)", wrapper)
+        eligibility = hero.split("bool AMoonfallHeroPawn::CanOpenCourtship()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("bResidentMerchantMenu||bResidentVaultMenu", eligibility)
         self.assertIn("if(bResidentVaultMenu)return 7;", rows)
         self.assertIn("if(bResidentMerchantMenu)return MerchantTradeMode==0?9:7;", rows)
         body = hero.split("bool AMoonfallHeroPawn::ChooseResidentContextAction(", 1)[1]
@@ -6774,7 +6778,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_resident_quest_reward_preview_respects_contract_state(self):
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
-        self.assertIn("const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;", hud)
+        self.assertIn("const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentCourtshipMenu && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;", hud)
         self.assertIn("MoonfallQuestXP::Preview(ContractCost,Hero->Level", hud)
         self.assertIn("else if (bQuestRewardVisible&&!bRecipeDetail&&!bFormulaBrowser)", hud)
         self.assertIn("else if(bFormulaBrowser&&bFormulaLearned)", hud)
