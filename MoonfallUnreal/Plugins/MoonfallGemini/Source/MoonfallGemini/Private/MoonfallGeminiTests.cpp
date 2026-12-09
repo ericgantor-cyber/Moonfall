@@ -1,5 +1,6 @@
 #include "MoonfallGeminiClient.h"
 #include "MoonfallGeminiMedia.h"
+#include "Misc/Base64.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Dom/JsonObject.h"
@@ -52,6 +53,21 @@ bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  TestFalse(TEXT("Reject malformed image"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT("Question"),History,Payload,{},Jpeg));
  TestTrue(TEXT("Text fallback"),FMoonfallGeminiClient::BuildPayload(TEXT("NPC"),TEXT("Question"),History,Payload));
  TestFalse(TEXT("No stale media"),Payload.Contains(TEXT("inlineData")));
+ TestTrue(TEXT("Speech request"),FMoonfallGeminiClient::BuildSpeechPayload(TEXT("Welcome, traveler."),2,6,Payload));
+ TestTrue(TEXT("Stable Kore voice"),Payload.Contains(TEXT("Kore")));
+ TestTrue(TEXT("Warm acting"),Payload.Contains(TEXT("warm and friendly")));
+ TestTrue(TEXT("Raw PCM"),Payload.Contains(TEXT("audio/l16")));
+ TestTrue(TEXT("Current TTS model"),Payload.Contains(TEXT("gemini-3.8-flash-lite-tts")));
+ TestFalse(TEXT("Reject empty speech"),FMoonfallGeminiClient::BuildSpeechPayload(TEXT(" "),0,0,Payload));
+ TArray<uint8> Samples;Samples.AddZeroed(4800);
+ const FString Encoded=FBase64::Encode(Samples);
+ const FString SpeechJson=TEXT("{\"status\":\"completed\",\"steps\":[{\"type\":\"model_output\",\"content\":[{\"type\":\"audio\",\"mime_type\":\"audio/l16\",\"data\":\"")+Encoded+TEXT("\"}]}]}");
+ TArray<uint8> Decoded;
+ TestTrue(TEXT("Decode PCM response"),FMoonfallGeminiClient::ParseSpeech(SpeechJson,Decoded));
+ TestEqual(TEXT("Exact decoded size"),Decoded.Num(),4800);
+ TestFalse(TEXT("Reject incomplete response"),FMoonfallGeminiClient::ParseSpeech(TEXT("{\"status\":\"failed\"}"),Decoded));
+ TestTrue(TEXT("Clear stale speech"),Decoded.IsEmpty());
+ TestFalse(TEXT("Reject non PCM"),FMoonfallGeminiClient::ParseSpeech(TEXT("{\"status\":\"completed\",\"steps\":[{\"type\":\"model_output\",\"content\":[{\"type\":\"audio\",\"mime_type\":\"audio/wav\",\"data\":\"AAAA\"}]}]}"),Decoded));
  using S=EMoonfallGeminiStatus;
  TestTrue(TEXT("Success"),MoonfallGeminiPolicy::HttpStatus(200)==S::Answered);
  TestTrue(TEXT("Unauthorized"),MoonfallGeminiPolicy::HttpStatus(401)==S::Auth);

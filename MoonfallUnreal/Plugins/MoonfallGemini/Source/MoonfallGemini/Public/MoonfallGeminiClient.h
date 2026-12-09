@@ -12,9 +12,10 @@ struct MOONFALLGEMINI_API FMoonfallGeminiTurn {
 struct FMoonfallGeminiResult {
  FString Reply;
  EMoonfallGeminiStatus Status=EMoonfallGeminiStatus::Unavailable;
+ TArray<uint8> AudioPcm;
 };
 
-// One native text-only request per client. A process-wide gate prevents
+// One native multimodal request per client. A process-wide gate prevents
 // cancelled requests from stacking up. No Google STT or external bridge.
 class MOONFALLGEMINI_API FMoonfallGeminiClient
 {
@@ -25,12 +26,17 @@ public:
  void Timeout();
  bool Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={});
  bool Poll(FString& Reply);
+ bool StartSpeech(const FString& Reply,unsigned VoiceIdentity,int Mood);
+ bool PollSpeech(TArray<uint8>& Pcm);
+ static bool BuildSpeechPayload(const FString& Reply,unsigned VoiceIdentity,int Mood,FString& Payload);
+ static bool ParseSpeech(const FString& Json,TArray<uint8>& Pcm);
  void Cancel();
  // Pure JSON contracts used by runtime and automation tests.
  static bool BuildPayload(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,FString& Payload,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={});
  static bool ParseReply(const FString& Json,FString& Reply);
 private:
  TFuture<FMoonfallGeminiResult> Pending;
+ bool bSpeechEntitled=false;
  EMoonfallGeminiStatus Status=EMoonfallGeminiStatus::Ready;
  TSharedPtr<FThreadSafeBool,ESPMode::ThreadSafe> Cancelled;
 };
