@@ -4226,7 +4226,7 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
      bHasMix?EnemyImpactAttenuation.Get():nullptr,bHasMix?EnemyImpactConcurrency.Get():nullptr);
 }
 
-void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point)
+void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact)
 {
  // All enemy audio and Niagara share this local viewer, never per-attacker pools.
  if(bPublishingEnemyContactFeedback||!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
@@ -4238,20 +4238,23 @@ void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector&
      &&Outcome!=FName(TEXT("Guard"))&&Outcome!=FName(TEXT("GuardBreak")))return;
  TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
  UWorld* const FeedbackWorld=GetWorld();
+ const uint32 FeedbackEpoch=SpellFXEpoch;
  const float Now=FeedbackWorld->GetTimeSeconds();
  const bool bImportant=Outcome==FName(TEXT("Hit"))||Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Dodge"))
      ||Outcome==FName(TEXT("Guard"))||Outcome==FName(TEXT("GuardBreak"));
  if(const auto* Sound=EnemyImpactSounds.Find(Outcome))
   TryPlayCombatImpactSound(Sound->Get(),Point,bImportant,Now);
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!IsValid(FeedbackWorld)||FeedbackWorld->IsPaused()
-     ||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||bReduceMotion||!bEnableAuthoredSpellVFX)return;
+     ||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||bReduceMotion||!bEnableAuthoredSpellVFX
+     ||FeedbackEpoch!=SpellFXEpoch)return;
  const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
  // The sound call may have moved the viewer. Recompute distance rather
  // than using the pre-audio location or consuming a distant particle slot.
  if(!MoonfallImpactFeedback::AllowEnemyImpactVisual(FVector::DistSquared(GetActorLocation(),Point),
       Settings?Settings->GetVisualEffectQuality():2,bImportant))return;
  if(const auto* Effect=EnemyImpactEffects.Find(Outcome);Effect&&IsValid(Effect->Get()))
-  TryPlayBoundedSpellFX(Effect->Get(),Point,1.f,!bImportant,
+  TryPlayBoundedSpellFX(Effect->Get(),Point,MoonfallImpactFeedback::RelicContactScale(bRelicContact,
+      Outcome==FName(TEXT("Hit")),Outcome==FName(TEXT("Parry"))||Outcome==FName(TEXT("Guard"))||Outcome==FName(TEXT("GuardBreak"))),!bImportant,
       MoonfallImpactFeedback::SafeImpactLifetime(bImportant?EnemyImpactLifetime:EnemyAmbientImpactLifetime,
        bImportant?MoonfallImpactFeedback::DefaultEnemyImpactLifetime:MoonfallImpactFeedback::DefaultAmbientImpactLifetime));
 }
