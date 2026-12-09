@@ -10,6 +10,42 @@ struct Input {
  bool prioritizeHomeRoutine=false;
 };
 inline float Clamp(float x,float low=0,float high=1) { return x<low?low:(x>high?high:x); }
+// Shared celestial day starts at noon and advances 300 seconds/hour.
+ // Legacy callers without a saved clock retain their accelerated schedule.
+inline float DailyHour(double Celestial,float Now){
+ if(std::isfinite(Celestial)&&Celestial>=0.0&&Celestial<7200.0)
+  return float(std::fmod(12.0+Celestial/300.0,24.0));
+ if(!std::isfinite(Now)||Now<0.f)return 12.f;
+ return float(std::fmod(6.0+std::fmod(double(Now),720.0)/30.0,24.0));
+}
+inline int DailyShift(float Hour,unsigned Hash){
+ if(!std::isfinite(Hour)||Hour<0.f||Hour>=24.f)return int(Hash%4u);
+ return (int(Hour/6.f)+int(Hash%4u))%4;
+}
+inline bool FreshRoutine(float Now,float Last){
+ return std::isfinite(Now)&&std::isfinite(Last)&&Last>=0.f&&Now>=Last&&Now-Last<=16.f;
+}
+enum class DutyRole { None, Cook, Maid, Guest, Scholar, Tinker, Elder, QuestGiver, Farmer, Miner, Fisher, Healer };
+struct Duty { const char* Label; const char* Cue; };
+constexpr Duty SpecialistDuty(DutyRole Role,bool Alternate){
+ switch(Role){
+ case DutyRole::Cook:return Alternate?Duty{"Preparing food","Routine.Cook.Prepare"}:Duty{"Cooking","Routine.Cook.Stir"};
+ case DutyRole::Maid:return Alternate?Duty{"Tidying rooms","Routine.Maid.Tidy"}:Duty{"Cleaning","Routine.Maid.Sweep"};
+ case DutyRole::Guest:return Alternate?Duty{"Relaxing","Routine.Guest.Relax"}:Duty{"Chatting","Routine.Guest.Chat"};
+ case DutyRole::Scholar:return Alternate?Duty{"Studying","Routine.Scholar.Read"}:Duty{"Writing notes","Routine.Scholar.Write"};
+ case DutyRole::Tinker:return Alternate?Duty{"Repairing tools","Routine.Tinker.Repair"}:Duty{"Sorting tools","Routine.Tinker.Sort"};
+ case DutyRole::Elder:return Alternate?Duty{"Reflecting","Routine.Elder.Reflect"}:Duty{"Sharing stories","Routine.Elder.Story"};
+ case DutyRole::QuestGiver:return Alternate?Duty{"Reviewing requests","Routine.QuestGiver.Read"}:Duty{"Planning","Routine.QuestGiver.Plan"};
+ case DutyRole::Farmer:return Alternate?Duty{"Tending crops","Routine.Farmer.Tend"}:Duty{"Gathering crops","Routine.Farmer.Gather"};
+ case DutyRole::Miner:return Alternate?Duty{"Inspecting ore","Routine.Miner.Inspect"}:Duty{"Working ore","Routine.Miner.Work"};
+ case DutyRole::Fisher:return Alternate?Duty{"Checking tackle","Routine.Fisher.Tackle"}:Duty{"Fishing","Routine.Fisher.Cast"};
+ case DutyRole::Healer:return Alternate?Duty{"Preparing remedies","Routine.Healer.Prepare"}:Duty{"Sorting supplies","Routine.Healer.Sort"};
+ default:return {"",""};
+ }
+}
+constexpr bool RoutineAllowsSocial(bool Resting,bool Eating,bool Sheltering,bool Private,bool Conversing,bool Held){
+ return !(Resting||Eating||Sheltering||Private||Conversing||Held);
+}
 // Stable half-hour variation in either direction, with day wrap.
 inline float ResidentHour(float hour,unsigned residentHash,bool ordinaryCitizen) {
  if(!std::isfinite(hour)||hour<0.f||hour>=24.f)return 12.f;

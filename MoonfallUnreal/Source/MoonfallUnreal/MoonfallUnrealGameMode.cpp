@@ -1009,6 +1009,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   return IsValid(Resident)&&!Resident->IsActorBeingDestroyed()&&Resident->GetWorld()==World&&!World->IsPaused()&&!Resident->bAmbientVisitor
       &&!Resident->bCompanionDowned&&Resident->bUsePersonalityRoutines
       &&FMath::IsFinite(Resident->GetResidentCombatHealth())&&Resident->GetResidentCombatHealth()>0.f
+      &&Resident->AllowsAmbientRoutineContact()
       &&!Resident->ResidentId.IsNone()&&!Resident->SettlementId.IsNone();
  };
  auto* Society=World->GetSubsystem<UMoonfallLivingWorldSubsystem>();
@@ -1460,6 +1461,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  auto* Society=World->GetSubsystem<UMoonfallLivingWorldSubsystem>();
  // The resident selector guarantees no more than ResidentBudget updates.
  TArray<TWeakObjectPtr<AMoonfallWorldNPC>, TInlineAllocator<MoonfallLivingSimulation::ResidentBudget>> SocialCandidates;
+ const double ResidentCelestialSeconds=Hero->GetCelestialClockSeconds();
  const int32 CombatPhase=MoonfallLivingSimulation::Phase(Now,20.f);
  const bool bNewCombatObservation=bCombatNearby && CombatPhase!=LastSocialCombatPhase;
  // Nearby combat is a non-crime danger observation, not proof of a crime.
@@ -1546,10 +1548,10 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       if(!LiveResidentPulse()||!LiveResident(NPC))return;
       NPC->AdvanceLivingRoutine(Now,HeroLocation,
           Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC,
-          Bond,bGuide,bHold);
+          Bond,bGuide,bHold,ResidentCelestialSeconds);
       if(!LiveResidentPulse()||!LiveResident(NPC))return;
       if (!bCombatNearby && !Hero->bResidentContextOpen && !bTalking && NPC->bUsePersonalityRoutines && !NPC->ResidentId.IsNone()
-          && !NPC->SettlementId.IsNone()
+          && !NPC->SettlementId.IsNone()&&NPC->AllowsAmbientRoutineContact()
           && MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,
                Now-NPC->LastDangerAt)==MoonfallLivingSimulation::EAlertReaction::Normal
           && NPC->LivingIntent!=TEXT("Seeking Shelter") && NPC->LivingIntent!=TEXT("Resting")

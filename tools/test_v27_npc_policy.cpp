@@ -6,6 +6,27 @@
 using namespace MoonfallNpcPolicy;
 int main(){
  int checks=0;
+ assert(DailyHour(0.,0.f)==12.f);
+ assert(DailyHour(3600.,0.f)==0.f);
+ assert(DailyHour(-1.,0.f)==6.f);
+ assert(DailyHour(-1.,720.f)==6.f);
+ for(int minute=0;minute<1440;++minute){
+  const float H=DailyHour(minute*5.0,0.f);
+  assert(H>=0.f&&H<24.f);
+  for(unsigned Hash=0;Hash<16;++Hash){
+   assert(DailyShift(H,Hash)>=0&&DailyShift(H,Hash)<4);
+   ++checks;
+  }
+ }
+ for(int R=1;R<=11;++R){
+  const auto A=SpecialistDuty(static_cast<DutyRole>(R),false);
+  const auto B=SpecialistDuty(static_cast<DutyRole>(R),true);
+  assert(*A.Label&&*B.Label&&*A.Cue&&*B.Cue&&std::string_view(A.Cue)!=B.Cue);++checks;
+ }
+ for(int F=0;F<64;++F){
+  assert(RoutineAllowsSocial(F&1,F&2,F&4,F&8,F&16,F&32)==(F==0));++checks;
+ }
+ assert(FreshRoutine(16.f,0.f)&&!FreshRoutine(17.f,0.f)&&!FreshRoutine(0.f,1.f));
  auto check=[&](Input i,Action expected){assert(Decide(i)==expected);++checks;};
  Input i; i.hour=3;check(i,Action::Sleep);i.hour=22;check(i,Action::Sleep);
  i.hour=7;check(i,Action::Eat);i.hour=12;check(i,Action::Eat);i.hour=18;check(i,Action::Eat);

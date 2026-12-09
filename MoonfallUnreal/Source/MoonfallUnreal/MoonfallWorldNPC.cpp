@@ -41,6 +41,33 @@ namespace {
       ||Role==FName(TEXT("Innkeeper"));
  }
 }
+namespace {
+ MoonfallNpcPolicy::DutyRole SpecialistRole(FName Role){
+  using R=MoonfallNpcPolicy::DutyRole;
+  if(Role==FName(TEXT("Cook"))||Role==FName(TEXT("Chef")))return R::Cook;
+  if(Role==FName(TEXT("Maid"))||Role==FName(TEXT("Housekeeper")))return R::Maid;
+  if(Role==FName(TEXT("Guest"))||Role==FName(TEXT("TavernGuest")))return R::Guest;
+  if(Role==FName(TEXT("Scholar")))return R::Scholar;
+  if(Role==FName(TEXT("Tinker")))return R::Tinker;
+  if(Role==FName(TEXT("Elder")))return R::Elder;
+  if(Role==FName(TEXT("QuestGiver")))return R::QuestGiver;
+  if(Role==FName(TEXT("Farmer")))return R::Farmer;
+  if(Role==FName(TEXT("Miner")))return R::Miner;
+  if(Role==FName(TEXT("Fisher")))return R::Fisher;
+  if(Role==FName(TEXT("Healer")))return R::Healer;
+  return R::None;
+ }
+}
+bool AMoonfallWorldNPC::AllowsAmbientRoutineContact() const {
+ const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
+ return !bResidentDefeated&&!bAmbientVisitor&&!bCompanionDowned&&bUsePersonalityRoutines
+     &&MoonfallNpcPolicy::FreshRoutine(Now,LastDailyRoutineAt)
+     &&MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,Now-LastDangerAt)
+          ==MoonfallLivingSimulation::EAlertReaction::Normal
+     &&MoonfallNpcPolicy::RoutineAllowsSocial(LivingIntent==TEXT("Resting"),LivingIntent==TEXT("Meal Break"),
+         LivingIntent==TEXT("Seeking Shelter")||LivingIntent==TEXT("Staying Near Home"),
+         LivingIntent==TEXT("Bathing"),LivingIntent==TEXT("Conversing"),LivingIntent==TEXT("Holding Position"));
+}
 bool AMoonfallWorldNPC::IsProtectedResident() const {
  bool bQuestContract=false;
  if(!ResidentId.IsNone()){
@@ -313,7 +340,7 @@ bool AMoonfallWorldNPC::GetRecentRoutineMotion(FVector& LocalDisplacement,float&
  return true;
 }
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
-                                               bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion) {
+                                               bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion,double CelestialSeconds) {
  // Reset first: paused, obstructed and invalid updates never publish phantom motion.
  LastRoutineWorldDisplacement=FVector::ZeroVector;
  LastRoutineMotionAt=-1.0;
@@ -333,8 +360,13 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   CharacterRig->UpdateVisualTierFromObserver(HeroLocation, bInConversation || bHoldCompanion);
  if(!RoutineLive())return;
  // Compact authored-home offsets: no teleport, path solve or NPC Tick.
- const int Shift=(MoonfallLivingSimulation::Phase(Now,180.f)
-     + static_cast<int>(GetTypeHash(ResidentId)%4u))%4;
+ const unsigned DailyHash=GetTypeHash(ResidentId);
+ const float DailyHour=MoonfallNpcPolicy::DailyHour(CelestialSeconds,Now);
+ LastDailyRoutineAt=-1.f;
+ LastDailyRoutineHour=DailyHour;
+ const int Shift=MoonfallNpcPolicy::DailyShift(DailyHour,DailyHash);
+ const auto Specialist=SpecialistRole(SocialRole);
+ const bool bSpecialist=Specialist!=MoonfallNpcPolicy::DutyRole::None;
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
  const auto Weather=MoonfallLivingSimulation::WeatherFor(Region,
       MoonfallLivingSimulation::Phase(Now,360.f));
@@ -393,7 +425,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bServicePresentation=Role==RegionRole::Merchant;
  const bool bCitizenPresentation=SocialRole==FName(TEXT("Citizen"));
  const bool bScoutPresentation=Role==RegionRole::Scout;
- const bool bRoutinePresentationAllowed=bUsePersonalityRoutines&&(bCitizenPresentation||bServicePresentation||bGuard||bScoutPresentation)
+ const bool bRoutinePresentationAllowed=bUsePersonalityRoutines&&(bCitizenPresentation||bServicePresentation||bGuard||bScoutPresentation||bSpecialist)
      &&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
      &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal&&!bWeatherPatrol;
  if(!RoutineLive())return;
@@ -444,11 +476,11 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if (bUsePersonalityRoutines) {
   using namespace MoonfallNpcPolicy;
   Input Context;
-  // Four existing 180-second shifts form one simulated day. Start at dawn.
-  Context.hour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
+  // Use the same persistent clock as the world lighting and wait system.
+  Context.hour=DailyHour;
   const bool bMerchant=IsMerchantServiceRole(SocialRole);
   const bool bScout=SocialRole==FName(TEXT("Scout"));
-  Context.prioritizeHomeRoutine=!bMerchant&&!bScout&&!bGuard&&SocialRole==FName(TEXT("Citizen"));
+  Context.prioritizeHomeRoutine=!bMerchant&&!bScout&&!bGuard&&(SocialRole==FName(TEXT("Citizen"))||bSpecialist);
   Context.hour=ResidentHour(Context.hour,GetTypeHash(ResidentId),Context.prioritizeHomeRoutine);
   // Stable per-resident variation, independent of tick/frame or spawn order.
   const float Temperament=static_cast<float>(GetTypeHash(ResidentId)%101u)/100.f;
@@ -497,6 +529,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   // change. Ordinary residents return home when resting or on a meal break.
   if (bMerchant || bScout || bGuard || bInConversation) bRoutineHome=false;
  }
+ LastDailyRoutineAt=Now;
  if(bHoldCompanion&&!bInConversation&&!bSheltering&&!bHoldPost
      &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal){
   LivingIntent=TEXT("Holding Position");return;
@@ -508,7 +541,16 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      bAllowLocalGuide&&Regional==RegionRoutine::Normal&&bUsePersonalityRoutines&&bAllowLocalScoutGuidance&&SocialRole==FName(TEXT("Scout")));
  FName RoutineCue=NAME_None;
  if(bRoutinePresentationAllowed){
-  if(bServicePresentation){
+  if(!bScoutPresentation&&LivingIntent==TEXT("Resting"))RoutineCue=FName(TEXT("Routine.Sleep"));
+  else if(!bScoutPresentation&&LivingIntent==TEXT("Meal Break"))RoutineCue=FName(TEXT("Routine.Eat"));
+  else if(bSpecialist&&(LivingIntent==TEXT("Working")||LivingIntent==TEXT("Idle")||LivingIntent==TEXT("Socializing"))){
+   const auto Duty=MoonfallNpcPolicy::SpecialistDuty(Specialist,(unsigned(Shift)+DailyHash/4u)%2u!=0u);
+   LivingIntent=UTF8_TO_TCHAR(Duty.Label);
+   const FName Candidate(UTF8_TO_TCHAR(Duty.Cue));
+   RoutineCue=FName(TEXT("Routine.Work"));
+   if(IsValid(CharacterRig)&&CharacterRig->HasPresentationCue(Candidate))RoutineCue=Candidate;
+  }
+  else if(bServicePresentation){
    using namespace MoonfallNpcPolicy;
    const ServiceRole Service=SocialRole==FName(TEXT("Blacksmith"))?ServiceRole::Blacksmith:
       SocialRole==FName(TEXT("Innkeeper"))?ServiceRole::Innkeeper:ServiceRole::Merchant;
@@ -738,8 +780,9 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  else if (SocialRole==FName(TEXT("Scholar"))) Role=ERole::Scholar;
  else if (SocialRole==FName(TEXT("Tinker"))) Role=ERole::Tinker;
  else if (SocialRole==FName(TEXT("Elder"))) Role=ERole::Elder;
- const int Shift=MoonfallLivingSimulation::Phase(Now,180.f)
-      + static_cast<int>(GetTypeHash(ResidentId)%4u);
+ const bool bFreshRoutine=MoonfallNpcPolicy::FreshRoutine(Now,LastDailyRoutineAt);
+ const int Shift=MoonfallNpcPolicy::DailyShift(
+      bFreshRoutine?LastDailyRoutineHour:MoonfallNpcPolicy::DailyHour(-1.0,Now),GetTypeHash(ResidentId));
  const auto Alert=MoonfallLivingSimulation::ReactionFor(Role,Now-LastDangerAt);
  if(Role==ERole::Scout&&(LivingIntent==TEXT("Following")||LivingIntent==TEXT("Holding Position")||LivingIntent==TEXT("Passive")||LivingIntent==TEXT("Returning Home")||LivingIntent==TEXT("Moving to order")||LivingIntent==TEXT("Intercepting")||LivingIntent==TEXT("Flanking")||LivingIntent==TEXT("Withdrawing")||LivingIntent==TEXT("Downed")))return LivingIntent;
  if(!bAmbientVisitor&&bUsePersonalityRoutines&&Role==ERole::Guard){
@@ -773,7 +816,7 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
    default:break;
   }
  }
- // Only ordinary residents expose the new activity in the existing HUD.
+ // Ordinary and specialist residents expose current activities in the existing HUD.
  // Fresh danger/weather and authored specialist roles take precedence.
  if (!bAmbientVisitor && bUsePersonalityRoutines && Role==ERole::Guard && bReviewingCombatReport) {
   if (const auto* Society=GetWorld()?GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>():nullptr) {
@@ -787,8 +830,13 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
        !MoonfallLivingSimulation::Severe(Weather)))return LivingIntent;
  if (!bAmbientVisitor && bUsePersonalityRoutines && Role==ERole::Scout
      && !MoonfallLivingSimulation::Severe(Weather) && (LivingIntent==TEXT("Guiding Nearby")||LivingIntent==TEXT("Holding Position"))) return LivingIntent;
- if (!bAmbientVisitor && bUsePersonalityRoutines && Role==ERole::Citizen
+ if (!bAmbientVisitor && bUsePersonalityRoutines && bFreshRoutine
+     && (Role==ERole::Citizen||SpecialistRole(SocialRole)!=MoonfallNpcPolicy::DutyRole::None)
      && !MoonfallLivingSimulation::Severe(Weather) && !LivingIntent.IsEmpty() && !bRegionalIntent)
+  return LivingIntent;
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&bFreshRoutine&&Role==ERole::Merchant
+     &&!MoonfallLivingSimulation::Severe(Weather)
+     &&(LivingIntent==TEXT("Resting")||LivingIntent==TEXT("Meal Break")||LivingIntent==TEXT("Conversing")))
   return LivingIntent;
  switch(MoonfallLivingSimulation::ActivityFor(Role,Shift,Weather)) {
  case MoonfallLivingSimulation::EActivity::Patrol:return TEXT("Patrolling");

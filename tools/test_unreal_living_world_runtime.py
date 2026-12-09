@@ -3,6 +3,27 @@ from pathlib import Path
 import shutil, subprocess, tempfile, unittest
 SRC=Path(__file__).resolve().parents[1]/"MoonfallUnreal"/"Source"/"MoonfallUnreal"
 class LivingWorldPolicyTests(unittest.TestCase):
+    def test_shared_celestial_schedule_and_specialist_routines(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        policy=(SRC/"MoonfallNpcDecisionPolicy.h").read_text()
+        movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
+            "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("ResidentCelestialSeconds=Hero->GetCelestialClockSeconds()",mode)
+        self.assertIn("Bond,bGuide,bHold,ResidentCelestialSeconds",mode)
+        self.assertIn("DailyHour(CelestialSeconds,Now)",movement)
+        self.assertIn("Context.hour=DailyHour;",movement)
+        self.assertIn("SpecialistDuty(Specialist",movement)
+        self.assertIn("HasPresentationCue(Candidate)",movement)
+        self.assertIn("bCitizenPresentation||bServicePresentation||bGuard||bScoutPresentation||bSpecialist",movement)
+        self.assertIn("LastDailyRoutineAt=Now;",movement)
+        self.assertIn("bFreshRoutine",npc)
+        self.assertIn('LivingIntent==TEXT("Bathing")',npc)
+        self.assertIn("NPC->AllowsAmbientRoutineContact()",mode)
+        self.assertIn("Resident->AllowsAmbientRoutineContact()",mode)
+        for role in ("Cook","Maid","Guest","Scholar","Tinker","Elder","QuestGiver","Farmer","Miner","Fisher","Healer"):
+            self.assertIn("case DutyRole::"+role+":",policy)
+
     def test_compiled_six_region_rules(self):
         compiler=shutil.which("g++") or shutil.which("clang++")
         if not compiler:self.skipTest("C++17 compiler unavailable")
@@ -518,7 +539,7 @@ int main(){
         movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
             "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("bool bInConversation=false",npc_h)
-        self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion)",movement)
+        self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion,double CelestialSeconds)",movement)
         self.assertIn("PauseResidentMotion(",movement)
         self.assertIn("bInConversation,bNearHero,bSheltering||bRegionalHome||bRoutineHome,bHoldPost||bRegionalWatch",movement)
         self.assertIn("if (MoonfallLivingSimulation::PauseResidentMotion(",movement)
@@ -1472,7 +1493,7 @@ int main(){
         self.assertIn("NextResidentPulseIndex,ResidentCountAtStart,",pulse)
         self.assertIn("LocalCombatAwareness(DistSq,ResidentPosition.Z-HeroLocation.Z)",pulse)
         self.assertIn("if(!LiveResidentPulse()||!LiveResident(NPC))return;",pulse)
-        self.assertLess(pulse.index("if(!LiveResidentPulse())return;",pulse.index("Bond,bGuide,bHold);")),pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
+        self.assertLess(pulse.index("if(!LiveResidentPulse())return;",pulse.index("Bond,bGuide,bHold,ResidentCelestialSeconds);")),pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
         self.assertNotIn("NextResidentPulseIndex,LivingResidents.Num()",pulse)
         self.assertIn("ResidentCountAtStart=PulseResidents.Num()",pulse)
         self.assertIn("DistSq<=FMath::Square(1600.f)",pulse)
