@@ -74,6 +74,8 @@ assert "if (!IsValid(Hero) || !Hero->IsPlayerControlled())" in confirmation
 assert "if (Hero->bRaceChosen)" in confirmation
 assert "Hero->FinalizeCustomCharacter(SavedAncestryId" in confirmation
 assert "Hero->ChooseRace(SavedAncestryId)" in confirmation
+assert "Hero->UsesCustomPlayerSaveSlot()&&!Hero->HasCustomPlayerPhysique()" in confirmation
+assert "const bool Custom=Hero->UsesCustomPlayerSaveSlot();" in confirmation
 assert "if(!Saved)" in confirmation
 assert "Current==ReviewedSnapshot" in confirmation
 assert "ReviewedHero.Get()!=Hero" in confirmation
@@ -113,6 +115,7 @@ for guard in ("bRaceChosen || NewRaceId < 0 || NewRaceId > 11",
               "bRaceChosen = false;"):
     assert guard in choose
 assert "OnRaceConfirmed.Broadcast(" not in choose
+assert "if(UsesCustomPlayerSaveSlot())return false;" in choose
 assert "SaveWorldProgress()" not in preview
 
 print("UE5 character creator: 30 stable world races, 15 explicit choices, all 12 save-backed ancestry lineages and rollback guards validated.")
