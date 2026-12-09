@@ -32,13 +32,20 @@ AMoonfallNorthContinentActor::AMoonfallNorthContinentActor() {
  }
  CoastalRockPreview=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("CoastalRockPreview"));
  AutumnTreePreview=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("AutumnTreePreview"));
- for(auto* Group:{CoastalRockPreview.Get(),AutumnTreePreview.Get()}){
+ AutumnCanopyPreview=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("AutumnCanopyPreview"));
+ CoastalScrubPreview=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("CoastalScrubPreview"));
+ for(auto* Group:{CoastalRockPreview.Get(),AutumnTreePreview.Get(),AutumnCanopyPreview.Get(),CoastalScrubPreview.Get()}){
   Group->SetupAttachment(GetRootComponent());
   Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   Group->SetGenerateOverlapEvents(false);
   Group->SetCanEverAffectNavigation(false);
  }
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+ static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+ if(Sphere.Succeeded()){
+  AutumnCanopyPreview->SetStaticMesh(Sphere.Object);
+  CoastalScrubPreview->SetStaticMesh(Sphere.Object);
+ }
  if (Cube.Succeeded()) {
   ProvincePads->SetStaticMesh(Cube.Object);
   CoastalRockPreview->SetStaticMesh(Cube.Object);
@@ -83,6 +90,8 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
  ProvincePads->ClearInstances();
  if(IsValid(CoastalRockPreview))CoastalRockPreview->ClearInstances();
  if(IsValid(AutumnTreePreview))AutumnTreePreview->ClearInstances();
+ if(IsValid(AutumnCanopyPreview))AutumnCanopyPreview->ClearInstances();
+ if(IsValid(CoastalScrubPreview))CoastalScrubPreview->ClearInstances();
  ProvinceRoads->ClearInstances();
  ProvinceLandmarks->ClearInstances();
  for(UInstancedStaticMeshComponent* Overlay : BiomeSurfaceOverlays)
@@ -177,6 +186,18 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
     Group->AddInstance(FTransform(FRotator(0.f,static_cast<float>(I*47%360),0.f),
       FVector(Center.Xcm+P.X,Center.Ycm+P.Y,P.Height*.5f),
       FVector(P.Radius/50.f,P.Radius/50.f,P.Height/100.f)));
+    auto* Detail=Zone==1?AutumnCanopyPreview.Get():CoastalScrubPreview.Get();
+    if(!IsValid(Detail)||!Detail->GetStaticMesh())continue;
+    // Keep the entire layered preview inside the original reserved radius.
+    const int Layers=Zone==1?3:2;
+    for(int Layer=0;Layer<Layers;++Layer){
+     const float Width=P.Radius*(Zone==1?(0.98f-Layer*.16f):.48f);
+     const float Offset=Zone==1?0.f:(Layer==0?-P.Radius*.42f:P.Radius*.42f);
+     const float Z=Zone==1?P.Height*(.72f+Layer*.17f):P.Height*.32f;
+     Detail->AddInstance(FTransform(FRotator::ZeroRotator,
+      FVector(Center.Xcm+P.X+Offset,Center.Ycm+P.Y,Z),
+      FVector(Width/50.f,Width/50.f,Zone==1?1.9f:.65f)));
+    }
    }
   }
  }
