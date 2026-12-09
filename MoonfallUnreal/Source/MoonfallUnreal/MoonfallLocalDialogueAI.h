@@ -14,6 +14,7 @@ class FMoonfallLocalDialogueAI
 public:
  ~FMoonfallLocalDialogueAI();
  static bool Enabled();
+ static bool GeminiEnabled();
  bool Start(const FString& CharacterContext,const FString& Question,const TArray<FMoonfallLocalDialogueTurn>& History);
  // Returns true when completed, failed or timed out; empty reply = fallback.
  bool Poll(FString& Reply);
