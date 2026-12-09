@@ -3383,6 +3383,13 @@ int main(){
         self.assertIn("SPF_IS_NOT_XML",voice)
         self.assertIn("SPRST_INACTIVE_WITH_PURGE",voice)
         self.assertIn("Impl->Voice->WaitUntilDone(0)",voice)
+        self.assertIn("MoonfallVoiceDialogue::PlaybackExpired(Now,Impl->SpeakingAt)",voice)
+        self.assertIn("MoonfallVoiceDialogue::CanRearm(Now,Impl->PlaybackDoneAt,QueueEmpty)",voice)
+        self.assertLess(voice.index("if(FAILED(Recognizer->SetRecoState(SPRST_INACTIVE_WITH_PURGE)))"),voice.index("Recognizer->SetInput(Token,TRUE)"))
+        self.assertIn("IsPlayerControlled()",gate)
+        self.assertIn("!bRespawnInProgress",gate)
+        self.assertIn("!bSpellBookOpen&&!bQuestLogOpen",gate)
+        self.assertLess(tick.index("ResidentVoice->Speak(ResidentVoiceCaption)"),tick.index("ResidentVoiceConversation.Record(Kind)"))
         self.assertLess(voice.index("!Impl->Mute()"),voice.index("SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML"))
         self.assertIn("TSharedPtr<FMoonfallLocalVoice> ResidentVoice;",header)
 

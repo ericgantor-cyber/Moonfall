@@ -1,0 +1,46 @@
+#include "MoonfallVoiceDialoguePolicy.h"
+#include <cassert>
+#include <limits>
+#include <string>
+#include <cstdio>
+int main(){
+ using namespace MoonfallVoiceDialogue;
+ assert(Topic("Goodbye!")==ETopic::Farewell);
+ assert(Topic("Stop listening")==ETopic::Farewell);
+ assert(Topic("Mute microphone")==ETopic::Farewell);
+ assert(Topic("I heard goodbye")!=ETopic::Farewell);
+ assert(Topic("Forget our conversation")==ETopic::Forget);
+ assert(Topic("Do not forget our quest")==ETopic::Quest);
+ assert(Topic("Do you remember me?")==ETopic::Recall);
+ assert(Topic("What can I ask?")==ETopic::Help);
+ assert(Topic("Tell me more")==ETopic::FollowUp);
+ assert(Topic("repeat")==ETopic::Repeat);
+ assert(Topic("HELLO, any rumors?")==ETopic::News);
+ assert(Topic(std::string(513,'x'))==ETopic::Unknown);
+ assert(Topic(std::string(512,'x'))==ETopic::Unknown);
+ assert(Topic(std::string(512,' '))==ETopic::Unknown);
+ FRecall A,B;
+ A.Observe(ETopic::Quest);
+ assert(B.Last==ETopic::Unknown&&A.Last==ETopic::Quest);
+ for(int i=0;i<1200;++i)A.Observe(ETopic::News);
+ assert(A.Visits==1000&&A.Last==ETopic::News);
+ A.Observe(ETopic::Help);assert(A.Last==ETopic::News);
+ FConversation C;C.Last=A.Last;
+ assert(C.Resolve(ETopic::FollowUp)==ETopic::News);
+ C.Record(ETopic::Help);assert(C.Last==ETopic::News);
+ C={};assert(C.Resolve(ETopic::FollowUp)==ETopic::Unknown);
+ assert(!PlaybackExpired(69.9,10));
+ assert(PlaybackExpired(70,10));
+ assert(PlaybackExpired(9,10));
+ assert(PlaybackExpired(std::numeric_limits<double>::quiet_NaN(),10));
+ assert(!CanRearm(10.24,10,true));
+ assert(!CanRearm(11,10,false));
+ assert(CanRearm(10.25,10,true));
+ assert(!CanRearm(9,10,true));
+ assert(!CanRearm(10,std::numeric_limits<double>::infinity(),true));
+ for(unsigned i=0;i<100;++i){
+  for(unsigned n=1;n<32;++n)assert(VoiceSlot(i,n)<n);
+  for(int m=0;m<8;++m)assert(VoiceRate(i,m)>=-2&&VoiceRate(i,m)<=2);
+ }
+ std::puts("Moonfall voice dialogue portable policy passed (not native microphone testing).");
+}

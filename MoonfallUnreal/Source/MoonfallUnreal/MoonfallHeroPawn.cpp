@@ -11754,10 +11754,12 @@ AMoonfallWorldNPC* AMoonfallHeroPawn::GetNearestResidentNPC() const {
 bool AMoonfallHeroPawn::CanUseResidentVoice() const {
 #if PLATFORM_WINDOWS
  const auto* Resident=FocusedResident.Get();
- return IsLocallyControlled()&&GetWorld()&&!GetWorld()->IsPaused()
+ return IsLocallyControlled()&&IsPlayerControlled()&&GetWorld()&&!GetWorld()->IsPaused()
      &&!IsActorBeingDestroyed()&&FMath::IsFinite(Health)&&Health>0.f
      &&FPlatformApplicationMisc::IsThisApplicationForeground()
-     &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
+     &&!bRespawnInProgress&&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
+     &&!bCharacterStatsOpen&&!bCharacterRacePageOpen&&!bCharacterRepPageOpen
+     &&!bCharacterProfessionsPageOpen&&!bSpellBookOpen&&!bQuestLogOpen
      &&bResidentContextOpen&&!bResidentMoralMenu&&!bResidentMerchantMenu&&!bResidentVaultMenu
      &&!bResidentCompanionMenu&&!bResidentCompanionTalents&&!bResidentCompanionTraining&&!bResidentCompanionGear
      &&OceanRecipePage==-1&&!bOptionsOpen&&!bInventoryOpen&&!bAtlasOpen&&!bTalentWebOpen
@@ -11852,6 +11854,8 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  if(Kind==ETopic::Farewell){StopResidentVoice();return;}
  FString Reply;
  switch(Kind){
+  case ETopic::Help:
+   Reply=TEXT("Ask about my name, home, feelings, work, news, trust, or quests. Say repeat, tell me more, or goodbye.");break;
   case ETopic::Forget:
    ForgetResidentVoiceTopic(Resident);
    ResidentVoiceConversation={};
@@ -11924,12 +11928,12 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  }
  // The microphone never dispatches a menu choice or modifies world state.
  // Leave all explicit quest, moral and transaction confirmations intact.
- ResidentVoiceConversation.Record(Kind);
  ResidentVoiceCaption=Reply.Left(512);
  if(!ResidentVoice->Speak(ResidentVoiceCaption)){
   StopResidentVoice();bResidentVoiceUnavailable=true;
   return;
  }
+ ResidentVoiceConversation.Record(Kind);
  RememberResidentVoiceTopic(Resident,Kind);
 }
 void AMoonfallHeroPawn::CloseResidentContext() {

@@ -247,7 +247,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for test in tools/test_v27_living_world_policy.cpp tools/test_v27_npc_policy.cpp; do
+          for test in tools/test_v27_living_world_policy.cpp tools/test_v27_npc_policy.cpp tools/test_unreal_voice_dialogue_policy.cpp; do
             g++ -std=c++17 -Wall -Wextra -Werror -pedantic -O2 -I MoonfallUnreal/Source/MoonfallUnreal "$test" -o /tmp/moonfall_v27_policy
             /tmp/moonfall_v27_policy
           done
@@ -598,7 +598,9 @@ jobs:
       - name: Sanitize divine combat and recovery pose policies
         id: check_sanitize_divine_combat_visual
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        run: bash tools/run_unreal_sanitizer.sh tools/test_unreal_divine_combat_visual.cpp
+        run: |
+          bash tools/run_unreal_sanitizer.sh tools/test_unreal_divine_combat_visual.cpp
+          bash tools/run_unreal_sanitizer.sh tools/test_unreal_voice_dialogue_policy.cpp
       - name: Verify split divine wing geometry
         id: check_divine_wing_geometry
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
