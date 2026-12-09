@@ -25,6 +25,8 @@ class USceneComponent;
 class UNavigationInvokerComponent;
 class UAnimMontage;
 class USoundBase;
+class USoundAttenuation;
+class USoundConcurrency;
 class AMoonfallEnemy;
 class AMoonfallUnrealGameMode;
 class AMoonfallWorldNPC;
@@ -808,6 +810,16 @@ public:
  TArray<TObjectPtr<UNiagaraSystem>> SpellImpactSystems;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX")
  bool bEnableAuthoredSpellVFX = true;
+ // Shared optional enemy outcome bank: Hit, Parry, Dodge, Cover, Miss, NoDamage.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
+ TMap<FName,TObjectPtr<USoundBase>> EnemyImpactSounds;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
+ TObjectPtr<USoundAttenuation> EnemyImpactAttenuation=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
+ TObjectPtr<USoundConcurrency> EnemyImpactConcurrency=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX")
+ TMap<FName,TObjectPtr<UNiagaraSystem>> EnemyImpactEffects;
+ void TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Accessibility") float CombatTextScale = 1.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Accessibility") float BossWarningScale = 1.f;
  const MoonfallPerformance::FSnapshot& GetPerformanceAudit() const { return PerformanceAudit.Snapshot; }
@@ -1596,6 +1608,7 @@ private:
  uint32 SpellFXEpoch=0;
  void ClearActiveSpellFX();
  float LastFallbackSpellFXAt=-100.f;
+ float LastEnemyImpactSoundAt=-100.f;
  bool bEquipmentCraftInProgress = false;
  bool bEquipBestInProgress = false;
  bool bTalentAllocationInProgress = false;

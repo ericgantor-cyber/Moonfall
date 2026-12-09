@@ -32,6 +32,13 @@ static_assert(UnreachedOutcome(false,false)==EResult::Miss);
 static_assert(UnreachedOutcome(true,false)==EResult::Miss);
 
 int main(){
+ assert(MayPlayImpactSound(0.f,-100.f));
+ assert(!MayPlayImpactSound(.05f,0.f));
+ assert(MayPlayImpactSound(ImpactSoundGap,0.f));
+ assert(MayPlayImpactSound(.5f,1.f));
+ assert(!MayPlayImpactSound(-1.f,0.f));
+ assert(!MayPlayImpactSound(std::numeric_limits<float>::infinity(),0.f));
+ assert(MayPlayImpactSound(1.f,std::numeric_limits<float>::quiet_NaN()));
  assert(FiniteHealthLoss(12.5f)==12.5f);
  assert(FiniteHealthLoss(0.f)==0.f);
  assert(FiniteHealthLoss(-1.f)==0.f);

@@ -33,6 +33,12 @@ constexpr EResult UnreachedOutcome(bool InEnvelope,bool Blocked) {
 inline float FiniteHealthLoss(float Loss) {
  return std::isfinite(Loss)&&Loss>0.f?Loss:0.f;
 }
+// One shared local-viewer budget across all attackers, not per enemy.
+inline constexpr float ImpactSoundGap=.12f;
+inline bool MayPlayImpactSound(float Now,float Last) {
+ return std::isfinite(Now)&&Now>=0.f
+     &&(!std::isfinite(Last)||Now<Last||Now-Last>=ImpactSoundGap);
+}
 constexpr bool MayPlayHitSound(EResult Result) { return Result == EResult::Hit; }
 constexpr bool MayPlayParrySound(EResult Result) { return Result == EResult::Parry; }
 } // namespace MoonfallAttackOutcome
