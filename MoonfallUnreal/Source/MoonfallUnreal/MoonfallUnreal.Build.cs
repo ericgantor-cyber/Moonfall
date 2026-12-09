@@ -12,6 +12,9 @@ public class MoonfallUnreal : ModuleRules
         PrivateDependencyModuleNames.Add("RHI");
         PrivateDependencyModuleNames.Add("RenderCore");
         PrivateDependencyModuleNames.Add("Json");
+        PrivateDependencyModuleNames.Add("ApplicationCore");
+        if (Target.Platform == UnrealTargetPlatform.Win64)
+            PublicSystemLibraries.AddRange(new[] { "sapi.lib", "ole32.lib" });
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "NavigationSystem", "Projects", "UMG", "Slate", "SlateCore" });
     }
 }
