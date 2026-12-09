@@ -64,6 +64,42 @@ namespace MoonfallNpcDialogueContext {
  constexpr bool ValidCourtship(std::string_view Id,int Stage){
   return (Id.empty()&&Stage==0)||(CourtshipCandidate(Id)&&Stage>=1&&Stage<=4);
  }
+ // Stable slot order is part of the save format. Relationship structure
+ // is independent of sexual orientation and gender.
+ constexpr int CourtshipSlots=4;
+ constexpr const char* CourtshipId(int Slot){
+  return Slot==0?"Geargrin":Slot==1?"Silverwatch":Slot==2?"Mossfang":Slot==3?"Birchroot":"";
+ }
+ constexpr int CourtshipSlot(std::string_view Id){
+  for(int I=0;I<CourtshipSlots;++I)if(Id==CourtshipId(I))return I;
+  return -1;
+ }
+ constexpr bool PolyWilling(int Slot){return Slot>=0&&Slot<CourtshipSlots;}
+ constexpr int PartnerStage(int Packed,int Slot){return Slot>=0&&Slot<CourtshipSlots?(Packed>>(3*Slot))&7:0;}
+ constexpr int SetPartnerStage(int Packed,int Slot,int Stage){
+  return Slot>=0&&Slot<CourtshipSlots&&Stage>=0&&Stage<=4?(Packed&~(7<<(3*Slot)))|(Stage<<(3*Slot)):Packed;
+ }
+ constexpr unsigned ActivePartners(int Packed){
+  unsigned Mask=0;for(int I=0;I<CourtshipSlots;++I)if(PartnerStage(Packed,I)>0)Mask|=1u<<I;return Mask;
+ }
+ constexpr int PartnerCount(int Packed){
+  int Count=0;for(int I=0;I<CourtshipSlots;++I)if(PartnerStage(Packed,I)>0)++Count;return Count;
+ }
+ constexpr bool ValidPolyLedger(int Packed,int Agreement){
+  if(Packed<0||Packed>4095||Agreement<0||Agreement>15)return false;
+  for(int I=0;I<CourtshipSlots;++I)if(PartnerStage(Packed,I)>4||((Agreement&(1<<I))&&!PolyWilling(I)))return false;
+  const unsigned Active=ActivePartners(Packed);
+  return PartnerCount(Packed)<=1||(Active&unsigned(Agreement))==Active;
+ }
+ constexpr bool CanStartPartner(int Packed,int Agreement,int Slot){
+  if(!ValidPolyLedger(Packed,Agreement)||Slot<0||Slot>=CourtshipSlots||PartnerStage(Packed,Slot)!=0)return false;
+  const unsigned Required=ActivePartners(Packed)|(1u<<Slot);
+  return PartnerCount(Packed)==0||(Required&unsigned(Agreement))==Required;
+ }
+ constexpr bool CanWithdrawAgreement(int Packed,int Agreement,int Slot){
+  return ValidPolyLedger(Packed,Agreement)&&Slot>=0&&Slot<CourtshipSlots
+      &&(Agreement&(1<<Slot))&&ValidPolyLedger(Packed,Agreement&~(1<<Slot));
+ }
  constexpr int AdvanceCourtship(int Stage,int Trust,bool Safe,bool Willing){
   if(!Safe||!Willing||Stage<0||Stage>=4||Trust<-100||Trust>100)return Stage;
   return Trust>=(Stage==0?15:Stage==1?30:Stage==2?60:80)?Stage+1:Stage;
