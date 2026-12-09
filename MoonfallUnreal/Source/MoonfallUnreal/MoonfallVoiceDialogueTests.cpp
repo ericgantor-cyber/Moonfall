@@ -69,6 +69,11 @@ bool FMoonfallVoiceDialogueTest::RunTest(const FString& Parameters){
  TestFalse(TEXT("Quest remains authoritative"),UseAI(ETopic::Quest,ETopic::Quest,true));
  TestEqual(TEXT("Bounded three-turn eviction"),AIHistoryDrop(3),1u);
  TestFalse(TEXT("Oversize history text rejected"),ValidAITextSize(513));
+ TestTrue(TEXT("Canonical god question"),DivineQuestion("What about Nyra?").Relative==2);
+ TestTrue(TEXT("Spoken Z alias"),DivineQuestion("Do you know Zee?").Relative==1);
+ TestTrue(TEXT("Family overview"),DivineQuestion("Tell me about your family").Kind==EDivineQuestion::Family);
+ TestTrue(TEXT("Loss question"),DivineQuestion("Who has fallen?").Kind==EDivineQuestion::Loss);
+ TestTrue(TEXT("Unrelated name substring ignored"),DivineQuestion("What is freedom?").Kind==EDivineQuestion::None);
  return true;
 }
 #endif
