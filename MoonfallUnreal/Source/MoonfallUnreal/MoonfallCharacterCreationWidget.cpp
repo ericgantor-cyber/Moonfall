@@ -145,7 +145,7 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  CreatorPageTitle=AddLabel(WidgetTree,CreatorPageNavigation,TEXT("CATEGORY"),22);
  AddAction(WidgetTree,CreatorPageNavigation,TEXT("Previous category"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandlePreviousCreatorPage);
  AddAction(WidgetTree,CreatorPageNavigation,TEXT("Next category"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextCreatorPage);
- AddLabel(WidgetTree,CreatorPageNavigation,TEXT("1 Race | 2 Identity | 3 Body | 4 Face | 5 Proportions | 6 Colors | 7 Hair | 8 Markings | 9 Adult fit"),14);
+ AddLabel(WidgetTree,CreatorPageNavigation,TEXT("1–9: direct categories | Select a category on the left"),14);
  CreatorPages.Reset();
  for(int32 I=0;I<MoonfallCreatorPages::Count;++I){
   UVerticalBox* Page=WidgetTree->ConstructWidget<UVerticalBox>();
@@ -167,7 +167,25 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  CenterSlot->SetPadding(FMargin(8.f, 0.f));
  RightSlot->SetPadding(FMargin(12.f, 0.f, 0.f, 0.f));
 
- AddLabel(WidgetTree, Left, TEXT("CHOOSE YOUR RACE"), 24);
+ UVerticalBox* CategoryMenu=WidgetTree->ConstructWidget<UVerticalBox>();
+ Left->AddChildToVerticalBox(CategoryMenu);
+ AddLabel(WidgetTree,CategoryMenu,TEXT("CUSTOMIZATION"),20);
+ CreatorCategoryButtons.Reset();
+ for(int32 I=0;I<MoonfallCreatorPages::Count;++I){
+  UMoonfallRaceChoiceButton* Button=WidgetTree->ConstructWidget<UMoonfallRaceChoiceButton>();
+  Button->InitializeChoice(MoonfallCreatorPages::PageId(I));
+  Button->OnRaceActivated.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCreatorCategory);
+  Button->SetContentPadding(FMargin(10.f,6.f));
+  UTextBlock* Label=WidgetTree->ConstructWidget<UTextBlock>();
+  Label->SetText(FText::FromString(FString::Printf(TEXT("%d  %s"),I+1,MoonfallCreatorPages::Names[I])));
+  Label->SetAutoWrapText(true);
+  FSlateFontInfo Font=Label->GetFont();Font.Size=17;Label->SetFont(Font);
+  Button->AddChild(Label);CategoryMenu->AddChildToVerticalBox(Button);
+  CreatorCategoryButtons.Add(Button);
+ }
+ // The navigation parent is hidden for original heroes as a unit.
+ CreatorCategoryMenu=CategoryMenu;
+ RaceListHeading=AddLabel(WidgetTree, Left, TEXT("CHOOSE YOUR RACE"), 24);
  RaceList = WidgetTree->ConstructWidget<UScrollBox>();
  UVerticalBoxSlot* RaceSlot = Left->AddChildToVerticalBox(RaceList);
  RaceSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -684,6 +702,7 @@ void UMoonfallCharacterCreationWidget::RefreshReviewState(){
  if(EditPanel)EditPanel->SetVisibility(bReviewPending?ESlateVisibility::Collapsed:ESlateVisibility::Visible);
  if(ReviewPanel)ReviewPanel->SetVisibility(bReviewPending?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
  if(bReviewPending&&ReviewSummary)ReviewSummary->SetText(FText::FromString(BuildReviewSummary()));
+ RefreshCreatorPage();
 }
 void UMoonfallCharacterCreationWidget::HandleCancelReview(){
  bReviewPending=false; ReviewedRace=NAME_None;ReviewedHero.Reset(); RefreshReviewState();
@@ -756,8 +775,23 @@ FReply UMoonfallCharacterCreationWidget::NativeOnKeyDown(
    return FReply::Handled();
   }
  }
+ const bool CustomPage=IsValid(PageHero)&&PageHero->UsesCustomPlayerSaveSlot()&&PageHero->HasCustomPlayerPhysique()&&CreatorPage!=0;
+ // On editing pages, activation belongs to focused controls, not ancestry.
+ // The central Review button remains explicitly available.
  if (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom)
- { if(!InKeyEvent.IsRepeat()) HandleConfirmRace(); return FReply::Handled(); }
+ {
+  if(CustomPage&&!bReviewPending)return Super::NativeOnKeyDown(InGeometry,InKeyEvent);
+  if(!InKeyEvent.IsRepeat()) HandleConfirmRace(); return FReply::Handled();
+ }
+ if(CustomPage&&!bReviewPending){
+  if(Key==EKeys::Gamepad_LeftShoulder||Key==EKeys::Gamepad_RightShoulder){
+   if(!InKeyEvent.IsRepeat()){if(Key==EKeys::Gamepad_LeftShoulder)HandlePreviousCreatorPage();else HandleNextCreatorPage();}
+   return FReply::Handled();
+  }
+  if(Key==EKeys::Gamepad_DPad_Left||Key==EKeys::Gamepad_DPad_Right||
+     Key==EKeys::Gamepad_DPad_Up||Key==EKeys::Gamepad_DPad_Down)
+   return Super::NativeOnKeyDown(InGeometry,InKeyEvent);
+ }
  if(bReviewPending&&(Key==EKeys::Escape||Key==EKeys::Gamepad_FaceButton_Right))
  { HandleCancelReview(); return FReply::Handled(); }
  // Keyboard arrows are reserved for movement, including while menus exist.
@@ -1172,8 +1206,15 @@ void UMoonfallCharacterCreationWidget::RefreshCreatorPage(bool bResetScroll){
  if(CreatorPageNavigation)CreatorPageNavigation->SetVisibility(Custom?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
  for(int32 I=0;I<CreatorPages.Num();++I)if(CreatorPages[I])
   CreatorPages[I]->SetVisibility(I==CreatorPage?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
- const TCHAR* Names[]={TEXT("Race"),TEXT("Identity & saves"),TEXT("Body"),TEXT("Face"),TEXT("Proportions"),TEXT("Colors"),TEXT("Hair"),TEXT("Markings"),TEXT("Adult fit preview")};
- if(CreatorPageTitle)CreatorPageTitle->SetText(FText::FromString(FString::Printf(TEXT("%d / %d  %s"),CreatorPage+1,MoonfallCreatorPages::Count,Names[CreatorPage])));
+ if(CreatorCategoryMenu)CreatorCategoryMenu->SetVisibility(Custom&&!bReviewPending?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+ const bool ShowRace=CreatorPage==0&&!bReviewPending;
+ if(RaceListHeading)RaceListHeading->SetVisibility(ShowRace?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+ if(RaceList)RaceList->SetVisibility(ShowRace?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+ for(int32 I=0;I<CreatorCategoryButtons.Num();++I)if(CreatorCategoryButtons[I]){
+  CreatorCategoryButtons[I]->SetBackgroundColor(I==CreatorPage?FLinearColor(.48f,.27f,.12f,1.f):FLinearColor(.23f,.19f,.12f,1.f));
+  CreatorCategoryButtons[I]->SetToolTipText(FText::FromString(I==CreatorPage?TEXT("Current category"):TEXT("Open category")));
+ }
+ if(CreatorPageTitle)CreatorPageTitle->SetText(FText::FromString(FString::Printf(TEXT("%d / %d  %s"),CreatorPage+1,MoonfallCreatorPages::Count,MoonfallCreatorPages::Names[CreatorPage])));
  if(bResetScroll&&CreatorPageScroll)CreatorPageScroll->ScrollToStart();
 }
 void UMoonfallCharacterCreationWidget::SelectCreatorPage(int32 Page){
@@ -1185,4 +1226,9 @@ void UMoonfallCharacterCreationWidget::HandlePreviousCreatorPage(){
 }
 void UMoonfallCharacterCreationWidget::HandleNextCreatorPage(){
  SelectCreatorPage(MoonfallCreatorPages::Step(CreatorPage,1,true));
+}
+
+void UMoonfallCharacterCreationWidget::HandleCreatorCategory(FName Id){
+ const int32 Page=MoonfallCreatorPages::Resolve(Id);
+ if(Page!=INDEX_NONE)SelectCreatorPage(Page);
 }
