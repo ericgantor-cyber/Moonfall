@@ -311,7 +311,7 @@ public:
   return -1;
  }
  bool DeliverRegionalContract(int32 Id) {
-  const bool OK=HasAuthority()&&Regions.Complete(Id)&&Workshop.Deliver(Id,Gathering,GrottoGear);
+  const bool OK=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&Regions.Complete(Id)&&Workshop.Deliver(Id,Gathering,GrottoGear);
   bProfessionDirty|=OK; return OK;
  }
  bool ConsumeProvision() { const bool OK=HasAuthority()&&Workshop.ConsumeProvision(); bProfessionDirty|=OK; return OK; }
