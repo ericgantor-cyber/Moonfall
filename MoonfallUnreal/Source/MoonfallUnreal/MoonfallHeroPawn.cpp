@@ -10414,6 +10414,12 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->ResolvedMoralityChoices=ResolvedMoralityChoices;
  Save->FactionReputation = FactionReputation;
  Save->ResidentBonds = ResidentBonds;
+ if(!IsMasteryCheckpointPreview()){
+  if(ResidentVoiceSavedTopics.Num()>int32(MoonfallVoiceDialogue::RecallCapacity))return false;
+  for(const auto& Pair:ResidentVoiceSavedTopics)
+   if(!IsNamedMoonfallResident(Pair.Key)||!MoonfallVoiceDialogue::Rememberable(MoonfallVoiceDialogue::LoadTopic(Pair.Value)))return false;
+  Save->ResidentVoiceSavedTopics=ResidentVoiceSavedTopics;
+ }
  Save->CompanionProfiles = CompanionProfiles;
  Save->CompanionGear = CompanionGear;
  Save->CompanionParty = CompanionParty;
@@ -11015,6 +11021,16 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if(Save->Version>=15)CompanionGear=Save->CompanionGear;
  CompanionProfiles.Reset();
  if(Save->Version>=14)CompanionProfiles=Save->CompanionProfiles;
+ // Optional topic metadata is restored only at initial character load.
+ // Checkpoint restoration must not resurrect a forgotten topic in this pawn.
+ if(!bWorldProgressInitialized){
+  ResidentVoiceSavedTopics.Reset();
+  if(!IsMasteryCheckpointPreview()&&Save->ResidentVoiceSavedTopics.Num()<=int32(MoonfallVoiceDialogue::RecallCapacity)){
+   for(const auto& Pair:Save->ResidentVoiceSavedTopics)
+    if(IsNamedMoonfallResident(Pair.Key)&&MoonfallVoiceDialogue::Rememberable(MoonfallVoiceDialogue::LoadTopic(Pair.Value)))
+     ResidentVoiceSavedTopics.Add(Pair.Key,Pair.Value);
+  }
+ }
  ResidentBonds.Reset();
  if (Save->Version >= 5) {
   for (FName Key : NamedMoonfallResidentIds()) {
@@ -11768,9 +11784,34 @@ bool AMoonfallHeroPawn::CanUseResidentVoice() const {
  return false;
 #endif
 }
+bool AMoonfallHeroPawn::CanPersistResidentVoice(const AMoonfallWorldNPC* Resident) const {
+ return IsValid(Resident)&&!Resident->bAmbientVisitor&&Resident->GetWorld()==GetWorld()
+     &&SupportsResidentContract(Resident->ResidentId)&&HasAuthority()&&GetNetMode()==NM_Standalone
+     &&UGameplayStatics::GetPlayerPawn(this,0)==this&&bWorldProgressInitialized
+     &&!IsMasteryCheckpointPreview()&&!bPersistentSaveWritesBlocked
+     &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress;
+}
+bool AMoonfallHeroPawn::UpdateSavedResidentVoiceTopic(AMoonfallWorldNPC* Resident,MoonfallVoiceDialogue::ETopic Topic){
+ if(!CanPersistResidentVoice(Resident))return false;
+ const FName Id=Resident->ResidentId;
+ const int32 Code=MoonfallVoiceDialogue::SavedTopic(Topic);
+ const int32 Previous=ResidentVoiceSavedTopics.FindRef(Id);
+ if(Code==Previous)return true;
+ if(Code!=0&&Previous==0&&ResidentVoiceSavedTopics.Num()>=int32(MoonfallVoiceDialogue::RecallCapacity))return false;
+ if(Code==0)ResidentVoiceSavedTopics.Remove(Id);else ResidentVoiceSavedTopics.Add(Id,Code);
+ if(SaveWorldProgress())return true;
+ // Never acknowledge an unsuccessful durable write.
+ if(Previous==0)ResidentVoiceSavedTopics.Remove(Id);else ResidentVoiceSavedTopics.Add(Id,Previous);
+ return false;
+}
 MoonfallVoiceDialogue::FRecall AMoonfallHeroPawn::FindResidentVoiceRecall(const AMoonfallWorldNPC* Resident) const {
  if(!IsValid(Resident))return {};
  for(const auto& Entry:ResidentVoiceRecall)if(Entry.Resident.Get()==Resident)return Entry.Memory;
+ if(!Resident->bAmbientVisitor&&SupportsResidentContract(Resident->ResidentId)&&!IsMasteryCheckpointPreview()){
+  MoonfallVoiceDialogue::FRecall Saved;
+  Saved.Observe(MoonfallVoiceDialogue::LoadTopic(ResidentVoiceSavedTopics.FindRef(Resident->ResidentId)));
+  return Saved;
+ }
  return {};
 }
 void AMoonfallHeroPawn::ForgetResidentVoiceTopic(AMoonfallWorldNPC* Resident){
@@ -11855,13 +11896,25 @@ void AMoonfallHeroPawn::TickResidentVoice(){
  FString Reply;
  switch(Kind){
   case ETopic::Help:
-   Reply=TEXT("Ask about my name, home, feelings, work, news, trust, or quests. Say repeat, tell me more, or goodbye.");break;
-  case ETopic::Forget:
+   Reply=TEXT("Ask about my name, home, feelings, work, news, trust, or quests. Say repeat, tell me more, remember this conversation, or goodbye.");break;
+  case ETopic::SaveRecall:{
+   const auto Memory=FindResidentVoiceRecall(Resident);
+   Reply=!Rememberable(Memory.Last)?TEXT("We have not discussed a topic to remember yet."):
+      UpdateSavedResidentVoiceTopic(Resident,Memory.Last)?TEXT("I will remember this topic when you return."):
+      TEXT("I cannot save this memory right now. We can still talk.");
+   break;
+  }
+  case ETopic::Forget:{
+   const bool bHadSaved=!Resident->bAmbientVisitor&&SupportsResidentContract(Resident->ResidentId)
+       &&ResidentVoiceSavedTopics.Contains(Resident->ResidentId);
+   const bool bForgot=!bHadSaved||UpdateSavedResidentVoiceTopic(Resident,ETopic::Unknown);
    ForgetResidentVoiceTopic(Resident);
    ResidentVoiceConversation={};
    ResidentVoiceCaption.Empty();
-   Reply=TEXT("I will leave our previous conversation behind.");
+   Reply=bForgot?TEXT("I will leave our previous conversation behind."):
+      TEXT("I cleared the current conversation, but the saved topic could not be removed. Please try again.");
    break;
+  }
   case ETopic::Recall:{
    const auto Memory=FindResidentVoiceRecall(Resident);
    switch(Memory.Last){

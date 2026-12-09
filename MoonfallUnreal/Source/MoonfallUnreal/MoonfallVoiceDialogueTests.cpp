@@ -59,6 +59,10 @@ bool FMoonfallVoiceDialogueTest::RunTest(const FString& Parameters){
  TestFalse(TEXT("Do not rearm with old events"),CanRearm(11.0,10.0,false));
  TestFalse(TEXT("Wait for audio tail"),CanRearm(10.1,10.0,true));
  TestTrue(TEXT("Rearm after clean tail"),CanRearm(10.25,10.0,true));
+ TestTrue(TEXT("Explicit topic save"),Topic("Remember this conversation")==ETopic::SaveRecall);
+ TestTrue(TEXT("Negated topic save rejected"),Topic("Do not remember this conversation")!=ETopic::SaveRecall);
+ for(int Code=1;Code<=7;++Code)TestEqual(TEXT("Durable topic code round trip"),SavedTopic(LoadTopic(Code)),Code);
+ TestTrue(TEXT("Invalid durable topic ignored"),LoadTopic(8)==ETopic::Unknown);
  return true;
 }
 #endif
