@@ -10,6 +10,8 @@ class USpringArmComponent;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
 class AMoonfallHeroPawn;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
 
 // Isolated 3D mannequin stage for the character creation menu.
 // No model or image assets are created or modified by this actor.
@@ -55,6 +57,12 @@ public:
  int32 GetProportionMask(AMoonfallHeroPawn* Hero) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
  bool PreviewBodyProportions(AMoonfallHeroPawn* Hero,const TArray<float>& Values);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
+ int32 PreviewColorPalette(AMoonfallHeroPawn* Hero,int32 Skin,int32 Eyes,int32 Hair);
+private:
+ UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInterface>> PaletteSources;
+ UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInstanceDynamic>> PaletteInstances;
+public:
 
  // Explicit opt-in: a tagged empty custom preview may adopt the live custom
  // player's mesh. Never replace a pre-existing preview or original art.
