@@ -40,6 +40,11 @@ inline bool AllowEnemyImpactVisual(double DistanceSquared,int Quality,bool bImpo
  const double Radius=EnemyImpactVisualRange(Quality,bImportant);
  return std::isfinite(DistanceSquared)&&DistanceSquared>=0.0&&DistanceSquared<=Radius*Radius;
 }
+// Relic contacts reuse the existing single effect; never enlarge an evasion,
+// miss, cover impact or no-damage contact. The outcome remains authoritative.
+constexpr float RelicContactScale(bool Relic,bool Hit,bool Defended){
+ return !Relic?1.f:Hit?1.25f:Defended?1.12f:1.f;
+}
 // Only measured health loss earns a native sword contact cue.
 enum class EMeleeCue : unsigned char { None, Hit, Heavy, Critical, Riposte, Kill, Cleave };
 inline EMeleeCue MeleeCue(float Damage,int Angle,bool Critical,bool Riposte,bool Kill,bool Secondary){
