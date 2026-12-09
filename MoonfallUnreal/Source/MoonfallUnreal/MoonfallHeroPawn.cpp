@@ -32,6 +32,7 @@
 #include "MoonfallSpellBook.h"
 #include "MoonfallPersistentSave.h"
 #include "MoonfallJourneyGearRewards.h"
+#include "MoonfallJourneyMenu.h"
 #include "MoonfallMasterySave.h"
 #include "MoonfallMasteryOrb.h"
 #include "Misc/CommandLine.h"
@@ -3555,7 +3556,7 @@ void AMoonfallHeroPawn::ControllerConfirm()
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bTalentWebOpen) { TalentSpendSelected(); return; }
  if (bOptionsOpen) { ConfirmCelestialWait(); return; }
- if (bAtlasOpen&&bQuestLogOpen) { ToggleSelectedQuestTracking(); return; }
+ if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen)JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,1);else ToggleSelectedQuestTracking(); return; }
  if (bAtlasOpen&&!bAtlasChronicleFocus&&!HasWaterProfessionsPage()&&IsStrongholdTravelUnlocked(AtlasSelectedRegion)){RequestStrongholdTravel();return;}
  if (bResidentContextOpen) { TryJump(); return; }
  if (bOptionsOpen || bAtlasOpen || FocusedResident.IsValid()) return;
@@ -6339,7 +6340,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bOptionsOpen = false;
   bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
   bAtlasOpen = false;
-  bQuestLogOpen = false;
+  bQuestLogOpen=false;bJourneyPageOpen=false;
   QuestLogSelection = 0;
   bInventoryScrollbarDragging = false;
   AtlasDiscoveredShrineLocations.Reset();
@@ -6589,10 +6590,25 @@ void AMoonfallHeroPawn::ToggleQuestLog() {
   if(!bAtlasOpen) return;
   bQuestLogOpen=true;
  } else bQuestLogOpen=!bQuestLogOpen;
+ bJourneyPageOpen=false;
+ JourneyMenuFeedback.Reset();
  QuestLogSelection=0;
+}
+void AMoonfallHeroPawn::ToggleJourneyPage(){
+ if(!bAtlasOpen||!bQuestLogOpen||bOptionsOpen||Health<=0.f||!FMath::IsFinite(Health))return;
+ bJourneyPageOpen=!bJourneyPageOpen;
+ JourneyMenuSelection=0;
+ JourneyMenuFeedback.Reset();
+}
+void AMoonfallHeroPawn::ConfirmJourneySelection(){
+ if(!bJourneyPageOpen||!bAtlasOpen||!bQuestLogOpen)return;
+ JourneyMenuSelection=FMath::Clamp(JourneyMenuSelection,0,8);
+ JourneyMenuFeedback=ClaimJourneyReward(JourneyMenuSelection/3,JourneyMenuSelection%3)
+  ?TEXT("Reward saved to bag"):TEXT("Unavailable or bag full / save failed");
 }
 void AMoonfallHeroPawn::StepQuestLog(int32 Direction) {
  if(!bAtlasOpen||!bQuestLogOpen||(Direction!=1&&Direction!=-1)) return;
+ if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,Direction*3);return;}
  const int Last=FMath::Max(0,MoonfallQuestJournal::Count(GetActiveQuestMask())-1);
  QuestLogSelection=FMath::Clamp(FMath::Clamp(QuestLogSelection,0,Last)+Direction,0,Last);
 }
@@ -6604,6 +6620,7 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
  int32 ViewW=0, ViewH=0;
  PC->GetViewportSize(ViewW,ViewH);
  if (ViewW<300 || ViewH<240) return;
+ if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,Direction);return;}
  namespace J=MoonfallQuestJournal;
  const auto AtlasViewport=MoonfallMenuScale::Viewport(float(ViewW),float(ViewH));
  QuestLogSelection=J::SelectPage(QuestLogSelection,J::PageRows(AtlasViewport.Height),
@@ -6611,6 +6628,7 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
 }
 void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
  if(!bAtlasOpen||!bQuestLogOpen||Health<=0.f||!FMath::IsFinite(Health)) return;
+ if(bJourneyPageOpen){ConfirmJourneySelection();return;}
  namespace J=MoonfallQuestJournal;
  const auto Active=GetActiveQuestMask();
  const int Count=J::Count(Active);
@@ -6637,7 +6655,7 @@ void AMoonfallHeroPawn::ToggleAtlasChronicleFocus() {
  if (bTalentWebOpen) return;
  // Tab remains the Atlas Chronicle shortcut and NEVER changes C pages.
  if (!bAtlasOpen || Health <= 0.f || bOptionsOpen) return;
- if (bQuestLogOpen) return;
+ if (bQuestLogOpen) { ToggleJourneyPage(); return; }
  ResetStrongholdTravelSelection();
  bAtlasChronicleFocus = !bAtlasChronicleFocus;
  // An untouched selection follows the recommended revealed chapter. Once a
@@ -6838,7 +6856,7 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if(!bAtlasOpen)ReleaseBackpackPointer();
  bAtlasOpen = !bAtlasOpen;
  if(bAtlasOpen)NotifyGuardModalEntry(this);
- bQuestLogOpen=false;
+ bQuestLogOpen=false;bJourneyPageOpen=false;
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
@@ -6846,7 +6864,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
- if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
+ if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false;bJourneyPageOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
  if (FocusedResident.IsValid()) CloseResidentContext();
  if (bOptionsOpen || !FMath::IsFinite(Health) || Health < 0.f) return;
  if (!bInventoryOpen) {
@@ -7519,7 +7537,7 @@ void AMoonfallHeroPawn::OptionsLeft() {
  if(StepMasterMenuFocus(-1))return;
  if(IsRunePanelOpen()){StepRunePanelSocket(-1);return;}
  if(HasRingNavigationFocus()){RingNavigationIndex=FMath::Max(0,RingNavigationIndex-1);return;}
- if (bAtlasOpen&&bQuestLogOpen) { ResetQuestTracking(); return; }
+ if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen)JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,-1);else ResetQuestTracking(); return; }
  if (bTalentWebOpen) { TalentMove(-1,0); return; }
  if(bResidentContextOpen){NavigateResidentContextHorizontal(-1);return;}
  if (bCharacterStatsOpen && bInventoryOpen) { StepCharacterPage(-1); return; }
@@ -11364,7 +11382,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentRespecArmed = false;
  if (bQuestLogOpen) {
   bAtlasOpen = false;
-  bQuestLogOpen = false;
+  bQuestLogOpen=false;bJourneyPageOpen=false;
   QuestLogSelection = 0;
   if (APlayerController* PC=Cast<APlayerController>(Controller)) PC->bShowMouseCursor=false;
  }
@@ -11422,7 +11440,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentWebOpen = false;bTalentRespecArmed=false;
  bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
  bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
- bQuestLogOpen = false;QuestLogSelection = 0;
+ bQuestLogOpen=false;bJourneyPageOpen=false;QuestLogSelection = 0;
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  bInventoryScrollbarDragging=false;
  ClearRingNavigationFocus();ClearRingPointerDrag();
@@ -13364,6 +13382,18 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
      const int32 Id=MoonfallRegionalAtlas::Hit(MouseX-PanelL,MouseY-PanelT,PanelW,PanelH);
      if(Id>=0) SelectRegionalWaypoint(Id==RegionalWaypoint?-1:Id);
      return;
+    }
+    if(bQuestLogOpen){
+     const float X=MouseX-PanelL,Y=MouseY-PanelT;
+     if(MoonfallJourneyUI::Toggle(PanelW,PanelH).Hit(X,Y)){ToggleJourneyPage();return;}
+     if(bJourneyPageOpen){
+      const int32 Hit=MoonfallJourneyUI::Hit(PanelW,PanelH,X,Y);
+      if(Hit>=0){
+       if(Hit==JourneyMenuSelection)ConfirmJourneySelection();
+       else JourneyMenuSelection=Hit;
+      }
+      return;
+     }
     }
     const auto QuestButtons=MoonfallQuestJournal::HeaderButtons(PanelW);
     if (QuestButtons.HitMap(MouseX-PanelL,MouseY-PanelT)) {
