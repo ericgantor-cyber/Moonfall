@@ -116,6 +116,7 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "MoonfallCreatorHair.h"
 #include "MoonfallCreatorMarkings.h"
 #include "MoonfallCreatorFit.h"
+#include "MoonfallCreatorReadiness.h"
 #include "Math/RotationMatrix.h"
 #include "Math/RandomStream.h"
 #include "Animation/AnimInstance.h"
@@ -11609,6 +11610,34 @@ namespace {
  const FName CustomShapePositive[]={FName(TEXT("MF_HeightTall")),FName(TEXT("MF_ShouldersWide")),FName(TEXT("MF_TorsoLong")),FName(TEXT("MF_LegsLong")),FName(TEXT("MF_ArmsLong"))};
  const FName CustomShapeNegative[]={FName(TEXT("MF_HeightShort")),FName(TEXT("MF_ShouldersNarrow")),FName(TEXT("MF_TorsoShort")),FName(TEXT("MF_LegsShort")),FName(TEXT("MF_ArmsShort"))};
 }
+FString AMoonfallHeroPawn::GetCustomCreatorAssetSummary(){
+ if(!IsInGameThread()||!UsesCustomPlayerSaveSlot()||!HasCustomPlayerPhysique()||!IsLocallyControlled())
+  return TEXT("Custom player body not available.");
+ USkeletalMeshComponent* Body=GetMesh();
+ const USkeletalMesh* Asset=Body->GetSkeletalMeshAsset();
+ if(!IsValid(Asset))return TEXT("Custom player mesh not assigned.");
+ int32 Face=0,Proportion=0,ColorMask=0,MarkMask=0;
+ if(Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedShape")))){
+  for(int32 I=0;I<6;++I)if(Asset->FindMorphTarget(CustomShapeFace[I]))++Face;
+  for(int32 I=0;I<5;++I)if(Asset->FindMorphTarget(CustomShapePositive[I])&&Asset->FindMorphTarget(CustomShapeNegative[I]))++Proportion;
+ }
+ const bool bColors=Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedColors")));
+ const bool bMarkings=Body->ComponentHasTag(FName(TEXT("Moonfall.CustomMarkings")));
+ for(int32 Slot=0;Slot<Body->GetNumMaterials();++Slot){
+  UMaterialInterface* Source=Body->GetMaterial(Slot);
+  UMaterialInstanceDynamic* Own=CustomColorInstances.FindRef(Slot).Get();
+  if(IsValid(Own)&&Source==Own)Source=CustomColorSources.FindRef(Slot).Get();
+  if(!IsValid(Source)||Cast<UMaterialInstanceDynamic>(Source))continue;
+  FLinearColor Default;
+  if(bColors)for(int32 I=0;I<3;++I)if(Source->GetVectorParameterValue(FMaterialParameterInfo(MoonfallCreatorPalette::Parameters[I]),Default))ColorMask|=1<<I;
+  if(bMarkings)MarkMask|=MoonfallCreatorMarkings::Mask(Source);
+ }
+ const bool bPhysique=HasPlayerPhysiqueVisuals()&&Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedPhysique")));
+ using MoonfallCreatorReadiness::Count;
+ return FString::Printf(TEXT("LIVE ASSET SUPPORT\nFace: %d/6 | Proportions: %d/5\nColor channels: %d/3 | Marking channels: %d/4\nHair styles: %d/8 | Facial hair styles: %d/8\nPhysique: %s"),
+  Face,Proportion,Count(ColorMask,3),Count(MarkMask,4),Count(GetCustomHairMask(0)>>1,8),Count(GetCustomHairMask(1)>>1,8),
+  bPhysique?TEXT("Available"):TEXT("Unavailable"));
+}
 bool AMoonfallHeroPawn::ValidCustomCommittedShape(const TArray<int32>& Shape){
  if(Shape.IsEmpty())return true;
  if(Shape.Num()!=11)return false;
@@ -11960,7 +11989,9 @@ bool AMoonfallHeroPawn::FinalizeCustomCharacter(int32 NewRaceId,const FString& G
  Error=TEXT("Selected starting physique assets are incompatible.");
  if((Draft[1]||Draft[2])&&!StageCommitCustomPhysiqueBaseline(Draft,true)){Rollback();return false;}
  Error=TEXT("Selected hair assets are incompatible.");
- if((!OldHair.IsEmpty()||AnyNonzero(Hair,0,2))&&!StageCommitCustomHair(Hair[0],Hair[1],true)){Rollback();return false;}
+ // A supported explicit none selection must also be saved on first creation.
+ if(MoonfallCreatorReadiness::NeedsCommit(!OldHair.IsEmpty(),AnyNonzero(Hair,0,2),GetCustomHairMask(0)!=0||GetCustomHairMask(1)!=0)
+    &&!StageCommitCustomHair(Hair[0],Hair[1],true)){Rollback();return false;}
  Error=TEXT("Selected marking assets are incompatible.");
  if((!OldMarkings.IsEmpty()||AnyNonzero(Markings,0,4))&&!StageCommitCustomMarkings(Markings,true)){Rollback();return false;}
  CustomPlayerGivenName=CleanGiven;CustomPlayerSurname=CleanSurname;CustomPlayerBackground=Background;
