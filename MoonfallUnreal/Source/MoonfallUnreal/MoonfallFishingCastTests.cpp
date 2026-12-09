@@ -8,6 +8,10 @@ bool FMoonfallFishingCastTest::RunTest(const FString& Parameters)
 {
  using namespace MoonfallFishingCastPolicy;
  const double NaN=std::numeric_limits<double>::quiet_NaN();
+ TestTrue(TEXT("Same province remains eligible"),SameCastProvince(2,2));
+ TestTrue(TEXT("Unassigned legacy water remains eligible"),SameCastProvince(-1,-1));
+ TestFalse(TEXT("Retagged province cannot redirect catch"),SameCastProvince(2,3));
+ TestFalse(TEXT("Lost province cannot redirect catch"),SameCastProvince(2,-1));
  TestTrue(TEXT("Eye at surface"),BankHeight(0,0));
  TestTrue(TEXT("Upper bank height"),BankHeight(300,0));
  TestFalse(TEXT("Too high"),BankHeight(301,0));
