@@ -133,6 +133,10 @@ public:
  UPROPERTY() float PlayerUpperBody=0.f;
  UPROPERTY() float PlayerCore=0.f;
  UPROPERTY() float PlayerLegs=0.f;
+ // Optional tagged identity fields. Legacy saves have no custom identity.
+ UPROPERTY() FString CustomPlayerGivenName;
+ UPROPERTY() FString CustomPlayerSurname;
+ UPROPERTY() int32 CustomPlayerBackground=0;
  // For V7 this location changes on shrine discovery, not during autosave.
  // V1-V6 retain their last saved location as a legacy checkpoint.
  UPROPERTY() FVector CheckpointLocation = FVector::ZeroVector;
