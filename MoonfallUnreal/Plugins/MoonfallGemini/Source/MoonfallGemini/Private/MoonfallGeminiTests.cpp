@@ -37,6 +37,17 @@ bool FMoonfallGeminiContractTest::RunTest(const FString& Parameters){
  TestFalse(TEXT("Reject blocked"),FMoonfallGeminiClient::ParseReply(TEXT("{\"candidates\":[{\"finishReason\":\"SAFETY\",\"content\":{\"parts\":[{\"text\":\"no\"}]}}]}"),Reply));
  TestFalse(TEXT("Reject malformed"),FMoonfallGeminiClient::ParseReply(TEXT("not JSON"),Reply));
  TestFalse(TEXT("Reject oversized"),FMoonfallGeminiClient::ParseReply(FString::ChrN(65537,'x'),Reply));
+ using S=EMoonfallGeminiStatus;
+ TestTrue(TEXT("Success"),MoonfallGeminiPolicy::HttpStatus(200)==S::Answered);
+ TestTrue(TEXT("Unauthorized"),MoonfallGeminiPolicy::HttpStatus(401)==S::Auth);
+ TestTrue(TEXT("Forbidden"),MoonfallGeminiPolicy::HttpStatus(403)==S::Auth);
+ TestTrue(TEXT("Rate limit"),MoonfallGeminiPolicy::HttpStatus(429)==S::Quota);
+ TestTrue(TEXT("Unavailable"),MoonfallGeminiPolicy::HttpStatus(503)==S::Unavailable);
+ TestTrue(TEXT("Bad request"),MoonfallGeminiPolicy::HttpStatus(400)==S::Rejected);
+ TestEqual(TEXT("Quota backoff"),MoonfallGeminiPolicy::Cooldown(S::Quota),60.0);
+ TestEqual(TEXT("Timeout backoff"),MoonfallGeminiPolicy::Cooldown(S::Timeout),10.0);
+ TestFalse(TEXT("No early retry"),MoonfallGeminiPolicy::CanStart(9.9,10.0));
+ TestTrue(TEXT("Retry at deadline"),MoonfallGeminiPolicy::CanStart(10.0,10.0));
  return true;
 }
 #endif
