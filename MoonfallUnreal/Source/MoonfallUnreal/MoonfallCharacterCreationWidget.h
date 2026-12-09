@@ -150,6 +150,10 @@ private:
  void ChangeAnatomy(int32 Delta);
  void RefreshAnatomyStatus(bool bApply);
  void RefreshIdentity();
+ UFUNCTION() void HandleSaveAppearanceDraft();
+ UFUNCTION() void HandleRestoreAppearanceDraft();
+ void RestoreAppearanceDraft();
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> AppearanceDraftStatus;
  UFUNCTION() void HandleNextBackground();
  UFUNCTION() void HandleSaveIdentity();
  int32 IdentityBackground=0;

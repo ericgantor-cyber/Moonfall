@@ -137,6 +137,8 @@ public:
  UPROPERTY() FString CustomPlayerGivenName;
  UPROPERTY() FString CustomPlayerSurname;
  UPROPERTY() int32 CustomPlayerBackground=0;
+ // Versioned creator draft, independent of earned physique and gameplay stats.
+ UPROPERTY() TArray<int32> CustomAppearanceDraft;
  // For V7 this location changes on shrine discovery, not during autosave.
  // V1-V6 retain their last saved location as a legacy checkpoint.
  UPROPERTY() FVector CheckpointLocation = FVector::ZeroVector;

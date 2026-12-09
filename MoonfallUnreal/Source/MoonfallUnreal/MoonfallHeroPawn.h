@@ -515,6 +515,11 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
  int32 GetCustomPlayerBackground() const {return CustomPlayerBackground;}
  static bool ValidCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool SaveCustomAppearanceDraft(const TArray<int32>& Draft);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ TArray<int32> GetCustomAppearanceDraft() const {return CustomAppearanceDraft;}
+ static bool ValidCustomAppearanceDraft(const TArray<int32>& Draft);
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") FString GetRaceName() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") int32 GetRaceMightBonus() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") int32 GetRaceInsightBonus() const;
@@ -1360,6 +1365,7 @@ private:
  FString CustomPlayerGivenName;
  FString CustomPlayerSurname;
  int32 CustomPlayerBackground=0;
+ TArray<int32> CustomAppearanceDraft;
  float PlayerUpperBody=0.f;
  float PlayerCore=0.f;
  float PlayerLegs=0.f;

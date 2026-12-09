@@ -93,6 +93,7 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  for(int32& Value:AnatomyValues)Value=0;
  for(int32& Choice:AnatomyChoices)Choice=0;
  AnatomyChannel=0;
+ RestoreAppearanceDraft();
  RefreshBoundCustomPhysique();
  RefreshFaceStatus(true);
  RefreshProportionStatus(true);
@@ -177,6 +178,9 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,IdentityPanel,TEXT("Next Background"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextBackground);
  AddAction(WidgetTree,IdentityPanel,TEXT("Save Identity"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSaveIdentity);
  IdentityStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Names and background are cosmetic."),15);
+ AddAction(WidgetTree,IdentityPanel,TEXT("Save Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSaveAppearanceDraft);
+ AddAction(WidgetTree,IdentityPanel,TEXT("Restore Saved Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRestoreAppearanceDraft);
+ AppearanceDraftStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Saved drafts restore creator settings only."),15);
  RefreshIdentity();
  AddLabel(WidgetTree, Right, TEXT("CUSTOM BODY PREVIEW"), 20);
  BodyPreviewStatus=AddLabel(WidgetTree,Right,TEXT("Current physique (preview only)"),15);
@@ -329,7 +333,7 @@ void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
   BoundPreviewActor->PreviewBodySculpt(ConfirmationHero.Get(),SculptValues[0]/100.f,SculptValues[1]/100.f,SculptValues[2]/100.f,SculptValues[3]/100.f):
   BoundPreviewActor->PreviewPhysiquePreset(ConfirmationHero.Get(),BodyPreviewPreset));
  if(!bApplied){
-  BodyPreviewPreset=0;bCustomSculpt=false;
+  // Keep the draft even if the preview asset has not arrived or lacks morphs.
   if(BoundPreviewActor.IsValid())BoundPreviewActor->RefreshPreview();
  }
  if(BodyPreviewStatus){
@@ -891,4 +895,35 @@ void UMoonfallCharacterCreationWidget::HandleSaveIdentity(){
  const bool Saved=Hero->SaveCustomPlayerIdentity(Given,Surname,IdentityBackground);
  if(Saved)RefreshIdentity();
  if(IdentityStatus)IdentityStatus->SetText(FText::FromString(Saved?TEXT("Identity saved."):TEXT("Identity not saved. Previous identity retained.")));
+}
+
+void UMoonfallCharacterCreationWidget::RestoreAppearanceDraft(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ if(!IsValid(Hero)||!Hero->UsesCustomPlayerSaveSlot())return;
+ const TArray<int32> D=Hero->GetCustomAppearanceDraft();
+ if(!AMoonfallHeroPawn::ValidCustomAppearanceDraft(D))return;
+ BodyPreviewPreset=D.IsEmpty()?0:D[1];bCustomSculpt=!D.IsEmpty()&&D[2]!=0;
+ int32 Index=3;
+ const auto Restore=[&](int32* Values,int32 Count){
+  for(int32 I=0;I<Count;++I){Values[I]=D.IsEmpty()?0:D[Index];++Index;}
+ };
+ Restore(SculptValues,4);Restore(FaceValues,6);Restore(ProportionValues,5);
+ Restore(ColorChoices,3);Restore(AnatomyValues,3);Restore(AnatomyChoices,2);
+}
+void UMoonfallCharacterCreationWidget::HandleRestoreAppearanceDraft(){
+ RestoreAppearanceDraft();
+ RefreshBoundCustomPhysique();RefreshFaceStatus(true);RefreshProportionStatus(true);
+ RefreshColorStatus(true);RefreshAnatomyStatus(true);
+ if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(TEXT("Saved draft restored; compatible preview assets required.")));
+}
+void UMoonfallCharacterCreationWidget::HandleSaveAppearanceDraft(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ if(!IsValid(Hero))return;
+ TArray<int32> D={1,BodyPreviewPreset,bCustomSculpt?1:0};
+ D.Append(SculptValues,4);D.Append(FaceValues,6);D.Append(ProportionValues,5);
+ D.Append(ColorChoices,3);D.Append(AnatomyValues,3);D.Append(AnatomyChoices,2);
+ const bool Saved=Hero->SaveCustomAppearanceDraft(D);
+ if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(Saved?
+  TEXT("Appearance draft saved. Gameplay appearance unchanged."):
+  TEXT("Appearance draft not saved; previous draft retained.")));
 }

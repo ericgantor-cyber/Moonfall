@@ -10443,11 +10443,13 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->PlayerUpperBody=MoonfallPhysique::Sanitize(PlayerUpperBody);
  Save->PlayerCore=MoonfallPhysique::Sanitize(PlayerCore);
  Save->PlayerLegs=MoonfallPhysique::Sanitize(PlayerLegs);
- if(!ValidCustomPlayerIdentity(CustomPlayerGivenName,CustomPlayerSurname,CustomPlayerBackground))return false;
+ if(!ValidCustomPlayerIdentity(CustomPlayerGivenName,CustomPlayerSurname,CustomPlayerBackground)
+    ||!ValidCustomAppearanceDraft(CustomAppearanceDraft))return false;
  if(UsesCustomPlayerSaveSlot()){
   Save->CustomPlayerGivenName=CustomPlayerGivenName;
   Save->CustomPlayerSurname=CustomPlayerSurname;
   Save->CustomPlayerBackground=CustomPlayerBackground;
+  Save->CustomAppearanceDraft=CustomAppearanceDraft;
  }
  const float Cooldown = GetRacePowerCooldownRemaining();
  Save->RacePowerReadyUtc = Cooldown > 0.f
@@ -10577,6 +10579,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(!ValidCustomAppearanceDraft(Save->CustomAppearanceDraft)||
+    (!UsesCustomPlayerSaveSlot()&&!Save->CustomAppearanceDraft.IsEmpty())){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(!ValidCustomPlayerIdentity(Save->CustomPlayerGivenName,Save->CustomPlayerSurname,Save->CustomPlayerBackground)
     ||(!UsesCustomPlayerSaveSlot()&&(!Save->CustomPlayerGivenName.IsEmpty()||!Save->CustomPlayerSurname.IsEmpty()||Save->CustomPlayerBackground!=0))){
@@ -11130,6 +11136,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  CustomPlayerGivenName=Save->CustomPlayerGivenName;
  CustomPlayerSurname=Save->CustomPlayerSurname;
  CustomPlayerBackground=Save->CustomPlayerBackground;
+ CustomAppearanceDraft=Save->CustomAppearanceDraft;
  for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
  NextPhysiqueHitAt=0.f;
  NextPhysiqueArmorRefreshAt=0.f;
@@ -11539,6 +11546,29 @@ bool AMoonfallHeroPawn::ValidCustomPlayerIdentity(const FString& Given,const FSt
   return true;
  };
  return ValidName(Given,false)&&ValidName(Surname,true);
+}
+bool AMoonfallHeroPawn::ValidCustomAppearanceDraft(const TArray<int32>& Draft){
+ // Empty is the backward-compatible default. V1 has exactly 26 integers.
+ if(Draft.IsEmpty())return true;
+ if(Draft.Num()!=26||Draft[0]!=1||Draft[1]<0||Draft[1]>3||Draft[2]<0||Draft[2]>1)return false;
+ for(int32 I=3;I<26;++I){
+  const int32 Min=I>=13&&I<=17?-100:0;
+  const int32 Max=I>=18&&I<=20?6:I>=24?2:100;
+  if(Draft[I]<Min||Draft[I]>Max)return false;
+ }
+ return true;
+}
+bool AMoonfallHeroPawn::SaveCustomAppearanceDraft(const TArray<int32>& Draft){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress||
+    !ValidCustomAppearanceDraft(Draft))return false;
+ const TArray<int32> Previous=CustomAppearanceDraft;
+ CustomAppearanceDraft=Draft;
+ if(!SaveWorldProgress()){CustomAppearanceDraft=Previous;return false;}
+ return true;
 }
 bool AMoonfallHeroPawn::SaveCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background){
  if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
