@@ -87,9 +87,12 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  FaceChannel=0;
  for(int32& Value:ProportionValues)Value=0;
  ProportionChannel=0;
+ for(int32& Choice:ColorChoices)Choice=0;
+ ColorChannel=0;ColorMask=0;
  RefreshBoundCustomPhysique();
  RefreshFaceStatus(true);
  RefreshProportionStatus(true);
+ RefreshColorStatus(true);
 }
 
 void UMoonfallCharacterCreationWidget::BuildLayout()
@@ -173,6 +176,12 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,Right,TEXT("Proportion: Decrease 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleProportionLess);
  AddAction(WidgetTree,Right,TEXT("Proportion: Increase 5%"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleProportionMore);
  AddAction(WidgetTree,Right,TEXT("Reset Proportions"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetProportions);
+ AddLabel(WidgetTree,Right,TEXT("SKIN, EYES & HAIR"),20);
+ ColorStatus=AddLabel(WidgetTree,Right,TEXT("Compatible color materials required"),16);
+ AddAction(WidgetTree,Right,TEXT("Next Color Category"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextColorChannel);
+ AddAction(WidgetTree,Right,TEXT("Previous Color"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandlePreviousColor);
+ AddAction(WidgetTree,Right,TEXT("Next Color"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleNextColor);
+ AddAction(WidgetTree,Right,TEXT("Restore Default Colors"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleResetColors);
  AddLabel(WidgetTree, Right, TEXT("RACE DETAILS"), 24);
  AddLabel(WidgetTree, Right, TEXT("PgUp/PgDn: race | D-pad: race/family | Enter / A: continue"), 15);
  AddLabel(WidgetTree, Right, TEXT("Q/E or shoulder buttons: family | Mouse wheel: character zoom"), 15);
@@ -276,6 +285,7 @@ void UMoonfallCharacterCreationWidget::BindPreviewActor(
  RefreshBoundCustomPhysique();
  RefreshFaceStatus(true);
  RefreshProportionStatus(true);
+ RefreshColorStatus(true);
 }
 
 void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
@@ -293,6 +303,7 @@ void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
  }
  RefreshFaceStatus(false);
  RefreshProportionStatus(false);
+ RefreshColorStatus(false);
  if(SculptStatus){
   const TCHAR* Channels[]={TEXT("Upper body"),TEXT("Core"),TEXT("Legs"),TEXT("Conditioning")};
   SculptStatus->SetText(FText::FromString(FString::Printf(TEXT("SCULPT: %s | %s"),Channels[SculptChannel],bCustomSculpt?*FString::Printf(TEXT("%d%%"),SculptValues[SculptChannel]):TEXT("Adjust to customize"))));
@@ -426,6 +437,7 @@ void UMoonfallCharacterCreationWidget::RefreshSelection()
   RefreshBoundCustomPhysique();
   RefreshFaceStatus(true);
   RefreshProportionStatus(true);
+  RefreshColorStatus(true);
  }
  if (RaceTitle)
   RaceTitle->SetText(Next.Profile.DisplayName);
@@ -729,4 +741,29 @@ void UMoonfallCharacterCreationWidget::ChangeProportion(int32 Delta){
 void UMoonfallCharacterCreationWidget::HandleResetProportions(){
  for(int32& Value:ProportionValues)Value=0;
  RefreshProportionStatus(true);
+}
+
+void UMoonfallCharacterCreationWidget::RefreshColorStatus(bool bApply){
+ if(!BoundPreviewActor.IsValid())ColorMask=0;
+ else if(bApply)ColorMask=BoundPreviewActor->PreviewColorPalette(ConfirmationHero.Get(),ColorChoices[0],ColorChoices[1],ColorChoices[2]);
+ if(!ColorStatus)return;
+ const TCHAR* Channels[]={TEXT("Skin"),TEXT("Eyes"),TEXT("Hair")};
+ const TCHAR* Names[3][7]={
+  {TEXT("Default"),TEXT("Light"),TEXT("Warm"),TEXT("Tan"),TEXT("Deep"),TEXT("Rich"),TEXT("Ash")},
+  {TEXT("Default"),TEXT("Blue"),TEXT("Green"),TEXT("Brown"),TEXT("Amber"),TEXT("Violet"),TEXT("Silver")},
+  {TEXT("Default"),TEXT("Black"),TEXT("Brown"),TEXT("Gold"),TEXT("Copper"),TEXT("Silver"),TEXT("Violet")}
+ };
+ ColorStatus->SetText(FText::FromString((ColorMask&(1<<ColorChannel))?
+  FString::Printf(TEXT("%s: %s (preview only)"),Channels[ColorChannel],Names[ColorChannel][ColorChoices[ColorChannel]]):
+  FString::Printf(TEXT("%s: compatible material required"),Channels[ColorChannel])));
+}
+void UMoonfallCharacterCreationWidget::HandleNextColorChannel(){ColorChannel=(ColorChannel+1)%3;RefreshColorStatus(false);}
+void UMoonfallCharacterCreationWidget::HandleNextColor(){ChangeColor(1);}
+void UMoonfallCharacterCreationWidget::HandlePreviousColor(){ChangeColor(-1);}
+void UMoonfallCharacterCreationWidget::ChangeColor(int32 Delta){
+ if(!(ColorMask&(1<<ColorChannel)))return;
+ ColorChoices[ColorChannel]=(ColorChoices[ColorChannel]+Delta+7)%7;RefreshColorStatus(true);
+}
+void UMoonfallCharacterCreationWidget::HandleResetColors(){
+ for(int32& Choice:ColorChoices)Choice=0;RefreshColorStatus(true);
 }
