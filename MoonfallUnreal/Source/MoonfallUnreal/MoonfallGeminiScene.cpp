@@ -6,10 +6,17 @@
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
 #include "Modules/ModuleManager.h"
+#include "HAL/PlatformTime.h"
+#include "RHI.h"
 
 TArray<uint8> CaptureMoonfallGeminiScene(AActor* Resident){
  check(IsInGameThread());
- if(!IsValid(Resident)||!Resident->GetWorld()||Resident->GetWorld()->GetNetMode()!=NM_Standalone)return {};
+ if(!IsValid(Resident)||!Resident->GetWorld()||Resident->GetWorld()->GetNetMode()!=NM_Standalone||GUsingNullRHI)return {};
+ // Rate limit explicit readbacks even when a cloud request is refused.
+ static double NextSceneAt=0.0;
+ const double Now=FPlatformTime::Seconds();
+ if(!FMath::IsFinite(Now)||Now<NextSceneAt)return {};
+ NextSceneAt=Now+3.0;
  constexpr int32 Width=320,Height=180,MaxJpegBytes=131072;
  auto* Target=NewObject<UTextureRenderTarget2D>(Resident,NAME_None,RF_Transient);
  if(!Target)return {};
@@ -21,6 +28,7 @@ TArray<uint8> CaptureMoonfallGeminiScene(AActor* Resident){
  Capture->bCaptureEveryFrame=false;Capture->bCaptureOnMovement=false;
  Capture->FOVAngle=80.0f;
  FVector Eye;FRotator Facing;Resident->GetActorEyesViewPoint(Eye,Facing);
+ if(Eye.ContainsNaN()||Facing.ContainsNaN()){Capture->DestroyComponent();return {};}
  Capture->SetWorldLocationAndRotation(Eye,Facing);
  Capture->HideActorComponents(Resident);
  Capture->RegisterComponentWithWorld(Resident->GetWorld());
