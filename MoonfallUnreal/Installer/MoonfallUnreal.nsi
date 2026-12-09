@@ -47,6 +47,7 @@ Section "Moonfall Unreal" Main
   CreateDirectory "$SMPROGRAMS\\Moonfall Unreal"
   CreateShortcut "$SMPROGRAMS\\Moonfall Unreal\\Moonfall Unreal.lnk" "$INSTDIR\\MoonfallLauncher.exe"
   CreateShortcut "$DESKTOP\\Moonfall Unreal.lnk" "$INSTDIR\\MoonfallLauncher.exe"
+  CreateShortcut "$SMPROGRAMS\\Moonfall Unreal\\Local NPC AI Setup.lnk" "$INSTDIR\\MoonfallLauncher.exe" "--local-ai-setup"
   WriteUninstaller "$INSTDIR\\Uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MoonfallUnreal" "DisplayName" "Moonfall Unreal"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MoonfallUnreal" "UninstallString" '$\"$INSTDIR\\Uninstall.exe$\"'
@@ -58,6 +59,7 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MoonfallUnreal"
   Delete "$DESKTOP\\Moonfall Unreal.lnk"
   Delete "$SMPROGRAMS\\Moonfall Unreal\\Moonfall Unreal.lnk"
+  Delete "$SMPROGRAMS\\Moonfall Unreal\\Local NPC AI Setup.lnk"
   RMDir "$SMPROGRAMS\\Moonfall Unreal"
   RMDir /r "$INSTDIR"
 SectionEnd
