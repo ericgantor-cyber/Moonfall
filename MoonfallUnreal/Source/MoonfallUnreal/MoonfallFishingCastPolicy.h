@@ -5,6 +5,9 @@
 namespace MoonfallFishingCastPolicy
 {
  constexpr double SchoolConeCos=0.76;
+ // Unassigned legacy waters may remain unassigned; never redirect a cast
+ // to a different province after its stock source was chosen.
+ constexpr bool SameCastProvince(int Origin,int Current){return Origin==Current;}
  inline bool BankHeight(double EyeZ,double SurfaceZ) {
   if(!std::isfinite(EyeZ)||!std::isfinite(SurfaceZ)) return false;
   const double Difference=EyeZ-SurfaceZ;
