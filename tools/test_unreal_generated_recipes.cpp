@@ -203,6 +203,25 @@ int main(){
   }
   // Fishing supply recommendations respect explored banks and live cooldowns.
   {
+   // Quiet partial schools recover only missing stock, with each catch resetting the deadline.
+   {
+    namespace F=MoonfallFishing;
+    F::FSchoolStock Banks[10]{};
+    auto& School=Banks[0];
+    assert(School.Take(0,10)&&School.Take(0,20));
+    assert(School.Remaining(0,109.99)==2&&School.Remaining(0,110)==4);
+    assert(School.Used[0]==2);
+    assert(F::SchoolSupply(School,100).Ready==30);
+    assert(F::SchoolSupplyDeadline(School,100,31)==10);
+    assert(F::SchoolSupplyDeadline(School,100,32)==10);
+    assert(F::SchoolSupplyDeadline(School,100,33)<0);
+    const auto P=F::ForecastFishingRenewal(Banks,100,0u,33);
+    assert(P.Ready==30&&P.Future==2&&P.NextSeconds==10&&P.CompleteSeconds<0);
+    const auto Q=F::ForecastFishingRenewal(Banks,100,0u,32);
+    assert(Q.Ready==30&&Q.Future==2&&Q.CompleteSeconds==10);
+    assert(School.Take(0,110)&&School.Used[0]==1&&School.RecoverAt[0]==200);
+    assert(School.Remaining(0,199.99)==3&&School.Remaining(0,200)==4);
+   }
    MoonfallFishing::FSchoolStock SupplyBanks[10]{};
    const auto Multi=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,(1u<<3)|(1u<<4),40,4,1u|(1u<<4));
    assert(Multi.Count==2&&Multi.Ready==40&&Multi.ExtraStops==0);
