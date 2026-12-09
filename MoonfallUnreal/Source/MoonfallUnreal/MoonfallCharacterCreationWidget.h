@@ -119,6 +119,15 @@ protected:
 
 private:
  void BuildLayout();
+ void RefreshCreatorPage(bool bResetScroll=false);
+ void SelectCreatorPage(int32 Page);
+ UFUNCTION() void HandlePreviousCreatorPage();
+ UFUNCTION() void HandleNextCreatorPage();
+ int32 CreatorPage=0;
+ UPROPERTY(Transient) TArray<TObjectPtr<UVerticalBox>> CreatorPages;
+ UPROPERTY(Transient) TObjectPtr<UVerticalBox> CreatorPageNavigation;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> CreatorPageTitle;
+ UPROPERTY(Transient) TObjectPtr<UScrollBox> CreatorPageScroll;
  void RefreshSelection();
  void RefreshBoundCustomPhysique();
  UFUNCTION() void HandleNextBodyPreview();
