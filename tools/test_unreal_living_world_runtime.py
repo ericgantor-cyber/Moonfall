@@ -3378,12 +3378,22 @@ int main(){
         self.assertIn('Request->SetURL(TEXT("http://127.0.0.1:11434/api/chat"))',ai)
         self.assertIn("AIRequestExpired(Now,Started)",ai)
         self.assertIn("Response->GetContent().Num()<=16384",ai)
-        self.assertIn("Kind==ETopic::Unknown&&Requested==ETopic::Unknown&&FMoonfallLocalDialogueAI::Enabled()",tick)
+        self.assertIn("UseAI(Requested,Kind,bResidentLastReplyGenerated)&&FMoonfallLocalDialogueAI::Enabled()",tick)
         self.assertIn("ResidentVoice->PauseForReply()",tick)
         self.assertIn("ResidentVoiceAI->Poll(Generated)",tick)
         stop=pawn.split("void AMoonfallHeroPawn::StopResidentVoice()",1)[1].split("FString AMoonfallHeroPawn::GetResidentVoiceStatus()",1)[0]
         self.assertIn("ResidentVoiceAI->Cancel()",stop)
         self.assertIn("ResidentVoiceAI.Reset()",stop)
+        self.assertIn("ClearResidentAIContext();",stop)
+        self.assertIn("LocalAI->Start(Facts,Phrase,ResidentAIHistory)",tick)
+        self.assertIn("ResidentAIHistory.RemoveAt(0,Drop)",tick)
+        self.assertIn("ResidentAIPendingQuestion.Empty()",tick)
+        self.assertIn("AIHistoryTurns",ai)
+        self.assertIn('Add(TEXT("assistant"),Turn.Reply)',ai)
+        clear_ai=pawn.split("void AMoonfallHeroPawn::ClearResidentAIContext()",1)[1].split("void AMoonfallHeroPawn::StopResidentVoice()",1)[0]
+        self.assertIn("ResidentAIHistory.Reset()",clear_ai)
+        self.assertIn("ResidentAIPendingQuestion.Empty()",clear_ai)
+        self.assertIn("case ETopic::Forget:{\n   ClearResidentAIContext();",tick)
 
     def test_unroutable_warning_defers_only_priority_selection(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
