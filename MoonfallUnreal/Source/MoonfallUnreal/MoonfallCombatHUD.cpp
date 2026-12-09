@@ -1189,7 +1189,7 @@ void AMoonfallCombatHUD::DrawHUD()
        ? FString(TEXT("Confirm turn-in")) : QuestAction,
      TEXT("Close"), TEXT("Report deeds"), TEXT("Talents") };
    if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
-   if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
+   if(Hero->CanOpenCoinMerchant())Names[3]=Resident->SocialRole==FName(TEXT("Merchant"))?TEXT("Trade equipment"):TEXT("Trade at family market");
    if(Hero->bResidentMerchantMenu){
     const int32 Mode=Hero->MerchantTradeMode;
     const FString Quote=Hero->GetMerchantTradeQuoteText();
