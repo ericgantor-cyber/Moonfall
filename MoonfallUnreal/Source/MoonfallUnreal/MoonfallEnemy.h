@@ -436,8 +436,9 @@ private:
  FName LastDivineVisualMove = NAME_None;
  EMoonfallDivineVisualOutcome LastDivineVisualOutcome = EMoonfallDivineVisualOutcome::None;
  float LastDivineVisualAt = -1.f;
+ bool bLastDivineVisualRelicSurge=false;
  void ClearDivineRecoveryPose();
- void RecordDivineRecoveryPose(FName Move, EMoonfallDivineVisualOutcome Outcome);
+ void RecordDivineRecoveryPose(FName Move, EMoonfallDivineVisualOutcome Outcome, bool bRelicSurge);
  int32 DivineSignatureCastCount = 0;
  bool bCommittedRelicSurge=false;
  MoonfallDivineAbilities::Rotation DivineRotation;
