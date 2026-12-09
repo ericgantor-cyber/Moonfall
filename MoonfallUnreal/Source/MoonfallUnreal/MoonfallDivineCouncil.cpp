@@ -163,6 +163,51 @@ FString AMoonfallDivineCouncil::GetVoiceLore(const AMoonfallWorldNPC* Participan
  // Do not include undiscovered testimony, encounter rewards, or hidden lore.
  return Lore.Left(650);
 }
+FString AMoonfallDivineCouncil::AnswerVoiceLore(const AMoonfallWorldNPC* Participant,const AMoonfallHeroPawn* Hero,MoonfallVoiceDialogue::FDivineQuestion Question,bool bDetail) const{
+ const int Id=GetVoiceGod(Participant,Hero);
+ if(!Id||!Participant->CanHeroInteract(Hero))return FString();
+ using MoonfallVoiceDialogue::EDivineQuestion;
+ const God Speaker=static_cast<God>(Id);
+ const int History=Hero->GetDivineDefeatHistory();
+ if(Question.Kind==EDivineQuestion::Identity||(Question.Kind==EDivineQuestion::Relative&&Question.Relative==Id)){
+  switch(Speaker){
+   case God::Z:return TEXT("I am Z, the Void Reaper. Speak your terms.");
+   case God::Nyra:return TEXT("I am Nyra, the Eclipse Queen. Let us begin.");
+   case God::Morvella:return TEXT("I am Morvella, the Crimson Reaper. Every deed has a consequence.");
+   case God::Dom:return TEXT("I am Dom, the Hell King. A hearing is not surrender.");
+   default:return FString();
+  }
+ }
+ if(Question.Kind==EDivineQuestion::Relative){
+  const God Other=static_cast<God>(Question.Relative);
+  if(!KnowsGod(Speaker,Other))return FString();
+  const auto* Loss=DefeatReaction(Speaker,Other,History);
+  FString Line=UTF8_TO_TCHAR(Loss[0]?Loss:RecognitionLine(Speaker,Other));
+  if(bDetail||!Loss[0]){
+   Line+=FString::Printf(TEXT(" Our family bond is %s. Our standing is %s."),
+       *GetPersonalBond(Id,Question.Relative).ToString(),UTF8_TO_TCHAR(Standing(GetRelationship(Id,Question.Relative))));
+  }
+  return Line.Left(512);
+ }
+ if(Question.Kind==EDivineQuestion::Loss){
+  FString Line;
+  for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+   const auto* Loss=DefeatReaction(Speaker,Other,History);
+   if(Loss[0]){if(!Line.IsEmpty())Line+=TEXT(" ");Line+=UTF8_TO_TCHAR(Loss);}
+  }
+  return Line.IsEmpty()?TEXT("None of my divine relatives have fallen."):Line.Left(512);
+ }
+ if(Question.Kind==EDivineQuestion::Family){
+  FString Line=TEXT("We are a family, even when we disagree.");
+  if(bDetail)for(God Other:{God::Z,God::Nyra,God::Morvella,God::Dom})if(Other!=Speaker){
+   Line+=FString::Printf(TEXT(" %s: %s."),UTF8_TO_TCHAR(Name(Other)),*GetPersonalBond(Id,static_cast<int>(Other)).ToString());
+  }
+  return Line;
+ }
+ if(Question.Kind==EDivineQuestion::Council)
+  return TEXT("This council is where my family meets to discuss our differences. Our words do not bind your choices.");
+ return FString();
+}
 FText AMoonfallDivineCouncil::TalkToGod(const AMoonfallWorldNPC* Participant,AMoonfallHeroPawn* Hero) const{
  if(!IsValid(Participant)||Participant->IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Participant->GetOwner()!=this||Hero->GetWorld()!=GetWorld()||IsActorBeingDestroyed())return FText::GetEmpty();
  int I=-1;for(int J=0;J<Participants.Num();++J)if(Participants[J].Get()==Participant){I=J;break;}
