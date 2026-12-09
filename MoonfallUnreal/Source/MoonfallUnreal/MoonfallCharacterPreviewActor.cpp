@@ -1,6 +1,7 @@
 #include "MoonfallCharacterPreviewActor.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallPhysiquePolicy.h"
+#include "MoonfallCreatorPalette.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -177,12 +178,7 @@ int32 AMoonfallCharacterPreviewActor::PreviewColorPalette(AMoonfallHeroPawn* Her
     !CharacterMesh->ComponentHasTag(FName(TEXT("Moonfall.CustomColorPreview")))||
     !IsValid(CharacterMesh->GetSkeletalMeshAsset())||
     CharacterMesh->GetSkeletalMeshAsset()!=Hero->GetMesh()->GetSkeletalMeshAsset())return 0;
- const FName Parameters[]={FName(TEXT("MF_SkinTint")),FName(TEXT("MF_EyeTint")),FName(TEXT("MF_HairTint"))};
- const FLinearColor Colors[3][6]={
-  {{0.95f,0.72f,0.58f},{0.78f,0.50f,0.34f},{0.56f,0.32f,0.20f},{0.35f,0.19f,0.12f},{0.18f,0.09f,0.06f},{0.62f,0.66f,0.72f}},
-  {{0.24f,0.52f,0.86f},{0.22f,0.56f,0.30f},{0.40f,0.23f,0.10f},{0.72f,0.55f,0.19f},{0.55f,0.28f,0.75f},{0.70f,0.72f,0.76f}},
-  {{0.025f,0.018f,0.015f},{0.23f,0.10f,0.045f},{0.65f,0.40f,0.16f},{0.55f,0.12f,0.055f},{0.76f,0.78f,0.82f},{0.20f,0.12f,0.45f}}
- };
+ using namespace MoonfallCreatorPalette;
  int32 Mask=0;bool Changed=false;
  for(int32 Slot=0;Slot<CharacterMesh->GetNumMaterials();++Slot){
   UMaterialInterface* Current=CharacterMesh->GetMaterial(Slot);

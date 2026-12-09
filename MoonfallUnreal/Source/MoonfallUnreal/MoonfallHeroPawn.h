@@ -37,6 +37,7 @@ class UStaticMeshComponent;
 class USkeletalMesh;
 class UStaticMesh;
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
 class UMoonfallActorRigComponent;
 class USkeletalMeshComponent;
 class UPointLightComponent;
@@ -525,6 +526,10 @@ public:
  bool CommitCustomPlayerShape(const TArray<int32>& Draft);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
  void RefreshCustomPlayerShape();
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomPlayerColors(const TArray<int32>& Draft);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ void RefreshCustomPlayerColors();
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") FString GetRaceName() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") int32 GetRaceMightBonus() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") int32 GetRaceInsightBonus() const;
@@ -1372,6 +1377,10 @@ private:
  int32 CustomPlayerBackground=0;
  TArray<int32> CustomAppearanceDraft;
  TArray<int32> CustomCommittedShape;
+ TArray<int32> CustomCommittedColors;
+ UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInterface>> CustomColorSources;
+ UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInstanceDynamic>> CustomColorInstances;
+ void ReleaseCustomPlayerColors();
  float PlayerUpperBody=0.f;
  float PlayerCore=0.f;
  float PlayerLegs=0.f;

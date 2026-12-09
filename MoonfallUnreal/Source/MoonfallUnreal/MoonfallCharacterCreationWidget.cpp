@@ -180,6 +180,7 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  IdentityStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Names and background are cosmetic."),15);
  AddAction(WidgetTree,IdentityPanel,TEXT("Save Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSaveAppearanceDraft);
  AddAction(WidgetTree,IdentityPanel,TEXT("Apply Face & Proportions to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPlayerShape);
+ AddAction(WidgetTree,IdentityPanel,TEXT("Apply Colors to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPlayerColors);
  AddAction(WidgetTree,IdentityPanel,TEXT("Restore Saved Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRestoreAppearanceDraft);
  AppearanceDraftStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Saved drafts restore creator settings only."),15);
  RefreshIdentity();
@@ -937,4 +938,12 @@ void UMoonfallCharacterCreationWidget::HandleSaveAppearanceDraft(){
  if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(Saved?
   TEXT("Appearance draft saved. Gameplay appearance unchanged."):
   TEXT("Appearance draft not saved; previous draft retained.")));
+}
+
+void UMoonfallCharacterCreationWidget::HandleCommitPlayerColors(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ const bool Saved=IsValid(Hero)&&Hero->CommitCustomPlayerColors(BuildAppearanceDraft());
+ if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(Saved?
+  TEXT("Player color choices saved."):
+  TEXT("Colors not saved: compatible opted-in materials and working save required.")));
 }
