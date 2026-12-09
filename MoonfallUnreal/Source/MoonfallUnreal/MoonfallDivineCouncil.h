@@ -15,6 +15,9 @@ public:
  virtual void BeginPlay() override;
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
  FText TalkToGod(const AMoonfallWorldNPC* Participant,AMoonfallHeroPawn* Hero) const;
+ // Read-only voice identity and public family context; never awards testimony.
+ int32 GetVoiceGod(const AMoonfallWorldNPC* Participant,const AMoonfallHeroPawn* Hero) const;
+ FString GetVoiceLore(const AMoonfallWorldNPC* Participant,const AMoonfallHeroPawn* Hero) const;
  UFUNCTION(BlueprintPure,Category="Moonfall|Divine Council") int32 GetRelationship(int32 First,int32 Second) const;
  UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category="Moonfall|Divine Council") FText CurrentExchange;
  UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category="Moonfall|Divine Council") FText CurrentStanding;

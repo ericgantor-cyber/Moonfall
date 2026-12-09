@@ -37,6 +37,16 @@ int main(){
  assert(C.Resolve(ETopic::FollowUp)==ETopic::News);
  C.Record(ETopic::Help);assert(C.Last==ETopic::News);
  C={};assert(C.Resolve(ETopic::FollowUp)==ETopic::Unknown);
+ assert(std::string_view(ResidentStyle("Guard"))!=ResidentStyle("Merchant"));
+ assert(std::string_view(ResidentStyle("Innkeeper"))!=ResidentStyle("Scholar"));
+ assert(std::string_view(MoodName(7))=="Loyal");
+ assert(std::string_view(MoodName(-1))=="Unknown");
+ for(int God=1;God<=4;++God){
+  assert(std::string_view(DivineStyle(God)).size()>0);
+  for(int Other=God+1;Other<=4;++Other)
+   assert(std::string_view(DivineStyle(God))!=DivineStyle(Other));
+ }
+ assert(std::string_view(DivineStyle(0)).empty());
  assert(UseAI(ETopic::Unknown,ETopic::Unknown,false));
  assert(UseAI(ETopic::FollowUp,ETopic::News,true));
  assert(!UseAI(ETopic::FollowUp,ETopic::News,false));
