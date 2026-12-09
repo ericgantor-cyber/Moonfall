@@ -6,6 +6,44 @@ int main(){
  using namespace MoonfallDivineAbilities;
  using MoonfallDivineCombatVisual::Sample;
  namespace V=MoonfallDivineCombatVisual;
+ // Recovery shape sequencing remains continuous, bounded and independent
+ // of attack resolution and gameplay recovery time.
+ for(Shape S:{Shape::Lane,Shape::Cross,Shape::TwinLanes,Shape::Prison,
+              Shape::TripleBurst,Shape::Fork,Shape::Radial}){
+  auto Prev=V::SequenceRecovery(S,0.f);
+  for(int I=1;I<=1000;++I){
+   const auto W=V::SequenceRecovery(S,I/1000.f);
+   for(float X:{W.Release,W.Settle,W.Recoil})assert(X>=.70f&&X<=1.f);
+   assert(std::abs(W.Release-Prev.Release)<.003f);
+   assert(std::abs(W.Settle-Prev.Settle)<.003f);
+   assert(std::abs(W.Recoil-Prev.Recoil)<.003f);
+   Prev=W;
+  }
+ }
+ assert(V::SequenceRecovery(Shape::Lane,.1f).Release>V::SequenceRecovery(Shape::Lane,.9f).Release);
+ assert(V::SequenceRecovery(Shape::Prison,.1f).Release<V::SequenceRecovery(Shape::Prison,.9f).Release);
+ assert(V::SequenceRecovery(Shape::Cross,.5f).Recoil>V::SequenceRecovery(Shape::Cross,0.f).Recoil);
+ assert(V::SequenceRecovery(Shape::Radial,.9f).Recoil>V::SequenceRecovery(Shape::Radial,.1f).Recoil);
+ assert(V::SequenceRecovery(Shape::Lane,std::numeric_limits<float>::infinity()).Release==1.f);
+ assert(V::SequenceRecovery(static_cast<Shape>(99),.5f).Settle==1.f);
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  for(int J=0;J<(G==God::Dom?12:8);++J){
+   const auto M=Moves(G)[J];
+   for(auto O:{V::Outcome::ResolvedInside,V::Outcome::ResolvedOutside,V::Outcome::Interrupted}){
+    const float Duration=O==V::Outcome::Interrupted?.25f:.45f;
+    for(int I=0;I<=100;++I){
+     const float Time=Duration*(float(I)/100.f);
+     const auto P=V::SampleRecovery(G,M,O,Time,false);
+     for(float X:{P.Release,P.Settle,P.Recoil})assert(X>=0.f&&X<=1.f);
+     if(O==V::Outcome::Interrupted)assert(P.Release==0.f&&P.Settle==0.f);
+     else assert(P.Recoil==0.f);
+     if(I==100)assert(P.Release==0.f&&P.Settle==0.f&&P.Recoil==0.f);
+     const auto Static=V::SampleRecovery(G,M,O,Time,true);
+     assert(Static.Release==0.f&&Static.Settle==0.f&&Static.Recoil==0.f);
+    }
+   }
+  }
+ }
  // Every authored shape has bounded continuous timing, using only the
  // committed windup; lane reach and cross sweep grow toward release.
  for(Shape S:{Shape::Lane,Shape::Cross,Shape::TwinLanes,Shape::Prison,

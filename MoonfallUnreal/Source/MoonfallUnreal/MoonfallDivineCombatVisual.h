@@ -30,6 +30,26 @@ inline const Move* OwnedMove(God G,Move M){
   if(std::string_view(M.Id)==Pool[I].Id&&M.Geometry==Pool[I].Geometry)return &Pool[I];
  return nullptr;
 }
+// Distinct follow-through and interrupted-cast silhouettes, within the
+// existing cosmetic recovery windows. No gameplay timing is altered.
+struct RecoveryTiming { float Release=1.f, Settle=1.f, Recoil=1.f; };
+inline RecoveryTiming SequenceRecovery(Shape Geometry,float T){
+ if(!std::isfinite(T)||T<0.f||T>1.f)return {};
+ const float Late=Smooth(T);
+ const float Early=1.f-Late;
+ const float Mid=Smooth(T/.4f)*(1.f-Smooth((T-.6f)/.4f));
+ const auto W=[](float V){return .70f+.30f*V;};
+ switch(Geometry){
+  case Shape::Lane: return {W(Early),W(Late),W(Early)};
+  case Shape::Cross: return {W(Mid),W(Early),W(Mid)};
+  case Shape::TwinLanes: return {W(Early),W(Mid),W(Late)};
+  case Shape::Prison: return {W(Late),W(Mid),W(Early)};
+  case Shape::TripleBurst: return {W(Mid),W(Late),W(Mid)};
+  case Shape::Fork: return {W(Early),W(Early),W(Mid)};
+  case Shape::Radial: return {W(Mid),W(Mid),W(Late)};
+ }
+ return {};
+}
 inline RecoveryPose SampleRecovery(God G,Move M,Outcome O,float Elapsed,bool ReduceMotion){
  const auto* Canonical=OwnedMove(G,M);
  if(!Canonical)return {};
@@ -40,9 +60,11 @@ inline RecoveryPose SampleRecovery(God G,Move M,Outcome O,float Elapsed,bool Red
  constexpr float Release[]={0.95f,0.80f,1.f,0.90f};
  constexpr float Settle[]={0.75f,1.f,0.85f,0.95f};
  constexpr float Recoil[]={0.80f,0.65f,0.95f,1.f};
- P.Release*=Release[Index]*(Canonical->CasterCentered?1.f:0.85f);
- P.Settle*=Settle[Index]*(O==Outcome::ResolvedOutside?0.85f:1.f);
- P.Recoil*=Recoil[Index];
+ if(ReduceMotion||!std::isfinite(Elapsed)||Elapsed<0.f)return {};
+ const auto Timing=SequenceRecovery(Canonical->Geometry,Elapsed/(O==Outcome::Interrupted?.25f:.45f));
+ P.Release*=Release[Index]*(Canonical->CasterCentered?1.f:0.85f)*Timing.Release;
+ P.Settle*=Settle[Index]*(O==Outcome::ResolvedOutside?0.85f:1.f)*Timing.Settle;
+ P.Recoil*=Recoil[Index]*Timing.Recoil;
  return P;
 }
 // Geometry-specific anticipation sequencing uses the committed windup clock.
