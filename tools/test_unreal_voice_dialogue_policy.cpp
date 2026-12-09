@@ -79,6 +79,8 @@ int main(){
  assert(DivineQuestion("Who has fallen?").Kind==EDivineQuestion::Loss);
  assert(DivineQuestion("What is the council?").Kind==EDivineQuestion::Council);
  assert(DivineQuestion("Tell me about yourself").Kind==EDivineQuestion::Identity);
+ assert(DivineQuestion("Who are you?").Kind==EDivineQuestion::Identity);
+ assert(DivineQuestion("Introduce yourself").Kind==EDivineQuestion::Identity);
  assert(DivineQuestion("Tell me about Z and Nyra").Kind==EDivineQuestion::Family);
  assert(DivineQuestion("What is freedom?").Kind==EDivineQuestion::None);
  assert(DivineQuestion("Nyra").Kind==EDivineQuestion::None);
