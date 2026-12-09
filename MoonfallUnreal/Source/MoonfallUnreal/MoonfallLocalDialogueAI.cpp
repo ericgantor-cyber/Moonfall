@@ -18,7 +18,7 @@ bool FMoonfallLocalDialogueAI::Poll(FString& Reply){
  if(Started<0.0)return true;
  const double Now=FPlatformTime::Seconds();
  if(bSynthesizing){
-  if(Now<Started||Now-Started>=12.0){Client.Cancel();}
+  if(Now<Started||Now-Started>=12.0){Client.Timeout();}
   else if(!Client.PollSpeech(SpeechPcm))return false;
   Reply=MoveTemp(PendingReply);bSynthesizing=false;Started=-1.0;return true;
  }
