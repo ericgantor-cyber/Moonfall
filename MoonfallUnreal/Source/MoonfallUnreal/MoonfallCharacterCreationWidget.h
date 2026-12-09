@@ -152,6 +152,7 @@ private:
  void RefreshIdentity();
  UFUNCTION() void HandleSaveAppearanceDraft();
  UFUNCTION() void HandleCommitPlayerShape();
+ UFUNCTION() void HandleCommitPlayerColors();
  TArray<int32> BuildAppearanceDraft() const;
  UFUNCTION() void HandleRestoreAppearanceDraft();
  void RestoreAppearanceDraft();
