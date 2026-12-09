@@ -183,6 +183,7 @@ private:
  UPROPERTY(Transient) TObjectPtr<UTextBlock> MarkingStatus;
  void CycleHairStyle(int32 Group);
  int32 HairChoices[2]={0,0};
+ bool bHairPreviewEdited=false;
  UPROPERTY(Transient) TObjectPtr<UTextBlock> HairStyleStatus;
  TArray<int32> BuildAppearanceDraft() const;
  UFUNCTION() void HandleRestoreAppearanceDraft();
