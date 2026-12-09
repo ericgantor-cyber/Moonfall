@@ -59,6 +59,11 @@ public:
  bool PreviewBodyProportions(AMoonfallHeroPawn* Hero,const TArray<float>& Values);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
  int32 PreviewColorPalette(AMoonfallHeroPawn* Hero,int32 Skin,int32 Eyes,int32 Hair);
+ // Adult-only, clothed, explicitly authored fit preview. No live-body mutation.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Preview")
+ int32 GetAdultAnatomyMask(AMoonfallHeroPawn* Hero) const;
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
+ bool PreviewAdultAnatomy(AMoonfallHeroPawn* Hero,const TArray<float>& Values);
 private:
  UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInterface>> PaletteSources;
  UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInstanceDynamic>> PaletteInstances;
