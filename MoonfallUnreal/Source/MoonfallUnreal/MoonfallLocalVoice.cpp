@@ -1,4 +1,5 @@
 #include "MoonfallLocalVoice.h"
+#include "MoonfallVoiceDialoguePolicy.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #include "Windows/AllowWindowsPlatformTypes.h"
@@ -31,7 +32,22 @@ struct FMoonfallLocalVoice::FImpl
  ISpRecoGrammar* Grammar=nullptr;
  ISpVoice* Voice=nullptr;
  bool bComOwned=false,bSpeaking=false;
- bool Open(){
+ void ConfigureVoice(unsigned Identity,int Rate){
+  // Choose from installed desktop voices only. Failure retains the default.
+  ISpObjectTokenCategory* Category=nullptr;
+  IEnumSpObjectTokens* Tokens=nullptr;
+  ISpObjectToken* Token=nullptr;
+  ULONG Count=0;
+  if(CreateSpeech(CLSID_SpObjectTokenCategory,Category)
+      &&SUCCEEDED(Category->SetId(SPCAT_VOICES,FALSE))
+      &&SUCCEEDED(Category->EnumTokens(nullptr,nullptr,&Tokens))&&Tokens
+      &&SUCCEEDED(Tokens->GetCount(&Count))&&Count>0
+      &&SUCCEEDED(Tokens->Item(MoonfallVoiceDialogue::VoiceSlot(Identity,Count),&Token))&&Token)
+   Voice->SetVoice(Token);
+  ReleaseSpeech(Token);ReleaseSpeech(Tokens);ReleaseSpeech(Category);
+  Voice->SetRate(FMath::Clamp(Rate,-3,3));
+ }
+ bool Open(unsigned Identity,int Rate){
   const HRESULT Init=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
   if(FAILED(Init)&&Init!=RPC_E_CHANGED_MODE)return false;
   bComOwned=SUCCEEDED(Init);
@@ -51,6 +67,7 @@ struct FMoonfallLocalVoice::FImpl
       ||FAILED(Context->SetInterest(SPFEI(SPEI_RECOGNITION),SPFEI(SPEI_RECOGNITION)))
       ||FAILED(Context->CreateGrammar(1,&Grammar))||!Grammar
       ||FAILED(Grammar->LoadDictation(nullptr,SPLO_STATIC)))return false;
+  ConfigureVoice(Identity,Rate);
   return Listen();
  }
  bool Listen(){
@@ -96,12 +113,12 @@ struct FMoonfallLocalVoice::FImpl {};
 
 FMoonfallLocalVoice::FMoonfallLocalVoice()=default;
 FMoonfallLocalVoice::~FMoonfallLocalVoice(){Stop();}
-bool FMoonfallLocalVoice::Start(){
+bool FMoonfallLocalVoice::Start(unsigned Identity,int Rate){
  check(IsInGameThread());
  Stop();
 #if PLATFORM_WINDOWS
  Impl=MakeUnique<FImpl>();
- if(Impl->Open())return true;
+ if(Impl->Open(Identity,Rate))return true;
  Stop();
 #endif
  return false;
