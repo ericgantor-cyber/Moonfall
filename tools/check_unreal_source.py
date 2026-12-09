@@ -4378,10 +4378,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "void AMoonfallHeroPawn::CancelExecutionPresentation()", 1)[0]
         update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(", 1)[1].split(
             "AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner", 1)[0]
-        self.assertLess(cue.index("bExecutionImpactPlayed=true;"), cue.index("UGameplayStatics::PlaySoundAtLocation"))
+        self.assertLess(cue.index("bExecutionImpactPlayed=true;"), cue.index("TryPlayCombatImpactSound("))
         self.assertIn("if(bExecutionImpactPlayed)return;", cue)
         self.assertIn("GetNetMode()==NM_DedicatedServer", cue)
-        self.assertIn("FinisherImpactVolume<=0.f", cue)
+        self.assertIn("FinisherImpactVolume,", cue)
+        shared = self.hero_cpp.split("void AMoonfallHeroPawn::TryPlayCombatImpactSound(",1)[1].split("void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(",1)[0]
+        self.assertLess(shared.index("ValidImpactAudio(Volume,Pitch)"),shared.index("UGameplayStatics::PlaySoundAtLocation"))
+        self.assertIn("MayPlayExecutionImpactSound(Now,LastEnemyImpactSoundAt)",shared)
         self.assertIn("BossFinisherImpactSound.Get()", cue)
         self.assertIn("ShatterFinisherImpactSound.Get()", cue)
         self.assertIn("Set->ExecutionImpactSounds.IsValidIndex(Slot)", cue)
@@ -4537,8 +4540,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         cue = self.hero_cpp.split("void AMoonfallHeroPawn::PlayExecutionImpactCue()",1)[1].split("void AMoonfallHeroPawn::CancelExecutionPresentation()",1)[0]
         self.assertLess(cue.index("bExecutionImpactPlayed=true;"),cue.index("MoonfallImpactFeedback::ExecutionContact("))
         self.assertIn("!IsLocallyControlled()",cue)
-        self.assertLess(cue.index("OnExecutionContact("),cue.index("FinisherImpactVolume<=0.f"))
-        self.assertLess(cue.index("ContactEpoch!=ExecutionPresentationEpoch"),cue.index("UGameplayStatics::PlaySoundAtLocation"))
+        self.assertLess(cue.index("OnExecutionContact("),cue.index("TryPlayCombatImpactSound("))
+        self.assertLess(cue.index("ContactEpoch!=ExecutionPresentationEpoch"),cue.index("TryPlayCombatImpactSound("))
+        self.assertLess(cue.index("ContactFXEpoch!=SpellFXEpoch"),cue.index("TryPlayBoundedSpellFX("))
+        self.assertNotIn("UGameplayStatics::PlaySoundAtLocation",cue)
         self.assertIn("bNativeFinisherShatter,bReduceMotion,false",cue)
         self.assertIn("void OnExecutionContact(",self.hero_h)
         update = self.hero_cpp.split("void AMoonfallHeroPawn::UpdateNativeFinisher(",1)[1].split("AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner",1)[0]

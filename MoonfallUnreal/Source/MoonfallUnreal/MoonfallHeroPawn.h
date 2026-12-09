@@ -912,6 +912,11 @@ public:
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TArray<TObjectPtr<USoundBase>> SpellFinisherImpactSounds;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TObjectPtr<USoundBase> BossFinisherImpactSound=nullptr;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|Audio") TObjectPtr<USoundBase> ShatterFinisherImpactSound=nullptr;
+ // Optional contact burst assets, keyed by Boss/Shatter, Spell school index
+ // (Spell0 ... Spell5), or execution style index (Style1 ... Style5).
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|VFX") TMap<FName,TObjectPtr<UNiagaraSystem>> FinisherContactEffects;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Finishers|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
+ float FinisherContactLifetime=.9f;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Finishers|Audio", meta=(ClampMin="0.0",ClampMax="1.0")) float FinisherImpactVolume=0.75f;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Finishers", meta=(ClampMin="0.5", ClampMax="10.0")) float FinisherChainWindowSeconds = 4.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Finishers") int32 FinisherChainCount = 0;
@@ -1629,7 +1634,8 @@ private:
  float LastEnemyImpactSoundAt=-100.f;
  float LastImportantEnemyImpactSoundAt=-100.f;
  bool bPublishingEnemyContactFeedback=false;
- void TryPlayCombatImpactSound(USoundBase* Sound,const FVector& Point,bool bImportant,float Now);
+ void TryPlayCombatImpactSound(USoundBase* Sound,const FVector& Point,bool bImportant,float Now,
+     float Volume=1.f,float Pitch=1.f,bool bExecution=false);
  void TryPlayPlayerMeleeFeedback(int32 Angle,const FVector& Point,float Damage,bool bCritical,bool bRiposte,bool bKill,bool bSecondary);
  bool TryPlayPlayerSpellFeedback(int32 School,const FVector& Point,float Amount,float Multiplier,
      bool bDual,bool bCritical,bool bRiposte,bool bReaction,bool bKill);

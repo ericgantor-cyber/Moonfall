@@ -162,6 +162,23 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertNotIn("PlaySoundAtLocation(",player)
         self.assertNotIn("SpawnSystemAtLocation(",player)
 
+    def test_execution_contact_shares_audio_and_vfx_budget(self):
+        shared=self.hero.split("void AMoonfallHeroPawn::TryPlayCombatImpactSound(",1)[1].split(
+            "void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(",1)[0]
+        self.assertIn("MayPlayExecutionImpactSound(Now,LastEnemyImpactSoundAt)",shared)
+        self.assertIn("ValidImpactAudio(Volume,Pitch)",shared)
+        self.assertIn("if(!bExecution&&!bHasMix)return;",shared)
+        execution=self.hero.split("void AMoonfallHeroPawn::PlayExecutionImpactCue(",1)[1].split(
+            "void AMoonfallHeroPawn::CancelExecutionPresentation(",1)[0]
+        self.assertIn("if(bExecutionImpactPlayed)return;",execution)
+        self.assertIn("FinisherImpactVolume,",execution)
+        self.assertIn("TryPlayCombatImpactSound(Sound,ContactPoint,true",execution)
+        self.assertIn("TryPlayBoundedSpellFX(Effect->Get(),ContactPoint",execution)
+        self.assertIn("ContactFXEpoch!=SpellFXEpoch",execution)
+        self.assertLess(execution.index("OnExecutionContact("),execution.index("TryPlayCombatImpactSound("))
+        self.assertNotIn("PlaySoundAtLocation(",execution)
+        self.assertNotIn("SpawnSystemAtLocation(",execution)
+
     def test_injury_interrupts_buffer_only_for_actual_health_loss(self):
         damage = self.hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
             "void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[0]

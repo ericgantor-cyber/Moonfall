@@ -4317,17 +4317,22 @@ bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(int32 School, const FVector& 
      || School<0 || School>=6 || School==3 || !SpellImpactSystems.IsValidIndex(School)) return false;
  return TryPlayBoundedSpellFX(SpellImpactSystems[School].Get(),Point,Multiplier);
 }
-void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector& Point,bool bImportant,float Now)
+void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector& Point,bool bImportant,float Now,
+ float Volume,float Pitch,bool bExecution)
 {
- // Player sword and enemy contacts share the existing local audio budget.
- if(!IsValid(Sound)||!IsValid(EnemyImpactAttenuation.Get())||!IsValid(EnemyImpactConcurrency.Get())
-     ||!MoonfallAttackOutcome::MayPlayPrioritizedImpactSound(Now,LastEnemyImpactSoundAt,LastImportantEnemyImpactSoundAt,bImportant))return;
+ // All native sword, spell, enemy and execution contacts share the budget.
+ if(!IsValid(Sound)||Point.ContainsNaN()||!MoonfallAttackOutcome::ValidImpactAudio(Volume,Pitch))return;
+ const bool bHasMix=IsValid(EnemyImpactAttenuation.Get())&&IsValid(EnemyImpactConcurrency.Get());
+ // Older finisher assets remain audible without newly configured banks.
+ if(!bExecution&&!bHasMix)return;
+ if(bExecution?!MoonfallAttackOutcome::MayPlayExecutionImpactSound(Now,LastEnemyImpactSoundAt)
+     :!MoonfallAttackOutcome::MayPlayPrioritizedImpactSound(Now,LastEnemyImpactSoundAt,LastImportantEnemyImpactSoundAt,bImportant))return;
  if(Now<LastEnemyImpactSoundAt||Now<LastImportantEnemyImpactSoundAt)
   LastImportantEnemyImpactSoundAt=-100.f;
  LastEnemyImpactSoundAt=Now;
  if(bImportant)LastImportantEnemyImpactSoundAt=Now;
- UGameplayStatics::PlaySoundAtLocation(this,Sound,Point,1.f,1.f,0.f,
-     EnemyImpactAttenuation.Get(),EnemyImpactConcurrency.Get());
+ UGameplayStatics::PlaySoundAtLocation(this,Sound,Point,FMath::Clamp(Volume,0.f,1.f),FMath::Clamp(Pitch,.5f,2.f),0.f,
+     bHasMix?EnemyImpactAttenuation.Get():nullptr,bHasMix?EnemyImpactConcurrency.Get():nullptr);
 }
 
 void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point)
@@ -7762,6 +7767,7 @@ void AMoonfallHeroPawn::PlayExecutionImpactCue()
  TGuardValue<bool> ContactGuard(bResolvingCombatAction,true);
  const TWeakObjectPtr<UWorld> ContactWorld=GetWorld();
  const uint32 ContactEpoch=ExecutionPresentationEpoch;
+ const uint32 ContactFXEpoch=SpellFXEpoch;
  const auto Impact=MoonfallImpactFeedback::ExecutionContact(ImpactCameraOffset,LastOffensiveImpactAt,
      GetWorld()->GetTimeSeconds(),NativeFinisherSchool!=INDEX_NONE
          ?MoonfallOmniattack::SpellExecutionImpactProfile(NativeFinisherSchool,bNativeFinisherSecondary).Light
@@ -7776,7 +7782,8 @@ void AMoonfallHeroPawn::PlayExecutionImpactCue()
   OnExecutionContact(NativeFinisherStyle,NativeFinisherWeapon,NativeFinisherTarget,bNativeFinisherBoss,bNativeFinisherShatter,bReduceMotion);
  if(!IsValid(this)||IsActorBeingDestroyed()||!ContactWorld.IsValid()||GetWorld()!=ContactWorld.Get()
     ||ContactEpoch!=ExecutionPresentationEpoch||GetWorld()->IsPaused()||IsFinisherPresentationBlocked()
-    ||!IsLocallyControlled()||!FMath::IsFinite(FinisherImpactVolume)||FinisherImpactVolume<=0.f)return;
+    ||!IsLocallyControlled())return;
+ TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
  USoundBase* Sound=bNativeFinisherBoss?BossFinisherImpactSound.Get():nullptr;
  if(!IsValid(Sound)&&bNativeFinisherShatter)Sound=ShatterFinisherImpactSound.Get();
  const int32 Slot=NativeFinisherStyle-1;
@@ -7791,12 +7798,29 @@ void AMoonfallHeroPawn::PlayExecutionImpactCue()
     Sound=Set->ExecutionImpactSounds[Slot].Get();
  }
  if(!IsValid(Sound)&&NativeFinisherSchool==INDEX_NONE&&FinisherImpactSounds.IsValidIndex(Slot))Sound=FinisherImpactSounds[Slot].Get();
+ const FVector ContactPoint=NativeFinisherTarget+FVector::UpVector*65.f;
  if(IsValid(Sound))
-  UGameplayStatics::PlaySoundAtLocation(this,Sound,NativeFinisherTarget+FVector::UpVector*65.f,
-      FMath::Clamp(FinisherImpactVolume,0.f,1.f),
+  TryPlayCombatImpactSound(Sound,ContactPoint,true,GetWorld()->GetTimeSeconds(),FinisherImpactVolume,
       NativeFinisherSchool!=INDEX_NONE&&!bNativeFinisherBoss
        ?MoonfallOmniattack::SpellExecutionImpactProfile(NativeFinisherSchool,bNativeFinisherSecondary).Pitch
-       :MoonfallOmniattack::ExecutionSoundPitch(NativeFinisherWeapon,bNativeFinisherBoss));
+       :MoonfallOmniattack::ExecutionSoundPitch(NativeFinisherWeapon,bNativeFinisherBoss),true);
+ // Muted audio must not suppress the optional visual contact. Revalidate
+ // both presentation epochs because external callbacks may cancel either.
+ if(!IsValid(this)||IsActorBeingDestroyed()||!ContactWorld.IsValid()||GetWorld()!=ContactWorld.Get()
+     ||ContactEpoch!=ExecutionPresentationEpoch||ContactFXEpoch!=SpellFXEpoch||GetWorld()->IsPaused()
+     ||IsFinisherPresentationBlocked()||!IsLocallyControlled()||bReduceMotion
+     ||!MoonfallImpactFeedback::AllowEnemyImpactVisual(FVector::DistSquared(GetActorLocation(),ContactPoint),2,true))return;
+ const TObjectPtr<UNiagaraSystem>* Effect=bNativeFinisherBoss?FinisherContactEffects.Find(FName(TEXT("Boss"))):nullptr;
+ if((!Effect||!IsValid(Effect->Get()))&&bNativeFinisherShatter)
+  Effect=FinisherContactEffects.Find(FName(TEXT("Shatter")));
+ if(!Effect||!IsValid(Effect->Get())){
+  const FName Key(NativeFinisherSchool!=INDEX_NONE
+      ?*FString::Printf(TEXT("Spell%d"),NativeFinisherSchool):*FString::Printf(TEXT("Style%d"),NativeFinisherStyle));
+  Effect=FinisherContactEffects.Find(Key);
+ }
+ if(Effect&&IsValid(Effect->Get()))
+  TryPlayBoundedSpellFX(Effect->Get(),ContactPoint,bNativeFinisherBoss?1.5f:bNativeFinisherShatter?1.25f:1.f,
+      false,MoonfallImpactFeedback::SafeImpactLifetime(FinisherContactLifetime,.9f));
 }
 
 void AMoonfallHeroPawn::CancelExecutionPresentation()
