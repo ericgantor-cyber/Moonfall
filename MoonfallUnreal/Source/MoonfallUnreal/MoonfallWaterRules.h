@@ -38,7 +38,7 @@ namespace MoonfallWaterRules
     inline bool RefreshPocketCandidates(double Now,double Last,double DistanceSquared)
     {
         return !FMath::IsFinite(Now) || !FMath::IsFinite(Last) || Last<0.0 || Now<Last
-            || Now-Last>=0.1 || !FMath::IsFinite(DistanceSquared) || DistanceSquared>=100.0;
+            || Now-Last>=0.1 || !FMath::IsFinite(DistanceSquared) || DistanceSquared<0.0 || DistanceSquared>=100.0;
     }
     // Vertical commands are discrete and never survive invalid depth or input locks.
     inline int32 ResolveVerticalIntent(int32 Intent,bool bCanSteer,float EyeDepth)
@@ -142,6 +142,11 @@ namespace MoonfallWaterRules
                                    float ProtectedSeconds,float Multiplier,float Exertion=1.f)
     {
         if (!bSwimming) { Air=MaxAir; Exposure=0.f; return false; }
+        // Resource integrity is independent of elapsed time. Never retain
+        // corrupt oxygen or stale drowning exposure across paused frames.
+        Air=FMath::IsFinite(Air)?FMath::Clamp(Air,0.f,MaxAir):MaxAir;
+        if (!bNeedsBreath || Air>0.f || !FMath::IsFinite(Exposure) || Exposure<0.f || Exposure>=1.f)
+            Exposure=0.f;
         if (bPaused || !FMath::IsFinite(Seconds) || Seconds<=0.f) return false;
         Seconds=FMath::Min(Seconds,0.25f);
         const float Protected=bNeedsBreath && FMath::IsFinite(ProtectedSeconds)
