@@ -13,7 +13,7 @@ internal sealed class LocalAiSetup : Form
     private const string Model = "gemma3:4b";
     private static readonly HttpClient Local = new(new HttpClientHandler {
         UseProxy = false, AllowAutoRedirect = false, UseCookies = false, UseDefaultCredentials = false
-    }) { BaseAddress = new Uri("http://127.0.0.1:11434/"), Timeout = Timeout.InfiniteTimeSpan,
+    }) { BaseAddress = new Uri("http://127.0.0.1:11434/"), Timeout = System.Threading.Timeout.InfiniteTimeSpan,
         MaxResponseContentBufferSize = 1024 * 1024 };
     private readonly Label state;
     private readonly Button check, install, download, cancel;
@@ -83,14 +83,33 @@ internal sealed class LocalAiSetup : Form
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
         using var response = await Local.GetAsync("api/tags", deadline.Token);
         response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(deadline.Token));
-        if (!json.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array)
+        return ModelListed(await response.Content.ReadAsStringAsync(deadline.Token));
+    }
+    internal static bool ModelListed(string listing)
+    {
+        using var json = JsonDocument.Parse(listing);
+        if (json.RootElement.ValueKind != JsonValueKind.Object || !json.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("Unexpected model listing.");
         foreach (var item in models.EnumerateArray())
             if (item.ValueKind == JsonValueKind.Object &&
                 item.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String &&
                 string.Equals(name.GetString(), Model, StringComparison.Ordinal)) return true;
         return false;
+    }
+    internal static bool SelfTest()
+    {
+        try {
+            if (!ModelListed("{\"models\":[{\"name\":\"gemma3:4b\"}]}") ||
+                ModelListed("{\"models\":[]}") ||
+                ModelListed("{\"models\":[{\"name\":\"gemma3:4b-cloud\"},{\"name\":\"gemma3:1b\"}]}") ||
+                ModelListed("{\"models\":[null,{}, {\"name\":4}]}")) return false;
+            foreach (var bad in new[] { "{}", "[]", "{", "{\"models\":null}" }) {
+                try { ModelListed(bad); return false; }
+                catch (JsonException) { }
+                catch (InvalidDataException) { }
+            }
+            return true;
+        } catch (Exception) { return false; }
     }
     private async Task RunAsync(bool pull)
     {
