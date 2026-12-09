@@ -42,6 +42,9 @@ public:
  // Quadruple the footprint without increasing triangle count.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
  bool bExpandReferenceTerrain=false;
+ // Extend expanded terrain and connecting strips to all nine provinces.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
+ bool bEnableAllProvinceTerrain=false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  TObjectPtr<UProceduralMeshComponent> ReferenceTerrain;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
