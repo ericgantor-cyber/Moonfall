@@ -11951,7 +11951,7 @@ bool AMoonfallHeroPawn::FinalizeCustomCharacter(int32 NewRaceId,const FString& G
  const TArray<int32>& Draft,const TArray<int32>& Hair,const TArray<int32>& Markings,FString& Error){
  Error=TEXT("Character cannot be finalized in the current game state.");
  if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
-    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    !HasCustomPlayerPhysique()||!IsValid(GetMesh()->GetSkeletalMeshAsset())||!GetWorld()||GetNetMode()!=NM_Standalone||
     UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
     !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
     bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||
