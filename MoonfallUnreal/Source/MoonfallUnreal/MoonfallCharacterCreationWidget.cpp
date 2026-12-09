@@ -181,6 +181,7 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  AddAction(WidgetTree,IdentityPanel,TEXT("Save Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleSaveAppearanceDraft);
  AddAction(WidgetTree,IdentityPanel,TEXT("Apply Face & Proportions to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPlayerShape);
  AddAction(WidgetTree,IdentityPanel,TEXT("Apply Colors to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPlayerColors);
+ AddAction(WidgetTree,IdentityPanel,TEXT("Apply Starting Physique to Player"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleCommitPhysiqueBaseline);
  AddAction(WidgetTree,IdentityPanel,TEXT("Restore Saved Appearance Draft"))->OnClicked.AddDynamic(this,&UMoonfallCharacterCreationWidget::HandleRestoreAppearanceDraft);
  AppearanceDraftStatus=AddLabel(WidgetTree,IdentityPanel,TEXT("Saved drafts restore creator settings only."),15);
  RefreshIdentity();
@@ -723,8 +724,8 @@ void UMoonfallCharacterCreationWidget::ChangeBodySculpt(int32 Delta){
   const int32 Presets[3][4]={{15,15,15,35},{45,40,50,65},{80,65,75,55}};
   if(BodyPreviewPreset>0){for(int32 I=0;I<4;++I)SculptValues[I]=Presets[BodyPreviewPreset-1][I];}
   else {
-   const float Current[]={ConfirmationHero->GetPlayerUpperBody(),ConfirmationHero->GetPlayerCore(),ConfirmationHero->GetPlayerLegs(),ConfirmationHero->GetPlayerConditioning()};
-   for(int32 I=0;I<4;++I)SculptValues[I]=FMath::RoundToInt(FMath::IsFinite(Current[I])?FMath::Clamp(Current[I],0.f,1.f)*100.f:0.f);
+   const TArray<int32> Current=ConfirmationHero->GetCustomPhysiqueBaseline();
+   for(int32 I=0;I<4;++I)SculptValues[I]=Current.Num()==4?Current[I]:0;
   }
   bCustomSculpt=true;
  }
@@ -946,4 +947,15 @@ void UMoonfallCharacterCreationWidget::HandleCommitPlayerColors(){
  if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(Saved?
   TEXT("Player color choices saved."):
   TEXT("Colors not saved: compatible opted-in materials and working save required.")));
+}
+
+void UMoonfallCharacterCreationWidget::HandleCommitPhysiqueBaseline(){
+ AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ const bool Saved=IsValid(Hero)&&Hero->CommitCustomPhysiqueBaseline(BuildAppearanceDraft());
+ if(Saved){
+  BodyPreviewPreset=0;bCustomSculpt=false;RefreshBoundCustomPhysique();
+ }
+ if(AppearanceDraftStatus)AppearanceDraftStatus->SetText(FText::FromString(Saved?
+  TEXT("Starting physique saved; earned development preserved."):
+  TEXT("Physique not saved: compatible opted-in body and working save required.")));
 }

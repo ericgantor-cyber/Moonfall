@@ -5801,10 +5801,17 @@ void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component,bo
  const auto Apply=[&](FName Name,bool bPresent,float Weight){
   if(bPresent)Component->SetMorphTarget(Name,MoonfallPhysique::Sanitize(Weight));
  };
- const float U=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[0]:PlayerUpperBody;
- const float C=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[1]:PlayerCore;
- const float L=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[2]:PlayerLegs;
- const float E=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[3]:PlayerConditioning;
+ float U=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[0]:PlayerUpperBody;
+ float C=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[1]:PlayerCore;
+ float L=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[2]:PlayerLegs;
+ float E=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[3]:PlayerConditioning;
+ if(UsesCustomPlayerSaveSlot()&&HasCustomPlayerPhysique()&&ValidCustomPhysiqueBaseline(CustomPhysiqueBaseline)&&CustomPhysiqueBaseline.Num()==4
+    &&GetMesh()->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedPhysique")))){
+  U=MoonfallPhysique::BaselineVisual(CustomPhysiqueBaseline[0]/100.f,U);
+  C=MoonfallPhysique::BaselineVisual(CustomPhysiqueBaseline[1]/100.f,C);
+  L=MoonfallPhysique::BaselineVisual(CustomPhysiqueBaseline[2]/100.f,L);
+  E=MoonfallPhysique::BaselineVisual(CustomPhysiqueBaseline[3]/100.f,E);
+ }
  Apply(Whole,bHasWhole,bUseWhole?MoonfallPhysique::WholeBody(U,C,L):0.f);
  Apply(Upper,bHasUpper,bUseWhole?0.f:U);
  Apply(Core,bHasCore,bUseWhole?0.f:C);
@@ -10449,7 +10456,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->PlayerCore=MoonfallPhysique::Sanitize(PlayerCore);
  Save->PlayerLegs=MoonfallPhysique::Sanitize(PlayerLegs);
  if(!ValidCustomPlayerIdentity(CustomPlayerGivenName,CustomPlayerSurname,CustomPlayerBackground)
-    ||!ValidCustomAppearanceDraft(CustomAppearanceDraft)||!ValidCustomCommittedShape(CustomCommittedShape)||!MoonfallCreatorPalette::Valid(CustomCommittedColors))return false;
+    ||!ValidCustomAppearanceDraft(CustomAppearanceDraft)||!ValidCustomCommittedShape(CustomCommittedShape)||!MoonfallCreatorPalette::Valid(CustomCommittedColors)||!ValidCustomPhysiqueBaseline(CustomPhysiqueBaseline))return false;
  if(UsesCustomPlayerSaveSlot()){
   Save->CustomPlayerGivenName=CustomPlayerGivenName;
   Save->CustomPlayerSurname=CustomPlayerSurname;
@@ -10457,6 +10464,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   Save->CustomAppearanceDraft=CustomAppearanceDraft;
   Save->CustomCommittedShape=CustomCommittedShape;
   Save->CustomCommittedColors=CustomCommittedColors;
+  Save->CustomPhysiqueBaseline=CustomPhysiqueBaseline;
  }
  const float Cooldown = GetRacePowerCooldownRemaining();
  Save->RacePowerReadyUtc = Cooldown > 0.f
@@ -10586,6 +10594,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(!ValidCustomPhysiqueBaseline(Save->CustomPhysiqueBaseline)||
+    (!UsesCustomPlayerSaveSlot()&&!Save->CustomPhysiqueBaseline.IsEmpty())){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(!MoonfallCreatorPalette::Valid(Save->CustomCommittedColors)||
     (!UsesCustomPlayerSaveSlot()&&!Save->CustomCommittedColors.IsEmpty())){
@@ -11154,6 +11166,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  CustomAppearanceDraft=Save->CustomAppearanceDraft;
  CustomCommittedShape=Save->CustomCommittedShape;
  CustomCommittedColors=Save->CustomCommittedColors;
+ CustomPhysiqueBaseline=Save->CustomPhysiqueBaseline;
  for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
  NextPhysiqueHitAt=0.f;
  NextPhysiqueArmorRefreshAt=0.f;
@@ -11708,6 +11721,37 @@ bool AMoonfallHeroPawn::CommitCustomPlayerColors(const TArray<int32>& Draft){
  CustomCommittedColors={Draft[18],Draft[19],Draft[20]};
  if(!SaveWorldProgress()){CustomCommittedColors=Previous;return false;}
  RefreshCustomPlayerColors();return true;
+}
+bool AMoonfallHeroPawn::ValidCustomPhysiqueBaseline(const TArray<int32>& Values){
+ if(Values.IsEmpty())return true;
+ if(Values.Num()!=4)return false;
+ for(int32 Value:Values)if(Value<0||Value>100)return false;
+ return true;
+}
+bool AMoonfallHeroPawn::CommitCustomPhysiqueBaseline(const TArray<int32>& Draft){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress||
+    Draft.IsEmpty()||!ValidCustomAppearanceDraft(Draft)||!HasPlayerPhysiqueVisuals()||
+    !GetMesh()->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedPhysique"))))return false;
+ TArray<int32> Next;
+ if(Draft[2])Next.Append(Draft.GetData()+3,4);
+ else if(Draft[1]>0){
+  const int32 Presets[3][4]={{15,15,15,35},{45,40,50,65},{80,65,75,55}};
+  Next.Append(Presets[Draft[1]-1],4);
+ }
+ // Independent sculpting requires the complete authored regional rig.
+ const USkeletalMesh* Asset=GetMesh()->GetSkeletalMeshAsset();
+ if(Draft[2]&&(!Asset->FindMorphTarget(FName(TEXT("MF_PlayerUpperBody")))||
+    !Asset->FindMorphTarget(FName(TEXT("MF_PlayerCore")))||
+    !Asset->FindMorphTarget(FName(TEXT("MF_PlayerLegs")))))return false;
+ if(!ValidCustomPhysiqueBaseline(Next))return false;
+ const TArray<int32> Previous=CustomPhysiqueBaseline;
+ CustomPhysiqueBaseline=MoveTemp(Next);
+ if(!SaveWorldProgress()){CustomPhysiqueBaseline=Previous;return false;}
+ RefreshPlayerPhysique();return true;
 }
 bool AMoonfallHeroPawn::SaveCustomAppearanceDraft(const TArray<int32>& Draft){
  if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||

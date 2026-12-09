@@ -142,6 +142,7 @@ public:
  // Committed cosmetic face/proportions, separate from editable draft.
  UPROPERTY() TArray<int32> CustomCommittedShape;
  UPROPERTY() TArray<int32> CustomCommittedColors;
+ UPROPERTY() TArray<int32> CustomPhysiqueBaseline;
  // For V7 this location changes on shrine discovery, not during autosave.
  // V1-V6 retain their last saved location as a legacy checkpoint.
  UPROPERTY() FVector CheckpointLocation = FVector::ZeroVector;

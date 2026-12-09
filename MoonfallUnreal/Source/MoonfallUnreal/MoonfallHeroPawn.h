@@ -530,6 +530,11 @@ public:
  bool CommitCustomPlayerColors(const TArray<int32>& Draft);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
  void RefreshCustomPlayerColors();
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomPhysiqueBaseline(const TArray<int32>& Draft);
+ static bool ValidCustomPhysiqueBaseline(const TArray<int32>& Values);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ TArray<int32> GetCustomPhysiqueBaseline() const {return CustomPhysiqueBaseline;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") FString GetRaceName() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") int32 GetRaceMightBonus() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") int32 GetRaceInsightBonus() const;
@@ -1378,6 +1383,7 @@ private:
  TArray<int32> CustomAppearanceDraft;
  TArray<int32> CustomCommittedShape;
  TArray<int32> CustomCommittedColors;
+ TArray<int32> CustomPhysiqueBaseline;
  UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInterface>> CustomColorSources;
  UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInstanceDynamic>> CustomColorInstances;
  void ReleaseCustomPlayerColors();
