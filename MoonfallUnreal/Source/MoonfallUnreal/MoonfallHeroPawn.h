@@ -506,6 +506,15 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") int32 RaceId = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") bool bRaceChosen = false;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Race") bool ChooseRace(int32 NewRaceId);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool SaveCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ FString GetCustomPlayerGivenName() const {return CustomPlayerGivenName;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ FString GetCustomPlayerSurname() const {return CustomPlayerSurname;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ int32 GetCustomPlayerBackground() const {return CustomPlayerBackground;}
+ static bool ValidCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background);
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") FString GetRaceName() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") int32 GetRaceMightBonus() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") int32 GetRaceInsightBonus() const;
@@ -1348,6 +1357,9 @@ private:
  void ReconcileMasteryOrbOverlaps();
  void AwardConfirmedSkillMastery(MoonfallSkillMastery::Action Action, MoonfallSkillMastery::Challenge Challenge=MoonfallSkillMastery::Challenge::Standard);
  float PlayerMuscle=0.f;
+ FString CustomPlayerGivenName;
+ FString CustomPlayerSurname;
+ int32 CustomPlayerBackground=0;
  float PlayerUpperBody=0.f;
  float PlayerCore=0.f;
  float PlayerLegs=0.f;
