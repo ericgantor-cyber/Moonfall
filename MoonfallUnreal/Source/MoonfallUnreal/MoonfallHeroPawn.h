@@ -13,6 +13,7 @@
 #include "MoonfallGearAdvisorPolicy.h"
 #include "MoonfallFishing.h"
 #include "MoonfallVoiceDialoguePolicy.h"
+#include "MoonfallLocalDialogueAI.h"
 #include "MoonfallMoney.h"
 #include "MoonfallAttributes.h"
 #include "MoonfallSkillMastery.h"
@@ -503,6 +504,10 @@ public:
  void TickResidentVoice();
  TSharedPtr<FMoonfallLocalVoice> ResidentVoice;
  TSharedPtr<FMoonfallLocalDialogueAI> ResidentVoiceAI;
+ TArray<FMoonfallLocalDialogueTurn> ResidentAIHistory;
+ FString ResidentAIPendingQuestion;
+ bool bResidentLastReplyGenerated=false;
+ void ClearResidentAIContext();
  TWeakObjectPtr<AMoonfallWorldNPC> VoiceResident;
  FString ResidentVoiceCaption;
  MoonfallVoiceDialogue::FConversation ResidentVoiceConversation;
