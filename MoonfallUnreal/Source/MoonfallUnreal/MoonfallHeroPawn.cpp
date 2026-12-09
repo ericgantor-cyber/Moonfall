@@ -5194,8 +5194,9 @@ void AMoonfallHeroPawn::MeleeAttack()
   if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)) { ResetMeleeHitCombo(); return; }
   if (Enemy->Health > 0.f && Enemy->bElite && !Enemy->bBoss
       && FMath::IsFinite(Enemy->PostureBrokenUntil) && Now >= Enemy->PostureBrokenUntil) {
-   Enemy->SwordGuardAngle = MoonfallOmniattack::AnticipatedGuard(CurrentSwordAngle);
-   Enemy->SwordGuardUntil = Now + 1.6f;
+   const float GuardWindow=MoonfallOmniattack::GuardRecoveryWindow(Enemy->Posture,Enemy->MaxPosture,bResolvedSwordRiposte);
+   Enemy->SwordGuardAngle = GuardWindow>0.f?MoonfallOmniattack::AnticipatedGuard(ResolvedSwordAngle):-1;
+   Enemy->SwordGuardUntil = Enemy->SwordGuardAngle>=0?Now+GuardWindow:-1.f;
   }
   // Low sweeps pressure posture; the original enemy posture-break caps apply.
   if (Enemy->Health > 0.f)

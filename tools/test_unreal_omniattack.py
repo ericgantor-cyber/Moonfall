@@ -255,6 +255,17 @@ int main() {
     if(seen!=15)return 25;
    }
   }
+ // Guard anticipation decays with posture and cannot immediately rearm on riposte.
+ for(int i=0;i<=100;++i){
+  const float window=GuardRecoveryWindow(static_cast<float>(i),100.f,false);
+  if(window<0.7999f||window>1.6001f||GuardRecoveryWindow(static_cast<float>(i),100.f,true)!=0.f)return 77;
+  if(i>0&&window>=GuardRecoveryWindow(static_cast<float>(i-1),100.f,false))return 78;
+ }
+ if(GuardRecoveryWindow(-1.f,100.f,false)!=0.f||
+    GuardRecoveryWindow(101.f,100.f,false)!=0.f||
+    GuardRecoveryWindow(0.f,0.f,false)!=0.f||
+    GuardRecoveryWindow(NAN,100.f,false)!=0.f||
+    GuardRecoveryWindow(0.f,INFINITY,false)!=0.f)return 79;
  if(MoonfallOmniattack::AnticipatedGuard(-1)!=-1 ||
     MoonfallOmniattack::GuardDamageScale(-1,-1,false)!=1.f) return 18;
  for(int pattern=0;pattern<4;++pattern) {
@@ -553,14 +564,24 @@ int main() {
         for token in ("ReadSwordGuard(Prior)", "ReadSwordGuard(Enemy)",
                       "GuardDamageScale(CurrentSwordAngle", "CounterMultiplier",
                       "Target->bBoss", "Now < Target->PostureBrokenUntil",
-                      "Enemy->SwordGuardUntil = Now + 1.6f;",
-                      "AnticipatedGuard(CurrentSwordAngle)"):
+                      "GuardRecoveryWindow(Enemy->Posture,Enemy->MaxPosture,bResolvedSwordRiposte)",
+                      "Enemy->SwordGuardUntil = Enemy->SwordGuardAngle>=0?Now+GuardWindow:-1.f;",
+                      "AnticipatedGuard(ResolvedSwordAngle):-1"):
             self.assertIn(token, melee)
         self.assertLess(melee.index("if (bConnected) {"),
                         melee.index("ParryCounterUntil = -1.f;"))
         self.assertLess(melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || Enemy->GetWorld()!=GetWorld()\n     || !Enemy->HasLiveEncounterParent() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {"),
                         melee.index("Enemy->TakeMeleeDamage("))
         self.assertEqual(melee.count("SweepSingleByChannel("), 1)
+
+    def test_posture_break_clears_directional_guard_before_callbacks(self):
+        enemy = (SRC / "MoonfallEnemy.cpp").read_text()
+        posture = enemy.split("void AMoonfallEnemy::ApplyPostureDamage(", 1)[1].split(
+            "void AMoonfallEnemy::RegisterComboMilestone(", 1)[0]
+        start = posture.index("PostureBrokenUntil = Now + VulnerabilitySeconds;")
+        end = posture.index("CancelDivineSignature();", start)
+        self.assertIn("SwordGuardAngle = -1;", posture[start:end])
+        self.assertIn("SwordGuardUntil = -1.f;", posture[start:end])
 
     def test_assisted_directional_defense_uses_existing_pipeline(self):
         enemy = (SRC / "MoonfallEnemy.cpp").read_text()
