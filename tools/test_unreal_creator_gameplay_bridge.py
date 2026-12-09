@@ -74,7 +74,18 @@ assert "if (!IsValid(Hero) || !Hero->IsPlayerControlled())" in confirmation
 assert "if (Hero->bRaceChosen)" in confirmation
 assert "Hero->FinalizeCustomCharacter(SavedAncestryId" in confirmation
 assert "Hero->ChooseRace(SavedAncestryId)" in confirmation
-assert "Hero->UsesCustomPlayerSaveSlot()&&!Hero->HasCustomPlayerPhysique()" in confirmation
+assert "Hero->UsesCustomPlayerSaveSlot()&&(!Hero->HasCustomPlayerPhysique()" in confirmation
+assert "!IsValid(Hero->GetMesh()->GetSkeletalMeshAsset())" in confirmation
+pawn=(SRC/"MoonfallCustomPlayerPawn.cpp").read_text(encoding="utf-8")
+startup=pawn.split("bool AMoonfallCustomPlayerPawn::OpenNewCharacterCreator()",1)[1].split("void AMoonfallCustomPlayerPawn::HandleCreatorSaved",1)[0]
+for marker in ("bUsePilotTestSave||bRaceChosen","IsCompanionPartyRestoreReady()","GetNetMode()!=NM_Standalone",
+               "PrepareCustomCreatorStage(this)","Widget->ShowFullscreenCreator()","PC->SetPause(true)",
+               "OnGameplayAncestryConfirmed.AddDynamic","FInputModeUIOnly"):
+    assert marker in startup, marker
+assert startup.index("Widget->ShowFullscreenCreator()") < startup.index("PC->SetPause(true)")
+cleanup=pawn.split("void AMoonfallCustomPlayerPawn::CloseNewCharacterCreator()",1)[1]
+for marker in ("RemoveFromParent()","ActiveCreatorPreview->Destroy()","bCreatorOwnsPause","PC->SetPause(false)","FInputModeGameOnly"):
+    assert marker in cleanup, marker
 assert "const bool Custom=Hero->UsesCustomPlayerSaveSlot();" in confirmation
 assert "if(!Saved)" in confirmation
 assert "Current==ReviewedSnapshot" in confirmation
