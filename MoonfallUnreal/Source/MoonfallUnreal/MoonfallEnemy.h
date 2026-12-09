@@ -301,6 +301,7 @@ private:
  void RefreshAttackTellMarker(float Now, bool bReduceMotion);
  // Weakly retain the current hero for crowded-world AI ticks; never own the pawn.
  TWeakObjectPtr<AMoonfallHeroPawn> CachedHero;
+ uint32 CachedHeroCombatEpoch=0;
  float NextHeroCacheRefreshAt = 0.f;
  // Cosmetic resource polling only; never gates combat or AI updates.
  double NextResourceVisualRefreshAt = 0.0;
