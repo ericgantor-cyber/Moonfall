@@ -58,8 +58,12 @@ public:
  int32 GetRegionalCivicHouseholds(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  TArray<FString> GetRegionalFamilyNames(int32 Region) const;
- bool CaptureCivicGrowth(TArray<int32>& Records,TArray<int32>& FamilyHomes) const;
- void RestoreCivicGrowth(const TArray<int32>& Records,const TArray<int32>& FamilyHomes,int32 Version,int64 SavedUtc,int64 NowUtc);
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetRegionalCivicBabies(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ TArray<FString> GetRegionalCivicChildren(int32 Region) const;
+ bool CaptureCivicGrowth(TArray<int32>& Records,TArray<int32>& FamilyHomes,TArray<int32>& Children) const;
+ void RestoreCivicGrowth(const TArray<int32>& Records,const TArray<int32>& FamilyHomes,const TArray<int32>& Children,int32 Version,int64 SavedUtc,int64 NowUtc);
  void MarkCivicGrowthInitialized(){bCivicGrowthInitialized=true;}
  // Default remains two layouts per timer pulse. Designers may tune startup
  // throughput without removing the elapsed-time or hard slot ceiling.

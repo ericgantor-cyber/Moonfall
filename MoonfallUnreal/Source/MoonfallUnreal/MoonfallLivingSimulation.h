@@ -169,10 +169,38 @@ constexpr FCivicGrowth StepCivicGrowth(FCivicGrowth S,EWeather Weather,int Dange
 struct FCivicNetwork { FCivicGrowth Regions[RegionCount]{}; };
 // Permanent statistical house IDs. Zero means unassigned; 1..6 is region+1.
 constexpr int CivicFamilyLimit=RegionCount*CivicHouseholdsMax;
-struct FCivicFamilies { int Home[CivicFamilyLimit]{}; };
+// Two persistent offspring slots per statistical household. Zero is empty;
+// a positive value is simulated age in civic steps, not real-world years.
+constexpr int CivicAdultAge=180;
+constexpr int CivicChildSlots=2;
+constexpr int CivicAgeStride=CivicAdultAge+1;
+struct FCivicFamilies {
+ int Home[CivicFamilyLimit]{};
+ int Age[CivicFamilyLimit][CivicChildSlots]{};
+};
+constexpr const char* CivicLifeStage(int Age){
+ return Age<=0||Age>CivicAdultAge?"EMPTY":Age<12?"BABY":Age<36?"TODDLER":Age<96?"CHILD":Age<CivicAdultAge?"TEEN":"ADULT";
+}
+constexpr bool ValidCivicChildRecord(int Record){return Record>=0&&Record<CivicAgeStride*CivicAgeStride;}
+constexpr int PackCivicChildren(const FCivicFamilies& F,int Id){
+ if(Id<0||Id>=CivicFamilyLimit)return -1;
+ return F.Age[Id][0]+CivicAgeStride*F.Age[Id][1];
+}
+constexpr bool RestoreCivicChildren(FCivicFamilies& F,int Id,int Record){
+ if(Id<0||Id>=CivicFamilyLimit||!ValidCivicChildRecord(Record))return false;
+ F.Age[Id][0]=Record%CivicAgeStride;F.Age[Id][1]=Record/CivicAgeStride;
+ return true;
+}
 constexpr bool ValidCivicFamilies(const FCivicNetwork& State,const FCivicFamilies& Families){
  int Counts[RegionCount]{};
- for(int Home:Families.Home){if(Home<0||Home>RegionCount)return false;if(Home>0)++Counts[Home-1];}
+ for(int Id=0;Id<CivicFamilyLimit;++Id){
+  const int Home=Families.Home[Id];
+  if(Home<0||Home>RegionCount)return false;
+  if(Home>0)++Counts[Home-1];
+  for(int Age:Families.Age[Id])if(Age<0||Age>CivicAdultAge||(!Home&&Age))return false;
+  if(!Families.Age[Id][0]&&Families.Age[Id][1])return false;
+  if(Families.Age[Id][1]>Families.Age[Id][0])return false;
+ }
  for(int Z=0;Z<RegionCount;++Z)
   if(!ValidCivicGrowth(State.Regions[Z])||Counts[Z]!=State.Regions[Z].Households)return false;
  return true;
@@ -248,6 +276,24 @@ constexpr FCivicNetwork MigrateCivicHouseholds(FCivicNetwork State,const int (&D
  }
  return State;
 }
+// Births are abstract family events, never spawned actors or romantic rewards.
+// One birth per region per step, with a resource charge and 12-step spacing.
+constexpr void AdvanceCivicChildren(FCivicNetwork& State,FCivicFamilies& Families,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
+ for(int Id=0;Id<CivicFamilyLimit;++Id)if(Families.Home[Id]>0)
+  for(int& Age:Families.Age[Id])if(Age>0&&Age<CivicAdultAge)++Age;
+ for(int Z=0;Z<RegionCount;++Z){
+  auto& S=State.Regions[Z];
+  if(Danger[Z]>40||Severe(Weather[Z])||Weather[Z]==EWeather::Ash||
+     S.Reserves<80||S.Households>CivicHouseholdCapacity(CivicGrowthTier(S.Development)))continue;
+  for(int Id=0;Id<CivicFamilyLimit;++Id){
+   if(Families.Home[Id]!=Z+1||Families.Age[Id][1]!=0)continue;
+   if(Families.Age[Id][0]==0)Families.Age[Id][0]=1;
+   else if(Families.Age[Id][0]>=12)Families.Age[Id][1]=1;
+   else continue;
+   S.Reserves-=8;break;
+  }
+ }
+}
 constexpr FCivicNetwork StepCivicNetwork(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount],const int (&Strain)[RegionCount],FCivicFamilies* Families=nullptr){
  if(Families&&!ValidCivicFamilies(State,*Families))return State;
  for(int Z=0;Z<RegionCount;++Z){
@@ -268,7 +314,9 @@ constexpr FCivicNetwork StepCivicNetwork(FCivicNetwork State,const int (&Danger)
    ++S.Households;S.Reserves-=10;
   }
  }
- return MigrateCivicHouseholds(State,Danger,Weather,Families);
+ State=MigrateCivicHouseholds(State,Danger,Weather,Families);
+ if(Families)AdvanceCivicChildren(State,*Families,Danger,Weather);
+ return State;
 }
 constexpr int CivicGrowthTier(int Development){
  return Development<0||Development>100?-1:Development<35?0:Development<60?1:Development<85?2:3;
@@ -298,7 +346,7 @@ constexpr FCivicGrowth UnpackCivicGrowth(int Record){
 // V2 extends the existing tagged record; V1 restores four initial households.
 constexpr int CivicRecordStride=10201;
 constexpr bool ValidCivicRecordVersion(int Record,int Version){
- return Version==1?ValidCivicRecord(Record):(Version==2||Version==3)&&Record>=0&&Record<CivicRecordStride*(CivicHouseholdsMax+1);
+ return Version==1?ValidCivicRecord(Record):(Version==2||Version==3||Version==4)&&Record>=0&&Record<CivicRecordStride*(CivicHouseholdsMax+1);
 }
 constexpr int PackCivicGrowthV2(FCivicGrowth S){
  return ValidCivicGrowth(S)?PackCivicGrowth(S)+S.Households*CivicRecordStride:-1;
