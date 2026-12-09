@@ -158,6 +158,7 @@ private:
  UFUNCTION() void HandleNextFacialHairStyle();
  UFUNCTION() void HandleCommitHairStyles();
  void RefreshHairStyles(bool bApply);
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> GarmentFitStatus;
  UFUNCTION() void HandleNextMarkingChannel();
  UFUNCTION() void HandleNextMarkingStyle();
  UFUNCTION() void HandleCommitMarkings();
