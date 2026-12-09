@@ -28,6 +28,8 @@ public:
  static bool SavePersonalCredential(const FString& Key);
  static bool RemovePersonalCredential();
  EMoonfallGeminiStatus GetStatus() const {return Status;}
+ bool IsLocalRequest() const {return bPendingLocal;}
+ bool IsVisionRequest() const {return bPendingVision;}
  void Timeout();
  void SpeechTimeout();
  bool Start(const FString& SystemInstruction,const FString& Question,const TArray<FMoonfallGeminiTurn>& History,const TArray<uint8>& AudioWav={},const TArray<uint8>& SceneJpeg={},bool bDivine=false);
@@ -44,7 +46,7 @@ public:
  static bool ParseReply(const FString& Json,FString& Reply);
 private:
  TFuture<FMoonfallGeminiResult> Pending;
- bool bSpeechEntitled=false,bPendingAdvanced=false,bPendingLocal=false;
+ bool bSpeechEntitled=false,bPendingAdvanced=false,bPendingLocal=false,bPendingVision=false;
  EMoonfallGeminiStatus Status=EMoonfallGeminiStatus::Ready;
  TSharedPtr<FThreadSafeBool,ESPMode::ThreadSafe> Cancelled;
 };

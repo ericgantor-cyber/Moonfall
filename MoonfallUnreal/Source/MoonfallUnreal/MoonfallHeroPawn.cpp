@@ -12089,9 +12089,9 @@ void AMoonfallHeroPawn::StopResidentVoice(){
 }
 FString AMoonfallHeroPawn::GetResidentVoiceStatus() const {
  if(!CanUseResidentVoice())return FString();
- if(ResidentVoice&&ResidentVoice->IsTyped())return ResidentVoiceAI?TEXT("CHAT | THINKING"):TEXT("CHAT | MIC OFF");
+ if(ResidentVoice&&ResidentVoice->IsTyped())return ResidentVoiceAI?(ResidentVoiceAI->IsLocalRequest()?(ResidentVoiceAI->IsVisionRequest()?TEXT("CHAT | LOCAL VISION"):TEXT("CHAT | LOCAL AI")):TEXT("CHAT | THINKING")):TEXT("CHAT | MIC OFF");
  if(bResidentVoiceUnavailable)return TEXT("MIC UNAVAILABLE | retry");
- if(ResidentVoiceAI)return ResidentVoiceAI->IsSynthesizing()?TEXT("MIC PAUSED | VOICE"):TEXT("MIC PAUSED | GEMINI");
+ if(ResidentVoiceAI)return ResidentVoiceAI->IsSynthesizing()?TEXT("MIC PAUSED | VOICE"):ResidentVoiceAI->IsLocalRequest()?(ResidentVoiceAI->IsVisionRequest()?TEXT("MIC PAUSED | LOCAL VISION"):TEXT("MIC PAUSED | LOCAL AI")):TEXT("MIC PAUSED | GEMINI");
  if(ResidentVoice){
   if(ResidentVoice->IsSpeaking())return TEXT("MIC PAUSED | SPEAKING");
   switch(ResidentGeminiStatus){

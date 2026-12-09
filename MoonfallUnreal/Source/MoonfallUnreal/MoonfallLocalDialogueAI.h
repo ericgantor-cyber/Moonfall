@@ -4,7 +4,7 @@
 
 using FMoonfallLocalDialogueTurn=FMoonfallGeminiTurn;
 
-// Gameplay-facing adapter. Gemini is the default; native topics and local
+// Gameplay-facing adapter. Keyless local inference is the default; native topics and local
 // speech remain independent of network access or credential availability.
 class FMoonfallLocalDialogueAI
 {
@@ -16,6 +16,8 @@ public:
  bool Poll(FString& Reply);
  TArray<uint8> TakeSpeech(){return MoveTemp(SpeechPcm);}
  bool IsSynthesizing() const{return bSynthesizing;}
+ bool IsLocalRequest() const{return Client.IsLocalRequest();}
+ bool IsVisionRequest() const{return Client.IsVisionRequest();}
  const FString& GetPendingCaption() const{return PendingReply;}
  void Cancel();
 private:

@@ -5,6 +5,13 @@ enum class EMoonfallGeminiStatus {
  Auth, Quota, Unavailable, Rejected, Timeout, InvalidReply
 };
 namespace MoonfallGeminiPolicy {
+ // Distinct cold-start budgets; never extend the cloud request deadline.
+ constexpr double RequestSeconds(bool Local,bool Vision){
+  return !Local?25.0:Vision?90.0:60.0;
+ }
+ inline bool RequestExpired(double Now,double Started,bool Local,bool Vision){
+  return !std::isfinite(Now)||!std::isfinite(Started)||Started<0.0||Now<Started||Now-Started>=RequestSeconds(Local,Vision);
+ }
  constexpr EMoonfallGeminiStatus HttpStatus(unsigned Code){
   if(Code==200)return EMoonfallGeminiStatus::Answered;
   if(Code==401||Code==403)return EMoonfallGeminiStatus::Auth;
