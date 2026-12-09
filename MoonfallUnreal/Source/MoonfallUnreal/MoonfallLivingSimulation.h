@@ -428,6 +428,36 @@ constexpr float CivicGrowthVisualScale(int Tier){return Tier==1?1.08f:Tier==2?1.
 constexpr int CivicConstructionLots=3;
 constexpr int CivicPiecesPerLot=3;
 constexpr int CivicLotCount(int Tier){return Tier>=0&&Tier<=3?Tier:0;}
+// Fixed-size visual market plan. Preserve business identity by house ID;
+// highest investment wins, with stable ID tie-breaking. No economy mutation.
+struct FCivicMarketPlan {int Owner[CivicConstructionLots]={-1,-1,-1};};
+constexpr FCivicMarketPlan CivicMarketPlan(const FCivicFamilies& Families,int Region,int Tier){
+ FCivicMarketPlan Plan{};
+ if(Region<0||Region>=RegionCount)return Plan;
+ for(int Lot=0;Lot<CivicLotCount(Tier);++Lot){
+  int Best=-1;
+  for(int Id=0;Id<CivicFamilyLimit;++Id){
+   if(Families.Home[Id]!=Region+1||!ValidCivicProperty(Families.Property[Id])||Families.Property[Id]<CivicBusinessThreshold)continue;
+   bool Used=false;for(int Prior=0;Prior<Lot;++Prior)if(Plan.Owner[Prior]==Id)Used=true;
+   if(Used)continue;
+   if(Best<0||Families.Property[Id]>Families.Property[Best])Best=Id;
+  }
+  Plan.Owner[Lot]=Best;
+ }
+ return Plan;
+}
+// Presentation tiers change only at investment milestones.
+constexpr int CivicBusinessVisualTier(int Value){
+ return !ValidCivicProperty(Value)||Value<CivicBusinessThreshold?0:Value<60?1:2;
+}
+constexpr int CivicMarketVisualKey(int Owner,int Property){
+ return Owner>=0&&Owner<CivicFamilyLimit&&CivicBusinessVisualTier(Property)>0?1+Owner*2+CivicBusinessVisualTier(Property)-1:0;
+}
+constexpr int CivicMarketVisualOwner(int Key){return Key>0&&Key<=CivicFamilyLimit*2?(Key-1)/2:-1;}
+constexpr int CivicMarketVisualTier(int Key){return Key>0&&Key<=CivicFamilyLimit*2?1+(Key-1)%2:0;}
+static_assert(CivicMarketVisualKey(143,100)==288&&CivicMarketVisualOwner(288)==143);
+static_assert(CivicMarketVisualTier(1)==1&&CivicMarketVisualTier(2)==2);
+
 constexpr int CivicHouseholdCapacity(int Tier){return Tier>=0&&Tier<=3?4+Tier*4:0;}
 constexpr int CivicPieceIndex(int Region,int Lot,int Piece){
  return Region>=0&&Region<RegionCount&&Lot>=0&&Lot<CivicConstructionLots&&Piece>=0&&Piece<CivicPiecesPerLot?

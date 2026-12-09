@@ -1225,6 +1225,20 @@ int32 AMoonfallUnrealGameMode::GetRegionalCivicBusinesses(int32 Region) const {
   if(CivicFamilies.Home[Id]==Region+1&&CivicFamilies.Property[Id]>=CivicBusinessThreshold)++Count;
  return Count;
 }
+int32 AMoonfallUnrealGameMode::GetCivicMarketLotKey(int32 Region,int32 Lot) const {
+ using namespace MoonfallLivingSimulation;
+ if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount||Lot<0||Lot>=CivicConstructionLots)return 0;
+ const auto Plan=CivicMarketPlan(CivicFamilies,Region,CivicGrowthTier(GetRegionalCivicDevelopment(Region)));
+ const int Id=Plan.Owner[Lot];
+ return Id>=0?CivicMarketVisualKey(Id,CivicFamilies.Property[Id]):0;
+}
+FString AMoonfallUnrealGameMode::GetCivicMarketLotLabel(int32 Region,int32 Lot) const {
+ using namespace MoonfallLivingSimulation;
+ const int Key=GetCivicMarketLotKey(Region,Lot),Id=CivicMarketVisualOwner(Key);
+ if(Id<0)return FString();
+ return FString::Printf(TEXT("%s | %s\n%s"),*CivicSurname(CivicFamilies,Id),
+    UTF8_TO_TCHAR(CivicBusinessName(CivicBusinessKind(Id))),CivicMarketVisualTier(Key)==2?TEXT("MASTER WORKSHOP"):TEXT("FAMILY BUSINESS"));
+}
 TArray<FString> AMoonfallUnrealGameMode::GetRegionalCivicLivelihoods(int32 Region) const {
  TArray<FString> Rows;
  if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return Rows;

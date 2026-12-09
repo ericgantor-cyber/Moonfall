@@ -425,12 +425,25 @@ void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
  Super::EndPlay(EndPlayReason);
 }
 namespace {
- FTransform CivicConstructionPose(float Center,int32 Lot,int32 Piece,bool bBuilt){
+ FTransform CivicConstructionPose(float Center,int32 Lot,int32 Piece,bool bBuilt,int32 MarketKey=0){
   // Three reserved perimeter lots, wholly inside the existing platform.
   // Never occupy the central shrine route or existing resident spawn points.
   const float X=Center+(Lot==1?310.f:-310.f);
   const float Y=Lot==2?-1635.f:-1800.f;
   if(!bBuilt)return FTransform(FRotator::ZeroRotator,FVector(X,Y,-1000.f),FVector(0.001f));
+  using namespace MoonfallLivingSimulation;
+  const int Owner=CivicMarketVisualOwner(MarketKey),Kind=CivicBusinessKind(Owner);
+  const int Tier=CivicMarketVisualTier(MarketKey);
+  // Visual prototypes reuse existing cube instances and their footprint.
+  // Wide, low farm/trade counters; tall smith/carpenter workshops;
+  // weaving/herbalism stalls have a lighter canopy silhouette.
+  if(Owner>=0){
+   const float Height=Kind==1||Kind==5?1.0f:Kind==0||Kind==3?0.50f:0.72f;
+   const float Upgrade=Tier==2?1.20f:1.f;
+   if(Piece==0)return FTransform(FRotator::ZeroRotator,FVector(X,Y,6.f),FVector(1.10f,1.10f,0.12f));
+   if(Piece==1)return FTransform(FRotator::ZeroRotator,FVector(X,Y,12.f+50.f*Height*Upgrade),FVector(Kind==0||Kind==3?1.04f:0.82f,0.78f,Height*Upgrade));
+   return FTransform(FRotator::ZeroRotator,FVector(X,Y,22.f+100.f*Height*Upgrade),FVector(1.20f,1.20f,Tier==2?0.25f:0.18f));
+  }
   if(Piece==0)return FTransform(FRotator::ZeroRotator,FVector(X,Y,6.f),FVector(1.10f,1.10f,0.12f));
   if(Piece==1)return FTransform(FRotator::ZeroRotator,FVector(X,Y,62.f),FVector(0.95f,0.95f,1.f));
   return FTransform(FRotator::ZeroRotator,FVector(X,Y,122.f),FVector(1.2f,1.2f,0.2f));
@@ -443,16 +456,28 @@ void AMoonfallArena::UpdateCivicConstruction(const AMoonfallUnrealGameMode* Mode
     ||RegionalCivicConstruction->GetInstanceCount()!=RegionCount*CivicConstructionLots*CivicPiecesPerLot)return;
  for(int32 Zone=0;Zone<RegionCount;++Zone){
   const int32 Tier=CivicGrowthTier(Mode->GetRegionalCivicDevelopment(Zone));
-  if(AppliedCivicConstruction[Zone]==Tier)continue;
   const float Center=(static_cast<float>(Zone*5+2)-14.5f)*1350.f;
   bool bUpdated=true;
   for(int32 Lot=0;Lot<CivicConstructionLots;++Lot){
+   const int32 MarketIndex=Zone*CivicConstructionLots+Lot;
+   const int32 MarketKey=Mode->GetCivicMarketLotKey(Zone,Lot);
+   if(AppliedCivicConstruction[Zone]==Tier&&AppliedCivicMarket[MarketIndex]==MarketKey)continue;
+   bool bLotUpdated=true;
    for(int32 Piece=0;Piece<CivicPiecesPerLot;++Piece){
     const int32 Index=CivicPieceIndex(Zone,Lot,Piece);
-    bUpdated=RegionalCivicConstruction->UpdateInstanceTransform(Index,
-       CivicConstructionPose(Center,Lot,Piece,Lot<CivicLotCount(Tier)),false,
-       Lot==CivicConstructionLots-1&&Piece==CivicPiecesPerLot-1,false)&&bUpdated;
+    bLotUpdated=RegionalCivicConstruction->UpdateInstanceTransform(Index,
+       CivicConstructionPose(Center,Lot,Piece,Lot<CivicLotCount(Tier),MarketKey),false,
+       Piece==CivicPiecesPerLot-1,false)&&bLotUpdated;
    }
+   if(bLotUpdated){
+    AppliedCivicMarket[MarketIndex]=MarketKey;
+    if(CivicMarketSigns.IsValidIndex(MarketIndex)&&IsValid(CivicMarketSigns[MarketIndex])){
+     auto* Sign=CivicMarketSigns[MarketIndex].Get();
+     Sign->SetText(FText::FromString(Mode->GetCivicMarketLotLabel(Zone,Lot)));
+     Sign->SetVisibility(MarketKey>0);
+    }
+   }
+   bUpdated=bLotUpdated&&bUpdated;
   }
   if(bUpdated)AppliedCivicConstruction[Zone]=Tier;
  }
@@ -736,6 +761,8 @@ void AMoonfallArena::BeginPlay() {
   for(int32& Count:AppliedWaystationBabies)Count=INDEX_NONE;
   for(int32& Count:AppliedWaystationGeneration)Count=INDEX_NONE;
   for(int32& Count:AppliedWaystationBusinesses)Count=INDEX_NONE;
+  for(int32& Key:AppliedCivicMarket)Key=INDEX_NONE;
+  CivicMarketSigns.SetNum(MoonfallLivingSimulation::RegionCount*MoonfallLivingSimulation::CivicConstructionLots);
   for (int32 Zone = 0; Zone < 6; ++Zone) {
    const FWaystationSite& Site = Sites[Zone];
    // The third of each five-dungeon region is the center of its road segment.
@@ -745,9 +772,25 @@ void AMoonfallArena::BeginPlay() {
    // Fixed capacity: 3 lots x 3 pieces per region, initially hidden.
    if(GetNetMode()!=NM_DedicatedServer&&IsValid(RegionalCivicConstruction)&&RegionalCivicConstruction->GetStaticMesh()){
     using namespace MoonfallLivingSimulation;
-    for(int32 Lot=0;Lot<CivicConstructionLots;++Lot)
+    for(int32 Lot=0;Lot<CivicConstructionLots;++Lot){
      for(int32 Piece=0;Piece<CivicPiecesPerLot;++Piece)
       RegionalCivicConstruction->AddInstance(CivicConstructionPose(ZoneCenterX,Lot,Piece,false));
+     const int32 MarketIndex=Zone*CivicConstructionLots+Lot;
+     UTextRenderComponent* MarketSign=NewObject<UTextRenderComponent>(this,FName(*FString::Printf(TEXT("CivicMarketSign_%d"),MarketIndex)));
+     if(IsValid(MarketSign)){
+      MarketSign->SetupAttachment(GetRootComponent());
+      MarketSign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+      MarketSign->SetGenerateOverlapEvents(false);
+      MarketSign->SetCanEverAffectNavigation(false);
+      MarketSign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+      MarketSign->SetWorldSize(18.f);
+      MarketSign->SetTextRenderColor(FColor(255,216,148));
+      MarketSign->SetRelativeLocation(FVector(ZoneCenterX+(Lot==1?310.f:-310.f),Lot==2?-1635.f:-1800.f,175.f));
+      MarketSign->SetVisibility(false);
+      MarketSign->RegisterComponent();
+      CivicMarketSigns[MarketIndex]=MarketSign;
+     }
+    }
    }
    // Four non-colliding pillars per camp, instanced in a single mesh draw.
    // Do not obstruct the 400-unit center walking route to the shrine.
