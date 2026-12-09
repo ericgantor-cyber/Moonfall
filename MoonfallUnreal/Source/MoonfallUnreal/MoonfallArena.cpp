@@ -490,7 +490,8 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
      &&AppliedWaystationCivic[Zone]==CivicTier;
   const int32 Households=IsValid(Mode)?Mode->GetRegionalCivicHouseholds(Zone):-1;
   const int32 Babies=IsValid(Mode)?Mode->GetRegionalCivicBabies(Zone):0;
-  if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households&&AppliedWaystationBabies[Zone]==Babies)continue;
+  const int32 Generation=IsValid(Mode)?Mode->GetRegionalCivicGeneration(Zone):0;
+  if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households&&AppliedWaystationBabies[Zone]==Babies&&AppliedWaystationGeneration[Zone]==Generation)continue;
   if(!bGeometryCurrent){
    bool bUpdated=true;
    int32 Index=Zone*4;
@@ -529,11 +530,13 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
    }
    if(CivicTier>=0)Status+=FString::Printf(TEXT("\nCIVIC: %s | LOTS %d | HOUSEHOLDS %d/%d | BABIES %d"),
       UTF8_TO_TCHAR(CivicGrowthLabel(CivicTier)),CivicLotCount(CivicTier),Households,CivicHouseholdCapacity(CivicTier),Babies);
+   if(CivicTier>=0&&Generation>0)Status+=FString::Printf(TEXT("\nOLDEST LINEAGE: GEN %d"),Generation);
    WaystationWelfareSigns[Zone]->SetText(FText::FromString(FString::Printf(TEXT("%s\nSHRINE | RESIDENTS | CONTRACTS\n%s"),Names[Zone],*Status)));
    WaystationWelfareSigns[Zone]->SetTextRenderColor(Tint);
    AppliedWaystationSupply[Zone]=SupplyTier;
    AppliedWaystationHouseholds[Zone]=Households;
    AppliedWaystationBabies[Zone]=Babies;
+   AppliedWaystationGeneration[Zone]=Generation;
   }
  }
 }
@@ -729,6 +732,7 @@ void AMoonfallArena::BeginPlay() {
   for(int32& Tier:AppliedWaystationCivic)Tier=INDEX_NONE;
   for(int32& Count:AppliedWaystationHouseholds)Count=INDEX_NONE;
   for(int32& Count:AppliedWaystationBabies)Count=INDEX_NONE;
+  for(int32& Count:AppliedWaystationGeneration)Count=INDEX_NONE;
   for (int32 Zone = 0; Zone < 6; ++Zone) {
    const FWaystationSite& Site = Sites[Zone];
    // The third of each five-dungeon region is the center of its road segment.
