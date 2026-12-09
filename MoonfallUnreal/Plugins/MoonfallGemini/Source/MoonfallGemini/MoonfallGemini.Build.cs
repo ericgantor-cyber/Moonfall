@@ -7,6 +7,6 @@ public class MoonfallGemini : ModuleRules
         PublicDependencyModuleNames.Add("Core");
         PrivateDependencyModuleNames.Add("Json");
         if (Target.Platform == UnrealTargetPlatform.Win64)
-            PublicSystemLibraries.AddRange(new[] { "winhttp.lib", "advapi32.lib" });
+            PublicSystemLibraries.AddRange(new[] { "winhttp.lib" });
     }
 }
