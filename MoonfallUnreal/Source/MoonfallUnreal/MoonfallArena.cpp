@@ -488,7 +488,8 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
   const int32 CivicTier=CivicGrowthTier(IsValid(Mode)?Mode->GetRegionalCivicDevelopment(Zone):-1);
   const bool bGeometryCurrent=AppliedWaystationWelfare[Zone]==Tier&&AppliedWaystationOutpost[Zone]==OutpostTier
      &&AppliedWaystationCivic[Zone]==CivicTier;
-  if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier)continue;
+  const int32 Households=IsValid(Mode)?Mode->GetRegionalCivicHouseholds(Zone):-1;
+  if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households)continue;
   if(!bGeometryCurrent){
    bool bUpdated=true;
    int32 Index=Zone*4;
@@ -525,11 +526,12 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
     case ESupply::Stable:Status+=TEXT(" | STOCK OK");break;
     default:break;
    }
-   if(CivicTier>=0)Status+=FString::Printf(TEXT("\nCIVIC: %s | LOTS %d | HOUSEHOLD CAPACITY %d"),
-      UTF8_TO_TCHAR(CivicGrowthLabel(CivicTier)),CivicLotCount(CivicTier),CivicHouseholdCapacity(CivicTier));
+   if(CivicTier>=0)Status+=FString::Printf(TEXT("\nCIVIC: %s | LOTS %d | HOUSEHOLDS %d/%d"),
+      UTF8_TO_TCHAR(CivicGrowthLabel(CivicTier)),CivicLotCount(CivicTier),Households,CivicHouseholdCapacity(CivicTier));
    WaystationWelfareSigns[Zone]->SetText(FText::FromString(FString::Printf(TEXT("%s\nSHRINE | RESIDENTS | CONTRACTS\n%s"),Names[Zone],*Status)));
    WaystationWelfareSigns[Zone]->SetTextRenderColor(Tint);
    AppliedWaystationSupply[Zone]=SupplyTier;
+   AppliedWaystationHouseholds[Zone]=Households;
   }
  }
 }
@@ -723,6 +725,7 @@ void AMoonfallArena::BeginPlay() {
   for(int32& Tier:AppliedWaystationOutpost)Tier=INDEX_NONE;
   for(int32& Tier:AppliedWaystationSupply)Tier=INDEX_NONE;
   for(int32& Tier:AppliedWaystationCivic)Tier=INDEX_NONE;
+  for(int32& Count:AppliedWaystationHouseholds)Count=INDEX_NONE;
   for (int32 Zone = 0; Zone < 6; ++Zone) {
    const FWaystationSite& Site = Sites[Zone];
    // The third of each five-dungeon region is the center of its road segment.
