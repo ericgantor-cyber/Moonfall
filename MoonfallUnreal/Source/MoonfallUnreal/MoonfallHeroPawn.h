@@ -85,7 +85,6 @@ struct FMoonfallWardrobeLayerPolicy
   return Highest && Priority == *Highest;
  }
  private:
- MoonfallJourney::FProgress JourneyProgress{};
  TMap<FName, int32, TInlineSetAllocator<64>> HighestLayer;
 };
 
@@ -1334,6 +1333,7 @@ public:
  void OnSpellImpact(int32 School, bool bLeftHand, FVector ImpactPoint,
    float AppliedDamage, bool bCritical, bool bKillingBlow);
 private:
+ MoonfallJourney::FProgress JourneyProgress{};
  friend class AMoonfallMasteryOrb;
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
  bool CanUseCampaignElementMastery() const;
