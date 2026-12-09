@@ -1615,6 +1615,7 @@ private:
  float LastFallbackSpellFXAt=-100.f;
  float LastEnemyImpactSoundAt=-100.f;
  float LastImportantEnemyImpactSoundAt=-100.f;
+ bool bPublishingEnemyContactFeedback=false;
  bool bEquipmentCraftInProgress = false;
  bool bEquipBestInProgress = false;
  bool bTalentAllocationInProgress = false;

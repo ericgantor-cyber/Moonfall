@@ -11,6 +11,21 @@
 
 namespace I = MoonfallImpactFeedback;
 int main() {
+ for(int Q=-2;Q<=5;++Q){
+  const double ExpectedAmbient=Q<=0?650.0:Q==1?900.0:Q==2?1400.0:2200.0;
+  assert(I::EnemyImpactVisualRange(Q,false)==ExpectedAmbient);
+  assert(I::EnemyImpactVisualRange(Q,true)==2200.0);
+  for(bool Important:{false,true}){
+   const double Radius=Important?2200.0:ExpectedAmbient;
+   assert(I::AllowEnemyImpactVisual(Radius*Radius,Q,Important));
+   assert(!I::AllowEnemyImpactVisual(Radius*Radius+1.0,Q,Important));
+   assert(!I::AllowEnemyImpactVisual(-1.0,Q,Important));
+   assert(!I::AllowEnemyImpactVisual(std::numeric_limits<double>::infinity(),Q,Important));
+   assert(!I::AllowEnemyImpactVisual(std::numeric_limits<double>::quiet_NaN(),Q,Important));
+   for(int Distance=0;Distance<=3000;++Distance)
+    assert(I::AllowEnemyImpactVisual(double(Distance)*Distance,Q,Important)==(Distance<=Radius));
+  }
+ }
  assert(I::SafeImpactLifetime(I::DefaultAmbientImpactLifetime)==.45f);
  assert(I::SafeImpactLifetime(I::DefaultEnemyImpactLifetime)==.9f);
  assert(I::SafeImpactLifetime(2.f)==2.f);
