@@ -161,6 +161,8 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
  }
  if (Active->ActorHasTag(FName(TEXT("MoonfallRegionalConflict"))))
   return TEXT("REGIONAL CONFLICT | HOSTILE ROAD ENCOUNTER");
+ if (Active->ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter"))))
+  return TEXT("ROAD EVENT: NIGHT HUNTER | DODGE OR LEAVE");
  if (Active->ActorHasTag(FName(TEXT("MoonfallAmbientEncounter"))))
   return TEXT("ROAD EVENT: HOSTILE CREATURE | DODGE OR LEAVE");
  return FString();
@@ -1665,8 +1667,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   if (IsValid(Enemy)) {
    Enemy->bBoss=false;
    Enemy->bElite=false;
-   Enemy->Health=35.f;
-   Enemy->AttackDamage=4.f;
+   const auto NightProfile=MoonfallLivingSimulation::RoadMonsterProfile(
+       MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),
+       CurrentWeather,Danger,RegionalBossVictories[Region]);
+   Enemy->Health=NightProfile.Health;
+   Enemy->AttackDamage=NightProfile.Damage;
+   if(NightProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")));
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallAmbientEncounter")));
    if(SupplyEvent!=Event)Enemy->Tags.AddUnique(FName(TEXT("MoonfallRegionalConflict")));
    Enemy->FinishSpawning(SpawnTransform);
