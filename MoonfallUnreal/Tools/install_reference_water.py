@@ -11,6 +11,13 @@ PROFILES = (
     (1, "Autumn lake preview", (-2900, 0, -80), (1200, 1500)),
 )
 
+# Expanded terrain extends to 3000 cm from its center. Keep the water
+# outside the walkable footprint, with a 300 cm visual separation.
+EXPANDED_PROFILES = (
+    (0, "Coastal sea preview", (0, -5100, -120), (5200, 1800)),
+    (1, "Autumn lake preview", (-4500, 0, -80), (1200, 1500)),
+)
+
 USE_LIT_WATER = False
 
 def run(use_lit=USE_LIT_WATER):
@@ -44,7 +51,9 @@ def run(use_lit=USE_LIT_WATER):
     if plane is None or any(not isinstance(m, unreal.MaterialInterface) for m in materials):
         raise RuntimeError("Generate the selected water material tier first.")
     prepared = []
-    for zone, label, offset, half in PROFILES:
+    expanded = (continent.get_editor_property("b_enable_reference_terrain")
+                and continent.get_editor_property("b_expand_reference_terrain"))
+    for zone, label, offset, half in (EXPANDED_PROFILES if expanded else PROFILES):
         center = continent.get_province_center_world_location(zone)
         prepared.append((label, unreal.Vector(center.x+offset[0], center.y+offset[1],
                          center.z-100+offset[2]), half, materials[zone]))
