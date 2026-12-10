@@ -5314,6 +5314,17 @@ void AMoonfallCombatHUD::DrawHUD()
        GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()) {
     const FString EventHint=Mode->GetNearbyAmbientEventHint(Hero->GetActorLocation());
     if (!EventHint.IsEmpty()) Context=EventHint;
+    else if(Hero->IsCompanionPartyRestoreReady()&&!Hero->GetActorLocation().ContainsNaN()&&Hero->GetActorLocation().Y<=-1800.f){
+     const int Region=MoonfallLivingSimulation::RegionFromWorldX(Hero->GetActorLocation().X);
+     const int Bit=MoonfallChampionLegacy::Bit(Region);
+     if(Bit&&(Hero->GetLunarChampionWonMask()&Bit)&&!(Hero->GetLunarChampionPaidMask()&Bit))
+      Context=TEXT("Lunar reward pending | Free bag space");
+     else if(Bit&&MoonfallChampionLegacy::HuntReady(Hero->Level,Hero->GetDefeatedDungeonBossCount(Region),Hero->GetLunarChampionWonMask(),Region)){
+      const int Phase=MoonfallLivingSimulation::Phase(GetWorld()->GetTimeSeconds(),360.f);
+      Context=MoonfallChampionLegacy::HuntOpportunity(Hero->Level,Hero->GetDefeatedDungeonBossCount(Region),Hero->GetLunarChampionWonMask(),Region,Phase,MoonfallLivingSimulation::WeatherFor(Region,Phase))
+        ?TEXT("Lunar hunt: search the regional road"):TEXT("Lunar hunt: after the next surge, in clear weather");
+     }
+    }
    }
   }
   if (bFirstlightLessons) {
