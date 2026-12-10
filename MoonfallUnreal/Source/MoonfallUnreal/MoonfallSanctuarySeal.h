@@ -18,6 +18,32 @@ constexpr bool Solve(int RegionId,int Spell,int Seals,int Won,int Paid){
  return Valid(Seals,Paid)&&MoonfallChampionLegacy::RelicAwakened(Won,Paid,RegionId)
   &&!(Seals&MoonfallChampionLegacy::Bit(RegionId))&&Spell==MoonfallChampionLegacy::RelicSchool(RegionId);
 }
+// The recovered inscriptions form a separate historical record, derived
+// entirely from saved seals. The existing Chronicle ending is untouched.
+constexpr const char* Inscription(int R,int Seals){
+ if(Seals<0||Seals>63||!(Seals&MoonfallChampionLegacy::Bit(R)))return "";
+ constexpr const char* Lines[6]={
+ "The six beacons were built to share the burden.",
+ "The living roots carried the warning.",
+ "The deep choir preserved the missing signal.",
+ "A false summons divided the shrine network.",
+ "The star charts predict a second fracture.",
+ "The divine names are witnesses, not a verdict."};
+ return Lines[R];
+}
+constexpr bool MysteryComplete(int Seals,int Paid){return Valid(Seals,Paid)&&Seals==63;}
+constexpr const char* Revelation(int Seals,int Paid,int Line){
+ if(!MysteryComplete(Seals,Paid)||Line<0||Line>=3)return "";
+ constexpr const char* Lines[3]={
+ "The six seals were a warning network.",
+ "A false summons broke its covenant.",
+ "Restore the warning before another Moonfall."};
+ return Lines[Line];
+}
+static_assert(Inscription(0,0)[0]==' '||Inscription(0,0)[0]=='\0');
+static_assert(Inscription(4,16)[0]=='T'&&Inscription(5,16)[0]=='\0');
+static_assert(MysteryComplete(63,63)&&!MysteryComplete(31,63)&&!MysteryComplete(63,31));
+static_assert(Revelation(31,63,0)[0]=='\0'&&Revelation(63,63,2)[0]=='R');
 constexpr auto Reward(int R){return MoonfallRuneSockets::AtQuality(MoonfallLunarRune::ForRegion(R),3);}
 static_assert(Region("waystation_frost")==4&&Region("sanctuary_firstlight")==-1);
 static_assert(Solve(0,0,0,1,1)&&!Solve(0,1,0,1,1)&&!Solve(0,0,1,1,1)&&!Solve(0,0,0,1,0));
