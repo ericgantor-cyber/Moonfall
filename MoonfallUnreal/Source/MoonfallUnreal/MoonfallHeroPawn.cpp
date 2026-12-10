@@ -4008,7 +4008,10 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
       static_cast<uint32>(DefeatedDungeonBossMask),School,SchoolMasteryRank);
   const float LunarMultiplier=MoonfallLunarCombat::DirectMultiplier(
       LunarRegion,LunarTargetRegion,MoonfallLivingSimulation::Phase(Time,360.f),School,bLunarEligible)
-      *MoonfallLunarCombat::LearnedMultiplier(LunarRegion,LunarTargetRegion,School,bLunarEligible,bLearnedLunarArcana);
+      *MoonfallLunarCombat::LearnedMultiplier(LunarRegion,LunarTargetRegion,School,bLunarEligible,bLearnedLunarArcana)
+      *MoonfallChampionLegacy::RelicDamage(LunarChampionWonMask,LunarChampionPaidMask,
+          LunarRegion,LunarTargetRegion,School,bLunarEligible,
+          Enemy->ActorHasTag(FName(TEXT("MoonfallLunarCorrupted"))));
   const float SpellDamage = (18.f + School * 5.f) * Multiplier * SpellPowerMultiplier * LunarMultiplier
     * WeaponDamageBonus * CounterMultiplier * MomentumBonus * HitComboMultiplier
     * (1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus()) * ((GetWorld() && GetWorld()->GetTimeSeconds() < RacePowerActiveUntil && (RaceId == 1 || RaceId == 9 || RaceId == 10)) ? 1.15f : 1.f)
@@ -10410,7 +10413,7 @@ bool AMoonfallHeroPawn::TryDeliverLunarChampionReward(){
   NextInventoryInstanceId=OldNext;MarkEquipmentInventoryDirty();return false;
  }
  ReconcileCraftedInventorySelection();
- JourneyMenuFeedback=TEXT("Lunar Champion legendary reward received");
+ JourneyMenuFeedback=FString::Printf(TEXT("Awakened %s | Legendary reward"),UTF8_TO_TCHAR(MoonfallChampionLegacy::RelicName(Region)));
  return true;
 }
 bool AMoonfallHeroPawn::TryRecordLunarDiscovery() {
