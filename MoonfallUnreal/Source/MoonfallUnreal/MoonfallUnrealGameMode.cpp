@@ -1724,8 +1724,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        Region,Phase,RoadProfile.LunarStage,SupplyEvent!=Event)){
     Enemy->LunarHorrorTitle=FText::FromString(UTF8_TO_TCHAR(MoonfallLivingSimulation::LunarHorrorName(Region)));
     Enemy->LunarHorrorRegion=Region;
-    Enemy->Health+=5.f;
-    Enemy->AttackDamage+=.5f;
+    const auto Bonus=MoonfallLivingSimulation::NamedLunarBonus(RoadProfile.LunarStage);
+    Enemy->Health+=Bonus.Health;
+    Enemy->AttackDamage+=Bonus.Damage;
    }
    if(RoadProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")));
    if(RoadProfile.LunarTouched)Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarTouchedRoadMonster")));
