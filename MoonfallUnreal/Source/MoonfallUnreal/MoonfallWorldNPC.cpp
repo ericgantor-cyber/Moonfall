@@ -1225,6 +1225,12 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
       TEXT(" The province is on alert. I am staying close to home.");
   Reaction=FText::FromString(Reaction.ToString()+RegionalWarning);
  }
+ // Address a familiar character by their saved fictional first name.
+ // Preserve authored quest/merchant lines, hostile reactions and all game state.
+ if(!bAmbientVisitor&&Disposition!=TEXT("Hostile")&&Disposition!=TEXT("Wary")&&Bond>=15){
+  const FString Name=Hero->GetSavedCharacterName(false);
+  if(!Name.IsEmpty())Reaction=FText::FromString(Name+TEXT(", ")+Reaction.ToString());
+ }
  LastSpokenLine = Reaction;
  // The established dialogue callback stays authoritative. Optional mood
  // montages are attempted only afterward, if the NPC and rig still exist.
