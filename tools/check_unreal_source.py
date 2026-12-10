@@ -9862,7 +9862,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;"
         dialogue = tick.split("// Dialogue focus and modal state must agree.", 1)[1].split("if(PendingVaultCode", 1)[0]
         self.assertEqual(dialogue.count("CloseResidentContext();"), 2)
-        self.assertEqual(dialogue.count(guard), 2)
+        # Each resident close and the live courtship callback must be followed
+        # by a teardown guard; an additional guarded callback is not a regression.
+        import re
+        self.assertEqual(len(re.findall(r"CloseResidentContext\(\);\s*" + re.escape(guard), dialogue)), 2)
+        self.assertRegex(dialogue, r"TickLiveCourtshipMoment\(\);\s*" + re.escape(guard))
         self.assertIn("Resident->GetWorld()!=GetWorld()", dialogue)
         self.assertIn("!FMath::IsFinite(Health)", dialogue)
         self.assertIn("Dodge();\n   " + guard, tick)
