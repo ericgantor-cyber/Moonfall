@@ -1,0 +1,26 @@
+name: UE5 journey rewards portable regression
+on:
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallJourney*'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallGearAdvisorPolicy.h'
+      - '.github/workflows/unreal-journey-rewards.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallJourney*'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallGearAdvisorPolicy.h'
+      - '.github/workflows/unreal-journey-rewards.yml'
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile regression assertions
+        run: |
+          set -eu
+          cd MoonfallUnreal/Source/MoonfallUnreal
+          for source in MoonfallJourneyRewardTests.cpp MoonfallJourneyGearRewardsTests.cpp MoonfallJourneySaveTests.cpp; do
+            g++ -std=c++17 -Wall -Wextra -pedantic -fsyntax-only "$source"
+          done
+          printf '#include "MoonfallJourneyMenu.h"\n' | g++ -std=c++17 -Wall -Wextra -pedantic -x c++ -fsyntax-only -
