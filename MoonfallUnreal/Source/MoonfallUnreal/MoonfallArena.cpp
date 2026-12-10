@@ -579,7 +579,8 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
   UPointLightComponent* Light=RegionWeatherLights[Zone];
   if (!IsValid(Light)) continue;
   const auto Weather=MoonfallLivingSimulation::WeatherFor(Zone,Phase);
-  const int32 WeatherId=static_cast<int32>(Weather);
+  const bool bLunarSurge=MoonfallLivingSimulation::LunarSurgeActive(Zone,Phase);
+  const int32 WeatherId=bLunarSurge?6:static_cast<int32>(Weather);
   // Adjacent phases often share the same weather. Avoid redundant render
   // state updates without changing the authored lighting or phase schedule.
   if (AppliedRegionWeather[Zone]==WeatherId && !bHourChanged) continue;
@@ -599,6 +600,7 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
    case MoonfallLivingSimulation::EWeather::Clear:
     Tint=FLinearColor(0.9f,0.78f,0.54f);Intensity=320.f;break;
   }
+  if(bLunarSurge){Tint=FLinearColor(0.58f,0.42f,0.94f);Intensity=360.f;}
   // Hour-only updates need not submit an unchanged color to the renderer.
   if(AppliedRegionWeather[Zone]!=WeatherId)Light->SetLightColor(Tint);
   Light->SetIntensity(Intensity*MoonfallLivingSimulation::RegionalCelestialLightScale(Hour));
