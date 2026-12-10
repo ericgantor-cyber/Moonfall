@@ -888,6 +888,8 @@ public:
  bool TryRecordLunarDiscovery();
  void RecordLunarChampionDefeat(const AMoonfallEnemy* Boss);
  bool TryDeliverLunarChampionReward();
+ bool TryAttuneLunarSanctuary(AMoonfallCheckpointShrine* Shrine);
+ int32 GetLunarSanctuarySealMask() const {return LunarSanctuarySealMask;}
  int32 GetLunarChampionWonMask() const {return LunarChampionWonMask;}
  int32 GetLunarChampionPaidMask() const {return LunarChampionPaidMask;}
  UFUNCTION(BlueprintCallable, Category="Moonfall|Journey") bool ClaimJourneyReward(int32 Milestone,int32 Choice);
@@ -1426,6 +1428,7 @@ private:
  float NextLunarDiscoveryAttemptAt=0.f;
  int32 LunarChampionWonMask=0;
  int32 LunarChampionPaidMask=0;
+ int32 LunarSanctuarySealMask=0;
  float NextLunarChampionRewardAt=0.f;
  friend class AMoonfallMasteryOrb;
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
