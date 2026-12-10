@@ -10359,6 +10359,29 @@ bool AMoonfallHeroPawn::TryWaitCelestialHours(int32 Hours) {
  return true;
 }
 
+bool AMoonfallHeroPawn::TryRecordLunarDiscovery() {
+ if(!HasAuthority()||!IsPlayerControlled()||!GetWorld()||IsActorBeingDestroyed()
+    ||!FMath::IsFinite(Health)||Health<=0.f||!bWorldProgressInitialized
+    ||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress
+    ||bTalentAllocationInProgress||bResolvingCombatAction||bRespawnInProgress)return false;
+ const FVector Location=GetActorLocation();
+ if(Location.ContainsNaN()||Location.Y>-1800.f||IsNearStartingSanctuary())return false;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<NextLunarDiscoveryAttemptAt)return false;
+ const int Region=MoonfallLivingSimulation::RegionFromWorldX(Location.X);
+ if(!MoonfallLivingSimulation::LunarSurgeActive(Region,MoonfallLivingSimulation::Phase(Now,360.f)))return false;
+ const auto Previous=JourneyProgress;
+ auto Candidate=Previous;
+ if(!MoonfallJourneySave::RecordLunarDiscovery(Candidate,Region))return false;
+ // Throttle failed disk writes; never consume discovery on failure.
+ NextLunarDiscoveryAttemptAt=Now+60.f;
+ TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
+ JourneyProgress=Candidate;
+ if(!SaveWorldProgress()){JourneyProgress=Previous;return false;}
+ return true;
+}
+
 int32 AMoonfallHeroPawn::GetJourneyAvailableMask() const {
  return static_cast<int32>(MoonfallJourney::Available(JourneyProgress));
 }
