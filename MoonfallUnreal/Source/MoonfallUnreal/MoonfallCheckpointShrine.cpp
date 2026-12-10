@@ -182,7 +182,7 @@ void AMoonfallCheckpointShrine::RefreshShrineDisplay(const AMoonfallHeroPawn* He
  if(bDiscovered&&MoonfallChampionLegacy::RelicAwakened(Hero->GetLunarChampionWonMask(),Hero->GetLunarChampionPaidMask(),Region)){
   Label+=TEXT("\n");
   const bool bOpened=(Hero->GetLunarSanctuarySealMask()&MoonfallChampionLegacy::Bit(Region))!=0;
-  Label+=bOpened?TEXT("LUNAR SEAL OPEN"):UTF8_TO_TCHAR(MoonfallSanctuarySeal::Clue(Region));
+  Label+=bOpened?TEXT("LUNAR BEACON ONLINE"):UTF8_TO_TCHAR(MoonfallSanctuarySeal::Clue(Region));
   if(bOpened){Label+=TEXT("\n");Label+=UTF8_TO_TCHAR(MoonfallSanctuarySeal::Inscription(Region,Hero->GetLunarSanctuarySealMask()));}
  }
  ShrineLabel->SetText(FText::FromString(Label));
