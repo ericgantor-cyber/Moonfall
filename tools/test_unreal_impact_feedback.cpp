@@ -186,6 +186,21 @@ int main() {
  assert(I::AdvanceFov(Bad,95.f,.1f,false)==95.f);
  assert(I::AdvanceFov(95.f,90.f,.1f,true)==90.f);
  assert(I::AdvanceFov(90.f,95.f,Bad,false)==90.f);
+ // Repeated one-frame occlusions must not allow dynamic FOV to flicker.
+ for(int FPS:{30,60,120,240}){
+  const float Delta=1.f/FPS;
+  float Hold=0.f;
+  for(int Frame=0;Frame<FPS*2;++Frame){
+   Hold=I::ObstructionHold(Hold,(Frame%2)==0,Delta);
+   assert(Hold>0.f&&Hold<=I::ObstructionHoldSeconds);
+  }
+  for(int Frame=0;Frame<FPS;++Frame)Hold=I::ObstructionHold(Hold,false,Delta);
+  assert(Hold==0.f);
+ }
+ assert(I::ObstructionHold(Bad,false,.1f)==0.f);
+ assert(I::ObstructionHold(.3f,false,Bad)==.3f);
+ assert(I::ObstructionHold(Bad,true,Bad)==.3f);
+ assert(I::AdvanceFov(90.001f,90.f,.1f,false)==90.f);
  const float FovReference=I::AdvanceFov(90.f,95.f,.1f,false);
  for(int Steps:{3,6,12,24}){
   float Fov=90.f;
