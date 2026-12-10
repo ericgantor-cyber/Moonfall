@@ -127,6 +127,22 @@ constexpr FSpecializedStrike SpecializedStrike(int PersonalityKind,int Sequence,
  static_assert(LunarSignature(5,4,false).Kind==0);
 // Signature presentation uses the committed strike's identity. No collision
 // transform, animation-dependent damage, or new defensive cue.
+// Powerful signatures expose a counterattack window on both hit and miss.
+// Recovery only extends the existing cooldown; never bypass stagger recovery.
+constexpr float LunarSignatureRecovery(int Kind){
+ switch(Kind){
+ case 6:return .45f;
+ case 7:return .20f;
+ case 8:return .35f;
+ case 9:return .50f;
+ case 10:return .25f;
+ case 11:return .65f;
+ default:return 0.f;
+ }
+}
+static_assert(LunarSignatureRecovery(0)==0.f&&LunarSignatureRecovery(12)==0.f);
+static_assert(LunarSignatureRecovery(11)>LunarSignatureRecovery(6));
+static_assert(LunarSignatureRecovery(7)>0.f&&LunarSignatureRecovery(11)<=.65f);
 struct FLunarPose {float Pitch,Yaw,Roll;};
 constexpr FLunarPose LunarSignaturePose(int Kind,float Progress,float Weight,bool Reduced){
  if(Reduced||!(Progress>=0.f&&Progress<=1.f)||!(Weight>=0.f&&Weight<=1.f))return {};
