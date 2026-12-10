@@ -1,4 +1,5 @@
 #include "MoonfallNorthWeatherActor.h"
+#include "MoonfallHeroPawn.h"
 #include "MoonfallNorthWeatherPreview.h"
 #include "MoonfallNorthPrecipitation.h"
 #include "MoonfallNorthAmbientEvents.h"
@@ -198,6 +199,7 @@ void AMoonfallNorthWeatherActor::AdvanceWeatherPreview() {
  }
  ParticleStep=(ParticleStep+1)%MoonfallNorth::PrecipitationSteps;
  AdvanceInteriorAcoustics();
+ AdvanceCombatDucking();
  AdvanceInteriorSoundscape();
  AdvanceAmbientEvent();
  AdvanceFootsteps();
@@ -276,10 +278,11 @@ void AMoonfallNorthWeatherActor::AdvanceAmbientEvent(){
 }
 float AMoonfallNorthWeatherActor::AmbientVolume() const{
  const float Base=FMath::IsFinite(RegionalAmbienceVolume)?FMath::Clamp(RegionalAmbienceVolume,0.f,1.f):0.f;
- return Base*InteriorCurrent.GainPercent/100.f;
+ return Base*InteriorCurrent.GainPercent/100.f*CombatDuckPercent/100.f;
 }
 void AMoonfallNorthWeatherActor::ResetInteriorAcoustics(){
  InteriorTarget=MoonfallNorth::EInteriorAudio::Outside;
+ CombatDuckPercent=100;
  InteriorCurrent=MoonfallNorth::InteriorAudio(InteriorTarget);
  for(auto* Audio:{AmbienceA.Get(),AmbienceB.Get(),AmbientEventAudio.Get()})
   if(IsValid(Audio))Audio->SetLowPassFilterEnabled(false);
@@ -316,6 +319,18 @@ void AMoonfallNorthWeatherActor::AdvanceInteriorAcoustics(){
   Audio->SetVolumeMultiplier(Audio==AmbientEventAudio.Get()?Volume*.65f:Volume);
  }
 }
+void AMoonfallNorthWeatherActor::AdvanceCombatDucking(){
+ const auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ const bool bCombat=bEnableCombatDucking&&IsValid(Hero)&&Hero->IsRecentlyInCombatForAmbientAI();
+ const int Next=MoonfallNorth::CombatDuck(CombatDuckPercent,bCombat);
+ if(Next==CombatDuckPercent)return;
+ CombatDuckPercent=Next;
+ const float Volume=AmbientVolume();
+ for(auto* Audio:{AmbienceA.Get(),AmbienceB.Get(),AmbientEventAudio.Get()}){
+  if(!IsValid(Audio))continue;
+  Audio->SetVolumeMultiplier(Audio==AmbientEventAudio.Get()?Volume*.65f:Volume);
+ }
+}
 void AMoonfallNorthWeatherActor::StopInteriorSoundscape(){
  if(IsValid(InteriorLoopAudio))InteriorLoopAudio->Stop();
  if(IsValid(InteriorCueAudio))InteriorCueAudio->Stop();
@@ -324,7 +339,7 @@ void AMoonfallNorthWeatherActor::StopInteriorSoundscape(){
 }
 void AMoonfallNorthWeatherActor::AdvanceInteriorSoundscape(){
  using namespace MoonfallNorth;
- const float Volume=FMath::IsFinite(RegionalAmbienceVolume)?FMath::Clamp(RegionalAmbienceVolume,0.f,1.f):0.f;
+ const float Volume=(FMath::IsFinite(RegionalAmbienceVolume)?FMath::Clamp(RegionalAmbienceVolume,0.f,1.f):0.f)*CombatDuckPercent/100.f;
  const int Index=InteriorLoopIndex(InteriorTarget);
  if(!bWeatherActive||!bEnableRegionalAmbience||!bEnableInteriorAudio||!bEnableInteriorSoundscapes||
     Volume<=0.f||Index<0||!IsValid(InteriorLoopAudio)||!IsValid(InteriorCueAudio)){
