@@ -301,6 +301,9 @@ private:
  bool bResolvingPosture = false;
  int32 CommittedSwordAngle = -1;
  void RefreshAttackTellMarker(float Now, bool bReduceMotion);
+ // Weak presentation-only batch; never rotates the collision root.
+ TWeakObjectPtr<UInstancedStaticMeshComponent> LunarHorrorCrest;
+ void RefreshLunarHorrorPose(float Now,bool bReduceMotion);
  // Weakly retain the current hero for crowded-world AI ticks; never own the pawn.
  TWeakObjectPtr<AMoonfallHeroPawn> CachedHero;
  uint32 CachedHeroCombatEpoch=0;
