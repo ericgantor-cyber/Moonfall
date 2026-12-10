@@ -35,8 +35,15 @@ def run():
     tag = unreal.Name(TAG)
     if any(tag in a.get_editor_property("tags") for a in existing):
         raise RuntimeError("Water audio already installed.")
-    if not any(unreal.Name(STREAM_TAG) in a.get_editor_property("tags") for a in existing):
-        raise RuntimeError("Install the scenic streams first.")
+    if not all(continent.get_editor_property(flag) for flag in (
+        "b_enable_reference_terrain", "b_expand_reference_terrain", "b_enable_all_province_terrain"
+    )):
+        raise RuntimeError("Enable expanded all-province terrain first.")
+    stream_actors = [a for a in existing if unreal.Name(STREAM_TAG) in a.get_editor_property("tags")]
+    expected_labels = {f"{label} {i+1}" for _,label,_,points in STREAMS for i in range(len(points)-1)}
+    found_labels = [a.get_actor_label() for a in stream_actors if a.get_actor_label() in expected_labels]
+    if len(found_labels) != len(expected_labels) or set(found_labels) != expected_labels:
+        raise RuntimeError("Install or repair the complete scenic streams first.")
     rotation, scale = continent.get_actor_rotation(), continent.get_actor_scale3d()
     if any(abs(v)>0.01 for v in (rotation.pitch,rotation.yaw,rotation.roll)) or any(abs(v-1)>0.001 for v in (scale.x,scale.y,scale.z)):
         raise RuntimeError("Use an unrotated unit-scale continent.")
@@ -51,6 +58,8 @@ def run():
         attenuation = unreal.SoundAttenuationSettings()
         for key,value in {
             "attenuate":True,"spatialize":True,
+            "attenuation_shape":unreal.AttenuationShape.SPHERE,
+            "distance_algorithm":unreal.AttenuationDistanceModel.LINEAR,
             "attenuation_shape_extents":unreal.Vector(inner,0,0),
             "falloff_distance":float(falloff),
         }.items():
@@ -69,6 +78,9 @@ def run():
                 audio=actor.get_editor_property("audio_component")
                 if audio is None:
                     raise RuntimeError("Missing audio component.")
+                audio.modify()
+                audio.set_editor_property("auto_activate",False)
+                audio.set_editor_property("can_play_multiple_instances",False)
                 audio.set_editor_property("sound",sound)
                 audio.set_editor_property("allow_spatialization",True)
                 audio.set_editor_property("override_attenuation",True)
