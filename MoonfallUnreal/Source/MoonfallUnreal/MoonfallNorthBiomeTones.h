@@ -6,8 +6,8 @@
 namespace MoonfallNorth {
 struct FBiomeTone { int Red, Green, Blue; const char* Surface; };
 inline constexpr FBiomeTone BiomeTones[ZoneCount]={
- {79,112,134,"Glacial slate"},
- {41,89,70,"Midnight pine"},
+ {105,111,103,"Weathered coastal granite"},
+ {112,65,75,"Crimson autumn forest floor"},
  {114,134,148,"Frost limestone"},
  {85,52,68,"Ashen violet"},
  {58,117,79,"Deep moss"},
