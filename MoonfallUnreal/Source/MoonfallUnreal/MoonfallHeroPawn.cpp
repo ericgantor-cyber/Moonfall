@@ -9090,6 +9090,8 @@ bool AMoonfallHeroPawn::TryMouseFishingAction() {
 void AMoonfallHeroPawn::PickupNearestGroundLoot()
 {
 
+ // A synchronous loot callback must not start another scan or change ordering.
+ if(bLootPickupInProgress)return;
  // Do not pick up world items while a resident conversation owns input.
  if (Health <= 0.f || bOptionsOpen || bInventoryOpen || bAtlasOpen || !GetWorld() || bResidentContextOpen) return;
  if (bTalentWebOpen) return;
@@ -9100,6 +9102,8 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
  // Stop before allocating candidate arrays when paused or no longer the local pawn.
  if (GetWorld()->IsPaused() || UGameplayStatics::GetPlayerPawn(this,0)!=this
      || (bAutoLootDispatch&&!bAutoLootEnabled)) return;
+ TGuardValue<bool> PickupGuard(bLootPickupInProgress,true);
+ const uint32 PickupEpoch=GetCombatLifecycleEpoch();
  // Only the isolated preview may collect its session-only grotto discoveries.
  if (bPersistentSaveWritesBlocked) {
   if (bSpellBookOpen || bQuestLogOpen) return;
@@ -9113,7 +9117,7 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
    const TWeakObjectPtr<UWorld> ClaimWorld=GetWorld();
    for (const auto& Candidate : ChestCandidates) {
     if (!IsValid(this)||IsActorBeingDestroyed()||!ClaimWorld.IsValid()||GetWorld()!=ClaimWorld.Get()
-        ||!HasAuthority()||!bPersistentSaveWritesBlocked||!FMath::IsFinite(Health)||Health<=0.f
+        ||!IsCombatLifecycleCurrent(PickupEpoch)||!HasAuthority()||!bPersistentSaveWritesBlocked||!FMath::IsFinite(Health)||Health<=0.f
         ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||FocusedResident.IsValid()
         ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen
         ||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
@@ -9175,6 +9179,7 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
  for (const FPickupCandidate& Candidate : NearbyLoot) {
   if (!IsValid(this)||IsActorBeingDestroyed()||!PickupWorld.IsValid()||GetWorld()!=PickupWorld.Get()
       ||!GetWorld()||GetWorld()->IsPaused()||!FMath::IsFinite(Health)||Health<=0.f
+      ||!IsCombatLifecycleCurrent(PickupEpoch)||!bWorldProgressInitialized
       ||!HasAuthority()||bPersistentSaveWritesBlocked||bWorldProgressSaveInProgress||bWorldProgressLoadInProgress
       ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()
       ||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
