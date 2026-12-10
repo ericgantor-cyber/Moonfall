@@ -833,6 +833,8 @@ void AMoonfallCombatHUD::DrawHUD()
     S(0,-.35f,0,.15f); S(0,.4f,0,.45f); break;
    case 8: // FPS cap: gauge
     S(-.85f,.5f,-.65f,-.4f);S(-.65f,-.4f,0,-.8f);S(0,-.8f,.65f,-.4f);S(.65f,-.4f,.85f,.5f);S(0,.35f,.45f,-.35f);break;
+   case 9: // Camera field of view: expanding view cone
+    S(-.8f,-.7f,.8f,-.7f);S(-.8f,-.7f,0,.8f);S(.8f,-.7f,0,.8f);S(-.35f,.15f,.35f,.15f);break;
    default: // Display mode: window
     S(-.85f,-.8f,.85f,-.8f); S(.85f,-.8f,.85f,.8f);
     S(.85f,.8f,-.85f,.8f); S(-.85f,.8f,-.85f,-.8f);
@@ -2535,15 +2537,16 @@ void AMoonfallCombatHUD::DrawHUD()
      : Hero->FrameGenerationPreference == 1 ? TEXT("Auto") : TEXT("On");
    const FString Names[] = {TEXT("Resolution"), TEXT("Render scale"), TEXT("Quality"),
      TEXT("Frame gen"), TEXT("Reduced motion"), TEXT("Combat text"), TEXT("Boss alerts"),
-     TEXT("Display mode"), TEXT("FPS limit")};
+     TEXT("Display mode"), TEXT("FPS limit"), TEXT("Camera FOV")};
    const FString CompactNames[] = {TEXT("Res"), TEXT("Scale"), TEXT("Quality"),
-     TEXT("Frame"), TEXT("Motion"), TEXT("Text"), TEXT("Alerts"), TEXT("Mode"), TEXT("FPS cap")};
+     TEXT("Frame"), TEXT("Motion"), TEXT("Text"), TEXT("Alerts"), TEXT("Mode"), TEXT("FPS cap"), TEXT("FOV")};
    const FString Values[] = {ResLabel, FString::Printf(TEXT("%.0f%%"), ScalePct),
      Quality>=0&&Quality<4 ? QualityName[Quality] : FString(TEXT("Custom")), FrameStatus, Hero->bReduceMotion ? TEXT("On") : TEXT("Off"),
      FString::Printf(TEXT("%.0f%%"), Hero->CombatTextScale * 100.f),
      FString::Printf(TEXT("%.0f%%"), Hero->BossWarningScale * 100.f),
      Settings->GetFullscreenMode() == EWindowMode::Windowed ? TEXT("Windowed") : Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen ? TEXT("Borderless") : TEXT("Fullscreen"),
-     Settings->GetFrameRateLimit()>0.f?FString::Printf(TEXT("%.0f FPS"),Settings->GetFrameRateLimit()):FString(TEXT("Uncapped"))};
+     Settings->GetFrameRateLimit()>0.f?FString::Printf(TEXT("%.0f FPS"),Settings->GetFrameRateLimit()):FString(TEXT("Uncapped")),
+     FString::Printf(TEXT("%.0f deg"),FMath::IsFinite(Hero->CameraBaseFov)?FMath::Clamp(Hero->CameraBaseFov,70.f,105.f):90.f)};
    const float MinusX = MenuLeft + MenuWidth - 145.f;
    const float PlusX = MenuLeft + MenuWidth - 37.f;
    // Options mouse hover is visual only; clicks still choose and adjust explicitly.
@@ -2569,8 +2572,9 @@ void AMoonfallCombatHUD::DrawHUD()
     if (!bCompactOptions && MenuWidth>=480.f && RowHeight>=24.f)
      DrawOptionGlyph(MenuLeft+25.f,Y+RowHeight*0.5f,i,
        bSelected?FLinearColor(0.98f,0.83f,0.47f):FLinearColor(0.54f,0.73f,0.91f));
+    const float OptionTextFit=FMath::Clamp(RowHeight/22.f,.45f,1.f);
     DrawText(bCompactOptions ? CompactNames[i] : Names[i], bSelected ? FLinearColor(0.96f,0.86f,0.56f) : FLinearColor::White,
-       MenuLeft + (bCompactOptions?17.f:38.f), Y + 3.f, nullptr, bCompactOptions ? 0.65f : 0.85f);
+       MenuLeft + (bCompactOptions?17.f:38.f), Y + 3.f, nullptr, (bCompactOptions ? 0.65f : 0.85f)*OptionTextFit);
     const float ButtonHeight = FMath::Min(26.f, RowHeight);
     const bool bMinusHover = bOptionsCursorVisible && OptionsCursorX >= MinusX
       && OptionsCursorX <= MinusX + 25.f && OptionsCursorY >= Y
@@ -2587,7 +2591,7 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(TEXT("-"), FLinearColor::White, MinusX + 9.f, Y + 2.f, nullptr, 0.95f);
     DrawText(TEXT("+"), FLinearColor::White, PlusX + 7.f, Y + 2.f, nullptr, 0.95f);
     DrawText(Values[i], FLinearColor(0.75f,0.90f,1.f), MinusX + 31.f, Y + 3.f,
-      nullptr, bCompactOptions ? 0.57f : 0.72f);
+      nullptr, (bCompactOptions ? 0.57f : 0.72f)*OptionTextFit);
    }
   }
   // Show concise, setting-specific help without covering the rows on small screens.
@@ -2600,12 +2604,13 @@ void AMoonfallCombatHUD::DrawHUD()
     TEXT("Scale damage numbers in combat"),
     TEXT("Scale the visibility of boss warnings"),
     TEXT("Choose Windowed, Borderless or Fullscreen"),
-    TEXT("Limit FPS for steadier frame delivery; zero is uncapped")
+    TEXT("Limit FPS for steadier frame delivery; zero is uncapped"),
+    TEXT("Set the base camera field of view: 70 to 105 degrees")
   };
   const FString CompactHelp[] = {
     TEXT("Screen resolution"), TEXT("Render scaling"), TEXT("Graphics preset"),
     TEXT("FG preference only (inactive)"), TEXT("Less camera motion"),
-    TEXT("Damage text size"), TEXT("Boss alert size"), TEXT("Window mode"), TEXT("Limit FPS; zero is uncapped")
+    TEXT("Damage text size"), TEXT("Boss alert size"), TEXT("Window mode"), TEXT("Limit FPS; zero is uncapped"), TEXT("Camera view angle")
   };
   const int32 HelpIndex = FMath::Clamp(Hero->OptionsSelection, 0, MoonfallPerformance::OptionCount-1);
   FString HelpText = bCompactOptions ? CompactHelp[HelpIndex] : SettingHelp[HelpIndex];
