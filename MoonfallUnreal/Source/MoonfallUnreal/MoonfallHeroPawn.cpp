@@ -10941,6 +10941,13 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   return false;
  }
+ // Reconcile only validated lifetime records before touching live state.
+ if(!MoonfallJourneySave::ReconcileLifetime(LoadedJourney,
+      Save->Version>=8?static_cast<uint32>(Save->DiscoveredDungeonMask):0u,
+      Save->Version>=10?static_cast<uint32>(Save->DefeatedDungeonBossMask):0u,
+      LoadedJewelcrafting.Crafts)){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
  if(!MoonfallChronicle::ValidEnding(Save->RecordedChronicleEnding,
       Save->Version>=8?static_cast<uint32>(Save->DiscoveredDungeonMask):0u,
       Save->Version>=10?static_cast<uint32>(Save->DefeatedDungeonBossMask):0u)){
