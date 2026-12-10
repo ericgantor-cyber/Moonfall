@@ -37,6 +37,7 @@ class UStaticMeshComponent;
 class USkeletalMesh;
 class UStaticMesh;
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
 class UMoonfallActorRigComponent;
 class USkeletalMeshComponent;
 class UPointLightComponent;
@@ -506,6 +507,54 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") int32 RaceId = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") bool bRaceChosen = false;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Race") bool ChooseRace(int32 NewRaceId);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool SaveCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background);
+ // Single transaction for the reviewed custom character; never locks ancestry on failure.
+ bool FinalizeCustomCharacter(int32 NewRaceId,const FString& Given,const FString& Surname,int32 Background,
+    const TArray<int32>& Draft,const TArray<int32>& Hair,const TArray<int32>& Markings,FString& Error);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ FString GetCustomPlayerGivenName() const {return CustomPlayerGivenName;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ FString GetCustomPlayerSurname() const {return CustomPlayerSurname;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ int32 GetCustomPlayerBackground() const {return CustomPlayerBackground;}
+ static bool ValidCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool SaveCustomAppearanceDraft(const TArray<int32>& Draft);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ TArray<int32> GetCustomAppearanceDraft() const {return CustomAppearanceDraft;}
+ static bool ValidCustomAppearanceDraft(const TArray<int32>& Draft);
+ static bool ValidCustomCommittedShape(const TArray<int32>& Shape);
+ TArray<int32> GetCustomCommittedShape() const {return CustomCommittedShape;}
+ TArray<int32> GetCustomCommittedColors() const {return CustomCommittedColors;}
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomPlayerShape(const TArray<int32>& Draft);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ void RefreshCustomPlayerShape();
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ FString GetCustomGarmentFitSummary() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ FString GetCustomCreatorAssetSummary();
+ void RefreshCustomGarmentFit();
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomPlayerColors(const TArray<int32>& Draft);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ void RefreshCustomPlayerColors();
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomPhysiqueBaseline(const TArray<int32>& Draft);
+ static bool ValidCustomPhysiqueBaseline(const TArray<int32>& Values);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomHair(int32 Hair,int32 FacialHair);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ TArray<int32> GetCustomHairChoices() const {return CustomHairChoices;}
+ int32 GetCustomHairMask(int32 Group);
+ void RefreshCustomHair();
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomMarkings(const TArray<int32>& Choices);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ TArray<int32> GetCustomMarkings() const {return CustomMarkings;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ TArray<int32> GetCustomPhysiqueBaseline() const {return CustomPhysiqueBaseline;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") FString GetRaceName() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") int32 GetRaceMightBonus() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") int32 GetRaceInsightBonus() const;
@@ -594,6 +643,7 @@ public:
  int32 MerchantSellIndex=0;
  int32 MerchantSellCode=0;
  bool CanOpenCoinMerchant() const;
+ bool CanTradeNewMerchantStock() const;
  void SelectMerchantSaleItem(int32 Direction);
  int64 GetMerchantSaleQuote() const;
  FString GetMerchantSaleItemText() const;
@@ -1347,6 +1397,23 @@ private:
  void ReconcileMasteryOrbOverlaps();
  void AwardConfirmedSkillMastery(MoonfallSkillMastery::Action Action, MoonfallSkillMastery::Challenge Challenge=MoonfallSkillMastery::Challenge::Standard);
  float PlayerMuscle=0.f;
+ FString CustomPlayerGivenName;
+ FString CustomPlayerSurname;
+ int32 CustomPlayerBackground=0;
+ bool StageCommitCustomPlayerShape(const TArray<int32>& Draft,bool bStageOnly);
+ bool StageCommitCustomPlayerColors(const TArray<int32>& Draft,bool bStageOnly);
+ bool StageCommitCustomPhysiqueBaseline(const TArray<int32>& Draft,bool bStageOnly);
+ bool StageCommitCustomHair(int32 Hair,int32 FacialHair,bool bStageOnly);
+ bool StageCommitCustomMarkings(const TArray<int32>& Choices,bool bStageOnly);
+ TArray<int32> CustomAppearanceDraft;
+ TArray<int32> CustomCommittedShape;
+ TArray<int32> CustomCommittedColors;
+ TArray<int32> CustomPhysiqueBaseline;
+ TArray<int32> CustomHairChoices;
+ TArray<int32> CustomMarkings;
+ UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInterface>> CustomColorSources;
+ UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInstanceDynamic>> CustomColorInstances;
+ void ReleaseCustomPlayerColors();
  float PlayerUpperBody=0.f;
  float PlayerCore=0.f;
  float PlayerLegs=0.f;

@@ -7882,7 +7882,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("OnRaceConfirmed.Broadcast(Selection.RaceId);", code)
         self.assertIn("OnRacePreviewRequested(Next.RaceId);", code)
         self.assertIn("bRaceChanged = Selection.RaceId != Next.RaceId", code)
-        self.assertIn('TEXT("CONTINUE")', code)
+        self.assertIn('TEXT("REVIEW ANCESTRY")', code)
+        self.assertIn('TEXT("SAVE PERMANENT ANCESTRY")', code)
+        self.assertIn('TEXT("FINALIZE CHARACTER")', code)
         self.assertIn("EKeys::Enter", code)
         self.assertIn("EKeys::Gamepad_FaceButton_Bottom", code)
         # Keep the prior Selection intact until refresh compares it to the new race.
@@ -7932,7 +7934,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("InitialPreviewRotation = PreviewRotationPivot->GetRelativeRotation();", code)
         self.assertIn("InitialPreviewArmLength = PreviewZoomArm->TargetArmLength;", code)
         self.assertIn("PreviewRotationPivot->AddLocalRotation(FRotator(0.f, DeltaYaw, 0.f));", code)
-        self.assertIn("FMath::Clamp(Distance - ZoomSteps * 40.f, 125.f, 650.f)", code)
+        self.assertIn("FMath::Clamp(Distance - ZoomSteps * 40.f, 125.f, FMath::Max(650.f,InitialPreviewArmLength))", code)
+        self.assertIn("ZoomSteps = FMath::Clamp(ZoomSteps, -1.f, 1.f);", code)
+        self.assertIn("if (!FMath::IsFinite(Distance))", code)
         self.assertIn("PreviewRotationPivot->SetRelativeRotation(InitialPreviewRotation);", code)
         self.assertIn("PreviewZoomArm->TargetArmLength = InitialPreviewArmLength;", code)
         self.assertIn("OnPreviewRotateRequested(DeltaYaw);", code)
@@ -8001,9 +8005,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn("RefreshBoundCustomPhysique();", section, method)
         refresh = code.split("void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()", 1)[1].split(
             "void UMoonfallCharacterCreationWidget::BindPreviewRig(", 1)[0]
-        self.assertIn("if(!BoundPreviewActor.IsValid())return;", refresh)
-        self.assertIn("if(!BoundPreviewActor->RefreshCustomPlayerPhysique(ConfirmationHero.Get()))", refresh)
-        self.assertIn("BoundPreviewActor->RefreshPreview();", refresh)
+        # Both custom sculpt and preset paths require a valid isolated preview.
+        self.assertIn("BoundPreviewActor.IsValid()&&(bCustomSculpt?", refresh)
+        self.assertIn("BoundPreviewActor->PreviewBodySculpt(ConfirmationHero.Get()", refresh)
+        self.assertIn("BoundPreviewActor->PreviewPhysiquePreset(ConfirmationHero.Get()", refresh)
+        self.assertIn("if(BoundPreviewActor.IsValid())BoundPreviewActor->RefreshPreview();", refresh)
         actor = (ROOT / "MoonfallCharacterPreviewActor.cpp").read_text(encoding="utf-8")
         custom = actor.split("bool AMoonfallCharacterPreviewActor::RefreshCustomPlayerPhysique(", 1)[1]
         self.assertIn("Hero->ApplyPlayerPhysiqueToPreview(CharacterMesh)", custom)
@@ -8027,6 +8033,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_preview_asset_swap_clears_stale_brush_and_preserves_preconstruct_bind(self):
         code = (ROOT / "MoonfallCharacterCreationWidget.cpp").read_text(encoding="utf-8")
         self.assertIn("PreviewImage->SetDesiredSizeOverride(FVector2D(480.f, 600.f));", code)
+        self.assertIn("SetAnchorsInViewport(FAnchors(0.f,0.f,1.f,1.f));", code)
+        self.assertIn("SetDesiredSizeInViewport(FVector2D::ZeroVector);", code)
+        self.assertIn("PreviewScale->SetStretch(EStretch::ScaleToFit);", code)
+        self.assertIn("PreviewWidth.Value=0.50f;", code)
+        self.assertIn('ConfirmButton=RowButton(FooterActions,TEXT("REVIEW ANCESTRY"));', code)
         build = code.split("void UMoonfallCharacterCreationWidget::BuildLayout()", 1)[1].split(
             "bool UMoonfallCharacterCreationWidget::InitializeSelection(", 1)[0]
         self.assertIn("if (PreviewTarget)", build)

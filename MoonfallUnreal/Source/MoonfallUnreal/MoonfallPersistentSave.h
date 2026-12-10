@@ -55,6 +55,14 @@ public:
  UPROPERTY() int32 Version = 17;
  // Optional clock record; absent legacy checkpoints start at noon.
  UPROPERTY() double CelestialClockSeconds = -1.0;
+ // Optional campaign-only civic ledger; legacy checkpoints have no record.
+ UPROPERTY() int32 CivicGrowthVersion=0;
+ UPROPERTY() TArray<int32> CivicGrowthRecords;
+ UPROPERTY() TArray<int32> CivicFamilyHomes;
+ UPROPERTY() TArray<int32> CivicFamilyChildren;
+ UPROPERTY() TArray<int32> CivicFamilyLineages;
+ UPROPERTY() TArray<int32> CivicFamilyProperty;
+ UPROPERTY() int64 CivicGrowthSavedUtc=0;
  // Optional independent mastery record; absent in existing V17 checkpoints.
  UPROPERTY() int32 SkillMasteryVersion = 0;
  UPROPERTY() TArray<int32> SkillMasteryXP;
@@ -125,6 +133,18 @@ public:
  UPROPERTY() float PlayerUpperBody=0.f;
  UPROPERTY() float PlayerCore=0.f;
  UPROPERTY() float PlayerLegs=0.f;
+ // Optional tagged identity fields. Legacy saves have no custom identity.
+ UPROPERTY() FString CustomPlayerGivenName;
+ UPROPERTY() FString CustomPlayerSurname;
+ UPROPERTY() int32 CustomPlayerBackground=0;
+ // Versioned creator draft, independent of earned physique and gameplay stats.
+ UPROPERTY() TArray<int32> CustomAppearanceDraft;
+ // Committed cosmetic face/proportions, separate from editable draft.
+ UPROPERTY() TArray<int32> CustomCommittedShape;
+ UPROPERTY() TArray<int32> CustomCommittedColors;
+ UPROPERTY() TArray<int32> CustomPhysiqueBaseline;
+ UPROPERTY() TArray<int32> CustomHairChoices;
+ UPROPERTY() TArray<int32> CustomMarkings;
  // For V7 this location changes on shrine discovery, not during autosave.
  // V1-V6 retain their last saved location as a legacy checkpoint.
  UPROPERTY() FVector CheckpointLocation = FVector::ZeroVector;

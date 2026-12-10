@@ -1,4 +1,5 @@
 #include "MoonfallCombatHUD.h"
+#include "MoonfallResidentNames.h"
 #include "MoonfallVoiceDialoguePolicy.h"
 #include "MoonfallGeneratedRecipes.h"
 #include "MoonfallMasterMenu.h"
@@ -1188,7 +1189,7 @@ void AMoonfallCombatHUD::DrawHUD()
        ? FString(TEXT("Confirm turn-in")) : QuestAction,
      TEXT("Close"), TEXT("Report deeds"), TEXT("Talents") };
    if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
-   if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
+   if(Hero->CanOpenCoinMerchant())Names[3]=!Hero->CanTradeNewMerchantStock()?TEXT("Recover sold items"):Resident->SocialRole==FName(TEXT("Merchant"))?TEXT("Trade equipment"):TEXT("Trade at family market");
    if(Hero->bResidentMerchantMenu){
     const int32 Mode=Hero->MerchantTradeMode;
     const FString Quote=Hero->GetMerchantTradeQuoteText();
@@ -1199,6 +1200,9 @@ void AMoonfallCombatHUD::DrawHUD()
     Names[4]=TEXT("Back");
     Names[5]=Hero->GetBagUpgradeText();
     Names[6]=TEXT("Storage vault");
+    if(!Hero->CanTradeNewMerchantStock()){
+     Names[3]=TEXT("Buyback only");Names[5]=TEXT("Market closed");Names[6]=TEXT("Market closed");
+    }
     if(Mode==0){Names[0]=TEXT("Prev item");Names[1]=TEXT("Next item");Names[7]=TEXT("Previous 25 bag items");Names[8]=TEXT("Next 25 bag items");
      if(W<420.f){Names[7]=TEXT("Prev 25");Names[8]=TEXT("Next 25");}}
     if(Hero->bResidentVaultMenu){
@@ -1674,7 +1678,7 @@ void AMoonfallCombatHUD::DrawHUD()
      const FString RewardLabel=Hero->Level>=100 ? TEXT("MAX LEVEL")
        : FString::Printf(TEXT("+%d XP%s"),Reward.RewardXP,
            Reward.LevelsGained>0?TEXT(" | LEVEL UP"):TEXT(""));
-     Detail=FString::Printf(TEXT("%s | Salvage %d/%d | %s"),UTF8_TO_TCHAR(Entry.Name),
+     Detail=FString::Printf(TEXT("%s | Salvage %d/%d | %s"),UTF8_TO_TCHAR(MoonfallResidentNames::FullNameOr(Entry.Id,Entry.Name)),
        FMath::Clamp(Hero->Salvage,0,Cost),Cost,*RewardLabel);
      Detail+=FString::Printf(TEXT(" | +%lldc"),static_cast<long long>(MoonfallMoney::ContractCredit(Cost,Hero->Level,Hero->WalletCopper)));
     } else if(Id>=J::DiplomacyStart&&Id<J::EntryCount) {
@@ -5376,7 +5380,7 @@ void AMoonfallCombatHUD::DrawHUD()
       const bool bReady=Salvage>=Cost;
       const FLinearColor Tint=bReady?FLinearColor(0.48f,0.93f,0.65f)
          :FLinearColor(0.95f,0.78f,0.45f);
-      HudText(FString::Printf(TEXT("%s | %s | %s"),UTF8_TO_TCHAR(Entry.Name),
+      HudText(FString::Printf(TEXT("%s | %s | %s"),UTF8_TO_TCHAR(MoonfallResidentNames::FullNameOr(Entry.Id,Entry.Name)),
           UTF8_TO_TCHAR(Entry.Location),bReady?TEXT("SALVAGE READY"):TEXT("GATHER SALVAGE")),
          Tint,Left+14.f,Y+1.f,nullptr,0.68f);
       const auto Reward=MoonfallQuestXP::Preview(Cost,Hero->Level,
