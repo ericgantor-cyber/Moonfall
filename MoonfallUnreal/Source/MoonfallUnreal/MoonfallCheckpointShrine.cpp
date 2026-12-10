@@ -243,7 +243,14 @@ void AMoonfallCheckpointShrine::TryDiscoverOrQueueRetry(AMoonfallHeroPawn* Hero)
  {
   // The discovery event may synchronously destroy either actor.
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
-  if (IsValid(Hero) && !Hero->IsActorBeingDestroyed()) RefreshShrineDisplay(Hero);
+  // A first discovery may also solve the local riddle if the earned relic
+  // and readied spell already qualify. The checkpoint is committed first;
+  // a failed optional seal transaction never rolls back shrine discovery.
+  if (IsValid(Hero) && !Hero->IsActorBeingDestroyed()){
+   Hero->TryAttuneLunarSanctuary(this);
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+   if(IsValid(Hero)&&!Hero->IsActorBeingDestroyed())RefreshShrineDisplay(Hero);
+  }
   GetWorldTimerManager().ClearTimer(DiscoveryRetryTimer);
   PendingDiscoveryHero.Reset();
   if (IsValid(Hero) && !Hero->IsActorBeingDestroyed()) Hero->RestAtDiscoveredPreviewShrine(this);
