@@ -1871,7 +1871,9 @@ int main(){
                         weather.index("Light->SetLightColor(Tint);"))
         self.assertLess(weather.index("Light->SetIntensity(Intensity*MoonfallLivingSimulation::RegionalCelestialLightScale(Hour));"),
                         weather.index("AppliedRegionWeather[Zone]=WeatherId;"))
-        self.assertIn("const int32 WeatherId=static_cast<int32>(Weather);", weather)
+        self.assertIn("const int32 WeatherId=bLunarSurge?6:static_cast<int32>(Weather);", weather)
+        self.assertIn("LunarSurgeActive(Zone,Phase)", weather)
+        self.assertIn("if(bLunarSurge){Tint=", weather)
         self.assertLess(arena.index("DungeonRoad->PreAllocateInstancesMemory(30);"),
                         arena.index("DungeonRoad->AddInstance("))
 
