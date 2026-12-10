@@ -292,10 +292,15 @@ void AMoonfallEnemy::BeginPlay() {
  const bool bEliteArt = bElite && !bBoss && !ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
  const bool bRaceArt = !bBoss && !bElite && !ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
      && RaceId>=0 && RaceId<MoonfallRaces::Count;
+ // A persistent, non-flashing corruption silhouette and surface tint make
+ // strengthened ambient enemies readable without borrowing defense colors.
+ const bool bLunarArt = !bBoss && !bElite
+     && ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+     && ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")));
  if (GetClass()==AMoonfallEnemy::StaticClass() && DivineBossId.IsNone()
      && !ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
      && !ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
-     && (bRegionalArt || bEliteArt || bRaceArt)
+     && (bRegionalArt || bEliteArt || bRaceArt || bLunarArt)
      && IsValid(Body) && Body->GetStaticMesh()
      && Body->GetStaticMesh()->GetPathName()==TEXT("/Engine/BasicShapes/Sphere.Sphere")
      && IsValid(AttackTellMarker) && AttackTellMarker->GetStaticMesh()) {
@@ -332,7 +337,7 @@ void AMoonfallEnemy::BeginPlay() {
      Crest->AddInstance(FTransform(FRotator(0,0,Side*Shape.Roll),
        FVector(23.f,Side*25.f,30.f),FVector(.10f,Shape.Width,Shape.Height)));
     }
-   } else {
+   } else if(bRegionalArt || bEliteArt) {
    // Armor follows the scaled body without changing the collision root.
    for (const float Side : {-1.f,1.f}) {
     Crest->AddInstance(FTransform(FRotator(0,0,Side*24.f),
@@ -349,6 +354,24 @@ void AMoonfallEnemy::BeginPlay() {
        FVector(-4.f,Y,45.f),FVector(.09f,.09f,.17f)));
     }
    }
+   }
+   if(bLunarArt) {
+    // Three asymmetric crystal-like ridges in the existing detail batch.
+    // The silhouette remains readable even with no supported color parameter.
+    for(int32 I=0;I<3;++I) {
+     const float Side=float(I-1);
+     Crest->AddInstance(FTransform(FRotator(0.f,35.f,Side*26.f),
+       FVector(-18.f,Side*19.f,43.f),FVector(.10f,.10f,I==1?.28f:.18f)));
+    }
+    const FName ColorParameter(TEXT("Color"));
+    FLinearColor ExistingColor;
+    if(auto* Source=Body->GetMaterial(0);
+       IsValid(Source)&&Source->GetVectorParameterValue(FMaterialParameterInfo(ColorParameter),ExistingColor)) {
+     if(auto* Surface=Body->CreateDynamicMaterialInstance(0)) {
+      Surface->SetVectorParameterValue(ColorParameter,
+       FLinearColor::LerpUsingHSV(ExistingColor,FLinearColor(.31f,.16f,.44f,ExistingColor.A),.55f));
+     }
+    }
    }
    AddInstanceComponent(Crest);
    Crest->RegisterComponent();
