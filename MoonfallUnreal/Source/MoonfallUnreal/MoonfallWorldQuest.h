@@ -12,12 +12,12 @@ inline constexpr const char* RegionNames[ZoneCount] = {
  "Iron Foundry", "Frostbound Reach", "Eclipse Wastes"
 };
 inline constexpr const char* GoalTitles[GoalCount] = {
- "Survey the Ashen Road", "Break the Ember Wardens",
- "Chart the Silver Groves", "Silence the Briar Lords",
- "Map the Hollow Tunnels", "Defeat the Deep Sentinels",
- "Trace the Iron Route", "Crush the Foundry Cores",
- "Find the Frostbound Paths", "Face the Icebound Keepers",
- "Chart the Eclipse Wastes", "Scatter the Night Wardens"
+ "Survey the Moonfall Scars", "Break the Ember Wardens",
+ "Chart the Fallen Moon Groves", "Silence the Briar Lords",
+ "Trace the Buried Moonshards", "Defeat the Deep Sentinels",
+ "Find the Lunar Iron Route", "Crush the Foundry Cores",
+ "Chart the Frozen Moonfall", "Face the Icebound Keepers",
+ "Trace the Eclipse Impact", "Scatter the Night Wardens"
 };
 struct FSelection {
  int Indices[MaxVisible] = {-1, -1, -1, -1, -1, -1, -1};
