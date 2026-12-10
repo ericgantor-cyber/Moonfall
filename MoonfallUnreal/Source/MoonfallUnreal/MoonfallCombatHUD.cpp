@@ -1630,9 +1630,9 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(TEXT("MOONFALL | JOURNEY REWARDS"),FLinearColor(.95f,.82f,.58f),Left+12,Top+12,nullptr,Scale);
     DrawRect(FLinearColor(.37f,.16f,.22f),Left+Width-42,Top+12,28,28);
     DrawText(TEXT("X"),FLinearColor::White,Left+Width-33,Top+16,nullptr,.9f);
-    DrawText(FString::Printf(TEXT("Hunts %u/12 | Explore %u/12 | Craft %u/12"),Progress.Counts[0],Progress.Counts[1],Progress.Counts[2]),FLinearColor::White,Left+12,Top+34,nullptr,Scale*.8f);
+    DrawText(FString::Printf(TEXT("Boss %u/12 | Sites %u/12 | Runes %u/12"),Progress.Counts[0],Progress.Counts[1],Progress.Counts[2]),FLinearColor::White,Left+12,Top+34,nullptr,Scale*.8f);
     const unsigned ReadyCount=((Available&1u)?1u:0u)+((Available&2u)?1u:0u)+((Available&4u)?1u:0u);
-    DrawText(FString::Printf(TEXT("%u ready | Choose one per milestone"),ReadyCount),FLinearColor::White,Left+12,Top+49,nullptr,Scale*.75f);
+    DrawText(FString::Printf(TEXT("%u ready | Sites: shrines + dungeons"),ReadyCount),FLinearColor::White,Left+12,Top+49,nullptr,Scale*.75f);
     const TCHAR* Names[]={TEXT("Weapon"),TEXT("Chest"),TEXT("Trinket")};
     for(int I=0;I<9;++I){
      const auto R=MoonfallJourneyUI::Cell(Width,Height,I);
@@ -1651,7 +1651,12 @@ void AMoonfallCombatHUD::DrawHUD()
     const TCHAR* RewardRarities[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
     const int WornCode=Hero->GetEquipmentSlotCode(Selection%3);
     const int PowerDelta=PreviewCode>0?Hero->GetItemPower(PreviewCode)-Hero->GetItemPower(WornCode):0;
-    const FString Hint=PreviewCode>0?FString::Printf(TEXT("%s T%d | Power %+d | A/End"),RewardRarities[FMath::Clamp((PreviewCode/1000)%10,0,5)],PreviewCode%1000,PowerDelta):FString(TEXT("Locked / claimed | LB/RB: choose"));
+    const unsigned Goal=MoonfallJourney::Thresholds[Selection/3];
+    const unsigned Best=FMath::Max(Progress.Counts[0],FMath::Max(Progress.Counts[1],Progress.Counts[2]));
+    const unsigned Remaining=Goal>Best?Goal-Best:0u;
+    const FString Hint=PreviewCode>0?FString::Printf(TEXT("%s T%d | Power %+d | A/End"),RewardRarities[FMath::Clamp((PreviewCode/1000)%10,0,5)],PreviewCode%1000,PowerDelta):
+       (Progress.Claimed&(1u<<(Selection/3)))?FString(TEXT("Milestone already claimed")):
+       Remaining>0?FString::Printf(TEXT("%u more in your leading track"),Remaining):FString(TEXT("Reward unavailable"));
     DrawText(Hero->JourneyMenuFeedback.IsEmpty()?Hint:Hero->JourneyMenuFeedback,FLinearColor::White,Left+12,Top+174,nullptr,Scale*.68f);
     const auto T=MoonfallJourneyUI::Toggle(Width,Height);
     DrawRect(FLinearColor(.20f,.30f,.40f),Left+T.X,Top+T.Y,T.W,T.H);
