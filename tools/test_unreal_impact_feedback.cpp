@@ -117,6 +117,96 @@ int main() {
   assert(Frame.Offset<0.001f&&std::abs(Frame.Distance-850.f)<0.1f);
  }
  const float Bad=std::numeric_limits<float>::quiet_NaN();
+ // Camera preferences and every combination of framing contexts.
+ for(float Zoom:{Bad,-100.f,250.f,450.f,849.f,850.f,10000.f})
+  for(float Fov:{Bad,50.f,70.f,90.f,105.f,150.f})
+   for(int Mask=0;Mask<64;++Mask){
+    const bool Reduced=Mask&16,Modal=Mask&32;
+    const auto Frame=I::Framing(Zoom,Fov,Mask&1,Mask&2,Mask&4,Mask&8,Reduced,Modal);
+    assert(std::isfinite(Frame.Distance)&&Frame.Distance>=I::SafeZoom(Zoom)&&Frame.Distance<=850.f);
+    assert(std::isfinite(Frame.Fov)&&Frame.Fov>=60.f&&Frame.Fov<=120.f);
+    if(Reduced||Modal){
+     assert(Frame.Distance==I::SafeZoom(Zoom));
+     assert(Frame.Fov==(std::isfinite(Fov)?I::Clamp(Fov,60.f,120.f):90.f));
+    }
+    const auto Next=I::AdaptiveCamera(24.f,874.f,Frame.Distance,.1f,Reduced,Modal);
+    assert(Next.Distance>=250.f&&Next.Distance<=874.f);
+    if(Reduced||Modal)assert(Next.Offset==0.f);
+    if(Reduced)assert(Next.Distance==Frame.Distance);
+   }
+ assert(I::StepZoom(Bad,1)==515.f&&I::StepZoom(250.f,-1)==250.f&&I::StepZoom(850.f,1)==850.f);
+ assert(I::StepFov(Bad,1)==95.f&&I::StepFov(60.f,-1)==60.f&&I::StepFov(120.f,1)==120.f);
+ // Every dynamic mode, including malformed saved settings, stays in bounds.
+ for(int F=50;F<=130;++F)for(int Mode=-1;Mode<=4;++Mode)
+  for(int Mask=0;Mask<64;++Mask){
+   const bool Reduced=Mask&16,Modal=Mask&32;
+   const auto Frame=I::Framing(450.f,float(F),Mask&1,Mask&2,Mask&4,Mask&8,Reduced,Modal,Mode);
+   assert(Frame.Fov>=60.f&&Frame.Fov<=120.f);
+   if(Reduced||Modal||Mode<=0)assert(Frame.Fov==I::SafeFov(float(F)));
+   else assert(Frame.Fov>=I::SafeFov(float(F)));
+   const auto Normal=I::Framing(450.f,float(F),Mask&1,Mask&2,Mask&4,Mask&8,Reduced,Modal,2);
+   assert(Frame.Distance==Normal.Distance);
+  }
+ assert(I::StepFovMode(0,-1)==0&&I::StepFovMode(3,1)==3);
+ assert(I::Framing(450.f,90.f,true,false,false,false,false,false,0).Fov==90.f);
+ assert(I::Framing(450.f,90.f,true,false,false,false,false,false,1).Fov==92.5f);
+ assert(I::Framing(450.f,90.f,true,false,false,false,false,false,3).Fov==100.f);
+ assert(I::StepShoulder(0,-1)==-1&&I::StepShoulder(0,1)==1);
+ assert(I::StepShoulder(-1,-1)==-1&&I::StepShoulder(1,1)==1);
+ for(int Side=-3;Side<=3;++Side)for(float Zoom:{Bad,250.f,450.f,850.f,9999.f})
+  for(int Mask=0;Mask<32;++Mask){
+   const bool Combat=Mask&1,Swim=Mask&2,Finisher=Mask&4,Reduced=Mask&8,Modal=Mask&16;
+   const float X=I::ShoulderOffset(Side,Zoom,Combat,Swim,Finisher,Reduced,Modal);
+   assert(std::isfinite(X)&&std::abs(X)<=75.f);
+   if(Modal||Side==0)assert(X==0.f);
+   else assert(Side<0?X<0.f:X>0.f);
+   assert(I::ShoulderOffset(-Side,Zoom,Combat,Swim,Finisher,Reduced,Modal)==-X);
+   const float Next=I::AdvanceShoulder(0.f,X,.1f,Reduced);
+   assert(std::abs(Next)<=std::abs(X));
+   if(Reduced)assert(Next==X);
+  }
+ assert(I::AdvanceShoulder(Bad,30.f,.1f,false)==30.f);
+ assert(I::AdvanceShoulder(30.f,Bad,.1f,true)==0.f);
+ const float ShoulderReference=I::AdvanceShoulder(-44.f,58.f,.1f,false);
+ for(int Steps:{3,6,12,24}){
+  float Offset=-44.f;
+  for(int K=0;K<Steps;++K)Offset=I::AdvanceShoulder(Offset,58.f,.1f/Steps,false);
+  assert(std::abs(Offset-ShoulderReference)<.001f);
+ }
+
+ for(int F=0;F<=180;++F){
+  const float Base=I::SafeFov(float(F));
+  assert(I::StepFov(float(F),-1)<=Base&&I::StepFov(float(F),1)>=Base);
+  assert(I::Framing(450.f,Base,true,true,true,true,true,false).Fov==Base);
+  assert(I::Framing(450.f,Base,true,true,true,true,false,true).Fov==Base);
+ }
+ assert(I::Framing(450.f,90.f,true,false,false,false,false,false).Fov==95.f);
+ assert(I::Framing(450.f,90.f,true,true,false,false,false,false).Distance==490.f);
+ assert(I::Framing(450.f,90.f,true,true,true,true,false,false).Distance==482.f);
+ assert(I::AdvanceFov(Bad,95.f,.1f,false)==95.f);
+ assert(I::AdvanceFov(95.f,90.f,.1f,true)==90.f);
+ assert(I::AdvanceFov(90.f,95.f,Bad,false)==90.f);
+ // Repeated one-frame occlusions must not allow dynamic FOV to flicker.
+ for(int FPS:{30,60,120,240}){
+  const float Delta=1.f/FPS;
+  float Hold=0.f;
+  for(int Frame=0;Frame<FPS*2;++Frame){
+   Hold=I::ObstructionHold(Hold,(Frame%2)==0,Delta);
+   assert(Hold>0.f&&Hold<=I::ObstructionHoldSeconds);
+  }
+  for(int Frame=0;Frame<FPS;++Frame)Hold=I::ObstructionHold(Hold,false,Delta);
+  assert(Hold==0.f);
+ }
+ assert(I::ObstructionHold(Bad,false,.1f)==0.f);
+ assert(I::ObstructionHold(.3f,false,Bad)==.3f);
+ assert(I::ObstructionHold(Bad,true,Bad)==.3f);
+ assert(I::AdvanceFov(90.001f,90.f,.1f,false)==90.f);
+ const float FovReference=I::AdvanceFov(90.f,95.f,.1f,false);
+ for(int Steps:{3,6,12,24}){
+  float Fov=90.f;
+  for(int K=0;K<Steps;++K)Fov=I::AdvanceFov(Fov,95.f,.1f/Steps,false);
+  assert(std::abs(Fov-FovReference)<.001f);
+ }
  const auto InvalidCamera=I::AdvanceCamera(Bad,Bad,Bad,Bad);
  assert(InvalidCamera.Offset==0.f&&InvalidCamera.Distance==450.f);
  const auto Frozen=I::AdvanceCamera(12.f,500.f,450.f,-1.f);

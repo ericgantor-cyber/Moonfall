@@ -6,7 +6,24 @@
 
 // Portable bounded CPU-side frame-interval diagnostics. Not GPU timing.
 namespace MoonfallPerformance {
-inline constexpr int OptionCount=9;
+inline constexpr int OptionCount=12;
+// Compact menus page six rows at a time rather than squeezing all twelve
+// settings into tiny click targets. Keyboard selection determines the page.
+struct FOptionLayout {int First=0,Count=0;float Gap=0,Height=0;bool Paged=false;};
+constexpr FOptionLayout OptionLayout(float Width,float Height,int Selected){
+ if(!(Width>=240.f&&Width<=560.f&&Height>=280.f&&Height<=550.f))return {};
+ const bool Paged=Height<440.f;
+ const int Count=Paged?6:OptionCount;
+ const int First=Paged&&Selected>=6?6:0;
+ const float Reserve=Paged?155.f:(Width>=480.f&&Height>=460.f)?150.f:130.f;
+ const float Gap=(Height-Reserve)/Count;
+ return {First,Count,Gap,Gap-2.f<38.f?Gap-2.f:38.f,Paged};
+}
+constexpr int OptionPage(int Selected){return Selected>=6?0:6;}
+static_assert(OptionLayout(240,280,11).First==6&&OptionLayout(240,280,11).Count==6);
+static_assert(OptionLayout(560,550,11).Count==12&&!OptionLayout(560,550,11).Paged);
+static_assert(OptionLayout(240,280,0).Height>=18.f);
+
 inline constexpr std::array<float,6> FrameLimits{{0.f,30.f,60.f,90.f,120.f,144.f}};
 inline float StepFrameLimit(float Current,int Direction){
  if(!std::isfinite(Current)||Current<0.f||(Direction!=1&&Direction!=-1))return Current;

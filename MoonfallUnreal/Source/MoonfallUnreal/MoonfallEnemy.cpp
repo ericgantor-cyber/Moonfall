@@ -4,6 +4,7 @@
 #include "Engine/Texture2D.h"
 #include "Misc/PackageName.h"
 #include "MoonfallBossPhasePolicy.h"
+#include "MoonfallLunarChampion.h"
 #include "MoonfallDivineAbilities.h"
 #include "MoonfallCouncilPolicy.h"
 #include "MoonfallEnemyProjectile.h"
@@ -1501,6 +1502,12 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   }
   if (Health <= 0.0f) {
+   if(IsConfirmedLunarIncursionDefeat()){
+    if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();IsValid(Mode))Mode->ResolveLunarIncursion(this);
+   }
+   if(IsConfirmedLunarChampionDefeat()){
+    if(auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));IsValid(Hero))Hero->RecordLunarChampionDefeat(this);
+   }
    // Record the actual resolved defeat before optional presentation callbacks.
    if(IsConfirmedDivineDefeat()){
     if(auto* Arena=Cast<AMoonfallArena>(GetOwner());IsValid(Arena)&&!Arena->IsActorBeingDestroyed())
@@ -2750,8 +2757,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    LockedAttackDirection = FollowUpDifference.GetSafeNormal2D();
    WindupEndsAt = Now + CurrentWindup;
    BossWarningEndTime = WindupEndsAt;
-   if (bBoss && !DungeonBossFamily.IsNone()
-       && Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))) {
+   if (bBoss && ((!DungeonBossFamily.IsNone()
+       && Tags.Contains(FName(TEXT("MoonfallDungeonBoss"))))||Tags.Contains(FName(TEXT("MoonfallLunarChampion"))))) {
     DungeonBossAttackLabel = FText::FromString(TEXT("COMBO FOLLOW-UP"));
     DungeonBossAttackWarningDuration = FMath::Clamp(CurrentWindup, 0.1f, 5.f);
     bDungeonBossAttackDodgeOnly = false;
@@ -3457,6 +3464,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
    if(bRegionalSpecialPolicy)
     BossSpecialMove=MoonfallBossPhase::RegionalSpecial(BossSpecialMove,LastRegionalBossSpecial,BossPhase);
+   const bool bLunarChampion=bBoss&&LunarChampionRegion>=0&&LunarChampionRegion<6
+       &&Tags.Contains(FName(TEXT("MoonfallLunarChampion")));
+   if(bLunarChampion)BossSpecialMove=MoonfallLunarChampion::Special(LunarChampionRegion,BossPhase,AttackSequence,BossSpecialMove);
    // Later-phase bosses alternate fast opener and a readable delayed follow-up.
    const bool bComboFollowUp = bBoss && BossPhase >= 2 && Pattern == 1;
    CurrentWindup = Pattern == 0 ? 0.38f : (Pattern == 1 ? 0.85f : (Pattern == 2 ? 0.65f : 1.05f));
@@ -3613,7 +3623,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
      Mode->ReportCompanionThreat(Hero,this,Now);
    if (bBoss) BossWarningEndTime = WindupEndsAt;
-   if (bRegionalBoss) {
+   if (bRegionalBoss||bLunarChampion) {
     // Stable readable move labels published only at warning startup.
     const TCHAR* AttackLabel = BossSpecialMove == 1 ? TEXT("MOON CLEAVE")
       : BossSpecialMove == 2 ? TEXT("HEAVY SLAM")
@@ -3624,7 +3634,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       : Pattern == 1 ? TEXT("POWER STRIKE")
       : Pattern == 2 ? TEXT("WIDE SWEEP")
       : TEXT("CRUSH ATTACK");
-    DungeonBossAttackLabel = FText::FromString(AttackLabel);
+    const char* LunarLabel=bLunarChampion?MoonfallLunarChampion::Name(LunarChampionRegion,BossSpecialMove):"";
+    if(LunarLabel[0])DungeonBossAttackLabel=FText::FromString(UTF8_TO_TCHAR(LunarLabel));
+    else DungeonBossAttackLabel = FText::FromString(AttackLabel);
     if (ActiveGuardianFootprint >= 0) {
      DungeonBossAttackLabel = FText::FromString(UTF8_TO_TCHAR(
        MoonfallGuardianFootprint::Name(
@@ -3659,6 +3671,21 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
   }
  }
+}
+
+bool AMoonfallEnemy::IsConfirmedLunarIncursionDefeat() const {
+ return !bBoss&&bElite&&bResolvingDamage&&HasAuthority()&&!IsActorBeingDestroyed()&&GetWorld()
+    &&FMath::IsFinite(Health)&&Health==0.f&&LunarIncursionRegion>=0&&LunarIncursionRegion<6
+    &&ActorHasTag(FName(TEXT("MoonfallLunarIncursion")))
+    &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+    &&IsValid(GetOwner())&&GetOwner()==GetWorld()->GetAuthGameMode();
+}
+bool AMoonfallEnemy::IsConfirmedLunarChampionDefeat() const {
+ return bBoss&&bResolvingDamage&&HasAuthority()&&!IsActorBeingDestroyed()&&GetWorld()
+    &&FMath::IsFinite(Health)&&Health==0.f&&LunarChampionRegion>=0&&LunarChampionRegion<6
+    &&ActorHasTag(FName(TEXT("MoonfallLunarChampion")))
+    &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+    &&IsValid(GetOwner())&&GetOwner()==GetWorld()->GetAuthGameMode();
 }
 
 bool AMoonfallEnemy::IsConfirmedDivineDefeat() const

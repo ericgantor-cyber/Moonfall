@@ -1,4 +1,5 @@
 #include "MoonfallUnrealGameMode.h"
+#include "MoonfallResidentNames.h"
 #include "Misc/DateTime.h"
 #include "HAL/PlatformTime.h"
 #include "MoonfallHeroPawn.h"
@@ -10,6 +11,8 @@
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallChampionLegacy.h"
+#include "MoonfallSanctuarySeal.h"
 #include "MoonfallRoadEncounterPolicy.h"
 #include "MoonfallSupplyEscortPolicy.h"
 #include "MoonfallLivingWorldSubsystem.h"
@@ -159,6 +162,12 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
   return FString::Printf(TEXT("ROAD EVENT: %s | APPROACH TO TALK"),
       *Visitor->DisplayName.ToString());
  }
+ if (Active->ActorHasTag(FName(TEXT("MoonfallLunarChampion"))))
+  return TEXT("ROAD EVENT: LUNAR CHAMPION | FIGHT OR LEAVE");
+ if (Active->ActorHasTag(FName(TEXT("MoonfallLunarIncursion"))))
+  return TEXT("LUNAR INCURSION | DEFEAT THE RIFT GUARDIAN");
+ if (Active->ActorHasTag(FName(TEXT("MoonfallLunarCorrupted"))))
+  return TEXT("ROAD EVENT: LUNAR HUNTER | DODGE OR LEAVE");
  if (Active->ActorHasTag(FName(TEXT("MoonfallRegionalConflict"))))
   return TEXT("REGIONAL CONFLICT | HOSTILE ROAD ENCOUNTER");
  if (Active->ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter"))))
@@ -1161,17 +1170,214 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  Speaker->OnAmbientNewsShared(Listener->ResidentId,Listener->DisplayName);
 }
 
+void AMoonfallUnrealGameMode::ResolveLunarIncursion(const AMoonfallEnemy* Enemy){
+ if(!HasAuthority()||!GetWorld()||!IsValid(Enemy)||Enemy->GetWorld()!=GetWorld()
+    ||ActiveAmbientEncounter.Get()!=Enemy||!Enemy->IsConfirmedLunarIncursionDefeat())return;
+ const int R=Enemy->LunarIncursionRegion;
+ if(R<0||R>=DungeonZoneCount)return;
+ // The tag is removed by the next destruction; an explicit once-only guard
+ // makes repeated callbacks harmless even before the ambient slot retires.
+ if(ResolvedLunarIncursion.Get()==Enemy)return;
+ ResolvedLunarIncursion=const_cast<AMoonfallEnemy*>(Enemy);
+ RegionalPressure[R]=MoonfallLivingSimulation::ClampPressure(RegionalPressure[R]-12);
+}
 int32 AMoonfallUnrealGameMode::GetRegionalDanger(int32 Region) const
 {
  static_assert(DungeonZoneCount==MoonfallLivingSimulation::RegionCount,"Region count mismatch");
  if(!bEnableLivingWorldPulse||!bEnableReactiveRegionalDanger||!bRegionalDangerReady||
     Region<0||Region>=DungeonZoneCount)return -1;
- return MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Region],RegionalBossVictories[Region]);
+ return MoonfallSanctuarySeal::ProtectedDanger(Region,RegionalPressure[Region],RegionalBossVictories[Region],RegionalLunarSeals,RegionalLunarPaid);
+}
+
+int32 AMoonfallUnrealGameMode::GetRegionalLunarCorruption(int32 Region) const {
+ if(GetRegionalDanger(Region)<0)return -1;
+ return MoonfallSanctuarySeal::ProtectedCorruption(Region,RegionalBossVictories[Region],RegionalLunarSeals,RegionalLunarPaid);
 }
 
 int32 AMoonfallUnrealGameMode::GetRegionalTradeStrain(int32 Region) const {
  return Region>=0&&Region<DungeonZoneCount&&GetRegionalDanger(Region)>=0
      ?RegionalTradeStrain[Region]:0;
+}
+int32 AMoonfallUnrealGameMode::GetRegionalCivicDevelopment(int32 Region) const {
+ return bEnableLivingWorldPulse&&Region>=0&&Region<DungeonZoneCount?RegionalCivicDevelopment[Region]:-1;
+}
+int32 AMoonfallUnrealGameMode::GetRegionalCivicReserves(int32 Region) const {
+ return bEnableLivingWorldPulse&&Region>=0&&Region<DungeonZoneCount?RegionalCivicReserves[Region]:-1;
+}
+int32 AMoonfallUnrealGameMode::GetRegionalCivicHouseholdCapacity(int32 Region) const {
+ return MoonfallLivingSimulation::CivicHouseholdCapacity(MoonfallLivingSimulation::CivicGrowthTier(GetRegionalCivicDevelopment(Region)));
+}
+int32 AMoonfallUnrealGameMode::GetRegionalCivicHouseholds(int32 Region) const {
+ return bEnableLivingWorldPulse&&Region>=0&&Region<DungeonZoneCount?RegionalCivicHouseholds[Region]:-1;
+}
+namespace {
+ FString CivicSurname(const MoonfallLivingSimulation::FCivicFamilies& Families,int Id){
+  const int Root=MoonfallLivingSimulation::CivicLineageRoot(Families,Id);
+  return FString(UTF8_TO_TCHAR(MoonfallResidentNames::HousePrefix(Root)))+UTF8_TO_TCHAR(MoonfallResidentNames::HouseSuffix(Root));
+ }
+ FString CivicOffspringName(const MoonfallLivingSimulation::FCivicFamilies& Families,int Parent,int Slot){
+  return FString(UTF8_TO_TCHAR(MoonfallResidentNames::ChildNameStart(Parent,Slot)))+
+    UTF8_TO_TCHAR(MoonfallResidentNames::ChildNameEnd(Parent,Slot))+TEXT(" ")+CivicSurname(Families,Parent);
+ }
+}
+TArray<FString> AMoonfallUnrealGameMode::GetRegionalFamilyNames(int32 Region) const {
+ TArray<FString> Names;
+ if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return Names;
+ for(int32 Id=0;Id<MoonfallLivingSimulation::CivicFamilyLimit;++Id){
+  if(CivicFamilies.Home[Id]==Region+1)
+   Names.Add(CivicSurname(CivicFamilies,Id));
+ }
+ return Names;
+}
+TArray<FString> AMoonfallUnrealGameMode::GetRegionalCivicLineages(int32 Region) const {
+ TArray<FString> Rows;
+ if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return Rows;
+ using namespace MoonfallLivingSimulation;
+ for(int Id=0;Id<CivicFamilyLimit;++Id)if(CivicFamilies.Home[Id]==Region+1){
+  const int Link=CivicFamilies.Lineage[Id],Parent=CivicParentHouse(Link),Slot=CivicParentSlot(Link);
+  const FString Founder=Link?CivicOffspringName(CivicFamilies,Parent,Slot):FString(TEXT("FOUNDING HOUSE"));
+  Rows.Add(FString::Printf(TEXT("%s | HOUSE %d | GENERATION %d | %s"),
+    *CivicSurname(CivicFamilies,Id),Id+1,CivicGeneration(CivicFamilies,Id),*Founder));
+ }
+ return Rows;
+}
+int32 AMoonfallUnrealGameMode::GetRegionalCivicBusinesses(int32 Region) const {
+ if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return 0;
+ using namespace MoonfallLivingSimulation;
+ int32 Count=0;
+ for(int Id=0;Id<CivicFamilyLimit;++Id)
+  if(CivicFamilies.Home[Id]==Region+1&&CivicFamilies.Property[Id]>=CivicBusinessThreshold)++Count;
+ return Count;
+}
+int32 AMoonfallUnrealGameMode::GetCivicMarketLotKey(int32 Region,int32 Lot) const {
+ using namespace MoonfallLivingSimulation;
+ if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount||Lot<0||Lot>=CivicConstructionLots)return 0;
+ const auto Plan=CivicMarketPlan(CivicFamilies,Region,CivicGrowthTier(GetRegionalCivicDevelopment(Region)));
+ const int Id=Plan.Owner[Lot];
+ return Id>=0?CivicMarketVisualKey(Id,CivicFamilies.Property[Id]):0;
+}
+bool AMoonfallUnrealGameMode::IsCivicMarketBroker(const AMoonfallWorldNPC* Resident,bool bRequireOpen) const {
+ using namespace MoonfallLivingSimulation;
+ if(!HasAuthority()||!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
+    ||Resident->IsActorBeingDestroyed()||Resident->bAmbientVisitor||Resident->bResidentDefeated
+    ||Resident->AuthoredHomeLocation.ContainsNaN()||Resident->AuthoredHomeLocation.Y>-1800.f)return false;
+ const FTCHARToUTF8 Id(*Resident->ResidentId.ToString());
+ const int Region=CivicBrokerRegion(Id.Get());
+ if(Region<0||RegionFromWorldX(Resident->AuthoredHomeLocation.X)!=Region)return false;
+ const auto* Arena=Cast<AMoonfallArena>(Resident->GetOwner());
+ if(!IsValid(Arena)||Arena->GetWorld()!=GetWorld()||!Arena->bEnableRegionalWaystations)return false;
+ if(!bRequireOpen)return true;
+ if(!bEnableLivingWorldPulse)return false;
+ const int Tier=CivicGrowthTier(GetRegionalCivicDevelopment(Region));
+ return CivicBrokerOpen(Region,Tier,CivicMarketPlan(CivicFamilies,Region,Tier).Owner[0]);
+}
+FString AMoonfallUnrealGameMode::GetCivicMarketLotLabel(int32 Region,int32 Lot) const {
+ using namespace MoonfallLivingSimulation;
+ const int Key=GetCivicMarketLotKey(Region,Lot),Id=CivicMarketVisualOwner(Key);
+ if(Id<0)return FString();
+ return FString::Printf(TEXT("%s | %s\n%s | TRADE VIA LOCAL BROKER"),*CivicSurname(CivicFamilies,Id),
+    UTF8_TO_TCHAR(CivicBusinessName(CivicBusinessKind(Id))),CivicMarketVisualTier(Key)==2?TEXT("MASTER WORKSHOP"):TEXT("FAMILY BUSINESS"));
+}
+TArray<FString> AMoonfallUnrealGameMode::GetRegionalCivicLivelihoods(int32 Region) const {
+ TArray<FString> Rows;
+ if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return Rows;
+ using namespace MoonfallLivingSimulation;
+ for(int Id=0;Id<CivicFamilyLimit;++Id)if(CivicFamilies.Home[Id]==Region+1){
+  const int Value=CivicFamilies.Property[Id];
+  Rows.Add(FString::Printf(TEXT("%s | HOUSE %d | %s | PROPERTY %d/%d | %s"),
+    *CivicSurname(CivicFamilies,Id),Id+1,UTF8_TO_TCHAR(CivicBusinessName(CivicBusinessKind(Id))),
+    Value,CivicPropertyMax,Value>=CivicBusinessThreshold?TEXT("ESTABLISHED"):TEXT("DEVELOPING")));
+ }
+ return Rows;
+}
+int32 AMoonfallUnrealGameMode::GetRegionalCivicGeneration(int32 Region) const {
+ if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return 0;
+ using namespace MoonfallLivingSimulation;
+ int32 Generation=0;
+ for(int Id=0;Id<CivicFamilyLimit;++Id)
+  if(CivicFamilies.Home[Id]==Region+1)Generation=FMath::Max(Generation,CivicGeneration(CivicFamilies,Id));
+ return Generation;
+}
+int32 AMoonfallUnrealGameMode::GetRegionalCivicBabies(int32 Region) const {
+ if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return 0;
+ int32 Count=0;
+ for(int32 Id=0;Id<MoonfallLivingSimulation::CivicFamilyLimit;++Id)
+  if(CivicFamilies.Home[Id]==Region+1)
+   for(int Age:CivicFamilies.Age[Id])if(Age>0&&Age<12)++Count;
+ return Count;
+}
+TArray<FString> AMoonfallUnrealGameMode::GetRegionalCivicChildren(int32 Region) const {
+ TArray<FString> Names;
+ if(!bEnableLivingWorldPulse||Region<0||Region>=DungeonZoneCount)return Names;
+ using namespace MoonfallLivingSimulation;
+ for(int32 Id=0;Id<CivicFamilyLimit;++Id)if(CivicFamilies.Home[Id]==Region+1){
+  for(int32 Slot=0;Slot<CivicChildSlots;++Slot){
+   const int Age=CivicFamilies.Age[Id][Slot];if(Age<=0)continue;
+   // Grown descendants already founding another household are listed there,
+   // not counted twice in the local offspring roster.
+   if(CivicDescendantHouse(CivicFamilies,Id,Slot)>=0)continue;
+   Names.Add(FString::Printf(TEXT("%s | %s"),*CivicOffspringName(CivicFamilies,Id,Slot),UTF8_TO_TCHAR(CivicLifeStage(Age))));
+  }
+ }
+ return Names;
+}
+bool AMoonfallUnrealGameMode::CaptureCivicGrowth(TArray<int32>& Records,TArray<int32>& FamilyHomes,TArray<int32>& Children,TArray<int32>& Lineages,TArray<int32>& Property) const {
+ if(!HasAuthority())return false;
+ MoonfallLivingSimulation::FCivicNetwork Network{};
+ for(int32 Z=0;Z<DungeonZoneCount;++Z)Network.Regions[Z]={RegionalCivicDevelopment[Z],RegionalCivicReserves[Z],RegionalCivicHouseholds[Z]};
+ if(!MoonfallLivingSimulation::ValidCivicFamilies(Network,CivicFamilies))return false;
+ TArray<int32> Candidate;
+ Candidate.Reserve(DungeonZoneCount);
+ for(int32 Z=0;Z<DungeonZoneCount;++Z){
+  const int32 Record=MoonfallLivingSimulation::PackCivicGrowthV2({RegionalCivicDevelopment[Z],RegionalCivicReserves[Z],RegionalCivicHouseholds[Z]});
+  if(!MoonfallLivingSimulation::ValidCivicRecordVersion(Record,2))return false;
+  Candidate.Add(Record);
+ }
+ Records=MoveTemp(Candidate);
+ FamilyHomes.Reset(MoonfallLivingSimulation::CivicFamilyLimit);
+ for(int Home:CivicFamilies.Home)FamilyHomes.Add(Home);
+ Children.Reset(MoonfallLivingSimulation::CivicFamilyLimit);
+ for(int32 Id=0;Id<MoonfallLivingSimulation::CivicFamilyLimit;++Id)Children.Add(MoonfallLivingSimulation::PackCivicChildren(CivicFamilies,Id));
+ Lineages.Reset(MoonfallLivingSimulation::CivicFamilyLimit);
+ for(int Link:CivicFamilies.Lineage)Lineages.Add(Link);
+ Property.Reset(MoonfallLivingSimulation::CivicFamilyLimit);
+ for(int Value:CivicFamilies.Property)Property.Add(Value);
+ return true;
+}
+void AMoonfallUnrealGameMode::RestoreCivicGrowth(const TArray<int32>& Records,const TArray<int32>& FamilyHomes,const TArray<int32>& Children,const TArray<int32>& Lineages,const TArray<int32>& Property,int32 Version,int64 SavedUtc,int64 NowUtc){
+ if(!HasAuthority()||bCivicGrowthInitialized||!GetWorld())return;
+ if(Records.Num()!=DungeonZoneCount||!MoonfallLivingSimulation::ValidCivicUtc(SavedUtc))return;
+ for(const int32 Record:Records)if(!MoonfallLivingSimulation::ValidCivicRecordVersion(Record,Version))return;
+ MoonfallLivingSimulation::FCivicNetwork Network{};
+ for(int32 Z=0;Z<DungeonZoneCount;++Z)Network.Regions[Z]=MoonfallLivingSimulation::UnpackCivicGrowthVersion(Records[Z],Version);
+ auto Families=MoonfallLivingSimulation::SeedCivicFamilies(Network);
+ if(Version>=3){
+  if(FamilyHomes.Num()!=MoonfallLivingSimulation::CivicFamilyLimit)return;
+  for(int32 Id=0;Id<FamilyHomes.Num();++Id)Families.Home[Id]=FamilyHomes[Id];
+ }
+ if(Version>=4){
+  if(Children.Num()!=MoonfallLivingSimulation::CivicFamilyLimit)return;
+  for(int32 Id=0;Id<Children.Num();++Id)if(!MoonfallLivingSimulation::RestoreCivicChildren(Families,Id,Children[Id]))return;
+ }else if(!Children.IsEmpty())return;
+ if(Version>=5){
+  if(Lineages.Num()!=MoonfallLivingSimulation::CivicFamilyLimit)return;
+  for(int Id=0;Id<Lineages.Num();++Id)Families.Lineage[Id]=Lineages[Id];
+ }else if(!Lineages.IsEmpty())return;
+ if(Version==6){
+  if(Property.Num()!=MoonfallLivingSimulation::CivicFamilyLimit)return;
+  for(int Id=0;Id<Property.Num();++Id)Families.Property[Id]=Property[Id];
+ }else if(!Property.IsEmpty())return;
+ if(!MoonfallLivingSimulation::ValidCivicFamilies(Network,Families))return;
+ if(bEnableLivingWorldPulse)Network=MoonfallLivingSimulation::CatchUpCivicGrowthNetwork(Network,SavedUtc,NowUtc,&Families);
+ CivicFamilies=Families;
+ for(int32 Z=0;Z<DungeonZoneCount;++Z){
+  const auto State=Network.Regions[Z];
+  RegionalCivicDevelopment[Z]=State.Development;
+  RegionalCivicReserves[Z]=State.Reserves;
+  RegionalCivicHouseholds[Z]=State.Households;
+ }
+ LastCivicGrowthPhase=MoonfallLivingSimulation::Phase(GetWorld()->GetTimeSeconds(),MoonfallLivingSimulation::CivicGrowthPeriod);
+ bCivicGrowthInitialized=true;
 }
 void AMoonfallUnrealGameMode::PulseLivingWorld() {
  UWorld* World=GetWorld();
@@ -1211,9 +1417,20 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const FVector HeroLocation=bHeroActive ? Hero->GetActorLocation() : FVector::ZeroVector;
  const bool bHeroReady=bHeroActive && !HeroLocation.ContainsNaN();
  const bool bCombatNearby=bHeroReady && Hero->IsRecentlyInCombatForAmbientAI();
+ if(bHeroReady&&!bCombatNearby&&Hero->IsCompanionPartyRestoreReady()){
+  // At most one lunar reward transaction per existing safe world pulse.
+  if(!Hero->TryDeliverLunarChampionReward()&&!Hero->TryAttuneNearbyLunarSanctuary())
+   Hero->TryRecordLunarDiscovery();
+ }
  // Six small ledgers on the existing world pulse; no actor scans or save fields.
  if(bEnableReactiveRegionalDanger){
   const bool bCampaignReady=bHeroReady&&Hero->IsCompanionPartyRestoreReady();
+  if(bCampaignReady){
+   const int32 Seals=Hero->GetLunarSanctuarySealMask(),Paid=Hero->GetLunarChampionPaidMask();
+   const bool bValid=MoonfallSanctuarySeal::Valid(Seals,Paid);
+   RegionalLunarSeals=bValid?Seals:0;
+   RegionalLunarPaid=bValid?Paid:0;
+  }
   const int32 LocalRegion=bCampaignReady&&HeroLocation.Y<=-1800.f&&!Hero->IsNearStartingSanctuary()
       ?MoonfallLivingSimulation::RegionFromWorldX(HeroLocation.X):-1;
   const int32 RecordedGovernment=bCampaignReady&&MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,
@@ -1224,11 +1441,17 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   const bool bRecoverTrade=LastTradeRecoveryPhase>=0&&TradePhase>LastTradeRecoveryPhase;
   LastTradeRecoveryPhase=TradePhase;
   for(int32 Z=0;Z<DungeonZoneCount;++Z){
+   // Use the restored profile's current victories before trade recovery.
+   if(bCampaignReady){
+    int32 Victories=0;
+    for(int32 D=0;D<DungeonsPerZone;++D)if(Hero->HasDefeatedDungeonBoss(Z,D))++Victories;
+    RegionalBossVictories[Z]=Victories;
+   }
    if(bRecoverTrade){
     // Use the existing recovery pulse and the verified campaign's treaties.
     // No bonus during storms, local fighting or unsafe regional conditions.
     if(RecordedGovernment!=0){
-     const int32 TradeDanger=MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Z],RegionalBossVictories[Z]);
+     const int32 TradeDanger=MoonfallSanctuarySeal::ProtectedDanger(Z,RegionalPressure[Z],RegionalBossVictories[Z],RegionalLunarSeals,RegionalLunarPaid);
      const auto TradeWeather=MoonfallLivingSimulation::WeatherFor(Z,MoonfallLivingSimulation::Phase(Now,360.f));
      RegionalTradeStrain[Z]=MoonfallLivingSimulation::RecoverConnectedTradeStrain(
         RegionalTradeStrain[Z],RecordedGovernment,Z,Hero->RegionalTreatyMask,
@@ -1244,13 +1467,37 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        bCombatNearby&&LocalRegion==Z);
    }
    if(bCampaignReady){
-    int32 Victories=0;
-    for(int32 D=0;D<DungeonsPerZone;++D)if(Hero->HasDefeatedDungeonBoss(Z,D))++Victories;
-    RegionalBossVictories[Z]=Victories;
+    RegionalPressure[Z]=MoonfallSanctuarySeal::NetworkPressure(RegionalPressure[Z],Z,
+       MoonfallLivingSimulation::Phase(Now,360.f),RegionalLunarSeals,
+       RegionalLunarPaid,bCombatNearby&&LocalRegion==Z);
    }
   }
   bRegionalDangerReady=bCampaignReady;
  }else bRegionalDangerReady=false;
+ // Advance every region, even when no hero exists or no region is visited.
+ // At most one civic step per phase transition; never replay a hitch backlog.
+ const int32 CivicPhase=MoonfallLivingSimulation::Phase(Now,MoonfallLivingSimulation::CivicGrowthPeriod);
+ if(MoonfallLivingSimulation::ShouldAdvanceCivicGrowth(LastCivicGrowthPhase,CivicPhase)){
+  using namespace MoonfallLivingSimulation;
+  FCivicNetwork Network{};
+  int Danger[RegionCount]{},Strain[RegionCount]{};
+  EWeather Weather[RegionCount]{};
+  for(int32 Z=0;Z<DungeonZoneCount;++Z){
+   Network.Regions[Z]={RegionalCivicDevelopment[Z],RegionalCivicReserves[Z],RegionalCivicHouseholds[Z]};
+   Danger[Z]=bEnableReactiveRegionalDanger?MoonfallSanctuarySeal::ProtectedDanger(Z,RegionalPressure[Z],RegionalBossVictories[Z],RegionalLunarSeals,RegionalLunarPaid):40;
+   Weather[Z]=WeatherFor(Z,Phase(Now,360.f));
+   Strain[Z]=bEnableReactiveRegionalDanger?FMath::Clamp(RegionalTradeStrain[Z],0,100):0;
+  }
+  Network=StepCivicNetwork(Network,Danger,Weather,Strain,&CivicFamilies);
+  for(int32 Z=0;Z<DungeonZoneCount;++Z){
+   const auto Next=Network.Regions[Z];
+   RegionalCivicDevelopment[Z]=Next.Development;
+   RegionalCivicReserves[Z]=Next.Reserves;
+   RegionalCivicHouseholds[Z]=Next.Households;
+  }
+ }
+ LastCivicGrowthPhase=CivicPhase;
+ if(LivingArena.IsValid())LivingArena->UpdateCivicConstruction(this);
  // Retire old ambient actors on the existing four-second pulse, not via
  // a fixed SetLifeSpan that could destroy a conversation or active fight.
  if (AActor* Active=ActiveAmbientEncounter.Get()) {
@@ -1672,7 +1919,16 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     PlannedEvent==MoonfallLivingSimulation::EEvent::Dispute);
  const auto Market=MoonfallLivingSimulation::MarketSupply(Region,Regime,Danger,
     Regime?Hero->RegionalTreatyMask:0,GetRegionalTradeStrain(Region));
- const auto Event=MoonfallLivingSimulation::ReliefEncounter(SecurityEvent,CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
+ const auto CivilEvent=MoonfallLivingSimulation::ReliefEncounter(SecurityEvent,CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
+ const bool bHunt=Hero->IsCompanionPartyRestoreReady()&&Danger>=0&&
+     MoonfallChampionLegacy::HuntOpportunity(Hero->Level,RegionalBossVictories[Region],
+       Hero->GetLunarChampionWonMask(),Region,MoonfallLivingSimulation::Phase(Now,360.f),CurrentWeather)
+     &&(CivilEvent==MoonfallLivingSimulation::EEvent::Patrol||CivilEvent==MoonfallLivingSimulation::EEvent::Monster);
+ const int LunarPhase=MoonfallLivingSimulation::Phase(Now,360.f);
+ const bool bIncursion=!bHunt&&Hero->IsCompanionPartyRestoreReady()
+     &&MoonfallSanctuarySeal::IncursionEligible(Region,LunarPhase,LastLunarIncursionCycle[Region],
+       Hero->GetLunarChampionWonMask(),Hero->GetLunarChampionPaidMask(),Hero->GetLunarSanctuarySealMask(),Danger,CurrentWeather,CivilEvent);
+ const auto Event=(bHunt||bIncursion)?MoonfallLivingSimulation::EEvent::Monster:CivilEvent;
  const bool bReliefCaravan=Event==MoonfallLivingSimulation::EEvent::Merchant
     &&MoonfallLivingSimulation::NeedsReliefCargo(CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
  const auto Territory=MoonfallLivingSimulation::TerritoryControl(Regime,Region,Security,Hero->RegionalTreatyMask,
@@ -1689,8 +1945,29 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    const auto NightProfile=MoonfallLivingSimulation::RoadMonsterProfile(
        MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),
        CurrentWeather,Danger,RegionalBossVictories[Region]);
+   const auto Lunar=MoonfallSanctuarySeal::ProtectedHunter(Region,LunarPhase,CurrentWeather,Danger,
+       RegionalBossVictories[Region],Hero->GetLunarSanctuarySealMask(),Hero->GetLunarChampionPaidMask());
+   const bool bChampion=bHunt;
+   Enemy->bBoss=bChampion;
+   Enemy->bElite=bIncursion;
    Enemy->Health=NightProfile.Health;
    Enemy->AttackDamage=NightProfile.Damage;
+   if(bChampion){Enemy->Health=Danger>=65?104.f:96.f;Enemy->AttackDamage=7.f;}
+   else if(bIncursion){Enemy->Health=64.f;Enemy->AttackDamage=6.f;}
+   else if(Lunar.Active){Enemy->Health=Lunar.Health;Enemy->AttackDamage=Lunar.Damage;}
+   if(bIncursion){Enemy->LunarIncursionRegion=Region;Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarIncursion")));}
+   if(bChampion){Enemy->LunarChampionRegion=Region;Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarChampion")));}
+   if(Lunar.Active||bChampion||bIncursion){
+    Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarCorrupted")));
+    switch((bChampion||bIncursion)?MoonfallChampionLegacy::RelicSchool(Region):Lunar.ResistanceSchool){
+     case 0:Enemy->FlameResistanceBps=1000;break;
+     case 1:Enemy->FrostResistanceBps=1000;break;
+     case 2:Enemy->ArcaneResistanceBps=1000;break;
+     case 4:Enemy->StormResistanceBps=1000;break;
+     case 5:Enemy->NatureResistanceBps=1000;break;
+     default:break;
+    }
+   }
    if(NightProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")));
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallAmbientEncounter")));
    if(SupplyEvent!=Event)Enemy->Tags.AddUnique(FName(TEXT("MoonfallRegionalConflict")));
@@ -1770,6 +2047,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     FString Story=Visitor->Greeting.ToString()+TEXT(" ")+RegionRumors[Region];
     if (MoonfallLivingSimulation::Severe(CurrentWeather))
      Story+=TEXT(" The weather has made travel dangerous.");
+    if(Event==MoonfallLivingSimulation::EEvent::Patrol
+       &&MoonfallSanctuarySeal::BeaconOnline(Region,Hero->GetLunarSanctuarySealMask(),Hero->GetLunarChampionPaidMask()))
+     Story+=TEXT(" The restored beacon keeps lunar corruption from spreading to the road beasts.");
     if(Danger>=65&&Event==MoonfallLivingSimulation::EEvent::Patrol)
      Story+=TEXT(" Recent fighting has put this province on alert.");
     else if(Danger>=0&&Danger<35&&RegionalBossVictories[Region]==DungeonsPerZone)
@@ -1812,6 +2092,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // conversation or current monster battle never introduces a second event.
  Spawned->SetLifeSpan(0.f);
  ActiveAmbientEncounter=Spawned;
+ if(bIncursion)LastLunarIncursionCycle[Region]=MoonfallSanctuarySeal::IncursionCycle(Region,LunarPhase);
  ActiveSupplyRegion=INDEX_NONE;
  bActiveSupplyRelief=false;
  ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyVerifiedPosition=FVector::ZeroVector;
@@ -1833,6 +2114,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   }
  }
  ActiveAmbientExpiresAt=Now+100.f;
+ if(Spawned->ActorHasTag(FName(TEXT("MoonfallLunarChampion"))))ActiveAmbientExpiresAt=Now+180.f;
  if(ActiveSupplyRegion!=INDEX_NONE)ActiveAmbientExpiresAt=Now+MoonfallLivingSimulation::SupplyRouteLifetime(static_cast<int32>(ActiveSupplyInitialDistance));
  LastAmbientEventPhase=Phase;
  NextAmbientEncounterAt=Now+150.f;

@@ -139,6 +139,75 @@ inline FCameraFrame AdvanceCamera(float Offset,float CurrentDistance,float BaseD
      +5.0*SafeOffset*(Follow-Decay);
  return {Clamp(float(SafeOffset*Decay),0.f,MaxImpulse),Clamp(float(Distance),250.f,874.f)};
 }
+// Gameplay camera policy: user zoom is authoritative; context only adds
+// a small bounded framing margin. Never rotates the aim or moves the pawn.
+inline constexpr float DefaultDistance=450.f,MinDistance=250.f,MaxDistance=850.f;
+inline constexpr float DefaultFov=90.f,MinFov=60.f,MaxFov=120.f;
+constexpr int SafeFovMode(int Mode){return Mode<0?0:Mode>3?3:Mode;}
+constexpr int StepFovMode(int Mode,int Direction){return SafeFovMode(SafeFovMode(Mode)+(Direction<0?-1:Direction>0?1:0));}
+constexpr float FovStrength(int Mode){return Mode<=0?0.f:Mode==1?.5f:Mode==2?1.f:2.f;}
+inline float SafeFov(float Fov){
+ return std::isfinite(Fov)?Clamp(Fov,MinFov,MaxFov):DefaultFov;
+}
+inline float StepFov(float Fov,int Direction){
+ return SafeFov(SafeFov(Fov)+(Direction>0?5.f:Direction<0?-5.f:0.f));
+}
+inline float SafeZoom(float Distance){
+ return std::isfinite(Distance)?Clamp(Distance,MinDistance,MaxDistance):DefaultDistance;
+}
+inline float StepZoom(float Distance,int Direction){
+ return SafeZoom(SafeZoom(Distance)+(Direction>0?65.f:Direction<0?-65.f:0.f));
+}
+// Optional shoulder composition. Center remains the default; signed
+// offsets are camera-local and never rotate or translate the character.
+constexpr int SafeShoulder(int Side){return Side<-1?-1:Side>1?1:Side;}
+constexpr int StepShoulder(int Side,int Direction){
+ return SafeShoulder(SafeShoulder(Side)+(Direction<0?-1:Direction>0?1:0));
+}
+inline float ShoulderOffset(int Side,float Zoom,bool Combat,bool Swimming,bool Finisher,bool Reduced,bool Modal){
+ if(Modal)return 0.f;
+ const float Scale=Clamp(SafeZoom(Zoom)/450.f,.55f,1.25f);
+ const float Width=Reduced?44.f:Swimming?30.f:Finisher?36.f:Combat?58.f:44.f;
+ return float(SafeShoulder(Side))*Width*Scale;
+}
+inline float AdvanceShoulder(float Current,float Target,float Delta,bool Reduced){
+ const float To=std::isfinite(Target)?Clamp(Target,-75.f,75.f):0.f;
+ if(Reduced||!std::isfinite(Current))return To;
+ const float From=Clamp(Current,-75.f,75.f);
+ const double T=std::isfinite(Delta)?Clamp(Delta,0.f,.1f):0.f;
+ return Clamp(float(To+(From-To)*std::exp(-8.0*T)),-75.f,75.f);
+}
+struct FFraming {float Distance,Fov;};
+inline FFraming Framing(float Zoom,float BaseFov,bool Sprint,bool Combat,bool Swimming,bool Finisher,bool Reduced,bool Modal,int FovMode=2){
+ const float Base=SafeZoom(Zoom);
+ const float Fov=SafeFov(BaseFov);
+ if(Reduced||Modal)return {Base,Fov};
+ // Contexts are exclusive; no cumulative zoom or FOV bonuses.
+ const float Extra=Finisher?32.f:Swimming?24.f:Combat?40.f:Sprint?28.f:0.f;
+ const float Wide=Finisher?0.f:Swimming?2.f:Combat?3.f:Sprint?5.f:0.f;
+ return {SafeZoom(Base+Extra),SafeFov(Fov+Wide*FovStrength(SafeFovMode(FovMode)))};
+}
+// Retain normal FOV briefly after leaving cover so alternating collision
+// results at doorframes cannot repeatedly widen and narrow the lens.
+inline constexpr float ObstructionHoldSeconds=.30f;
+inline float ObstructionHold(float Previous,bool Obstructed,float Delta){
+ if(Obstructed)return ObstructionHoldSeconds;
+ const float Hold=std::isfinite(Previous)?Clamp(Previous,0.f,ObstructionHoldSeconds):0.f;
+ const float T=std::isfinite(Delta)?Clamp(Delta,0.f,.1f):0.f;
+ return Clamp(Hold-T,0.f,ObstructionHoldSeconds);
+}
+inline float AdvanceFov(float Current,float Target,float Delta,bool Reduced){
+ const float SafeTarget=SafeFov(Target);
+ if(Reduced||!std::isfinite(Current))return SafeTarget;
+ const float SafeCurrent=SafeFov(Current);
+ const double T=std::isfinite(Delta)?Clamp(Delta,0.f,.1f):0.f;
+ const float Next=SafeFov(float(SafeTarget+(SafeCurrent-SafeTarget)*std::exp(-5.0*T)));
+ return T>0.0&&std::abs(Next-SafeTarget)<.01f?SafeTarget:Next;
+}
+inline FCameraFrame AdaptiveCamera(float Offset,float Current,float Target,float Delta,bool Reduced,bool Modal){
+ if(Reduced)return {0.f,SafeZoom(Target)};
+ return AdvanceCamera(Modal?0.f:Offset,Current,Target,Delta);
+}
 inline FResult ConfirmedHit(float CurrentOffset, float LastHitAt,
  float Now, float DealtDamage, int ComboStage, bool bBoss, bool bLethal,
  bool bReduceMotion, bool bBlockedByMenu) {

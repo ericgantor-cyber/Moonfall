@@ -51,6 +51,14 @@ AMoonfallArena::AMoonfallArena() {
  RegionalWaystationRuins->SetCastShadow(false);
  RegionalWaystationRuins->SetCanEverAffectNavigation(false);
  RegionalWaystationRuins->SetCullDistances(7000, 13000);
+ RegionalCivicConstruction=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("RegionalCivicConstruction"));
+ RegionalCivicConstruction->SetupAttachment(GetRootComponent());
+ RegionalCivicConstruction->SetMobility(EComponentMobility::Movable);
+ RegionalCivicConstruction->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ RegionalCivicConstruction->SetGenerateOverlapEvents(false);
+ RegionalCivicConstruction->SetCanEverAffectNavigation(false);
+ RegionalCivicConstruction->SetCastShadow(false);
+ RegionalCivicConstruction->SetCullDistances(7000,13000);
  DungeonRoad->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
  DungeonRoad->SetCollisionResponseToAllChannels(ECR_Block);
  // Cull distant road tiles visually while their physical collision and
@@ -61,6 +69,7 @@ AMoonfallArena::AMoonfallArena() {
   DungeonRoad->SetStaticMesh(Cube.Object);
   RegionalWaystationFloors->SetStaticMesh(Cube.Object);
   RegionalWaystationRuins->SetStaticMesh(Cube.Object);
+  RegionalCivicConstruction->SetStaticMesh(Cube.Object);
  }
  if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_GothicColumn"))) {
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Column(
@@ -415,6 +424,64 @@ void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
  CelestialDirectionalLight.Reset();
  Super::EndPlay(EndPlayReason);
 }
+namespace {
+ FTransform CivicConstructionPose(float Center,int32 Lot,int32 Piece,bool bBuilt,int32 MarketKey=0){
+  // Three reserved perimeter lots, wholly inside the existing platform.
+  // Never occupy the central shrine route or existing resident spawn points.
+  const float X=Center+(Lot==1?310.f:-310.f);
+  const float Y=Lot==2?-1635.f:-1800.f;
+  if(!bBuilt)return FTransform(FRotator::ZeroRotator,FVector(X,Y,-1000.f),FVector(0.001f));
+  using namespace MoonfallLivingSimulation;
+  const int Owner=CivicMarketVisualOwner(MarketKey),Kind=CivicBusinessKind(Owner);
+  const int Tier=CivicMarketVisualTier(MarketKey);
+  // Visual prototypes reuse existing cube instances and their footprint.
+  // Wide, low farm/trade counters; tall smith/carpenter workshops;
+  // weaving/herbalism stalls have a lighter canopy silhouette.
+  if(Owner>=0){
+   const float Height=Kind==1||Kind==5?1.0f:Kind==0||Kind==3?0.50f:0.72f;
+   const float Upgrade=Tier==2?1.20f:1.f;
+   if(Piece==0)return FTransform(FRotator::ZeroRotator,FVector(X,Y,6.f),FVector(1.10f,1.10f,0.12f));
+   if(Piece==1)return FTransform(FRotator::ZeroRotator,FVector(X,Y,12.f+50.f*Height*Upgrade),FVector(Kind==0||Kind==3?1.04f:0.82f,0.78f,Height*Upgrade));
+   return FTransform(FRotator::ZeroRotator,FVector(X,Y,22.f+100.f*Height*Upgrade),FVector(1.20f,1.20f,Tier==2?0.25f:0.18f));
+  }
+  if(Piece==0)return FTransform(FRotator::ZeroRotator,FVector(X,Y,6.f),FVector(1.10f,1.10f,0.12f));
+  if(Piece==1)return FTransform(FRotator::ZeroRotator,FVector(X,Y,62.f),FVector(0.95f,0.95f,1.f));
+  return FTransform(FRotator::ZeroRotator,FVector(X,Y,122.f),FVector(1.2f,1.2f,0.2f));
+ }
+}
+void AMoonfallArena::UpdateCivicConstruction(const AMoonfallUnrealGameMode* Mode){
+ using namespace MoonfallLivingSimulation;
+ if(GetNetMode()==NM_DedicatedServer||!bEnableRegionalWaystations||!IsValid(Mode)
+    ||Mode->GetWorld()!=GetWorld()||!IsValid(RegionalCivicConstruction)
+    ||RegionalCivicConstruction->GetInstanceCount()!=RegionCount*CivicConstructionLots*CivicPiecesPerLot)return;
+ for(int32 Zone=0;Zone<RegionCount;++Zone){
+  const int32 Tier=CivicGrowthTier(Mode->GetRegionalCivicDevelopment(Zone));
+  const float Center=(static_cast<float>(Zone*5+2)-14.5f)*1350.f;
+  bool bUpdated=true;
+  for(int32 Lot=0;Lot<CivicConstructionLots;++Lot){
+   const int32 MarketIndex=Zone*CivicConstructionLots+Lot;
+   const int32 MarketKey=Mode->GetCivicMarketLotKey(Zone,Lot);
+   if(AppliedCivicConstruction[Zone]==Tier&&AppliedCivicMarket[MarketIndex]==MarketKey)continue;
+   bool bLotUpdated=true;
+   for(int32 Piece=0;Piece<CivicPiecesPerLot;++Piece){
+    const int32 Index=CivicPieceIndex(Zone,Lot,Piece);
+    bLotUpdated=RegionalCivicConstruction->UpdateInstanceTransform(Index,
+       CivicConstructionPose(Center,Lot,Piece,Lot<CivicLotCount(Tier),MarketKey),false,
+       Piece==CivicPiecesPerLot-1,false)&&bLotUpdated;
+   }
+   if(bLotUpdated){
+    AppliedCivicMarket[MarketIndex]=MarketKey;
+    if(CivicMarketSigns.IsValidIndex(MarketIndex)&&IsValid(CivicMarketSigns[MarketIndex])){
+     auto* Sign=CivicMarketSigns[MarketIndex].Get();
+     Sign->SetText(FText::FromString(Mode->GetCivicMarketLotLabel(Zone,Lot)));
+     Sign->SetVisibility(MarketKey>0);
+    }
+   }
+   bUpdated=bLotUpdated&&bUpdated;
+  }
+  if(bUpdated)AppliedCivicConstruction[Zone]=Tier;
+ }
+}
 void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
  if(GetNetMode()==NM_DedicatedServer||!bEnableRegionalWaystations||!IsValid(Hero)
     ||Hero->GetWorld()!=GetWorld()||!Hero->IsCompanionPartyRestoreReady()
@@ -443,14 +510,20 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
   const auto Supply=MarketSupply(Zone,Government,IsValid(Mode)?Mode->GetRegionalDanger(Zone):-1,
       Government?Hero->RegionalTreatyMask:0,IsValid(Mode)?Mode->GetRegionalTradeStrain(Zone):0);
   const int32 SupplyTier=static_cast<int32>(Supply);
-  const bool bGeometryCurrent=AppliedWaystationWelfare[Zone]==Tier&&AppliedWaystationOutpost[Zone]==OutpostTier;
-  if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier)continue;
+  const int32 CivicTier=CivicGrowthTier(IsValid(Mode)?Mode->GetRegionalCivicDevelopment(Zone):-1);
+  const bool bGeometryCurrent=AppliedWaystationWelfare[Zone]==Tier&&AppliedWaystationOutpost[Zone]==OutpostTier
+     &&AppliedWaystationCivic[Zone]==CivicTier;
+  const int32 Households=IsValid(Mode)?Mode->GetRegionalCivicHouseholds(Zone):-1;
+  const int32 Babies=IsValid(Mode)?Mode->GetRegionalCivicBabies(Zone):0;
+  const int32 Generation=IsValid(Mode)?Mode->GetRegionalCivicGeneration(Zone):0;
+  const int32 Businesses=IsValid(Mode)?Mode->GetRegionalCivicBusinesses(Zone):0;
+  if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households&&AppliedWaystationBabies[Zone]==Babies&&AppliedWaystationGeneration[Zone]==Generation&&AppliedWaystationBusinesses[Zone]==Businesses)continue;
   if(!bGeometryCurrent){
    bool bUpdated=true;
    int32 Index=Zone*4;
    for(int32 Side=-1;Side<=1;Side+=2){
     for(int32 End=-1;End<=1;End+=2){
-     const float Height=(2.3f+0.14f*Zone+(End==1?0.35f:0.f))*WelfarePillarScale(Welfare)*OutpostPillarScale(Outpost);
+     const float Height=(2.3f+0.14f*Zone+(End==1?0.35f:0.f))*WelfarePillarScale(Welfare)*OutpostPillarScale(Outpost)*CivicGrowthVisualScale(CivicTier);
      const FTransform Pose(FRotator::ZeroRotator,FVector(Center+300.f*Side,-1800.f+290.f*End,Height*50.f),FVector(0.8f,0.8f,Height));
      bUpdated=RegionalWaystationRuins->UpdateInstanceTransform(Index,Pose,false,Index==Zone*4+3,false)&&bUpdated;
      ++Index;
@@ -459,6 +532,7 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
    if(!bUpdated)continue;
    AppliedWaystationWelfare[Zone]=Tier;
    AppliedWaystationOutpost[Zone]=OutpostTier;
+   AppliedWaystationCivic[Zone]=CivicTier;
    AppliedWaystationSupply[Zone]=INDEX_NONE;
   }
   // A supply-only change refreshes text, not the four pillar transforms.
@@ -480,9 +554,16 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
     case ESupply::Stable:Status+=TEXT(" | STOCK OK");break;
     default:break;
    }
+   if(CivicTier>=0)Status+=FString::Printf(TEXT("\nCIVIC: %s | LOTS %d | HOUSEHOLDS %d/%d | BABIES %d"),
+      UTF8_TO_TCHAR(CivicGrowthLabel(CivicTier)),CivicLotCount(CivicTier),Households,CivicHouseholdCapacity(CivicTier),Babies);
+   if(CivicTier>=0&&Generation>0)Status+=FString::Printf(TEXT("\nOLDEST LINEAGE: GEN %d | BUSINESSES %d"),Generation,Businesses);
    WaystationWelfareSigns[Zone]->SetText(FText::FromString(FString::Printf(TEXT("%s\nSHRINE | RESIDENTS | CONTRACTS\n%s"),Names[Zone],*Status)));
    WaystationWelfareSigns[Zone]->SetTextRenderColor(Tint);
    AppliedWaystationSupply[Zone]=SupplyTier;
+   AppliedWaystationHouseholds[Zone]=Households;
+   AppliedWaystationBabies[Zone]=Babies;
+   AppliedWaystationGeneration[Zone]=Generation;
+   AppliedWaystationBusinesses[Zone]=Businesses;
   }
  }
 }
@@ -498,7 +579,8 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
   UPointLightComponent* Light=RegionWeatherLights[Zone];
   if (!IsValid(Light)) continue;
   const auto Weather=MoonfallLivingSimulation::WeatherFor(Zone,Phase);
-  const int32 WeatherId=static_cast<int32>(Weather);
+  const bool bLunarSurge=MoonfallLivingSimulation::LunarSurgeActive(Zone,Phase);
+  const int32 WeatherId=bLunarSurge?6:static_cast<int32>(Weather);
   // Adjacent phases often share the same weather. Avoid redundant render
   // state updates without changing the authored lighting or phase schedule.
   if (AppliedRegionWeather[Zone]==WeatherId && !bHourChanged) continue;
@@ -518,6 +600,7 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
    case MoonfallLivingSimulation::EWeather::Clear:
     Tint=FLinearColor(0.9f,0.78f,0.54f);Intensity=320.f;break;
   }
+  if(bLunarSurge){Tint=FLinearColor(0.58f,0.42f,0.94f);Intensity=360.f;}
   // Hour-only updates need not submit an unchanged color to the renderer.
   if(AppliedRegionWeather[Zone]!=WeatherId)Light->SetLightColor(Tint);
   Light->SetIntensity(Intensity*MoonfallLivingSimulation::RegionalCelestialLightScale(Hour));
@@ -669,16 +752,48 @@ void AMoonfallArena::BeginPlay() {
   };
   RegionalWaystationFloors->ClearInstances();
   RegionalWaystationRuins->ClearInstances();
+  if(IsValid(RegionalCivicConstruction))RegionalCivicConstruction->ClearInstances();
+  for(int32& Tier:AppliedCivicConstruction)Tier=INDEX_NONE;
   WaystationWelfareSigns.SetNum(6);
   for(int32& Tier:AppliedWaystationWelfare)Tier=INDEX_NONE;
   for(int32& Tier:AppliedWaystationOutpost)Tier=INDEX_NONE;
   for(int32& Tier:AppliedWaystationSupply)Tier=INDEX_NONE;
+  for(int32& Tier:AppliedWaystationCivic)Tier=INDEX_NONE;
+  for(int32& Count:AppliedWaystationHouseholds)Count=INDEX_NONE;
+  for(int32& Count:AppliedWaystationBabies)Count=INDEX_NONE;
+  for(int32& Count:AppliedWaystationGeneration)Count=INDEX_NONE;
+  for(int32& Count:AppliedWaystationBusinesses)Count=INDEX_NONE;
+  for(int32& Key:AppliedCivicMarket)Key=INDEX_NONE;
+  CivicMarketSigns.SetNum(MoonfallLivingSimulation::RegionCount*MoonfallLivingSimulation::CivicConstructionLots);
   for (int32 Zone = 0; Zone < 6; ++Zone) {
    const FWaystationSite& Site = Sites[Zone];
    // The third of each five-dungeon region is the center of its road segment.
    const float ZoneCenterX = (static_cast<float>(Zone * 5 + 2) - 14.5f) * 1350.f;
    RegionalWaystationFloors->AddInstance(FTransform(FRotator::ZeroRotator,
      FVector(ZoneCenterX, -1800.f, -20.f), FVector(7.4f, 9.6f, 0.4f)));
+   // Fixed capacity: 3 lots x 3 pieces per region, initially hidden.
+   if(GetNetMode()!=NM_DedicatedServer&&IsValid(RegionalCivicConstruction)&&RegionalCivicConstruction->GetStaticMesh()){
+    using namespace MoonfallLivingSimulation;
+    for(int32 Lot=0;Lot<CivicConstructionLots;++Lot){
+     for(int32 Piece=0;Piece<CivicPiecesPerLot;++Piece)
+      RegionalCivicConstruction->AddInstance(CivicConstructionPose(ZoneCenterX,Lot,Piece,false));
+     const int32 MarketIndex=Zone*CivicConstructionLots+Lot;
+     UTextRenderComponent* MarketSign=NewObject<UTextRenderComponent>(this,FName(*FString::Printf(TEXT("CivicMarketSign_%d"),MarketIndex)));
+     if(IsValid(MarketSign)){
+      MarketSign->SetupAttachment(GetRootComponent());
+      MarketSign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+      MarketSign->SetGenerateOverlapEvents(false);
+      MarketSign->SetCanEverAffectNavigation(false);
+      MarketSign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+      MarketSign->SetWorldSize(18.f);
+      MarketSign->SetTextRenderColor(FColor(255,216,148));
+      MarketSign->SetRelativeLocation(FVector(ZoneCenterX+(Lot==1?310.f:-310.f),Lot==2?-1635.f:-1800.f,175.f));
+      MarketSign->SetVisibility(false);
+      MarketSign->RegisterComponent();
+      CivicMarketSigns[MarketIndex]=MarketSign;
+     }
+    }
+   }
    // Four non-colliding pillars per camp, instanced in a single mesh draw.
    // Do not obstruct the 400-unit center walking route to the shrine.
    for (int32 Side = -1; Side <= 1; Side += 2) {
@@ -750,6 +865,7 @@ void AMoonfallArena::BeginPlay() {
     Person->ResidentId = FName(Resident == 0 ? Site.ScoutId : Site.CompanionId);
     Person->DisplayName = FText::FromString(
       Resident == 0 ? Site.ScoutName : Site.CompanionName);
+    Person->ApplyAuthoredFamilyName();
     Person->Greeting = FText::FromString(
       Resident == 0 ? Site.ScoutGreeting : Site.CompanionGreeting);
     Person->RaceId = Resident == 0 ? Site.ScoutRace : Site.CompanionRace;
@@ -908,6 +1024,7 @@ void AMoonfallArena::BeginPlay() {
   Guide->FactionId = FName(TEXT("Wanderers"));
   Guide->SocialRole = FName(TEXT("Guide"));
   Guide->DisplayName = FText::FromString(TEXT("Wandering Guide"));
+  Guide->ApplyAuthoredFamilyName();
   Guide->Greeting = FText::FromString(bDomEncounter?TEXT("The Gate of Damnation lies within the arena. Crossroads services are east, accessible from the southern road."):
       TEXT("The Sanctuary is safe. Follow the southern gate to the Crossroads, then the road to all six regions."));
   Guide->FinishSpawning(GuideTransform);
@@ -933,6 +1050,7 @@ void AMoonfallArena::BeginPlay() {
        AMoonfallWorldNPC::StaticClass(), WorldPosition, GetActorRotation())) {
     Person->ResidentId = FName(Entry.Id);
     Person->DisplayName = FText::FromString(Entry.Name);
+    Person->ApplyAuthoredFamilyName();
     Person->SocialRole = FName(Entry.Role);
     Person->FactionId = FName(Entry.Faction);
     Person->SettlementId = FName(TEXT("Firstlight"));
@@ -971,6 +1089,7 @@ void AMoonfallArena::BeginPlay() {
       AMoonfallWorldNPC::StaticClass(),ResidentTransform,this,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);IsValid(Person)) {
    Person->DisplayName = FText::FromString(Resident.Name);
    Person->ResidentId = FName(FString(Resident.Name).Replace(TEXT(" "), TEXT("")));
+   Person->ApplyAuthoredFamilyName();
    Person->RaceId = Resident.Race;
    Person->FactionId = FName(Resident.Faction);
    Person->SettlementId = FName(TEXT("Crossroads"));
