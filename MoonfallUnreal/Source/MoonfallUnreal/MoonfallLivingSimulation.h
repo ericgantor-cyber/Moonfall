@@ -258,6 +258,31 @@ static_assert(LunarRoadMonsterProfile(5,720,EWeather::Clear,40,2).LunarStage==2)
 static_assert(LunarRoadMonsterProfile(5,720,EWeather::Clear,20,4).LunarStage==1);
 static_assert(LunarRoadMonsterProfile(5,720,EWeather::Clear,0,5).LunarStage==0);
 static_assert(LunarRoadMonsterProfile(5,720,EWeather::Storm,80,0).LunarStage==0);
+// Rare named variants replace an existing ordinary lunar encounter, not a
+// new spawn. Rotate on the five-phase encounter cycle; no random rerolls on retries.
+constexpr bool NamedLunarHorror(int Region,int Phase,int Stage,bool Conflict){
+ if(Region<0||Region>=RegionCount||Phase<0||Stage<1||Stage>3||Conflict)return false;
+ const int Cadence=Stage==1?8:Stage==2?5:3;
+ return ((Phase/5)%Cadence+Region%Cadence)%Cadence==0;
+}
+constexpr const char* LunarHorrorName(int Region){
+ switch(Region){
+ case 0:return "ASH-VEIL DEVOURER";
+ case 1:return "THE HUSHED ONE";
+ case 2:return "RIB-SAINT";
+ case 3:return "MOONSPLIT HOWLER";
+ case 4:return "THE PALE STALKER";
+ case 5:return "CROWN OF TEETH";
+ default:return "";
+ }
+}
+static_assert(NamedLunarHorror(0,0,1,false)&&!NamedLunarHorror(0,5,1,false));
+static_assert(NamedLunarHorror(0,40,1,false)&&NamedLunarHorror(0,25,2,false));
+static_assert(NamedLunarHorror(5,5,3,false)&&!NamedLunarHorror(5,10,3,false));
+static_assert(!NamedLunarHorror(5,5,3,true)&&!NamedLunarHorror(5,5,0,false));
+static_assert(!NamedLunarHorror(-1,0,3,false)&&!NamedLunarHorror(6,0,3,false));
+static_assert(!NamedLunarHorror(0,-1,3,false)&&!NamedLunarHorror(0,0,4,false));
+static_assert(LunarHorrorName(0)[0]=='A'&&LunarHorrorName(5)[0]=='C'&&LunarHorrorName(6)[0]=='\0');
 constexpr int RegionalLunarDanger(int Region,int Pressure,int DefeatedBosses){
  const int Base=RegionalDanger(Pressure,DefeatedBosses);
  const int Corruption=LunarCorruption(Region,DefeatedBosses);
