@@ -8,7 +8,17 @@ PROFILES = (
     (1, "Autumn rose light", (1.06, 0.97, 1.01, 1.0), 0.22),
 )
 
-def run():
+ADDITIONAL_PROFILES = (
+    (2, "Tundra pale daylight", (0.94, 1.00, 1.07, 1.0), 0.14),
+    (3, "Gravewind muted dusk", (0.98, 0.94, 1.02, 1.0), 0.08),
+    (4, "Verdant soft green light", (0.97, 1.06, 0.96, 1.0), 0.16),
+    (5, "Skyshard clear mountain light", (0.97, 1.01, 1.07, 1.0), 0.12),
+    (6, "Sunken Crown weathered amber", (1.05, 0.99, 0.93, 1.0), 0.10),
+    (7, "Starveil violet light", (1.02, 0.95, 1.07, 1.0), 0.23),
+    (8, "Nightspire twilight", (1.04, 0.94, 1.04, 1.0), 0.11),
+)
+
+def run(all_provinces=False):
     import unreal
     world = unreal.EditorLevelLibrary.get_editor_world()
     if not world or world.get_path_name().split(".")[0] != MAP:
@@ -27,7 +37,12 @@ def run():
     # Post-process volumes are global when unbound, so use local blend radius
     # on bounded volumes only. Brush extent must be reviewed in the editor.
     prepared = []
-    for zone, label, gain, bloom in PROFILES:
+    if all_provinces and not all(continents[0].get_editor_property(flag) for flag in (
+        "b_enable_reference_terrain", "b_expand_reference_terrain", "b_enable_all_province_terrain"
+    )):
+        raise RuntimeError("Enable all-province terrain before installing the expanded grading.")
+    profiles = PROFILES + ADDITIONAL_PROFILES if all_provinces else PROFILES
+    for zone, label, gain, bloom in profiles:
         settings = unreal.PostProcessSettings()
         for name, value in {
             "color_gain": unreal.Vector4(*gain),
