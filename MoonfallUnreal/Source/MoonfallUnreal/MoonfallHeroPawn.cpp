@@ -31,6 +31,8 @@
 #include "MoonfallChronicleUI.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallJourneyGearRewards.h"
+#include "MoonfallJourneyMenu.h"
 #include "MoonfallMasterySave.h"
 #include "MoonfallMasteryOrb.h"
 #include "Misc/CommandLine.h"
@@ -38,10 +40,12 @@
 #include "MoonfallPhysiqueRules.h"
 #include "Animation/Skeleton.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundConcurrency.h"
 #include "MoonfallAttackOutcome.h"
+#include "MoonfallCombatSoundIdentity.h"
 #include "Misc/DateTime.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
@@ -111,6 +115,12 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "MoonfallCreatorPalette.h"
+#include "MoonfallCreatorHair.h"
+#include "MoonfallCreatorMarkings.h"
+#include "MoonfallCreatorFit.h"
+#include "MoonfallCreatorReadiness.h"
 #include "Math/RotationMatrix.h"
 #include "Math/RandomStream.h"
 #include "Animation/AnimInstance.h"
@@ -353,8 +363,12 @@ bool AMoonfallHeroPawn::CraftRuneBatch(int32 RuneId,int32 Count){
  auto Progress=GetRunecraftingProgress();
  if(!ForgeBatch(RuneLedger.Bag,Progress,Salvage,static_cast<Rune>(RuneId),Count))return false;
  Jewelcrafting=Progress;
+ const auto PreviousJourney=JourneyProgress;
+ // Credit only newly committed lifetime craft ordinals, bounded by the ledger.
+ for(int32 I=OldProgress.Crafts;I<Progress.Crafts&&JourneyProgress.Counts[2]<MoonfallJourney::Thresholds[2];++I)
+  MoonfallJourney::Record(JourneyProgress,MoonfallJourney::ETrack::Crafting,static_cast<std::uint64_t>(I)+1);
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
- if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;return false;}
+ if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;JourneyProgress=PreviousJourney;return false;}
  MarkEquipmentInventoryDirty();return true;
 }
 int32 AMoonfallHeroPawn::GetGeneratedRuneFormulaCount() const{return MoonfallGeneratedRecipes::Count;}
@@ -376,8 +390,12 @@ bool AMoonfallHeroPawn::CraftGeneratedRuneFormula(int32 FormulaId,int32 Count){
  auto Progress=GetRunecraftingProgress();
  if(!MoonfallGeneratedRecipes::Craft(FormulaId,Count,RuneLedger.Bag,Progress,Salvage))return false;
  Jewelcrafting=Progress;
+ const auto PreviousJourney=JourneyProgress;
+ // Credit only newly committed lifetime craft ordinals, bounded by the ledger.
+ for(int32 I=OldProgress.Crafts;I<Progress.Crafts&&JourneyProgress.Counts[2]<MoonfallJourney::Thresholds[2];++I)
+  MoonfallJourney::Record(JourneyProgress,MoonfallJourney::ETrack::Crafting,static_cast<std::uint64_t>(I)+1);
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
- if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;return false;}
+ if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;JourneyProgress=PreviousJourney;return false;}
  MarkEquipmentInventoryDirty();return true;
 }
 bool AMoonfallHeroPawn::ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32 SocketIndex,int32 RuneId){
@@ -2435,17 +2453,17 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   DefeatElapsedSeconds = 0.f;
   if (!FMath::IsFinite(SecondsSinceLastWorldSave)) SecondsSinceLastWorldSave = 0.f;
   SecondsSinceLastWorldSave += SafeTimerDelta;
-  SecondsSinceLastWorldSave = FMath::Clamp(SecondsSinceLastWorldSave, 0.f, 2.f);
+  SecondsSinceLastWorldSave = FMath::Clamp(SecondsSinceLastWorldSave, 0.f, CharacterAutosaveIntervalSeconds);
   // A failed synchronous save must not retry on every rendered frame.
-  // Keep the normal two-second cadence and leave manual transactions unaffected.
-  if (SecondsSinceLastWorldSave >= 2.f && GetWorld()
+  // Keep the normal two-minute cadence and leave manual transactions unaffected.
+  if (SecondsSinceLastWorldSave >= CharacterAutosaveIntervalSeconds && GetWorld()
       && FMath::IsFinite(GetWorld()->GetTimeSeconds())
       && bWorldProgressInitialized && !bWorldProgressLoadInProgress && !bPersistentSaveWritesBlocked) {
    const float SaveNow = GetWorld()->GetTimeSeconds();
    if (!FMath::IsFinite(NextSafeCheckpointAt)) NextSafeCheckpointAt = SaveNow;
    if (SaveNow >= NextSafeCheckpointAt) {
     if (SaveWorldProgress()) SecondsSinceLastWorldSave = 0.f;
-    else NextSafeCheckpointAt = SaveNow + 2.f;
+    else NextSafeCheckpointAt = SaveNow + CharacterAutosaveRetrySeconds;
    }
   }
  } else {
@@ -2666,6 +2684,8 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("GraphicsQuality"), IE_Pressed, this, &AMoonfallHeroPawn::CycleGraphicsQuality);
  Input->BindAction(TEXT("DisplayMode"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleDisplayMode);
  Input->BindAction(TEXT("BugReport"), IE_Pressed, this, &AMoonfallHeroPawn::ExportBugReport);
+ Input->BindAction(TEXT("CharacterSave"), IE_Pressed, this, &AMoonfallHeroPawn::RequestCharacterSave);
+ Input->BindAction(TEXT("CharacterSaveExit"), IE_Pressed, this, &AMoonfallHeroPawn::RequestCharacterSaveExit);
  Input->BindAction(TEXT("Options"), IE_Pressed, this, &AMoonfallHeroPawn::OpenOptions);
  Input->BindAction(TEXT("MasterMenuFocus"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleMasterMenuFocus);
  Input->BindAction(TEXT("MasterMenuPrevious"), IE_Pressed, this, &AMoonfallHeroPawn::PreviousMasterMenuPage);
@@ -3477,6 +3497,7 @@ void AMoonfallHeroPawn::ControllerLootOrSalvage()
  if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  // One X press owns one action; keyboard F and Delete remain independent.
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
+ if(bOptionsOpen){if(!bCelestialWaitOpen)RequestCharacterSave();return;}
  if (bOptionsOpen || bTalentWebOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bAtlasOpen) { ToggleQuestLog(); return; }
  if (bCharacterStatsOpen && StepCustomPlayerCoverage()) return;
@@ -4331,6 +4352,10 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
 {
  // All native sword, spell, enemy and execution contacts share the budget.
  if(!IsValid(Sound)||Point.ContainsNaN()||!MoonfallAttackOutcome::ValidImpactAudio(Volume,Pitch))return;
+ if(!GetWorld()||GetWorld()->IsPaused()||GetNetMode()==NM_DedicatedServer||IsActorBeingDestroyed())return;
+ const float Lane=bExecution?ExecutionContactVolume:bImportant?ImportantContactVolume:AmbientContactVolume;
+ Volume=MoonfallAttackOutcome::CombatGain(Volume,CombatImpactVolume,Lane);
+ if(Volume<=0.f)return;
  const bool bHasMix=IsValid(EnemyImpactAttenuation.Get())&&IsValid(EnemyImpactConcurrency.Get());
  // Older finisher assets remain audible without newly configured banks.
  if(!bExecution&&!bHasMix)return;
@@ -4340,8 +4365,13 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
   LastImportantEnemyImpactSoundAt=-100.f;
  LastEnemyImpactSoundAt=Now;
  if(bImportant)LastImportantEnemyImpactSoundAt=Now;
+ USoundAttenuation* Attenuation=bHasMix?EnemyImpactAttenuation.Get():nullptr;
+ if(bHasMix){
+  if(bExecution&&IsValid(ExecutionImpactAttenuation.Get()))Attenuation=ExecutionImpactAttenuation.Get();
+  else if(bImportant&&IsValid(ImportantImpactAttenuation.Get()))Attenuation=ImportantImpactAttenuation.Get();
+ }
  UGameplayStatics::PlaySoundAtLocation(this,Sound,Point,FMath::Clamp(Volume,0.f,1.f),FMath::Clamp(Pitch,.5f,2.f),0.f,
-     bHasMix?EnemyImpactAttenuation.Get():nullptr,bHasMix?EnemyImpactConcurrency.Get():nullptr);
+     Attenuation,bHasMix?EnemyImpactConcurrency.Get():nullptr);
 }
 
 void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact,int32 RelicProfile,FName GuardFeedback)
@@ -4430,7 +4460,19 @@ void AMoonfallHeroPawn::TryPlayPlayerMeleeFeedback(int32 Angle,const FVector& Po
  const FName Fallback(TEXT("Hit"));
  const auto* Sound=PlayerMeleeImpactSounds.Find(Key);
  if(!Sound||!IsValid(Sound->Get()))Sound=PlayerMeleeImpactSounds.Find(Fallback);
- if(Sound)TryPlayCombatImpactSound(Sound->Get(),Point,true,FeedbackWorld->GetTimeSeconds());
+ const auto Profile=MoonfallCombatSound::Weapon(static_cast<int>(GetEquippedWeaponMoveset()));
+ bool bSpecific=false;
+ if(bEnableCombatSoundIdentity&&Profile.Name[0]){
+  const FString Style=UTF8_TO_TCHAR(Profile.Name);
+  const FName Exact(*(Style+TEXT(".")+Key.ToString()));
+  const FName Generic(*(Style+TEXT(".Hit")));
+  const auto* Variant=WeaponSpecificImpactSounds.Find(Exact);
+  if(!Variant||!IsValid(Variant->Get()))Variant=WeaponSpecificImpactSounds.Find(Generic);
+  if(Variant&&IsValid(Variant->Get())){Sound=Variant;bSpecific=true;}
+ }
+ const float Gain=MoonfallAttackOutcome::CombatGain(1.f,WeaponContactVolume,bEnableCombatSoundIdentity?Profile.Gain:1.f);
+ if(Sound)TryPlayCombatImpactSound(Sound->Get(),Point,true,FeedbackWorld->GetTimeSeconds(),Gain,
+     bEnableCombatSoundIdentity&&!bSpecific?Profile.Pitch:1.f);
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!IsValid(FeedbackWorld)
      ||FeedbackWorld->IsPaused()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
      ||bReduceMotion||!bEnableAuthoredSpellVFX||FeedbackEpoch!=SpellFXEpoch
@@ -4459,7 +4501,11 @@ bool AMoonfallHeroPawn::TryPlayPlayerSpellFeedback(int32 School,const FVector& P
  const FName Fallback(*(Prefix+(School==3?TEXT(".Heal"):TEXT(".Hit"))));
  const auto* Sound=PlayerSpellContactSounds.Find(Key);
  if(!Sound||!IsValid(Sound->Get()))Sound=PlayerSpellContactSounds.Find(Fallback);
- if(Sound)TryPlayCombatImpactSound(Sound->Get(),Point,true,FeedbackWorld->GetTimeSeconds());
+ const bool bAuthoredExact=PlayerSpellContactSounds.Contains(Key)&&Sound&&IsValid(Sound->Get())&&Sound==PlayerSpellContactSounds.Find(Key);
+ const auto Profile=MoonfallCombatSound::School(School);
+ const float Gain=MoonfallAttackOutcome::CombatGain(1.f,SpellContactVolume,bEnableCombatSoundIdentity?Profile.Gain:1.f);
+ if(Sound)TryPlayCombatImpactSound(Sound->Get(),Point,true,FeedbackWorld->GetTimeSeconds(),Gain,
+     bEnableCombatSoundIdentity&&!bAuthoredExact?Profile.Pitch:1.f);
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!IsValid(FeedbackWorld)
      ||FeedbackWorld->IsPaused()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
      ||bReduceMotion||!bEnableAuthoredSpellVFX||FeedbackEpoch!=SpellFXEpoch
@@ -5763,6 +5809,7 @@ bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(USkeletalMesh* NewBody) {
    CharacterRig->RefreshRig();
    if(CharacterRig->ActiveRigMesh==Body&&!CharacterRig->PrepareRigForAssetChange())return false;
   }
+  ReleaseCustomPlayerColors();
   Body->SetSkeletalMesh(NewBody,true);
  }
  if(IsActorBeingDestroyed()||!HasCustomPlayerPhysique()||GetMesh()!=Body
@@ -5798,10 +5845,17 @@ void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component,bo
  const auto Apply=[&](FName Name,bool bPresent,float Weight){
   if(bPresent)Component->SetMorphTarget(Name,MoonfallPhysique::Sanitize(Weight));
  };
- const float U=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[0]:PlayerUpperBody;
- const float C=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[1]:PlayerCore;
- const float L=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[2]:PlayerLegs;
- const float E=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[3]:PlayerConditioning;
+ float U=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[0]:PlayerUpperBody;
+ float C=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[1]:PlayerCore;
+ float L=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[2]:PlayerLegs;
+ float E=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[3]:PlayerConditioning;
+ if(UsesCustomPlayerSaveSlot()&&HasCustomPlayerPhysique()&&ValidCustomPhysiqueBaseline(CustomPhysiqueBaseline)&&CustomPhysiqueBaseline.Num()==4
+    &&GetMesh()->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedPhysique")))){
+  U=MoonfallPhysique::BaselineVisual(CustomPhysiqueBaseline[0]/100.f,U);
+  C=MoonfallPhysique::BaselineVisual(CustomPhysiqueBaseline[1]/100.f,C);
+  L=MoonfallPhysique::BaselineVisual(CustomPhysiqueBaseline[2]/100.f,L);
+  E=MoonfallPhysique::BaselineVisual(CustomPhysiqueBaseline[3]/100.f,E);
+ }
  Apply(Whole,bHasWhole,bUseWhole?MoonfallPhysique::WholeBody(U,C,L):0.f);
  Apply(Upper,bHasUpper,bUseWhole?0.f:U);
  Apply(Core,bHasCore,bUseWhole?0.f:C);
@@ -5848,6 +5902,10 @@ void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  NextPhysiqueArmorRefreshAt=MoonfallPhysique::NextVisualRefresh(Now);
  if(!IsValid(Body->GetSkeletalMeshAsset()))return;
  ApplyPhysiqueMorphs(Body);
+ RefreshCustomPlayerShape();
+ RefreshCustomGarmentFit();
+ RefreshCustomPlayerColors();
+ RefreshCustomHair();
  TInlineComponentArray<USkeletalMeshComponent*> Components;
  GetComponents(Components);
  for(USkeletalMeshComponent* Component:Components)
@@ -6328,9 +6386,10 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bCharacterProfessionsPageOpen = false;
   bSpellBookOpen = false;
   bOptionsOpen = false;
+  CharacterExitArmedAt=-1.0;CharacterSaveStatus.Reset();
   bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
   bAtlasOpen = false;
-  bQuestLogOpen = false;
+  bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();
   QuestLogSelection = 0;
   bInventoryScrollbarDragging = false;
   AtlasDiscoveredShrineLocations.Reset();
@@ -6580,10 +6639,29 @@ void AMoonfallHeroPawn::ToggleQuestLog() {
   if(!bAtlasOpen) return;
   bQuestLogOpen=true;
  } else bQuestLogOpen=!bQuestLogOpen;
+ bJourneyPageOpen=false;
+ JourneyMenuFeedback.Reset();
  QuestLogSelection=0;
+}
+void AMoonfallHeroPawn::ToggleJourneyPage(){
+ if(!bAtlasOpen||!bQuestLogOpen||bOptionsOpen||IsActorBeingDestroyed()||Health<=0.f||!FMath::IsFinite(Health))return;
+ bJourneyPageOpen=!bJourneyPageOpen;
+ JourneyMenuSelection=bJourneyPageOpen?MoonfallJourneyUI::FirstAvailable(GetJourneyAvailableMask()):0;
+ JourneyMenuFeedback.Reset();
+}
+void AMoonfallHeroPawn::ConfirmJourneySelection(){
+ if(!bJourneyPageOpen||!bAtlasOpen||!bQuestLogOpen)return;
+ JourneyMenuSelection=FMath::Clamp(JourneyMenuSelection,0,8);
+ if(!GetJourneyRewardCode(JourneyMenuSelection/3,JourneyMenuSelection%3)){
+  JourneyMenuFeedback=TEXT("Milestone locked or already claimed");return;
+ }
+ if(!HasBagRoom()){JourneyMenuFeedback=TEXT("Bag full - free a slot");return;}
+ JourneyMenuFeedback=ClaimJourneyReward(JourneyMenuSelection/3,JourneyMenuSelection%3)
+  ?TEXT("Reward saved to bag"):TEXT("Claim unavailable - no reward spent");
 }
 void AMoonfallHeroPawn::StepQuestLog(int32 Direction) {
  if(!bAtlasOpen||!bQuestLogOpen||(Direction!=1&&Direction!=-1)) return;
+ if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,Direction*3);JourneyMenuFeedback.Reset();return;}
  const int Last=FMath::Max(0,MoonfallQuestJournal::Count(GetActiveQuestMask())-1);
  QuestLogSelection=FMath::Clamp(FMath::Clamp(QuestLogSelection,0,Last)+Direction,0,Last);
 }
@@ -6595,6 +6673,7 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
  int32 ViewW=0, ViewH=0;
  PC->GetViewportSize(ViewW,ViewH);
  if (ViewW<300 || ViewH<240) return;
+ if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,Direction);JourneyMenuFeedback.Reset();return;}
  namespace J=MoonfallQuestJournal;
  const auto AtlasViewport=MoonfallMenuScale::Viewport(float(ViewW),float(ViewH));
  QuestLogSelection=J::SelectPage(QuestLogSelection,J::PageRows(AtlasViewport.Height),
@@ -6602,6 +6681,7 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
 }
 void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
  if(!bAtlasOpen||!bQuestLogOpen||Health<=0.f||!FMath::IsFinite(Health)) return;
+ if(bJourneyPageOpen){ConfirmJourneySelection();return;}
  namespace J=MoonfallQuestJournal;
  const auto Active=GetActiveQuestMask();
  const int Count=J::Count(Active);
@@ -6617,7 +6697,7 @@ void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
  bManualQuestTracking=true;
 }
 void AMoonfallHeroPawn::ResetQuestTracking() {
- if(!bAtlasOpen||!bQuestLogOpen) return;
+ if(!bAtlasOpen||!bQuestLogOpen||bJourneyPageOpen) return;
  bManualQuestTracking=false;
  ManualQuestMask={};
 }
@@ -6628,7 +6708,7 @@ void AMoonfallHeroPawn::ToggleAtlasChronicleFocus() {
  if (bTalentWebOpen) return;
  // Tab remains the Atlas Chronicle shortcut and NEVER changes C pages.
  if (!bAtlasOpen || Health <= 0.f || bOptionsOpen) return;
- if (bQuestLogOpen) return;
+ if (bQuestLogOpen) { ToggleJourneyPage(); return; }
  ResetStrongholdTravelSelection();
  bAtlasChronicleFocus = !bAtlasChronicleFocus;
  // An untouched selection follows the recommended revealed chapter. Once a
@@ -6829,7 +6909,7 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if(!bAtlasOpen)ReleaseBackpackPointer();
  bAtlasOpen = !bAtlasOpen;
  if(bAtlasOpen)NotifyGuardModalEntry(this);
- bQuestLogOpen=false;
+ bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
@@ -6837,7 +6917,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
- if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
+ if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset(); if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
  if (FocusedResident.IsValid()) CloseResidentContext();
  if (bOptionsOpen || !FMath::IsFinite(Health) || Health < 0.f) return;
  if (!bInventoryOpen) {
@@ -7178,6 +7258,7 @@ void AMoonfallHeroPawn::UpgradeSelectedInventoryItem()
 void AMoonfallHeroPawn::ConfirmCelestialWait(){
  if(!bOptionsOpen||!FMath::IsFinite(Health)||Health<=0.f)return;
  if(!bCelestialWaitOpen){
+  CharacterExitArmedAt=-1.0;CharacterSaveStatus.Reset();
   bCelestialWaitOpen=true;CelestialWaitHours=1;CelestialWaitStatus.Reset();return;
  }
  if(TryWaitCelestialHours(CelestialWaitHours)){
@@ -7227,6 +7308,7 @@ void AMoonfallHeroPawn::OpenOptions() {
  }
  if(!bOptionsOpen)ReleaseBackpackPointer();
  bOptionsOpen = !bOptionsOpen;
+ CharacterExitArmedAt=-1.0;CharacterSaveStatus.Reset();
  if(bOptionsOpen)NotifyGuardModalEntry(this);
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  if (bOptionsOpen) RefreshGraphicsMemoryAudit();
@@ -7311,6 +7393,34 @@ void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
   IFileManager::Get().Delete(*(RecoverySnapshotPath+TEXT(".tmp")),false,true,true);
  }
  Super::EndPlay(EndPlayReason);
+}
+bool AMoonfallHeroPawn::IsCharacterExitArmed() const{
+ const double Now=FPlatformTime::Seconds();
+ return bOptionsOpen&&!bCelestialWaitOpen&&FMath::IsFinite(Health)&&Health>0.f&&
+    FMath::IsFinite(Now)&&CharacterExitArmedAt>=0.0&&Now>=CharacterExitArmedAt&&Now-CharacterExitArmedAt<=30.0;
+}
+void AMoonfallHeroPawn::RequestCharacterSave(){
+ if(!bOptionsOpen||bCelestialWaitOpen||!GetWorld()||!IsLocallyControlled()||
+    GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this||
+    bMerchantSaleInProgress||bTalentAllocationInProgress||bResolvingCombatAction||bRespawnInProgress)return;
+ CharacterExitArmedAt=-1.0;
+ CharacterSaveStatus=SaveWorldProgress()?TEXT("Character saved"):TEXT("Save failed - progress kept in memory");
+}
+void AMoonfallHeroPawn::RequestCharacterSaveExit(){
+ if(!bOptionsOpen||bCelestialWaitOpen||!GetWorld()||!IsLocallyControlled()||
+    GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this||
+    bMerchantSaleInProgress||bTalentAllocationInProgress||bResolvingCombatAction||bRespawnInProgress)return;
+ APlayerController* PC=Cast<APlayerController>(Controller);
+ if(!IsValid(PC)||!FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed())return;
+ const double Now=FPlatformTime::Seconds();
+ if(!FMath::IsFinite(Now)||Now<0.0){CharacterExitArmedAt=-1.0;return;}
+ if(!IsCharacterExitArmed()){
+  CharacterExitArmedAt=Now;CharacterSaveStatus.Reset();return;
+ }
+ CharacterExitArmedAt=-1.0;
+ if(!SaveWorldProgress()){CharacterSaveStatus=TEXT("Save failed - exit cancelled");return;}
+ CharacterSaveStatus=TEXT("Character saved");
+ UKismetSystemLibrary::QuitGame(this,PC,EQuitPreference::Quit,false);
 }
 void AMoonfallHeroPawn::ExportBugReport() {
  // Explicit local action only. No raw logs, saves, account data or network.
@@ -7510,7 +7620,7 @@ void AMoonfallHeroPawn::OptionsLeft() {
  if(StepMasterMenuFocus(-1))return;
  if(IsRunePanelOpen()){StepRunePanelSocket(-1);return;}
  if(HasRingNavigationFocus()){RingNavigationIndex=FMath::Max(0,RingNavigationIndex-1);return;}
- if (bAtlasOpen&&bQuestLogOpen) { ResetQuestTracking(); return; }
+ if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,-1);JourneyMenuFeedback.Reset();}else ResetQuestTracking(); return; }
  if (bTalentWebOpen) { TalentMove(-1,0); return; }
  if(bResidentContextOpen){NavigateResidentContextHorizontal(-1);return;}
  if (bCharacterStatsOpen && bInventoryOpen) { StepCharacterPage(-1); return; }
@@ -7541,7 +7651,7 @@ void AMoonfallHeroPawn::OptionsRight() {
   if(Slot>=0&&Slot<MoonfallEquipmentLayout::ActiveSlotCount)RingNavigationIndex=Next;
   return;
  }
- if (bAtlasOpen&&bQuestLogOpen) { ToggleSelectedQuestTracking(); return; }
+ if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,1);JourneyMenuFeedback.Reset();}else ToggleSelectedQuestTracking(); return; }
  if (bTalentWebOpen) { TalentMove(1,0); return; }
  if(bResidentContextOpen){NavigateResidentContextHorizontal(1);return;}
  if (bCharacterStatsOpen && bInventoryOpen) { StepCharacterPage(1); return; }
@@ -9586,13 +9696,20 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
  const FName PreviousShrineId = ActiveShrineId;
  const FVector PreviousCheckpoint = RespawnCheckpointLocation;
  const bool bPreviousCheckpointValid = bHasRespawnCheckpointLocation;
+ const auto PreviousJourney=JourneyProgress;
+ auto NextJourney=PreviousJourney;
+ // Prepare the candidate before mutating the shrine or checkpoint ledger.
+ if(!bPreviewOnlyShrine&&!MoonfallJourneySave::ReconcileShrines(NextJourney,DiscoveredShrineIds.Num()+1))
+  return false;
  DiscoveredShrineIds.Add(Shrine->ShrineId);
  ActiveShrineId = Shrine->ShrineId;
  RespawnCheckpointLocation = NewRespawn;
  bHasRespawnCheckpointLocation = true;
  // Campaign shrines persist atomically; preview shrines are session-local.
  if (!bPreviewOnlyShrine) {
+  JourneyProgress=NextJourney;
   if (!SaveWorldProgress()) {
+   JourneyProgress=PreviousJourney;
    DiscoveredShrineIds.Remove(Shrine->ShrineId);
    ActiveShrineId = PreviousShrineId;
    RespawnCheckpointLocation = PreviousCheckpoint;
@@ -9818,6 +9935,8 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  constexpr int32 MaxSalvage = 100000000;
  const int32 SafeSalvage = FMath::Clamp(Salvage, 0, MaxSalvage);
  const int32 SalvageEarned = FMath::Min(CompletionReward, MaxSalvage - SafeSalvage);
+ const auto PreviousJourney=JourneyProgress;
+ MoonfallJourney::Record(JourneyProgress,MoonfallJourney::ETrack::Hunts,static_cast<std::uint64_t>(Zone*5+Dungeon+1));
  DefeatedDungeonBossMask |= static_cast<int32>(1u << (Zone * 5 + Dungeon));
  if(bCompletesWorld&&RecordedChronicleEnding==0)
   RecordedChronicleEnding=static_cast<int32>(MoonfallChronicle::EndingForAlignment(MoralityAlignment));
@@ -9826,6 +9945,7 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  // save rolls both fields back. Do not notify Blueprint before persistence.
  if (!SaveWorldProgress()) {
   DefeatedDungeonBossMask = PreviousMask;
+  JourneyProgress=PreviousJourney;
   RecordedChronicleEnding=PreviousEnding;
   Salvage = PreviousSalvage;
   return false;
@@ -9891,6 +10011,8 @@ bool AMoonfallHeroPawn::DiscoverDungeonEntrance(int32 Zone, int32 Dungeon)
  const float PreviousMaxHealth = MaxHealth, PreviousHealth = Health, PreviousMana = Mana;
  const float PreviousSpellPower = SpellPowerMultiplier;
  const bool bCompletesZone = GetDiscoveredDungeonCount(Zone) == 4;
+ const auto PreviousJourney=JourneyProgress;
+ MoonfallJourney::Record(JourneyProgress,MoonfallJourney::ETrack::Exploration,static_cast<std::uint64_t>(Zone*5+Dungeon+1));
  DiscoveredDungeonMask |= static_cast<int32>(1u << (Zone * 5 + Dungeon));
  if (Reward.RewardXP > 0) {
   Level = Reward.FinalLevel;
@@ -9906,6 +10028,7 @@ bool AMoonfallHeroPawn::DiscoverDungeonEntrance(int32 Zone, int32 Dungeon)
  // No callbacks until the durable discovery and XP have both committed.
  if (!SaveWorldProgress()) {
   DiscoveredDungeonMask = PreviousMask;
+  JourneyProgress=PreviousJourney;
   Level = PreviousLevel; Experience = PreviousXP; ExperienceToNextLevel = PreviousNextXP;
   MaxHealth = PreviousMaxHealth; Health = PreviousHealth; Mana = PreviousMana;
   SpellPowerMultiplier = PreviousSpellPower;
@@ -9931,7 +10054,7 @@ bool AMoonfallHeroPawn::HasExploredAtlasCell(int32 Zone, int32 Column, int32 Row
 void AMoonfallHeroPawn::RevealAtlasAtWorldLocation()
 {
  // A fixed six-zone XY grid with at most 336 explored cells (48 saved bytes).
- // Mark once per occupied cell; persistence uses the existing two-second autosave.
+ // Mark once per occupied cell; persistence uses the existing two-minute autosave.
  if (!bWorldProgressInitialized || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked
      || Health <= 0.f || !FMath::IsFinite(Health)) return;
  const FVector Position = GetActorLocation();
@@ -10236,6 +10359,52 @@ bool AMoonfallHeroPawn::TryWaitCelestialHours(int32 Hours) {
  return true;
 }
 
+int32 AMoonfallHeroPawn::GetJourneyAvailableMask() const {
+ return static_cast<int32>(MoonfallJourney::Available(JourneyProgress));
+}
+int32 AMoonfallHeroPawn::GetJourneyRewardCode(int32 Milestone,int32 Choice) const {
+ if(Milestone<0||Milestone>=3||Choice<0||Choice>=3||
+    !(GetJourneyAvailableMask()&(1<<Milestone))||Level<1||Level>100)return 0;
+ // Fixed milestone tiers make offers stable across level-ups and reloads.
+ const int32 Tier=5+Milestone*5;
+ return MoonfallJourney::BuildChoices(Milestone,Tier,MoonfallEquipmentLayout::ActiveSlotCount)[Choice];
+}
+bool AMoonfallHeroPawn::ClaimJourneyReward(int32 Milestone,int32 Choice) {
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+    ||!bWorldProgressInitialized||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress
+    ||bWorldProgressSaveInProgress||bMerchantSaleInProgress||bEquipmentCraftInProgress
+    ||bEquipBestInProgress||bTalentAllocationInProgress||bResolvingCombatAction
+    ||!HasAlignedInventoryInstances()||!HasBagRoom()||InventoryItemCodes.Num()>=10000
+    ||NextInventoryInstanceId<=0||NextInventoryInstanceId>=MAX_int64)return false;
+ if(!GetJourneyRewardCode(Milestone,Choice))return false;
+ const int32 Tier=5+Milestone*5;
+ const MoonfallJourney::FOffer Offer{static_cast<unsigned>(Milestone),Tier,
+    MoonfallJourney::BuildChoices(Milestone,Tier,MoonfallEquipmentLayout::ActiveSlotCount)};
+ MoonfallJourney::FClaim Candidate{};
+ if(!MoonfallJourney::PrepareReward(JourneyProgress,Offer,static_cast<unsigned>(Choice),
+    MoonfallEquipmentLayout::ActiveSlotCount,true,Candidate)||!ValidMoonfallItemCode(Candidate.ItemCode))return false;
+ TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
+ const auto PreviousJourney=JourneyProgress;
+ const int64 PreviousNextId=NextInventoryInstanceId;
+ const int64 Id=AllocateInventoryInstanceId();
+ if(Id<=0)return false;
+ const int32 AddedIndex=InventoryItemCodes.Add(Candidate.ItemCode);
+ BagInstanceIds.Add(Id);
+ JourneyProgress=Candidate.Progress;
+ MarkEquipmentInventoryDirty();
+ if(!SaveWorldProgress()){
+  JourneyProgress=PreviousJourney;
+  InventoryItemCodes.RemoveAt(AddedIndex);
+  BagInstanceIds.RemoveAt(AddedIndex);
+  NextInventoryInstanceId=PreviousNextId;
+  MarkEquipmentInventoryDirty();
+  return false;
+ }
+ ReconcileCraftedInventorySelection();
+ SecondsSinceLastWorldSave=0.f;
+ return true;
+}
+
 bool AMoonfallHeroPawn::SaveWorldProgress() {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bEquipBestInProgress) return false;
  // A placed, AI-controlled or secondary custom pawn must never overwrite
@@ -10382,10 +10551,22 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  UMoonfallPersistentSave* Save = Cast<UMoonfallPersistentSave>(
      UGameplayStatics::CreateSaveGameObject(UMoonfallPersistentSave::StaticClass()));
  if (!Save) return false;
+ MoonfallJourneySave::FWords JourneyWords{};
+ if(!MoonfallJourneySave::Encode(JourneyProgress,JourneyWords))return false;
+ Save->JourneyRewardVersion=MoonfallJourneySave::Version;
+ for(const auto Word:JourneyWords)Save->JourneyRewardWords.Add(static_cast<int64>(Word));
  if(!MoonfallLivingSimulation::ValidCelestialSave(CelestialSavedPhase)||CelestialSavedPhase<0.0||
     !FMath::IsFinite(CelestialSessionAnchor)||CelestialSessionAnchor<0.0||
     !FMath::IsFinite(GetWorld()->GetTimeSeconds())||GetWorld()->GetTimeSeconds()<CelestialSessionAnchor)return false;
  Save->CelestialClockSeconds=GetCelestialClockSeconds();
+ auto* CivicMode=(!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone)?
+     GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+ if(IsValid(CivicMode)){
+  if(UGameplayStatics::GetPlayerPawn(this,0)!=this)return false;
+  const int64 Utc=FDateTime::UtcNow().ToUnixTimestamp();
+  if(!MoonfallLivingSimulation::ValidCivicUtc(Utc)||!CivicMode->CaptureCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren,Save->CivicFamilyLineages,Save->CivicFamilyProperty))return false;
+  Save->CivicGrowthVersion=6;Save->CivicGrowthSavedUtc=Utc;
+ }
  // Never overwrite the shrine checkpoint with the hero's current position.
  Save->CheckpointLocation = RespawnCheckpointLocation;
  Save->ActiveShrineId = ActiveShrineId;
@@ -10435,6 +10616,19 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->PlayerUpperBody=MoonfallPhysique::Sanitize(PlayerUpperBody);
  Save->PlayerCore=MoonfallPhysique::Sanitize(PlayerCore);
  Save->PlayerLegs=MoonfallPhysique::Sanitize(PlayerLegs);
+ if(!ValidCustomPlayerIdentity(CustomPlayerGivenName,CustomPlayerSurname,CustomPlayerBackground)
+    ||!ValidCustomAppearanceDraft(CustomAppearanceDraft)||!ValidCustomCommittedShape(CustomCommittedShape)||!MoonfallCreatorPalette::Valid(CustomCommittedColors)||!ValidCustomPhysiqueBaseline(CustomPhysiqueBaseline)||!MoonfallCreatorHair::Valid(CustomHairChoices)||!MoonfallCreatorMarkings::Valid(CustomMarkings))return false;
+ if(UsesCustomPlayerSaveSlot()){
+  Save->CustomPlayerGivenName=CustomPlayerGivenName;
+  Save->CustomPlayerSurname=CustomPlayerSurname;
+  Save->CustomPlayerBackground=CustomPlayerBackground;
+  Save->CustomAppearanceDraft=CustomAppearanceDraft;
+  Save->CustomCommittedShape=CustomCommittedShape;
+  Save->CustomCommittedColors=CustomCommittedColors;
+  Save->CustomPhysiqueBaseline=CustomPhysiqueBaseline;
+  Save->CustomHairChoices=CustomHairChoices;
+  Save->CustomMarkings=CustomMarkings;
+ }
  const float Cooldown = GetRacePowerCooldownRemaining();
  Save->RacePowerReadyUtc = Cooldown > 0.f
      ? FDateTime::UtcNow().ToUnixTimestamp() + FMath::CeilToInt64(FMath::Min(Cooldown, 45.f)) : 0;
@@ -10534,7 +10728,10 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   Save->LeftSageTechnique=SavedTechnique(SageTechniques[0],LeftSpell);
   Save->RightSageTechnique=SavedTechnique(SageTechniques[1],RightSpell);
  }
- return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
+ const bool bSaved=UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
+ if(bSaved)SecondsSinceLastWorldSave=0.f;
+ if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized();
+ return bSaved;
 }
 bool AMoonfallHeroPawn::LoadWorldProgress() {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bResolvingCombatAction) return false;
@@ -10556,11 +10753,47 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  constexpr int32 MaxEquipmentSaveVersion=MoonfallEquipmentLayout::ActiveSlotCount==MoonfallEquipmentLayout::FullSlotCount?19:
      MoonfallEquipmentLayout::ActiveSlotCount==MoonfallEquipmentLayout::SixteenSlotCount?18:17;
  if (!Save || Save->Version < 1 || Save->Version > MaxEquipmentSaveVersion || !MoonfallMoney::Valid(Save->WalletCopper)) {
-  // Protect newer/corrupt-but-detected saves. Calling Tick's two-second
+  // Protect newer/corrupt-but-detected saves. Calling Tick's two-minute
   // autosave must not replace progress from another Moonfall version.
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(!MoonfallCreatorMarkings::Valid(Save->CustomMarkings)||(!UsesCustomPlayerSaveSlot()&&!Save->CustomMarkings.IsEmpty())){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ if(!MoonfallCreatorHair::Valid(Save->CustomHairChoices)||(!UsesCustomPlayerSaveSlot()&&!Save->CustomHairChoices.IsEmpty())){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ if(!ValidCustomPhysiqueBaseline(Save->CustomPhysiqueBaseline)||
+    (!UsesCustomPlayerSaveSlot()&&!Save->CustomPhysiqueBaseline.IsEmpty())){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ if(!MoonfallCreatorPalette::Valid(Save->CustomCommittedColors)||
+    (!UsesCustomPlayerSaveSlot()&&!Save->CustomCommittedColors.IsEmpty())){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ if(!ValidCustomCommittedShape(Save->CustomCommittedShape)||
+    (!UsesCustomPlayerSaveSlot()&&!Save->CustomCommittedShape.IsEmpty())){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ if(!ValidCustomAppearanceDraft(Save->CustomAppearanceDraft)||
+    (!UsesCustomPlayerSaveSlot()&&!Save->CustomAppearanceDraft.IsEmpty())){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ if(!ValidCustomPlayerIdentity(Save->CustomPlayerGivenName,Save->CustomPlayerSurname,Save->CustomPlayerBackground)
+    ||(!UsesCustomPlayerSaveSlot()&&(!Save->CustomPlayerGivenName.IsEmpty()||!Save->CustomPlayerSurname.IsEmpty()||Save->CustomPlayerBackground!=0))){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ MoonfallJourney::FProgress LoadedJourney{};
+ MoonfallJourneySave::FWords JourneyWords{};
+ const int32 JourneyCount=Save->JourneyRewardWords.Num();
+ if(JourneyCount!=0&&JourneyCount!=MoonfallJourneySave::WordCount){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ for(int32 I=0;I<JourneyCount;++I)JourneyWords[I]=Save->JourneyRewardWords[I];
+ if(!MoonfallJourneySave::Decode(Save->JourneyRewardVersion,JourneyWords.data(),JourneyCount,LoadedJourney)){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(!MoonfallDivineAbilities::ValidDefeatHistory(Save->DivineDefeatHistory)
     ||(IsMasteryCheckpointPreview()&&Save->DivineDefeatHistory!=0)){
@@ -10596,6 +10829,43 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  if(!MoonfallLivingSimulation::ValidCelestialSave(Save->CelestialClockSeconds)){
   bPersistentSaveWritesBlocked=true;return false;
+ }
+ // Validate the entire optional ledger before teleport or live-state mutation.
+ if(Save->CivicGrowthVersion==0){
+  if(!Save->CivicGrowthRecords.IsEmpty()||!Save->CivicFamilyHomes.IsEmpty()||!Save->CivicFamilyChildren.IsEmpty()||!Save->CivicFamilyLineages.IsEmpty()||!Save->CivicFamilyProperty.IsEmpty()||Save->CivicGrowthSavedUtc!=0){bPersistentSaveWritesBlocked=true;return false;}
+ }else{
+  if((Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2&&Save->CivicGrowthVersion!=3&&Save->CivicGrowthVersion!=4&&Save->CivicGrowthVersion!=5&&Save->CivicGrowthVersion!=6)||IsMasteryCheckpointPreview()||GetNetMode()!=NM_Standalone
+     ||!IsValid(GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
+     ||Save->CivicGrowthRecords.Num()!=MoonfallLivingSimulation::RegionCount
+     ||!MoonfallLivingSimulation::ValidCivicUtc(Save->CivicGrowthSavedUtc)){
+   bPersistentSaveWritesBlocked=true;return false;
+  }
+  using namespace MoonfallLivingSimulation;
+  FCivicNetwork CivicNetwork{};
+  for(int32 Z=0;Z<RegionCount;++Z){
+   const int32 Record=Save->CivicGrowthRecords[Z];
+   if(!MoonfallLivingSimulation::ValidCivicRecordVersion(Record,Save->CivicGrowthVersion)){bPersistentSaveWritesBlocked=true;return false;}
+   CivicNetwork.Regions[Z]=UnpackCivicGrowthVersion(Record,Save->CivicGrowthVersion);
+  }
+  if(Save->CivicGrowthVersion>=3){
+   if(Save->CivicFamilyHomes.Num()!=CivicFamilyLimit){bPersistentSaveWritesBlocked=true;return false;}
+   FCivicFamilies Families{};
+   for(int32 Id=0;Id<CivicFamilyLimit;++Id)Families.Home[Id]=Save->CivicFamilyHomes[Id];
+   if(Save->CivicGrowthVersion>=4){
+    if(Save->CivicFamilyChildren.Num()!=CivicFamilyLimit){bPersistentSaveWritesBlocked=true;return false;}
+    for(int32 Id=0;Id<CivicFamilyLimit;++Id)
+     if(!RestoreCivicChildren(Families,Id,Save->CivicFamilyChildren[Id])){bPersistentSaveWritesBlocked=true;return false;}
+   }else if(!Save->CivicFamilyChildren.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
+   if(Save->CivicGrowthVersion>=5){
+    if(Save->CivicFamilyLineages.Num()!=CivicFamilyLimit){bPersistentSaveWritesBlocked=true;return false;}
+    for(int Id=0;Id<CivicFamilyLimit;++Id)Families.Lineage[Id]=Save->CivicFamilyLineages[Id];
+   }else if(!Save->CivicFamilyLineages.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
+   if(Save->CivicGrowthVersion==6){
+    if(Save->CivicFamilyProperty.Num()!=CivicFamilyLimit){bPersistentSaveWritesBlocked=true;return false;}
+    for(int Id=0;Id<CivicFamilyLimit;++Id)Families.Property[Id]=Save->CivicFamilyProperty[Id];
+   }else if(!Save->CivicFamilyProperty.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
+   if(!ValidCivicFamilies(CivicNetwork,Families)){bPersistentSaveWritesBlocked=true;return false;}
+  }else if(!Save->CivicFamilyHomes.IsEmpty()||!Save->CivicFamilyChildren.IsEmpty()||!Save->CivicFamilyLineages.IsEmpty()||!Save->CivicFamilyProperty.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
  }
  MoonfallSkillMastery::State LoadedMastery{};
  AMoonfallUnrealGameMode* MasteryMode=nullptr;
@@ -10689,7 +10959,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  // Fail closed on oversized legacy or V7 collections. Simply scanning the
  // first 10,000 inventory entries (or skipping a large quest-state map)
- // would silently discard the remainder on the next two-second autosave.
+ // would silently discard the remainder on the next two-minute autosave.
  // Keep the original slot intact rather than saving truncated progress.
  if(!MoonfallMoney::ValidBagCapacity(Save->BagCapacity)||Save->VaultItemCodes.Num()>MoonfallMoney::VaultMax){bPersistentSaveWritesBlocked=true;return false;}
  for(const int32 Code:Save->VaultItemCodes)if(!ValidMoonfallItemCode(Code)){bPersistentSaveWritesBlocked=true;return false;}
@@ -10840,13 +11110,22 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   return false;
  }
  // V10: Reject invalid/unexplored boss bits rather than silently
- // overwriting the original save through the two-second autosave.
+ // overwriting the original save through the two-minute autosave.
  if (Save->Version >= 10 &&
      ((static_cast<uint32>(Save->DefeatedDungeonBossMask) & ~((1u << 30) - 1u)) != 0u
       || (static_cast<uint32>(Save->DefeatedDungeonBossMask)
           & ~static_cast<uint32>(Save->DiscoveredDungeonMask)) != 0u)) {
   bPersistentSaveWritesBlocked = true;
   return false;
+ }
+ // Reconcile only validated lifetime records before touching live state.
+ if(!MoonfallJourneySave::ReconcileLifetime(LoadedJourney,
+      Save->Version>=8?static_cast<uint32>(Save->DiscoveredDungeonMask):0u,
+      Save->Version>=10?static_cast<uint32>(Save->DefeatedDungeonBossMask):0u,
+      LoadedJewelcrafting.Crafts)||
+    !MoonfallJourneySave::ReconcileShrines(LoadedJourney,
+      Save->Version>=7?Save->DiscoveredShrineIds.Num():0)){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(!MoonfallChronicle::ValidEnding(Save->RecordedChronicleEnding,
       Save->Version>=8?static_cast<uint32>(Save->DiscoveredDungeonMask):0u,
@@ -10981,6 +11260,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   return false;
  }
  bPersistentSaveWritesBlocked = false;
+ JourneyProgress=LoadedJourney;
  RespawnCheckpointLocation = ResolvedCheckpoint;
  bHasRespawnCheckpointLocation = true;
  ActiveShrineId = Save->Version >= 7 ? Save->ActiveShrineId : NAME_None;
@@ -11070,6 +11350,15 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  PlayerLegs=MoonfallPhysique::Sanitize(Save->bPlayerRegionalPhysique?Save->PlayerLegs:LegacyMuscle);
  PlayerMuscle=MoonfallPhysique::WholeBody(PlayerUpperBody,PlayerCore,PlayerLegs);
  PlayerConditioning=MoonfallPhysique::Sanitize(Save->PlayerConditioning);
+ CustomPlayerGivenName=Save->CustomPlayerGivenName;
+ CustomPlayerSurname=Save->CustomPlayerSurname;
+ CustomPlayerBackground=Save->CustomPlayerBackground;
+ CustomAppearanceDraft=Save->CustomAppearanceDraft;
+ CustomCommittedShape=Save->CustomCommittedShape;
+ CustomCommittedColors=Save->CustomCommittedColors;
+ CustomPhysiqueBaseline=Save->CustomPhysiqueBaseline;
+ CustomHairChoices=Save->CustomHairChoices;
+ CustomMarkings=Save->CustomMarkings;
  for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
  NextPhysiqueHitAt=0.f;
  NextPhysiqueArmorRefreshAt=0.f;
@@ -11257,6 +11546,16 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return false;
+ // Civic state is published only once, after successful initial restoration.
+ // Death and manual checkpoint reload cannot replay offline growth.
+ if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone
+    &&UGameplayStatics::GetPlayerPawn(this,0)==this){
+  if(auto* CivicMode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();IsValid(CivicMode)){
+   if(Save->CivicGrowthVersion!=0)
+    CivicMode->RestoreCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren,Save->CivicFamilyLineages,Save->CivicFamilyProperty,Save->CivicGrowthVersion,Save->CivicGrowthSavedUtc,FDateTime::UtcNow().ToUnixTimestamp());
+   else CivicMode->MarkCivicGrowthInitialized();
+  }
+ }
  bWorldProgressLoadInProgress = false;
  if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())ReconcileMasteryOrbOverlaps();
  return true;
@@ -11288,19 +11587,20 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentRespecArmed = false;
  if (bQuestLogOpen) {
   bAtlasOpen = false;
-  bQuestLogOpen = false;
+  bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();
   QuestLogSelection = 0;
   if (APlayerController* PC=Cast<APlayerController>(Controller)) PC->bShowMouseCursor=false;
  }
- // No new run and no loot reset. Prefer a fully restored on-disk checkpoint.
- if (!LoadWorldProgress()) {
+ // A live character is authoritative after initialization; never rewind earned progress on death.
+ // Disk restoration remains available only before initial progress has been established.
+ if (bWorldProgressInitialized || !LoadWorldProgress()) {
   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   if (!FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f || !FMath::IsFinite(MaxMana)
       || MaxMana < 0.f || !FMath::IsFinite(MaxStamina) || MaxStamina < 0.f) return;
   // The memory-only restore must have the same write/interaction protection as
   // disk restoration, including synchronous teleport and health callbacks.
   TGuardValue<bool> FallbackRestoreGuard(bWorldProgressLoadInProgress,true);
-  // A missing, unreadable or blocked save should not erase progress. Try the
+  // Preserve live progression, including when a disk save is unavailable. Try the
   // last known in-memory shrine (if valid) before the authored level spawn.
   // All teleports use collision checks, never a forced placement.
   bool bFoundSafeRespawn = bHasRespawnCheckpointLocation
@@ -11343,10 +11643,11 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  CloseResidentContext();
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Health<=0.f)return;
  bInventoryOpen=false;bOptionsOpen=false;bAtlasOpen=false;
+ CharacterExitArmedAt=-1.0;CharacterSaveStatus.Reset();
  bTalentWebOpen = false;bTalentRespecArmed=false;
  bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
  bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
- bQuestLogOpen = false;QuestLogSelection = 0;
+ bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();QuestLogSelection = 0;
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  bInventoryScrollbarDragging=false;
  ClearRingNavigationFocus();ClearRingPointerDrag();
@@ -11415,7 +11716,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
   if (!FMath::IsFinite(DamageImmunityUntil)) DamageImmunityUntil = Now;
   DamageImmunityUntil = FMath::Max(DamageImmunityUntil, Now + 3.f);
   NextSafeCheckpointAt = Now + 5.f;
-  SecondsSinceLastWorldSave = 0.f;
+  // Keep the elapsed autosave interval across death; the safety delay above still applies.
   // A collision-aware respawn can trigger shrine overlap while Health <= 0,
   // before the saved or fallback health restoration. That overlap is refused
   // and does not necessarily fire again once the hero is alive. Recheck once
@@ -11454,7 +11755,442 @@ const FMoonfallRaceProfile& RaceProfile(int32 Id) {
  return MoonfallRaces[FMath::Clamp(Id, 0, 11)];
 }
 }
+FString AMoonfallHeroPawn::GetSavedCharacterName(bool bFullName) const{
+ // A finalized, restored custom identity is authoritative; never use actor
+ // labels, account names, unsaved creator inputs or an invented stock name.
+ if(!UsesCustomPlayerSaveSlot()||!bRaceChosen||CustomPlayerGivenName.IsEmpty()||
+    !ValidCustomPlayerIdentity(CustomPlayerGivenName,CustomPlayerSurname,CustomPlayerBackground))return FString();
+ return bFullName&&!CustomPlayerSurname.IsEmpty()?CustomPlayerGivenName+TEXT(" ")+CustomPlayerSurname:CustomPlayerGivenName;
+}
+bool AMoonfallHeroPawn::ValidCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background){
+ if(Background<0||Background>5)return false;
+ if(Given.IsEmpty())return Surname.IsEmpty()&&Background==0;
+ const auto ValidName=[](const FString& Name,bool Optional){
+  if(Name.IsEmpty())return Optional;
+  if(Name.Len()>32||!FChar::IsAlpha(Name[0])||!FChar::IsAlpha(Name[Name.Len()-1]))return false;
+  bool PreviousSeparator=false;
+  for(TCHAR Ch:Name){
+   const bool Letter=FChar::IsAlpha(Ch);
+   if(!Letter&&(PreviousSeparator||(Ch!=TEXT(' ')&&Ch!=TEXT('-')&&Ch!=TEXT('\''))))return false;
+   PreviousSeparator=!Letter;
+  }
+  return true;
+ };
+ return ValidName(Given,false)&&ValidName(Surname,true);
+}
+bool AMoonfallHeroPawn::ValidCustomAppearanceDraft(const TArray<int32>& Draft){
+ // Empty is the backward-compatible default. V1 has exactly 26 integers.
+ if(Draft.IsEmpty())return true;
+ if(Draft.Num()!=26||Draft[0]!=1||Draft[1]<0||Draft[1]>3||Draft[2]<0||Draft[2]>1)return false;
+ for(int32 I=3;I<26;++I){
+  const int32 Min=I>=13&&I<=17?-100:0;
+  const int32 Max=I>=18&&I<=20?6:I>=24?2:100;
+  if(Draft[I]<Min||Draft[I]>Max)return false;
+ }
+ return true;
+}
+namespace {
+ const FName CustomShapeFace[]={FName(TEXT("MF_FaceJawWidth")),FName(TEXT("MF_FaceCheekbones")),
+  FName(TEXT("MF_FaceNoseWidth")),FName(TEXT("MF_FaceEyeSize")),FName(TEXT("MF_FaceBrow")),FName(TEXT("MF_FaceLipFullness"))};
+ const FName CustomShapePositive[]={FName(TEXT("MF_HeightTall")),FName(TEXT("MF_ShouldersWide")),FName(TEXT("MF_TorsoLong")),FName(TEXT("MF_LegsLong")),FName(TEXT("MF_ArmsLong"))};
+ const FName CustomShapeNegative[]={FName(TEXT("MF_HeightShort")),FName(TEXT("MF_ShouldersNarrow")),FName(TEXT("MF_TorsoShort")),FName(TEXT("MF_LegsShort")),FName(TEXT("MF_ArmsShort"))};
+}
+FString AMoonfallHeroPawn::GetCustomCreatorAssetSummary(){
+ if(!IsInGameThread()||!UsesCustomPlayerSaveSlot()||!HasCustomPlayerPhysique()||!IsLocallyControlled())
+  return TEXT("Custom player body not available.");
+ USkeletalMeshComponent* Body=GetMesh();
+ const USkeletalMesh* Asset=Body->GetSkeletalMeshAsset();
+ if(!IsValid(Asset))return TEXT("Custom player mesh not assigned.");
+ int32 Face=0,Proportion=0,ColorMask=0,MarkMask=0;
+ if(Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedShape")))){
+  for(int32 I=0;I<6;++I)if(Asset->FindMorphTarget(CustomShapeFace[I]))++Face;
+  for(int32 I=0;I<5;++I)if(Asset->FindMorphTarget(CustomShapePositive[I])&&Asset->FindMorphTarget(CustomShapeNegative[I]))++Proportion;
+ }
+ const bool bColors=Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedColors")));
+ const bool bMarkings=Body->ComponentHasTag(FName(TEXT("Moonfall.CustomMarkings")));
+ for(int32 Slot=0;Slot<Body->GetNumMaterials();++Slot){
+  UMaterialInterface* Source=Body->GetMaterial(Slot);
+  UMaterialInstanceDynamic* Own=CustomColorInstances.FindRef(Slot).Get();
+  if(IsValid(Own)&&Source==Own)Source=CustomColorSources.FindRef(Slot).Get();
+  if(!IsValid(Source)||Cast<UMaterialInstanceDynamic>(Source))continue;
+  FLinearColor Default;
+  if(bColors)for(int32 I=0;I<3;++I)if(Source->GetVectorParameterValue(FMaterialParameterInfo(MoonfallCreatorPalette::Parameters[I]),Default))ColorMask|=1<<I;
+  if(bMarkings)MarkMask|=MoonfallCreatorMarkings::Mask(Source);
+ }
+ const bool bPhysique=HasPlayerPhysiqueVisuals()&&Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedPhysique")));
+ using MoonfallCreatorReadiness::Count;
+ return FString::Printf(TEXT("LIVE ASSET SUPPORT\nFace: %d/6 | Proportions: %d/5\nColor channels: %d/3 | Marking channels: %d/4\nHair styles: %d/8 | Facial hair styles: %d/8\nPhysique: %s"),
+  Face,Proportion,Count(ColorMask,3),Count(MarkMask,4),Count(GetCustomHairMask(0)>>1,8),Count(GetCustomHairMask(1)>>1,8),
+  bPhysique?TEXT("Available"):TEXT("Unavailable"));
+}
+bool AMoonfallHeroPawn::ValidCustomCommittedShape(const TArray<int32>& Shape){
+ if(Shape.IsEmpty())return true;
+ if(Shape.Num()!=11)return false;
+ for(int32 I=0;I<11;++I)if(Shape[I]<(I<6?0:-100)||Shape[I]>100)return false;
+ return true;
+}
+void AMoonfallHeroPawn::RefreshCustomPlayerShape(){
+ if(!IsInGameThread()||!UsesCustomPlayerSaveSlot()||!HasCustomPlayerPhysique()||
+    !IsLocallyControlled()||!ValidCustomCommittedShape(CustomCommittedShape)||CustomCommittedShape.IsEmpty())return;
+ USkeletalMeshComponent* Body=GetMesh();
+ if(!IsValid(Body)||!Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedShape"))))return;
+ const USkeletalMesh* Asset=Body->GetSkeletalMeshAsset();
+ if(!IsValid(Asset))return;
+ for(int32 I=0;I<6;++I)if(Asset->FindMorphTarget(CustomShapeFace[I]))
+  Body->SetMorphTarget(CustomShapeFace[I],CustomCommittedShape[I]/100.f);
+ for(int32 I=0;I<5;++I)if(Asset->FindMorphTarget(CustomShapePositive[I])&&Asset->FindMorphTarget(CustomShapeNegative[I])){
+  const float V=CustomCommittedShape[I+6]/100.f;
+  Body->SetMorphTarget(CustomShapePositive[I],FMath::Max(0.f,V));
+  Body->SetMorphTarget(CustomShapeNegative[I],FMath::Max(0.f,-V));
+ }
+}
+bool AMoonfallHeroPawn::CommitCustomPlayerShape(const TArray<int32>& Draft){
+ return StageCommitCustomPlayerShape(Draft,false);
+}
+bool AMoonfallHeroPawn::StageCommitCustomPlayerShape(const TArray<int32>& Draft,bool bStageOnly){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress||
+    Draft.IsEmpty()||!ValidCustomAppearanceDraft(Draft))return false;
+ USkeletalMeshComponent* Body=GetMesh();
+ if(!IsValid(Body)||!Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedShape"))))return false;
+ const USkeletalMesh* Asset=Body->GetSkeletalMeshAsset();
+ if(!IsValid(Asset))return false;
+ // All nonzero choices must have compatible authored targets; never silently
+ // report a successful commit when a selected feature cannot be displayed.
+ bool Supported=false;
+ for(int32 I=0;I<6;++I){
+  const bool Has=Asset->FindMorphTarget(CustomShapeFace[I])!=nullptr;
+  if(Draft[7+I]!=0&&!Has)return false;
+  Supported|=Has;
+ }
+ for(int32 I=0;I<5;++I){
+  const bool Has=Asset->FindMorphTarget(CustomShapePositive[I])&&Asset->FindMorphTarget(CustomShapeNegative[I]);
+  if(Draft[13+I]!=0&&!Has)return false;
+  Supported|=Has;
+ }
+ if(!Supported)return false;
+ const TArray<int32> Previous=CustomCommittedShape;
+ CustomCommittedShape.Reset(11);
+ for(int32 I=7;I<18;++I)CustomCommittedShape.Add(Draft[I]);
+ if(bStageOnly)return true;
+ if(!SaveWorldProgress()){CustomCommittedShape=Previous;return false;}
+ RefreshCustomPlayerShape();RefreshCustomGarmentFit();return true;
+}
+namespace {
+ bool EligibleCustomGarment(const USkeletalMeshComponent* Body,const USkeletalMeshComponent* Part){
+  if(!IsValid(Body)||!IsValid(Part)||Part==Body||Part->GetOwner()!=Body->GetOwner()||
+     !Part->ComponentHasTag(FName(TEXT("Moonfall.CustomGarmentFit")))||
+     !Part->IsRegistered()||Part->GetAttachParent()!=Body||
+     Part->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Part->GetGenerateOverlapEvents()||Part->IsSimulatingPhysics())return false;
+  const USkeletalMesh* A=Body->GetSkeletalMeshAsset();const USkeletalMesh* B=Part->GetSkeletalMeshAsset();
+  return IsValid(A)&&IsValid(B)&&IsValid(A->GetSkeleton())&&A->GetSkeleton()==B->GetSkeleton();
+ }
+ void CustomGarmentMasks(const USkeletalMeshComponent* Body,const USkeletalMeshComponent* Part,int32& Required,int32& Supported){
+  Required=Supported=0;
+  const USkeletalMesh* A=Body->GetSkeletalMeshAsset();const USkeletalMesh* B=Part->GetSkeletalMeshAsset();
+  for(int32 I=0;I<MoonfallCreatorFit::Count;++I){
+   if(!Part->ComponentHasTag(MoonfallCreatorFit::Tags[I]))continue;
+   Required|=1<<I;
+   if(A->FindMorphTarget(CustomShapePositive[I])&&A->FindMorphTarget(CustomShapeNegative[I])&&
+      B->FindMorphTarget(CustomShapePositive[I])&&B->FindMorphTarget(CustomShapeNegative[I]))Supported|=1<<I;
+  }
+ }
+}
+void AMoonfallHeroPawn::RefreshCustomGarmentFit(){
+ if(!IsInGameThread()||!UsesCustomPlayerSaveSlot()||!HasCustomPlayerPhysique()||!IsLocallyControlled()||
+    !ValidCustomCommittedShape(CustomCommittedShape)||CustomCommittedShape.Num()!=11)return;
+ USkeletalMeshComponent* Body=GetMesh();
+ if(!Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedShape"))))return;
+ TInlineComponentArray<USkeletalMeshComponent*> Parts;GetComponents(Parts);
+ for(USkeletalMeshComponent* Part:Parts){
+  if(!EligibleCustomGarment(Body,Part))continue;
+  int32 Required=0,Supported=0;CustomGarmentMasks(Body,Part,Required,Supported);
+  for(int32 I=0;I<MoonfallCreatorFit::Count;++I)if(Supported&(1<<I)){
+   const FVector2D W=MoonfallCreatorFit::Weights(CustomCommittedShape[6+I]);
+   Part->SetMorphTarget(CustomShapePositive[I],static_cast<float>(W.X));
+   Part->SetMorphTarget(CustomShapeNegative[I],static_cast<float>(W.Y));
+  }
+ }
+}
+FString AMoonfallHeroPawn::GetCustomGarmentFitSummary() const{
+ if(!IsInGameThread()||!UsesCustomPlayerSaveSlot()||!HasCustomPlayerPhysique()||!IsLocallyControlled())return FString();
+ const USkeletalMeshComponent* Body=GetMesh();
+ if(!Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedShape"))))return TEXT("Adaptive fit requires opted-in body.");
+ int32 Ready=0,Incomplete=0;
+ TInlineComponentArray<USkeletalMeshComponent*> Parts;GetComponents(Parts);
+ for(const USkeletalMeshComponent* Part:Parts){
+  if(!IsValid(Part)||!Part->ComponentHasTag(FName(TEXT("Moonfall.CustomGarmentFit"))))continue;
+  if(!EligibleCustomGarment(Body,Part)){++Incomplete;continue;}
+  int32 Required=0,Supported=0;CustomGarmentMasks(Body,Part,Required,Supported);
+  if(Required&&!MoonfallCreatorFit::Missing(Required,Supported))++Ready;
+  else ++Incomplete;
+ }
+ return FString::Printf(TEXT("Adaptive fit: %d compatible | %d incomplete"),Ready,Incomplete);
+}
+void AMoonfallHeroPawn::ReleaseCustomPlayerColors(){
+ USkeletalMeshComponent* Body=GetMesh();
+ if(IsValid(Body))for(const auto& Pair:CustomColorInstances){
+  const int32 Slot=Pair.Key;
+  if(Slot>=0&&Slot<Body->GetNumMaterials()&&IsValid(Pair.Value.Get())&&Body->GetMaterial(Slot)==Pair.Value.Get()){
+   UMaterialInterface* Source=CustomColorSources.FindRef(Slot).Get();
+   if(IsValid(Source))Body->SetMaterial(Slot,Source);
+  }
+ }
+ CustomColorInstances.Reset();CustomColorSources.Reset();
+}
+void AMoonfallHeroPawn::RefreshCustomPlayerColors(){
+ if(!IsInGameThread()||!UsesCustomPlayerSaveSlot()||!HasCustomPlayerPhysique()||
+    !IsLocallyControlled()||!MoonfallCreatorPalette::Valid(CustomCommittedColors))return;
+ USkeletalMeshComponent* Body=GetMesh();
+ const bool bColors=IsValid(Body)&&Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedColors")))&&CustomCommittedColors.Num()==3;
+ const bool bMarkings=IsValid(Body)&&Body->ComponentHasTag(FName(TEXT("Moonfall.CustomMarkings")))&&CustomMarkings.Num()==4&&MoonfallCreatorMarkings::Valid(CustomMarkings);
+ if(!IsValid(Body)||!IsValid(Body->GetSkeletalMeshAsset())||(!bColors&&!bMarkings)){
+  ReleaseCustomPlayerColors();return;
+ }
+ using namespace MoonfallCreatorPalette;
+ for(int32 Slot=0;Slot<Body->GetNumMaterials();++Slot){
+  UMaterialInterface* Current=Body->GetMaterial(Slot);
+  if(!IsValid(Current))continue;
+  UMaterialInterface* Source=CustomColorSources.FindRef(Slot).Get();
+  UMaterialInstanceDynamic* Instance=CustomColorInstances.FindRef(Slot).Get();
+  if(Current!=Instance||!IsValid(Source)){
+   CustomColorSources.Remove(Slot);CustomColorInstances.Remove(Slot);
+   Source=Current;Instance=nullptr;
+   if(Cast<UMaterialInstanceDynamic>(Source))continue;
+  }
+  FLinearColor Defaults[3];int32 Mask=0;bool NeedsTint=false;
+  if(bColors)for(int32 I=0;I<3;++I)if(Source->GetVectorParameterValue(FMaterialParameterInfo(Parameters[I]),Defaults[I])){
+   Mask|=1<<I;NeedsTint|=CustomCommittedColors[I]!=0;
+  }
+  const int32 MarkMask=bMarkings?MoonfallCreatorMarkings::Mask(Source):0;
+  // Explicit zero means none, even if the authored default has a marking.
+  if(!NeedsTint&&!MarkMask){
+   if(IsValid(Instance)&&Current==Instance)Body->SetMaterial(Slot,Source);
+   CustomColorSources.Remove(Slot);CustomColorInstances.Remove(Slot);continue;
+  }
+  if(!Instance){
+   Instance=UMaterialInstanceDynamic::Create(Source,this);
+   if(!IsValid(Instance))continue;
+   Body->SetMaterial(Slot,Instance);CustomColorSources.Add(Slot,Source);CustomColorInstances.Add(Slot,Instance);
+  }
+  for(int32 I=0;I<3;++I)if(Mask&(1<<I)){
+   const int32 Choice=CustomCommittedColors[I];
+   Instance->SetVectorParameterValue(Parameters[I],Choice?Colors[I][Choice-1]:Defaults[I]);
+  }
+  if(MarkMask)MoonfallCreatorMarkings::Apply(Instance,Source,CustomMarkings);
+ }
+}
+bool AMoonfallHeroPawn::CommitCustomPlayerColors(const TArray<int32>& Draft){
+ return StageCommitCustomPlayerColors(Draft,false);
+}
+bool AMoonfallHeroPawn::StageCommitCustomPlayerColors(const TArray<int32>& Draft,bool bStageOnly){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress||
+    Draft.IsEmpty()||!ValidCustomAppearanceDraft(Draft))return false;
+ USkeletalMeshComponent* Body=GetMesh();
+ if(!IsValid(Body)||!Body->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedColors")))||
+    !IsValid(Body->GetSkeletalMeshAsset()))return false;
+ using namespace MoonfallCreatorPalette;
+ int32 Mask=0;
+ for(int32 Slot=0;Slot<Body->GetNumMaterials();++Slot){
+  UMaterialInterface* Source=Body->GetMaterial(Slot);
+  UMaterialInstanceDynamic* Own=CustomColorInstances.FindRef(Slot).Get();
+  if(IsValid(Own)&&Source==Own)Source=CustomColorSources.FindRef(Slot).Get();
+  if(!IsValid(Source)||Cast<UMaterialInstanceDynamic>(Source))continue;
+  FLinearColor Default;
+  for(int32 I=0;I<3;++I)if(Source->GetVectorParameterValue(FMaterialParameterInfo(Parameters[I]),Default))Mask|=1<<I;
+ }
+ if(!Mask)return false;
+ for(int32 I=0;I<3;++I)if(Draft[18+I]!=0&&!(Mask&(1<<I)))return false;
+ const TArray<int32> Previous=CustomCommittedColors;
+ CustomCommittedColors={Draft[18],Draft[19],Draft[20]};
+ if(bStageOnly)return true;
+ if(!SaveWorldProgress()){CustomCommittedColors=Previous;return false;}
+ RefreshCustomPlayerColors();return true;
+}
+bool AMoonfallHeroPawn::ValidCustomPhysiqueBaseline(const TArray<int32>& Values){
+ if(Values.IsEmpty())return true;
+ if(Values.Num()!=4)return false;
+ for(int32 Value:Values)if(Value<0||Value>100)return false;
+ return true;
+}
+bool AMoonfallHeroPawn::CommitCustomPhysiqueBaseline(const TArray<int32>& Draft){
+ return StageCommitCustomPhysiqueBaseline(Draft,false);
+}
+bool AMoonfallHeroPawn::StageCommitCustomPhysiqueBaseline(const TArray<int32>& Draft,bool bStageOnly){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress||
+    Draft.IsEmpty()||!ValidCustomAppearanceDraft(Draft)||!HasPlayerPhysiqueVisuals()||
+    !GetMesh()->ComponentHasTag(FName(TEXT("Moonfall.CustomCommittedPhysique"))))return false;
+ TArray<int32> Next;
+ if(Draft[2])Next.Append(Draft.GetData()+3,4);
+ else if(Draft[1]>0){
+  const int32 Presets[3][4]={{15,15,15,35},{45,40,50,65},{80,65,75,55}};
+  Next.Append(Presets[Draft[1]-1],4);
+ }
+ // Independent sculpting requires the complete authored regional rig.
+ const USkeletalMesh* Asset=GetMesh()->GetSkeletalMeshAsset();
+ if(Draft[2]&&(!Asset->FindMorphTarget(FName(TEXT("MF_PlayerUpperBody")))||
+    !Asset->FindMorphTarget(FName(TEXT("MF_PlayerCore")))||
+    !Asset->FindMorphTarget(FName(TEXT("MF_PlayerLegs")))))return false;
+ if(!ValidCustomPhysiqueBaseline(Next))return false;
+ const TArray<int32> Previous=CustomPhysiqueBaseline;
+ CustomPhysiqueBaseline=MoveTemp(Next);
+ if(bStageOnly)return true;
+ if(!SaveWorldProgress()){CustomPhysiqueBaseline=Previous;return false;}
+ RefreshPlayerPhysique();return true;
+}
+int32 AMoonfallHeroPawn::GetCustomHairMask(int32 Group){
+ if(Group<0||Group>1||!UsesCustomPlayerSaveSlot()||!HasCustomPlayerPhysique()||!IsLocallyControlled()||
+    !GetMesh()->ComponentHasTag(FName(TEXT("Moonfall.CustomHairStyles"))))return 0;
+ TArray<MoonfallCreatorHair::FPart> Parts;int32 Masks[2];
+ return MoonfallCreatorHair::Collect(this,GetMesh(),Parts,Masks)?Masks[Group]:0;
+}
+void AMoonfallHeroPawn::RefreshCustomHair(){
+ if(!UsesCustomPlayerSaveSlot()||!HasCustomPlayerPhysique()||!IsLocallyControlled()||
+    !GetMesh()->ComponentHasTag(FName(TEXT("Moonfall.CustomHairStyles"))))return;
+ TArray<MoonfallCreatorHair::FPart> Parts;int32 Masks[2];
+ if(MoonfallCreatorHair::Collect(this,GetMesh(),Parts,Masks)&&MoonfallCreatorHair::Supports(Masks,CustomHairChoices))
+  MoonfallCreatorHair::Apply(Parts,CustomHairChoices);
+}
+bool AMoonfallHeroPawn::CommitCustomHair(int32 Hair,int32 FacialHair){
+ return StageCommitCustomHair(Hair,FacialHair,false);
+}
+bool AMoonfallHeroPawn::StageCommitCustomHair(int32 Hair,int32 FacialHair,bool bStageOnly){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress||
+    !GetMesh()->ComponentHasTag(FName(TEXT("Moonfall.CustomHairStyles"))))return false;
+ const TArray<int32> Next={Hair,FacialHair};
+ TArray<MoonfallCreatorHair::FPart> Parts;int32 Masks[2];
+ if(!MoonfallCreatorHair::Collect(this,GetMesh(),Parts,Masks)||!MoonfallCreatorHair::Supports(Masks,Next))return false;
+ const TArray<int32> Previous=CustomHairChoices;CustomHairChoices=Next;
+ if(bStageOnly)return true;
+ if(!SaveWorldProgress()){CustomHairChoices=Previous;return false;}
+ RefreshCustomHair();return true;
+}
+bool AMoonfallHeroPawn::CommitCustomMarkings(const TArray<int32>& Choices){
+ return StageCommitCustomMarkings(Choices,false);
+}
+bool AMoonfallHeroPawn::StageCommitCustomMarkings(const TArray<int32>& Choices,bool bStageOnly){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress)return false;
+ USkeletalMeshComponent* Body=GetMesh();
+ if(!IsValid(Body)||!Body->ComponentHasTag(FName(TEXT("Moonfall.CustomMarkings")))||!IsValid(Body->GetSkeletalMeshAsset()))return false;
+ int32 Mask=0;
+ for(int32 Slot=0;Slot<Body->GetNumMaterials();++Slot){
+  UMaterialInterface* Source=Body->GetMaterial(Slot);
+  UMaterialInstanceDynamic* Own=CustomColorInstances.FindRef(Slot).Get();
+  if(IsValid(Own)&&Source==Own)Source=CustomColorSources.FindRef(Slot).Get();
+  if(IsValid(Source)&&!Cast<UMaterialInstanceDynamic>(Source))Mask|=MoonfallCreatorMarkings::Mask(Source);
+ }
+ if(!MoonfallCreatorMarkings::Supports(Mask,Choices))return false;
+ const TArray<int32> Previous=CustomMarkings;CustomMarkings=Choices;
+ if(bStageOnly)return true;
+ if(!SaveWorldProgress()){CustomMarkings=Previous;return false;}
+ RefreshCustomPlayerColors();return true;
+}
+bool AMoonfallHeroPawn::SaveCustomAppearanceDraft(const TArray<int32>& Draft){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress||
+    !ValidCustomAppearanceDraft(Draft))return false;
+ const TArray<int32> Previous=CustomAppearanceDraft;
+ CustomAppearanceDraft=Draft;
+ if(!SaveWorldProgress()){CustomAppearanceDraft=Previous;return false;}
+ return true;
+}
+bool AMoonfallHeroPawn::SaveCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background){
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress)return false;
+ const FString CleanGiven=Given.TrimStartAndEnd(),CleanSurname=Surname.TrimStartAndEnd();
+ if(CleanGiven.IsEmpty()||!ValidCustomPlayerIdentity(CleanGiven,CleanSurname,Background))return false;
+ const FString OldGiven=CustomPlayerGivenName,OldSurname=CustomPlayerSurname;
+ const int32 OldBackground=CustomPlayerBackground;
+ CustomPlayerGivenName=CleanGiven;CustomPlayerSurname=CleanSurname;CustomPlayerBackground=Background;
+ if(!SaveWorldProgress()){
+  CustomPlayerGivenName=OldGiven;CustomPlayerSurname=OldSurname;CustomPlayerBackground=OldBackground;return false;
+ }
+ return true;
+}
+bool AMoonfallHeroPawn::FinalizeCustomCharacter(int32 NewRaceId,const FString& Given,const FString& Surname,int32 Background,
+ const TArray<int32>& Draft,const TArray<int32>& Hair,const TArray<int32>& Markings,FString& Error){
+ Error=TEXT("Character cannot be finalized in the current game state.");
+ if(!IsInGameThread()||!HasAuthority()||!IsLocallyControlled()||!UsesCustomPlayerSaveSlot()||
+    !HasCustomPlayerPhysique()||!IsValid(GetMesh()->GetSkeletalMeshAsset())||!GetWorld()||GetNetMode()!=NM_Standalone||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||
+    bEquipBestInProgress||bTalentAllocationInProgress||bResolvingCombatAction||bRespawnInProgress||
+    (bRaceChosen&&NewRaceId!=RaceId)||
+    NewRaceId<0||NewRaceId>11||!FMath::IsFinite(Health)||Health<=0.f)return false;
+ const FString CleanGiven=Given.TrimStartAndEnd(),CleanSurname=Surname.TrimStartAndEnd();
+ Error=TEXT("Enter a valid first name and background.");
+ if(CleanGiven.IsEmpty()||!ValidCustomPlayerIdentity(CleanGiven,CleanSurname,Background))return false;
+ Error=TEXT("Invalid appearance selections.");
+ if(Draft.IsEmpty()||!ValidCustomAppearanceDraft(Draft)||Hair.Num()!=2||!MoonfallCreatorHair::Valid(Hair)||
+    Markings.Num()!=4||!MoonfallCreatorMarkings::Valid(Markings))return false;
+ // Staging calls reuse the individual live-asset validation but perform no
+ // saves or visual writes. Roll back every record on any failure.
+ const int32 OldRace=RaceId,OldBackground=CustomPlayerBackground;
+ const bool bOldRaceChosen=bRaceChosen;
+ const FString OldGiven=CustomPlayerGivenName,OldSurname=CustomPlayerSurname;
+ const TArray<int32> OldDraft=CustomAppearanceDraft,OldShape=CustomCommittedShape,
+  OldColors=CustomCommittedColors,OldBaseline=CustomPhysiqueBaseline,OldHair=CustomHairChoices,OldMarkings=CustomMarkings;
+ const auto Rollback=[&](){
+  RaceId=OldRace;bRaceChosen=bOldRaceChosen;CustomPlayerBackground=OldBackground;
+  CustomPlayerGivenName=OldGiven;CustomPlayerSurname=OldSurname;CustomAppearanceDraft=OldDraft;
+  CustomCommittedShape=OldShape;CustomCommittedColors=OldColors;CustomPhysiqueBaseline=OldBaseline;
+  CustomHairChoices=OldHair;CustomMarkings=OldMarkings;
+ };
+ const auto AnyNonzero=[](const TArray<int32>& V,int32 Start,int32 Count){
+  for(int32 I=Start;I<Start+Count;++I)if(V[I])return true;
+  return false;
+ };
+ // Skip absent default categories; a prior committed record must still
+ // be validated when resetting or replacing it. Preset zero without sculpt
+ // retains the currently displayed committed physique rather than erasing it.
+ Error=TEXT("Face or body proportion assets are incompatible.");
+ if((!OldShape.IsEmpty()||AnyNonzero(Draft,7,11))&&!StageCommitCustomPlayerShape(Draft,true)){Rollback();return false;}
+ Error=TEXT("Selected color assets are incompatible.");
+ if((!OldColors.IsEmpty()||AnyNonzero(Draft,18,3))&&!StageCommitCustomPlayerColors(Draft,true)){Rollback();return false;}
+ Error=TEXT("Selected starting physique assets are incompatible.");
+ if((Draft[1]||Draft[2])&&!StageCommitCustomPhysiqueBaseline(Draft,true)){Rollback();return false;}
+ Error=TEXT("Selected hair assets are incompatible.");
+ // A supported explicit none selection must also be saved on first creation.
+ if(MoonfallCreatorReadiness::NeedsCommit(!OldHair.IsEmpty(),AnyNonzero(Hair,0,2),GetCustomHairMask(0)!=0||GetCustomHairMask(1)!=0)
+    &&!StageCommitCustomHair(Hair[0],Hair[1],true)){Rollback();return false;}
+ Error=TEXT("Selected marking assets are incompatible.");
+ if((!OldMarkings.IsEmpty()||AnyNonzero(Markings,0,4))&&!StageCommitCustomMarkings(Markings,true)){Rollback();return false;}
+ CustomPlayerGivenName=CleanGiven;CustomPlayerSurname=CleanSurname;CustomPlayerBackground=Background;
+ CustomAppearanceDraft=Draft;RaceId=NewRaceId;bRaceChosen=true;
+ Error=TEXT("Profile save failed. Previous character choices retained.");
+ if(!SaveWorldProgress()){Rollback();return false;}
+ RefreshPlayerPhysique();
+ Error.Reset();return true;
+}
 bool AMoonfallHeroPawn::ChooseRace(int32 NewRaceId) {
+ // Custom campaigns must use the unified transaction; no ancestry-only bypass.
+ if(UsesCustomPlayerSaveSlot())return false;
  if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
@@ -11544,6 +12280,7 @@ float AMoonfallHeroPawn::GetRacePowerDurationRemaining() const {
 }
 void AMoonfallHeroPawn::ControllerMoralityPowerPressed(){
  ControllerMoralityPressedAt=-1.0;
+ if(bOptionsOpen){if(!bCelestialWaitOpen)RequestCharacterSaveExit();return;}
  if(MoonfallMasterMenu::ValidPage(GetMasterMenuPage())){ToggleMasterMenuFocus();return;}
  if(IsActorBeingDestroyed()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f)return;
  if(bOptionsOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid())return;
@@ -12122,6 +12859,12 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
  const FTCHARToUTF8 Utf8(*Phrase);
  const std::string_view Words(Utf8.Get(),Utf8.Length());
  const bool bSceneRequest=IsSceneRequest(Words);
+ if(IsPlayerNameQuestion(Words)){
+  const FString Name=GetSavedCharacterName(true);
+  ResidentVoiceCaption=Name.IsEmpty()?TEXT("I do not know your name."):FString::Printf(TEXT("Your name is %s."),*Name);
+  if(!ResidentVoice->Speak(ResidentVoiceCaption)){StopResidentVoice();bResidentVoiceUnavailable=true;}
+  return; // Identity lookup does not modify quests, bonds or recall.
+ }
  const auto Requested=Topic(Words);
  const auto Kind=ResidentVoiceConversation.Resolve(Requested);
  const bool bFollowUp=Requested==ETopic::FollowUp;
@@ -12182,6 +12925,8 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
       UTF8_TO_TCHAR(Danger(DangerLevel)),*Weather,
       *Resident->GetCurrentActivity().Left(80),*Resident->SettlementId.ToString().Left(64));
   }
+  const FString CharacterName=GetSavedCharacterName(true);
+  if(!CharacterName.IsEmpty())Facts+=FString::Printf(TEXT(" The player character's in-world name is %s. Use that name naturally; do not invent personal history."),*CharacterName);
   auto LocalAI=MakeShared<FMoonfallLocalDialogueAI>();
   // Mute before rendering or scheduling local inference. The native fallback
   // uses Speak while waiting, so a rejected request never strands capture.
@@ -12289,7 +13034,10 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
    Reply=Resident->LastSpokenLine.IsEmpty()?Resident->Greeting.ToString():Resident->LastSpokenLine.ToString();
    if(Reply.IsEmpty())Reply=TEXT("Greetings, traveler.");
    if(Mood==EMoonfallNpcMood::Resentful||Mood==EMoonfallNpcMood::Wary)Reply=TEXT("Speak carefully, traveler.");
-   else if(Mood==EMoonfallNpcMood::Warm||Mood==EMoonfallNpcMood::Loyal)Reply=TEXT("It is good to see you again, friend.");
+   else if(Mood==EMoonfallNpcMood::Warm||Mood==EMoonfallNpcMood::Loyal){
+    const FString Name=GetSavedCharacterName(false);
+    Reply=Name.IsEmpty()?TEXT("It is good to see you again, friend."):FString::Printf(TEXT("It is good to see you again, %s."),*Name);
+   }
    break;
   case ETopic::News:
    Reply=Resident->LastAmbientNewsLine.IsEmpty()?TEXT("I have no news to share right now."):Resident->LastAmbientNewsLine.ToString();
@@ -12553,10 +13301,17 @@ void AMoonfallHeroPawn::ReleaseInventoryPointer()
  }
 }
 
+bool AMoonfallHeroPawn::CanTradeNewMerchantStock() const {
+ const auto* Resident=FocusedResident.Get();
+ const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+ return IsValid(Resident)&&(Resident->SocialRole==FName(TEXT("Merchant"))||(IsValid(Mode)&&Mode->IsCivicMarketBroker(Resident)));
+}
 bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {
  const auto* Resident=FocusedResident.Get();
+ const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
  return bResidentContextOpen&&IsValid(Resident)&&!Resident->bAmbientVisitor&&IsNamedMoonfallResident(Resident->ResidentId)
-  &&Resident->SocialRole==FName(TEXT("Merchant"))&&!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
+  &&(CanTradeNewMerchantStock()||(IsValid(Mode)&&Mode->IsCivicMarketBroker(Resident,false)&&GetMerchantBuybackHistory().Count>0))
+  &&!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
   &&HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&bWorldProgressInitialized
   &&!bPersistentSaveWritesBlocked&&!bWorldProgressLoadInProgress;
 }
@@ -12568,7 +13323,7 @@ void AMoonfallHeroPawn::SelectMerchantSaleItem(int32 Direction) {
  MerchantSellCode=InventoryItemCodes[MerchantSellIndex];
 }
 int64 AMoonfallHeroPawn::GetMerchantSaleQuote() const {
- if(!CanOpenCoinMerchant()||!bResidentMerchantMenu||!InventoryItemCodes.IsValidIndex(MerchantSellIndex)
+ if(!CanOpenCoinMerchant()||!CanTradeNewMerchantStock()||!bResidentMerchantMenu||!InventoryItemCodes.IsValidIndex(MerchantSellIndex)
     ||InventoryItemCodes[MerchantSellIndex]!=MerchantSellCode) return 0;
  MoonfallEquipmentLayout::FFullLoadout Worn{};
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot) Worn[Slot]=GetRawEquipmentSlotCode(Slot);
@@ -12699,7 +13454,7 @@ int32 AMoonfallHeroPawn::GetMerchantBuybackCode() const {
  return GetMerchantBuybackHistory().Get(MerchantBuybackIndex).Code;
 }
 MoonfallMoney::FMarketQuote AMoonfallHeroPawn::GetMerchantMarketQuote(int32 Code) const {
- if(!CanOpenCoinMerchant()||!bResidentMerchantMenu||MerchantTradeMode!=1)return {};
+ if(!CanOpenCoinMerchant()||!CanTradeNewMerchantStock()||!bResidentMerchantMenu||MerchantTradeMode!=1)return {};
  if(IsMerchantSpecialtySelected()&&GetMerchantSpecialtyWait()!=0)return {};
  const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Code);
  if(!Item.IsValid())return {};
@@ -12760,6 +13515,7 @@ bool AMoonfallHeroPawn::IsMerchantConfirmationCurrent() const {
 FString AMoonfallHeroPawn::GetMerchantTradeStatusText() const {
  if(IsMerchantConfirmationCurrent())return TEXT("Review item and price; confirm or go back");
  if(IsRecentlyInCombatForAmbientAI())return TEXT("Trading unavailable in combat");
+ if(!CanTradeNewMerchantStock()&&MerchantTradeMode!=2)return TEXT("Market closed; buyback only");
  const int64 Price=GetMerchantTradeQuote();
  if(Price<=0)return MerchantTradeMode==0?TEXT("No spare sellable copy selected"):TEXT("Item unavailable");
  MoonfallMoney::FWallet Candidate{WalletCopper};
@@ -13289,6 +14045,16 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
      if(Id>=0) SelectRegionalWaypoint(Id==RegionalWaypoint?-1:Id);
      return;
     }
+    if(bQuestLogOpen){
+     const float X=MouseX-PanelL,Y=MouseY-PanelT;
+     if(MoonfallJourneyUI::Toggle(PanelW,PanelH).Hit(X,Y)){ToggleJourneyPage();return;}
+     if(bJourneyPageOpen){
+      if(MoonfallJourneyUI::Claim(PanelW,PanelH).Hit(X,Y)){ConfirmJourneySelection();return;}
+      const int32 Hit=MoonfallJourneyUI::Hit(PanelW,PanelH,X,Y);
+      if(Hit>=0){JourneyMenuSelection=Hit;JourneyMenuFeedback.Reset();}
+      return;
+     }
+    }
     const auto QuestButtons=MoonfallQuestJournal::HeaderButtons(PanelW);
     if (QuestButtons.HitMap(MouseX-PanelL,MouseY-PanelT)) {
      ToggleQuestLog(); return;
@@ -13416,9 +14182,13 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     } else if (MouseX>=MenuLeft+MenuWidth-150.f && MouseX<=MenuLeft+MenuWidth-10.f
         && MouseY>=MenuTop+42.f && MouseY<=MenuTop+60.f) {
      ExportBugReport();
+    } else if(MouseY>=MenuTop+MenuHeight-28.f&&MouseY<MenuTop+MenuHeight-6.f){
+     const float Half=MenuWidth*0.5f;
+     if(MouseX>=MenuLeft+10.f&&MouseX<MenuLeft+Half-3.f)RequestCharacterSave();
+     else if(MouseX>=MenuLeft+Half+3.f&&MouseX<MenuLeft+MenuWidth-10.f)RequestCharacterSaveExit();
     } else {
      // Match all options rows and +/- button bounds to MoonfallCombatHUD.
-     const float RowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;
+     const float RowGap = (MenuHeight - ((MenuWidth>=480.f&&MenuHeight>=460.f)?150.f:130.f)) / MoonfallPerformance::OptionCount;
      const float RowHeight = FMath::Min(38.f, RowGap - 2.f);
      const float FirstRowY = MenuTop + 63.f;
      const int32 ClickedRow = FMath::FloorToInt((MouseY - FirstRowY) / RowGap);
@@ -13732,12 +14502,13 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  }
  if(bResidentVaultMenu)return ChooseVaultAction(Choice);
  if(bResidentMerchantMenu){
+  if((Choice==5||Choice==6)&&!CanTradeNewMerchantStock())return false;
   if(Choice==6){if(!CanOpenCoinMerchant())return false;ClearMerchantConfirmation();bResidentVaultMenu=true;bVaultWithdraw=false;VaultSelection=0;ResidentContextSelection=0;return true;}
   if(Choice==5)return ConfirmBagUpgrade();
   if(PendingBagUpgradeCapacity!=0)ClearMerchantConfirmation();
   if(Choice==4){ClearMerchantConfirmation();bResidentMerchantMenu=false;ResidentContextSelection=0;return true;}
   if(!CanOpenCoinMerchant()){CloseResidentContext();return false;}
-  if(Choice==3){ClearMerchantConfirmation();MerchantTradeMode=MoonfallMoney::TradeMode(MerchantTradeMode);ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+  if(Choice==3){ClearMerchantConfirmation();MerchantTradeMode=CanTradeNewMerchantStock()?MoonfallMoney::TradeMode(MerchantTradeMode):2;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
   if(Choice==7||Choice==8){
    if(MerchantTradeMode!=0)return false;
    ClearMerchantConfirmation();ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;
@@ -13927,7 +14698,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  if(Choice==3&&CanOpenCoinMerchant()){
   bResidentTurnInPending=false;bResidentMerchantMenu=true;bResidentVaultMenu=false;MerchantSellIndex=0;
   ClearMerchantConfirmation();
-  MerchantTradeMode=0;MerchantStockIndex=0;MerchantStockLevel=Level;MerchantBuybackIndex=0;
+  MerchantTradeMode=CanTradeNewMerchantStock()?0:2;MerchantStockIndex=0;MerchantStockLevel=Level;MerchantBuybackIndex=0;
   MerchantStockStanding=GetFactionReputation(Resident->FactionId);
   MerchantStockFaction=Resident->FactionId==FName(TEXT("AshenClans"))?1:
     Resident->FactionId==FName(TEXT("StoneHearth"))?2:Resident->FactionId==FName(TEXT("Wanderers"))?3:0;
