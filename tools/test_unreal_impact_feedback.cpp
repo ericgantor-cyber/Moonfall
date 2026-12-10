@@ -124,10 +124,10 @@ int main() {
     const bool Reduced=Mask&16,Modal=Mask&32;
     const auto Frame=I::Framing(Zoom,Fov,Mask&1,Mask&2,Mask&4,Mask&8,Reduced,Modal);
     assert(std::isfinite(Frame.Distance)&&Frame.Distance>=I::SafeZoom(Zoom)&&Frame.Distance<=850.f);
-    assert(std::isfinite(Frame.Fov)&&Frame.Fov>=70.f&&Frame.Fov<=105.f);
+    assert(std::isfinite(Frame.Fov)&&Frame.Fov>=60.f&&Frame.Fov<=120.f);
     if(Reduced||Modal){
      assert(Frame.Distance==I::SafeZoom(Zoom));
-     assert(Frame.Fov==(std::isfinite(Fov)?I::Clamp(Fov,70.f,105.f):90.f));
+     assert(Frame.Fov==(std::isfinite(Fov)?I::Clamp(Fov,60.f,120.f):90.f));
     }
     const auto Next=I::AdaptiveCamera(24.f,874.f,Frame.Distance,.1f,Reduced,Modal);
     assert(Next.Distance>=250.f&&Next.Distance<=874.f);
@@ -135,7 +135,22 @@ int main() {
     if(Reduced)assert(Next.Distance==Frame.Distance);
    }
  assert(I::StepZoom(Bad,1)==515.f&&I::StepZoom(250.f,-1)==250.f&&I::StepZoom(850.f,1)==850.f);
- assert(I::StepFov(Bad,1)==95.f&&I::StepFov(70.f,-1)==70.f&&I::StepFov(105.f,1)==105.f);
+ assert(I::StepFov(Bad,1)==95.f&&I::StepFov(60.f,-1)==60.f&&I::StepFov(120.f,1)==120.f);
+ // Every dynamic mode, including malformed saved settings, stays in bounds.
+ for(int F=50;F<=130;++F)for(int Mode=-1;Mode<=4;++Mode)
+  for(int Mask=0;Mask<64;++Mask){
+   const bool Reduced=Mask&16,Modal=Mask&32;
+   const auto Frame=I::Framing(450.f,float(F),Mask&1,Mask&2,Mask&4,Mask&8,Reduced,Modal,Mode);
+   assert(Frame.Fov>=60.f&&Frame.Fov<=120.f);
+   if(Reduced||Modal||Mode<=0)assert(Frame.Fov==I::SafeFov(float(F)));
+   else assert(Frame.Fov>=I::SafeFov(float(F)));
+   const auto Normal=I::Framing(450.f,float(F),Mask&1,Mask&2,Mask&4,Mask&8,Reduced,Modal,2);
+   assert(Frame.Distance==Normal.Distance);
+  }
+ assert(I::StepFovMode(0,-1)==0&&I::StepFovMode(3,1)==3);
+ assert(I::Framing(450.f,90.f,true,false,false,false,false,false,0).Fov==90.f);
+ assert(I::Framing(450.f,90.f,true,false,false,false,false,false,1).Fov==92.5f);
+ assert(I::Framing(450.f,90.f,true,false,false,false,false,false,3).Fov==100.f);
  assert(I::StepShoulder(0,-1)==-1&&I::StepShoulder(0,1)==1);
  assert(I::StepShoulder(-1,-1)==-1&&I::StepShoulder(1,1)==1);
  for(int Side=-3;Side<=3;++Side)for(float Zoom:{Bad,250.f,450.f,850.f,9999.f})
