@@ -20,6 +20,7 @@ STREAMS = (
                                    (-4900,-300,150),(-4700,300,75),(-4700,470,-550))),
 )
 MATERIAL = "/Game/MoonfallProduction/ReferenceScenery/M_ReferenceFlowingWater"
+BANK_MATERIAL = "/Game/MoonfallProduction/ReferenceScenery/M_ReferenceStreamBank"
 
 
 def road_distance(x, y, a, b):
@@ -41,7 +42,7 @@ def validate():
             # Sample every <= 25 cm and conservatively reserve the width,
             # corner overlap and a further 25 cm between samples.
             samples = math.ceil(length/25)
-            margin = half_width+125
+            margin = half_width+180
             for i in range(samples+1):
                 t = i/samples
                 x, y = cx+a[0]+(b[0]-a[0])*t, cy+a[1]+(b[1]-a[1])*t
@@ -51,9 +52,32 @@ def validate():
     return True
 
 
-def run():
+def bank_specs(a, b, half_width):
+    """Two low banks following each section; visual only, not traversal."""
+    dx, dy, dz = (b[j]-a[j] for j in range(3))
+    horizontal = math.hypot(dx, dy)
+    if horizontal < 100 or abs(dz) > horizontal:
+        return ()  # no floating banks beside steep cascades
+    side = (-dy/horizontal, dx/horizontal)
+    middle = tuple((a[j]+b[j])/2 for j in range(3))
+    return tuple((middle[0]+sign*side[0]*(half_width+30),
+                  middle[1]+sign*side[1]*(half_width+30), middle[2]-45)
+                 for sign in (-1,1))
+
+
+def validate_banks():
+    for _, _, width, points in STREAMS:
+        for a,b in zip(points,points[1:]):
+            for x,y,z in bank_specs(a,b,width):
+                assert math.isfinite(z)
+                assert abs(z-(a[2]+b[2])/2) <= 45
+                assert math.isclose(math.hypot(x-(a[0]+b[0])/2,y-(a[1]+b[1])/2),width+30)
+    return True
+
+
+def run(with_banks=False):
     import unreal
-    if not validate():
+    if not validate() or not validate_banks():
         raise RuntimeError("Invalid stream layout.")
     world = unreal.EditorLevelLibrary.get_editor_world()
     if not world or world.get_path_name().split(".")[0] != MAP:
@@ -78,6 +102,10 @@ def run():
     material = unreal.EditorAssetLibrary.load_asset(MATERIAL)
     if plane is None or not isinstance(material, unreal.MaterialInterface):
         raise RuntimeError("Generate the flowing water material first.")
+    bank_mesh = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cube.Cube") if with_banks else None
+    bank_material = unreal.EditorAssetLibrary.load_asset(BANK_MATERIAL) if with_banks else None
+    if with_banks and (bank_mesh is None or not isinstance(bank_material, unreal.MaterialInterface)):
+        raise RuntimeError("Generate the bank material first.")
     created = []
     with unreal.ScopedEditorTransaction("Install reference streams"):
         try:
@@ -103,6 +131,21 @@ def run():
                     mesh.set_editor_property("cast_shadow",False)
                     mesh.set_can_ever_affect_navigation(False)
                     actor.set_actor_scale3d(unreal.Vector((math.dist(a,b)+60)/100,half_width/50,1))
+                    if with_banks:
+                        for side, (x,y,z) in enumerate(bank_specs(a,b,half_width)):
+                            bank = actors.spawn_actor_from_class(unreal.StaticMeshActor,
+                                unreal.Vector(center.x+x,center.y+y,center.z-100+z),direction)
+                            if bank is None:
+                                raise RuntimeError("Could not spawn stream bank.")
+                            created.append(bank)
+                            bank.set_actor_label(f"{label} bank {i+1}-{side+1}")
+                            bank.set_editor_property("tags",[tag])
+                            bm=bank.get_editor_property("static_mesh_component")
+                            bm.set_static_mesh(bank_mesh)
+                            bm.set_material(0,bank_material)
+                            bm.set_collision_profile_name("NoCollision")
+                            bm.set_can_ever_affect_navigation(False)
+                            bank.set_actor_scale3d(unreal.Vector((math.dist(a,b)+60)/100,0.9,0.8))
         except Exception:
             for actor in reversed(created):
                 actors.destroy_actor(actor)
