@@ -1896,8 +1896,21 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    const auto NightProfile=MoonfallLivingSimulation::RoadMonsterProfile(
        MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),
        CurrentWeather,Danger,RegionalBossVictories[Region]);
-   Enemy->Health=NightProfile.Health;
-   Enemy->AttackDamage=NightProfile.Damage;
+   const auto Lunar=MoonfallLivingSimulation::LunarHunter(Region,
+       MoonfallLivingSimulation::Phase(Now,360.f),CurrentWeather,Danger,RegionalBossVictories[Region]);
+   Enemy->Health=Lunar.Active?Lunar.Health:NightProfile.Health;
+   Enemy->AttackDamage=Lunar.Active?Lunar.Damage:NightProfile.Damage;
+   if(Lunar.Active){
+    Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarCorrupted")));
+    switch(Lunar.ResistanceSchool){
+     case 0:Enemy->FlameResistanceBps=1000;break;
+     case 1:Enemy->FrostResistanceBps=1000;break;
+     case 2:Enemy->ArcaneResistanceBps=1000;break;
+     case 4:Enemy->StormResistanceBps=1000;break;
+     case 5:Enemy->NatureResistanceBps=1000;break;
+     default:break;
+    }
+   }
    if(NightProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")));
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallAmbientEncounter")));
    if(SupplyEvent!=Event)Enemy->Tags.AddUnique(FName(TEXT("MoonfallRegionalConflict")));
