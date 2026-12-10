@@ -1708,6 +1708,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    if(RoadProfile.LunarTouched&&MoonfallLivingSimulation::NamedLunarHorror(
        Region,Phase,RoadProfile.LunarStage,SupplyEvent!=Event)){
     Enemy->LunarHorrorTitle=FText::FromString(UTF8_TO_TCHAR(MoonfallLivingSimulation::LunarHorrorName(Region)));
+    Enemy->LunarHorrorRegion=Region;
     Enemy->Health+=5.f;
     Enemy->AttackDamage+=.5f;
    }
