@@ -1,11 +1,14 @@
 #include "MoonfallCombatHUD.h"
+#include "MoonfallResidentNames.h"
 #include "MoonfallVoiceDialoguePolicy.h"
 #include "MoonfallGeneratedRecipes.h"
 #include "MoonfallMasterMenu.h"
+#include "MoonfallJourneyMenu.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallCharacterPresentation.h"
 #include "MoonfallTalentWeb.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallLunarCombat.h"
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallUnrealGameMode.h"
 #include "MoonfallChronicle.h"
@@ -1188,7 +1191,7 @@ void AMoonfallCombatHUD::DrawHUD()
        ? FString(TEXT("Confirm turn-in")) : QuestAction,
      TEXT("Close"), TEXT("Report deeds"), TEXT("Talents") };
    if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
-   if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
+   if(Hero->CanOpenCoinMerchant())Names[3]=!Hero->CanTradeNewMerchantStock()?TEXT("Recover sold items"):Resident->SocialRole==FName(TEXT("Merchant"))?TEXT("Trade equipment"):TEXT("Trade at family market");
    if(Hero->bResidentMerchantMenu){
     const int32 Mode=Hero->MerchantTradeMode;
     const FString Quote=Hero->GetMerchantTradeQuoteText();
@@ -1199,6 +1202,9 @@ void AMoonfallCombatHUD::DrawHUD()
     Names[4]=TEXT("Back");
     Names[5]=Hero->GetBagUpgradeText();
     Names[6]=TEXT("Storage vault");
+    if(!Hero->CanTradeNewMerchantStock()){
+     Names[3]=TEXT("Buyback only");Names[5]=TEXT("Market closed");Names[6]=TEXT("Market closed");
+    }
     if(Mode==0){Names[0]=TEXT("Prev item");Names[1]=TEXT("Next item");Names[7]=TEXT("Previous 25 bag items");Names[8]=TEXT("Next 25 bag items");
      if(W<420.f){Names[7]=TEXT("Prev 25");Names[8]=TEXT("Next 25");}}
     if(Hero->bResidentVaultMenu){
@@ -1620,6 +1626,56 @@ void AMoonfallCombatHUD::DrawHUD()
    const float Width=FMath::Min(900.f,AtlasViewport.Width-24.f);
    const float Height=FMath::Min(650.f,AtlasViewport.Height-24.f);
    const float Left=(AtlasViewport.Width-Width)*0.5f,Top=(AtlasViewport.Height-Height)*0.5f;
+   if(Hero->bJourneyPageOpen){
+    const float Scale=FMath::Clamp(Width/540.f,.50f,1.f);
+    const auto& Progress=Hero->GetJourneyProgress();
+    const unsigned Available=Hero->GetJourneyAvailableMask();
+    DrawRect(FLinearColor(.045f,.043f,.049f,.98f),Left,Top,Width,Height);
+    DrawModalChrome(Left,Top,Width,Height,FLinearColor(.55f,.46f,.30f,.98f));
+    DrawText(TEXT("MOONFALL | JOURNEY REWARDS"),FLinearColor(.95f,.82f,.58f),Left+12,Top+12,nullptr,Scale);
+    DrawRect(FLinearColor(.37f,.16f,.22f),Left+Width-42,Top+12,28,28);
+    DrawText(TEXT("X"),FLinearColor::White,Left+Width-33,Top+16,nullptr,.9f);
+    DrawText(FString::Printf(TEXT("Boss %u/12 | Sites %u/12 | Runes %u/12"),Progress.Counts[0],Progress.Counts[1],Progress.Counts[2]),FLinearColor::White,Left+12,Top+34,nullptr,Scale*.8f);
+    const unsigned ReadyCount=((Available&1u)?1u:0u)+((Available&2u)?1u:0u)+((Available&4u)?1u:0u);
+    DrawText(FString::Printf(TEXT("%u ready | Sites: shrines, dungeons, surges"),ReadyCount),FLinearColor::White,Left+12,Top+49,nullptr,Scale*.75f);
+    const TCHAR* Names[]={TEXT("Weapon"),TEXT("Chest"),TEXT("Trinket")};
+    for(int I=0;I<9;++I){
+     const auto R=MoonfallJourneyUI::Cell(Width,Height,I);
+     const int M=I/3;
+     const bool Ready=(Available&(1u<<M))!=0, Claimed=(Progress.Claimed&(1u<<M))!=0;
+     const auto Ink=Ready?FLinearColor(.63f,.92f,.71f):FLinearColor(.7f,.73f,.78f);
+     DrawRect(I==Hero->JourneyMenuSelection?FLinearColor(.31f,.26f,.38f):FLinearColor(.10f,.12f,.17f),Left+R.X,Top+R.Y,R.W,R.H);
+     DrawHoverFrame(Left+R.X,Top+R.Y,R.W,R.H);
+     DrawText(FString::Printf(TEXT("%u | %s"),MoonfallJourney::Thresholds[M],Names[I%3]),Ink,Left+R.X+4,Top+R.Y+1,nullptr,Scale*.75f);
+     const int Code=Hero->GetJourneyRewardCode(M,I%3);
+     const FString State=Claimed?FString(TEXT("CLAIMED")):Ready&&Code>0?FString::Printf(TEXT("READY T%d"),Code%1000):FString(TEXT("LOCKED"));
+     DrawText(State,Ink,Left+R.X+4,Top+R.Y+15,nullptr,Scale*.68f);
+    }
+    const int Selection=FMath::Clamp(Hero->JourneyMenuSelection,0,8);
+    const int PreviewCode=Hero->GetJourneyRewardCode(Selection/3,Selection%3);
+    const TCHAR* RewardRarities[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
+    const int WornCode=Hero->GetEquipmentSlotCode(Selection%3);
+    const int PowerDelta=PreviewCode>0?Hero->GetItemPower(PreviewCode)-Hero->GetItemPower(WornCode):0;
+    const unsigned Goal=MoonfallJourney::Thresholds[Selection/3];
+    const unsigned Best=FMath::Max(Progress.Counts[0],FMath::Max(Progress.Counts[1],Progress.Counts[2]));
+    const unsigned Remaining=Goal>Best?Goal-Best:0u;
+    const FString Hint=PreviewCode>0?FString::Printf(TEXT("%s T%d | Power %+d | A/End"),RewardRarities[FMath::Clamp((PreviewCode/1000)%10,0,5)],PreviewCode%1000,PowerDelta):
+       (Progress.Claimed&(1u<<(Selection/3)))?FString(TEXT("Milestone already claimed")):
+       Remaining>0?FString::Printf(TEXT("%u more in your leading track"),Remaining):FString(TEXT("Reward unavailable"));
+    DrawText(Hero->JourneyMenuFeedback.IsEmpty()?Hint:Hero->JourneyMenuFeedback,FLinearColor::White,Left+12,Top+174,nullptr,Scale*.68f);
+    const auto T=MoonfallJourneyUI::Toggle(Width,Height);
+    DrawRect(FLinearColor(.20f,.30f,.40f),Left+T.X,Top+T.Y,T.W,T.H);
+    DrawHoverFrame(Left+T.X,Top+T.Y,T.W,T.H);
+    DrawText(TEXT("QUESTS"),FLinearColor::White,Left+T.X+10,Top+T.Y+3,nullptr,.7f);
+    const auto Claim=MoonfallJourneyUI::Claim(Width,Height);
+    if(Claim.W>0){
+     DrawRect(PreviewCode>0?FLinearColor(.18f,.37f,.26f):FLinearColor(.13f,.14f,.17f),Left+Claim.X,Top+Claim.Y,Claim.W,Claim.H);
+     if(PreviewCode>0)DrawHoverFrame(Left+Claim.X,Top+Claim.Y,Claim.W,Claim.H);
+     DrawText(TEXT("CLAIM"),PreviewCode>0?FLinearColor::White:FLinearColor::Gray,Left+Claim.X+12,Top+Claim.Y+3,nullptr,.7f);
+    }
+    DrawLiveMenuHitCue();
+    return;
+   }
    const auto Active=Hero->GetActiveQuestMask(),Tracked=Hero->GetTrackedQuestMask();
    const int Count=J::Count(Active),Rows=J::PageRows(AtlasViewport.Height);
    const int Selected=FMath::Clamp(Hero->QuestLogSelection,0,FMath::Max(0,Count-1));
@@ -1674,7 +1730,7 @@ void AMoonfallCombatHUD::DrawHUD()
      const FString RewardLabel=Hero->Level>=100 ? TEXT("MAX LEVEL")
        : FString::Printf(TEXT("+%d XP%s"),Reward.RewardXP,
            Reward.LevelsGained>0?TEXT(" | LEVEL UP"):TEXT(""));
-     Detail=FString::Printf(TEXT("%s | Salvage %d/%d | %s"),UTF8_TO_TCHAR(Entry.Name),
+     Detail=FString::Printf(TEXT("%s | Salvage %d/%d | %s"),UTF8_TO_TCHAR(MoonfallResidentNames::FullNameOr(Entry.Id,Entry.Name)),
        FMath::Clamp(Hero->Salvage,0,Cost),Cost,*RewardLabel);
      Detail+=FString::Printf(TEXT(" | +%lldc"),static_cast<long long>(MoonfallMoney::ContractCredit(Cost,Hero->Level,Hero->WalletCopper)));
     } else if(Id>=J::DiplomacyStart&&Id<J::EntryCount) {
@@ -1708,6 +1764,12 @@ void AMoonfallCombatHUD::DrawHUD()
     if(CanNext) DrawHoverFrame(Left+Pages.NextX,Top+Pages.Y,Pages.Width,22.f);
     DrawText(TEXT("< PREV"),CanPrev?FLinearColor::White:FLinearColor::Gray,Left+Pages.PrevX+8.f,Top+Pages.Y+3.f,nullptr,0.7f);
     DrawText(TEXT("NEXT >"),CanNext?FLinearColor::White:FLinearColor::Gray,Left+Pages.NextX+8.f,Top+Pages.Y+3.f,nullptr,0.7f);
+   }
+   const auto JourneyToggle=MoonfallJourneyUI::Toggle(Width,Height);
+   if(JourneyToggle.W>0){
+    DrawRect(FLinearColor(.20f,.30f,.40f),Left+JourneyToggle.X,Top+JourneyToggle.Y,JourneyToggle.W,JourneyToggle.H);
+    DrawHoverFrame(Left+JourneyToggle.X,Top+JourneyToggle.Y,JourneyToggle.W,JourneyToggle.H);
+    DrawText(TEXT("JOURNEY"),FLinearColor::White,Left+JourneyToggle.X+7,Top+JourneyToggle.Y+3,nullptr,.7f);
    }
    DrawLiveMenuHitCue();
    return;
@@ -2361,7 +2423,7 @@ void AMoonfallCombatHUD::DrawHUD()
   const float MenuHeight = FMath::Min(550.f, FMath::Max(280.f, OptionsViewport.Height - 24.f));
   const float MenuLeft = OptionsViewport.Width * 0.5f - MenuWidth * 0.5f;
   const float MenuTop = OptionsViewport.Height * 0.5f - MenuHeight * 0.5f;
-  const float MenuRowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;
+  const float MenuRowGap = (MenuHeight - ((MenuWidth>=480.f&&MenuHeight>=460.f)?150.f:130.f)) / MoonfallPerformance::OptionCount;
   const float RowHeight = FMath::Min(38.f, MenuRowGap - 2.f);
   const float FirstRowY = MenuTop + 63.f;
   const bool bCompactOptions = MenuWidth < 420.f;
@@ -2516,7 +2578,7 @@ void AMoonfallCombatHUD::DrawHUD()
       : TEXT("VRAM unknown");
    const FString Audit=FString::Printf(TEXT("PC AUDIT | %llu GiB RAM | %d CPU threads | %s"),
        static_cast<unsigned long long>(RAMGiB), Threads,*VRAM);
-   DrawText(Audit,FLinearColor(0.68f,0.84f,0.91f),MenuLeft+15.f,MenuTop+MenuHeight-47.f,nullptr,0.65f);
+   DrawText(Audit,FLinearColor(0.68f,0.84f,0.91f),MenuLeft+15.f,MenuTop+MenuHeight-67.f,nullptr,0.65f);
    if (MenuHeight>=510.f) {
     const auto& Sample=Hero->GetPerformanceAudit();
     const bool bFreshSample=MoonfallPerformance::FreshSample(Hero->GetPerformanceSampleAge(FPlatformTime::Seconds()));
@@ -2540,7 +2602,7 @@ void AMoonfallCombatHUD::DrawHUD()
       ? FString::Printf(TEXT("%.0f FPS | 1%% low %.0f | %u hitches | %s"),
            Sample.AverageFPS,Sample.OnePercentLowFPS,Sample.Hitches,Hint)
       : TEXT("PC AUDIT | Play to collect frame timing");
-    DrawText(Timing,FLinearColor(0.68f,0.84f,0.91f),MenuLeft+15.f,MenuTop+MenuHeight-65.f,nullptr,0.65f);
+    DrawText(Timing,FLinearColor(0.68f,0.84f,0.91f),MenuLeft+15.f,MenuTop+MenuHeight-85.f,nullptr,0.65f);
     // Report the active RHI, not a guessed adapter from Windows enumeration.
     // Names are bounded for layout; absence of a renderer is explicitly unknown.
     if (MenuHeight>=540.f) {
@@ -2553,8 +2615,18 @@ void AMoonfallCombatHUD::DrawHUD()
     }
    }
   }
-  DrawText(HelpText, FLinearColor(0.74f,0.81f,0.91f), MenuLeft + 15.f,
-     MenuTop + MenuHeight - 28.f, nullptr, bCompactOptions ? 0.60f : 0.72f);
+  const bool bExitArmed=Hero->IsCharacterExitArmed();
+  const FString SaveHelp=bExitArmed?FString(TEXT("Confirm exit again; Esc/B cancels")):
+      Hero->GetCharacterSaveStatus().IsEmpty()?HelpText:Hero->GetCharacterSaveStatus();
+  DrawText(SaveHelp,FLinearColor(0.74f,0.81f,0.91f),MenuLeft+15.f,
+     MenuTop+MenuHeight-48.f,nullptr,bCompactOptions?0.60f:0.72f);
+  const float Half=MenuWidth*0.5f,SaveY=MenuTop+MenuHeight-28.f;
+  DrawRect(FLinearColor(.18f,.32f,.26f,.98f),MenuLeft+10.f,SaveY,Half-13.f,22.f);
+  DrawHoverFrame(MenuLeft+10.f,SaveY,Half-13.f,22.f);
+  DrawText(TEXT("SAVE [F5/X]"),FLinearColor::White,MenuLeft+15.f,SaveY+3.f,nullptr,.65f);
+  DrawRect(bExitArmed?FLinearColor(.52f,.27f,.15f,.98f):FLinearColor(.30f,.22f,.25f,.98f),MenuLeft+Half+3.f,SaveY,Half-13.f,22.f);
+  DrawHoverFrame(MenuLeft+Half+3.f,SaveY,Half-13.f,22.f);
+  DrawText(bExitArmed?TEXT("CONFIRM EXIT"):TEXT("EXIT [F2/Y]"),FLinearColor::White,MenuLeft+Half+8.f,SaveY+3.f,nullptr,.60f);
   DrawLiveMenuHitCue();
   return;
  }
@@ -2812,7 +2884,12 @@ void AMoonfallCombatHUD::DrawHUD()
     const FLinearColor Gold(0.79f,0.65f,0.40f);
     DrawRect(FLinearColor(0.035f,0.04f,0.065f,0.97f),PX,PY,PW,PH);
     DrawModalChrome(PX,PY,PW,PH,Gold);
-    DrawText(TEXT("HERO PROFILE"),FLinearColor::White,PX+14.f,PY+14.f,nullptr,0.91f);
+    const FString ProfileName=Hero->GetSavedCharacterName(true);
+    const FString ProfileTitle=ProfileName.IsEmpty()?FString(TEXT("HERO PROFILE")):ProfileName;
+    float NameW=0.f,NameH=0.f;
+    GetTextSize(ProfileTitle,NameW,NameH,nullptr,.91f*BagScale);
+    const float NameScale=NameW>0.f?FMath::Min(.91f,.91f*(PW-28.f)*BagScale/NameW):.91f;
+    DrawText(ProfileTitle,FLinearColor::White,PX+14.f,PY+14.f,nullptr,NameScale);
     const float ImageH=FMath::Min(PH-205.f,(PW-24.f)*1.5f),ImageW=ImageH/1.5f;
     const float ImageX=PX+(PW-ImageW)*0.5f,ImageY=PY+47.f;
     DrawRect(FLinearColor(0.09f,0.10f,0.14f),ImageX,ImageY,ImageW,ImageH);
@@ -2922,8 +2999,15 @@ void AMoonfallCombatHUD::DrawHUD()
      : Hero->bCharacterRacePageOpen
        ? (PanelWidth < 550.f ? TEXT("ANCESTRY") : TEXT("MOONFALL  |  ANCESTRY"))
        : (PanelWidth < 550.f ? TEXT("CHARACTER") : TEXT("MOONFALL  |  CHARACTER"));
-   DrawText(CharacterTitle, FLinearColor::White,
-     Left + 18.f, Top + 17.f, nullptr, PanelWidth < 550.f ? 0.80f : 1.05f);
+   const FString SavedName=Hero->GetSavedCharacterName(true);
+   const FString NamedTitle=SavedName.IsEmpty()?FString(CharacterTitle):SavedName;
+   float TitleW=0.f,TitleH=0.f;
+   const float BaseTitleScale=PanelWidth<550.f?.80f:1.05f;
+   GetTextSize(NamedTitle,TitleW,TitleH,nullptr,BaseTitleScale*BagScale);
+   const float TitleScale=TitleW>0.f?FMath::Min(BaseTitleScale,BaseTitleScale*(PanelWidth-90.f)*BagScale/TitleW):BaseTitleScale;
+   if(SavedName.IsEmpty())DrawText(CharacterTitle, FLinearColor::White,
+       Left+18.f, Top + 17.f, nullptr, PanelWidth < 550.f ? 0.80f : 1.05f);
+   else DrawText(NamedTitle,FLinearColor::White,Left+18.f,Top+17.f,nullptr,TitleScale);
    if(!bProfessions&&Hero->bCharacterRepPageOpen){
     // Moral alignment is distinct from faction standing. Read-only summary
     // uses the existing reputation header; all tab and row hitboxes stay put.
@@ -2953,7 +3037,10 @@ void AMoonfallCombatHUD::DrawHUD()
     if(Ascension.Path!=AscensionPath::Locked&&PanelWidth>=650.f){
      const TCHAR* Name=Ascension.Path==AscensionPath::Celestial?TEXT("Celestial"):Ascension.Path==AscensionPath::Abyssal?TEXT("Abyssal"):TEXT("Twilight");
      const float Wait=Hero->GetAscensionCooldownRemaining();
-     Summary=FString::Printf(TEXT("Morality: %s | %+d | Y / pad Y hold: %s %s"),TierLabel,Alignment,Name,
+     const bool bLunarKnown=MoonfallLunarCombat::AscensionLearned(Hero->GetJourneyProgress(),
+        static_cast<uint32>(Hero->DefeatedDungeonBossMask),Ascension.School,Hero->GetElementMasteryRank(Ascension.School));
+     const FString FormName=bLunarKnown?FString::Printf(TEXT("Lunar %s"),Name):FString(Name);
+     Summary=FString::Printf(TEXT("Morality: %s | %+d | Y / pad Y hold: %s %s"),TierLabel,Alignment,*FormName,
        Wait>0.f?*FString::Printf(TEXT("%.0fs"),FMath::CeilToFloat(Wait)):Hero->Mana>=MoonfallWorldPolicy::AscensionManaCost?TEXT("READY"):TEXT("LOW MANA"));
     }
     DrawText(Summary,AlignmentColor,Left+18.f,Top+57.f,nullptr,PanelWidth<440.f?0.65f:0.85f);
@@ -3838,7 +3925,10 @@ void AMoonfallCombatHUD::DrawHUD()
       ANSI_TO_TCHAR(Selected.School),Selected.ManaCost,Selected.Cooldown),
       FLinearColor(0.94f,0.82f,0.54f),Book.RowX,Book.DetailsY,nullptr,
       Book.Width<500.f ? 0.57f : 0.88f);
-    const FString Detail(ANSI_TO_TCHAR(Selected.Description));
+    FString Detail(ANSI_TO_TCHAR(Selected.Description));
+    if(MoonfallLunarCombat::LearnedSchool(Hero->GetJourneyProgress(),
+       static_cast<uint32>(Hero->DefeatedDungeonBossMask),SelectedSpell,Hero->GetElementMasteryRank(SelectedSpell)))
+     Detail+=TEXT(" | Lunar Arcana: +3% in favored regions.");
     BookFitText(Detail,FLinearColor(0.86f,0.87f,0.94f),
        Book.RowX,Book.DetailsY+23.f,Book.Width<500.f?0.60f:0.80f,Book.RowWidth,23.f);
    }
@@ -4935,7 +5025,10 @@ void AMoonfallCombatHUD::DrawHUD()
   const bool bDom=TransformationGod==MoonfallDivineAbilities::God::Dom;
   const bool bDivine = bZ || bNyra || bMorvella || bDom;
   const int32 PhaseCount=MoonfallDivineAbilities::FormCount(TransformationGod);
-  const FString BossTitle = bDivine
+  const bool bLunarChampion=Boss->ActorHasTag(FName(TEXT("MoonfallLunarChampion")));
+  const FString BossTitle = bLunarChampion
+    ? FString(UTF8_TO_TCHAR(MoonfallLivingSimulation::LunarChampionName(MoonfallLivingSimulation::RegionFromWorldX(Boss->GetActorLocation().X))))
+    : bDivine
     ? (!Boss->DivineBossTitle.IsEmpty() ? Boss->DivineBossTitle.ToString()
       : FString(bZ ? TEXT("Z, Void Reaper") : bNyra ? TEXT("Nyra, Eclipse Queen")  : bDom ? TEXT("Dom the Hell King") : TEXT("Morvella")))
     : bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
@@ -4946,7 +5039,7 @@ void AMoonfallCombatHUD::DrawHUD()
   HudRect(FLinearColor(0.07f,0.04f,0.10f,0.94f),
     X-6.f,Y-40.f,Width+12.f,120.f);
   // Gothic boss-bar frame stays outside the actual health fill and labels.
-  const FLinearColor BossFoil = bDivine ? DivineInk : FLinearColor(0.75f,0.45f,0.35f,0.90f);
+  const FLinearColor BossFoil = bLunarChampion?FLinearColor(0.68f,0.48f,0.96f):bDivine ? DivineInk : FLinearColor(0.75f,0.45f,0.35f,0.90f);
   // Use a fixed side rail only if it fits; never cover the health/warning text.
   // A missing approved portrait falls back to a symbolic sigil, not another god.
   if(bDivine && X>=114.f && HudViewport.Height>=420.f){
@@ -5111,6 +5204,10 @@ void AMoonfallCombatHUD::DrawHUD()
       PostureTarget->GetActorLocation() + FVector(0.f,0.f,175.f),Screen)
       && Screen.X >= 0.f && Screen.X + 80.f < Canvas->SizeX
       && Screen.Y >= 0.f && Screen.Y + 18.f < Canvas->SizeY) {
+   if(PostureTarget->ActorHasTag(FName(TEXT("MoonfallLunarCorrupted")))
+       &&Screen.Y>=18.f&&Screen.X+120.f<Canvas->SizeX)
+    DrawText(TEXT("LUNAR HUNTER"),FLinearColor(0.78f,0.65f,1.f),
+      Screen.X,Screen.Y-16.f,nullptr,0.65f);
    const bool bShattered = PostureTarget->PostureBrokenUntil > WorldTime;
    int32 ActiveSwordGuard=-1;
    if(!bShattered && PostureTarget->bElite && !Hero->bWaterSwimming
@@ -5274,12 +5371,13 @@ void AMoonfallCombatHUD::DrawHUD()
   if (!bSanctuaryObjective)
    HudRegionEmblem(Left+Width-16.f,Top+109.f,8.f,ClimateRegion,
      FLinearColor(0.53f,0.77f,0.92f));
-  const auto Climate=MoonfallLivingSimulation::WeatherFor(ClimateRegion,
-      MoonfallLivingSimulation::Phase(GetWorld()->GetTimeSeconds(),360.f));
+  const int32 ClimatePhase=MoonfallLivingSimulation::Phase(GetWorld()->GetTimeSeconds(),360.f);
+  const auto Climate=MoonfallLivingSimulation::WeatherFor(ClimateRegion,ClimatePhase);
+  const bool bLunarSurge=MoonfallLivingSimulation::LunarSurgeActive(ClimateRegion,ClimatePhase);
   const int32 ClockMinute=MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds());
   HudText(FString::Printf(TEXT("%02d:%02d | %s"),
       ClockMinute/60,ClockMinute%60,
-      UTF8_TO_TCHAR(MoonfallLivingSimulation::WeatherName(Climate))),
+      bLunarSurge?TEXT("LUNAR SURGE"):UTF8_TO_TCHAR(MoonfallLivingSimulation::WeatherName(Climate))),
     FLinearColor(0.7f,0.85f,0.96f),Left+Width-160.f,Top+7.f,nullptr,0.64f);
   HudText(Objective, FLinearColor::White,
     Left + 14.f, Top + 33.f, nullptr, HudViewport.Width < 1050.f ? 0.68f : 0.82f);
@@ -5376,7 +5474,7 @@ void AMoonfallCombatHUD::DrawHUD()
       const bool bReady=Salvage>=Cost;
       const FLinearColor Tint=bReady?FLinearColor(0.48f,0.93f,0.65f)
          :FLinearColor(0.95f,0.78f,0.45f);
-      HudText(FString::Printf(TEXT("%s | %s | %s"),UTF8_TO_TCHAR(Entry.Name),
+      HudText(FString::Printf(TEXT("%s | %s | %s"),UTF8_TO_TCHAR(MoonfallResidentNames::FullNameOr(Entry.Id,Entry.Name)),
           UTF8_TO_TCHAR(Entry.Location),bReady?TEXT("SALVAGE READY"):TEXT("GATHER SALVAGE")),
          Tint,Left+14.f,Y+1.f,nullptr,0.68f);
       const auto Reward=MoonfallQuestXP::Preview(Cost,Hero->Level,
