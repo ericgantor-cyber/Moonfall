@@ -78,6 +78,33 @@ static_assert(ProtectedDangerRegression(),"Beacon recovery cannot suppress ordin
 static_assert(ProtectedCorruption(5,0,32,32)==10&&ProtectedCorruption(5,0,63,63)==0);
 static_assert(ProtectedCorruption(5,0,1,1)==20&&ProtectedCorruption(-1,0,63,63)==-1);
 static_assert(ProtectedDanger(5,15,0,32,32)==65&&ProtectedDanger(5,15,0,63,63)==55);
+// A working local beacon prevents an ordinary road monster from becoming
+// an aftershock hunter. It does not remove the encounter, change the
+// scheduled weather, or interfere with a live actor or its earned rewards.
+constexpr MoonfallLivingSimulation::FLunarHunterProfile ProtectedHunter(
+ int Region,int Phase,MoonfallLivingSimulation::EWeather Weather,int Danger,int Victories,int Seals,int Paid){
+ if(BeaconOnline(Region,Seals,Paid))return {false,0.f,0.f,-1};
+ return MoonfallLivingSimulation::LunarHunter(Region,Phase,Weather,Danger,Victories);
+}
+constexpr bool HunterProtectionRegression(){
+ using namespace MoonfallLivingSimulation;
+ for(int R=0;R<RegionCount;++R){
+  const int Phase=(R+1)*12,Bit=1<<R,Other=1<<((R+1)%RegionCount);
+  for(int V=0;V<=5;++V){
+   const auto Base=LunarHunter(R,Phase,EWeather::Clear,60,V);
+   if(ProtectedHunter(R,Phase,EWeather::Clear,60,V,Bit,Bit).Active||
+      ProtectedHunter(R,Phase,EWeather::Clear,60,V,63,63).Active)return false;
+   const auto Unrelated=ProtectedHunter(R,Phase,EWeather::Clear,60,V,Other,Other);
+   const auto Invalid=ProtectedHunter(R,Phase,EWeather::Clear,60,V,Bit,0);
+   if(Unrelated.Active!=Base.Active||Unrelated.Health!=Base.Health||
+      Unrelated.Damage!=Base.Damage||Unrelated.ResistanceSchool!=Base.ResistanceSchool||
+      Invalid.Active!=Base.Active)return false;
+   if(ProtectedHunter(R,Phase,EWeather::Storm,60,V,0,0).Active)return false;
+  }
+ }
+ return true;
+}
+static_assert(HunterProtectionRegression(),"Local beacon suppresses aftershock upgrades only");
 constexpr bool IncomingSurge(int Region,int Phase){
  return Phase>=0&&MoonfallLivingSimulation::LunarSurgeActive(Region,(Phase%MoonfallLivingSimulation::LunarSurgeCycle+1)%MoonfallLivingSimulation::LunarSurgeCycle);
 }
