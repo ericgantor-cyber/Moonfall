@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallJourneySavePolicy.h"
 #include "MoonfallOmniattack.h"
 #include "MoonfallCombatInputBuffer.h"
 #include "MoonfallFirstlightTutorial.h"
@@ -37,6 +38,7 @@ class UStaticMeshComponent;
 class USkeletalMesh;
 class UStaticMesh;
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
 class UMoonfallActorRigComponent;
 class USkeletalMeshComponent;
 class UPointLightComponent;
@@ -83,8 +85,7 @@ struct FMoonfallWardrobeLayerPolicy
   const int32* Highest = HighestLayer.Find(Group);
   return Highest && Priority == *Highest;
  }
-
-private:
+ private:
  TMap<FName, int32, TInlineSetAllocator<64>> HighestLayer;
 };
 
@@ -506,6 +507,56 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") int32 RaceId = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") bool bRaceChosen = false;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Race") bool ChooseRace(int32 NewRaceId);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool SaveCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background);
+ // Single transaction for the reviewed custom character; never locks ancestry on failure.
+ bool FinalizeCustomCharacter(int32 NewRaceId,const FString& Given,const FString& Surname,int32 Background,
+    const TArray<int32>& Draft,const TArray<int32>& Hair,const TArray<int32>& Markings,FString& Error);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character|Identity")
+ FString GetSavedCharacterName(bool bFullName=true) const;
+ FString GetCustomPlayerGivenName() const {return CustomPlayerGivenName;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ FString GetCustomPlayerSurname() const {return CustomPlayerSurname;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ int32 GetCustomPlayerBackground() const {return CustomPlayerBackground;}
+ static bool ValidCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool SaveCustomAppearanceDraft(const TArray<int32>& Draft);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ TArray<int32> GetCustomAppearanceDraft() const {return CustomAppearanceDraft;}
+ static bool ValidCustomAppearanceDraft(const TArray<int32>& Draft);
+ static bool ValidCustomCommittedShape(const TArray<int32>& Shape);
+ TArray<int32> GetCustomCommittedShape() const {return CustomCommittedShape;}
+ TArray<int32> GetCustomCommittedColors() const {return CustomCommittedColors;}
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomPlayerShape(const TArray<int32>& Draft);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ void RefreshCustomPlayerShape();
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ FString GetCustomGarmentFitSummary() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ FString GetCustomCreatorAssetSummary();
+ void RefreshCustomGarmentFit();
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomPlayerColors(const TArray<int32>& Draft);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ void RefreshCustomPlayerColors();
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomPhysiqueBaseline(const TArray<int32>& Draft);
+ static bool ValidCustomPhysiqueBaseline(const TArray<int32>& Values);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomHair(int32 Hair,int32 FacialHair);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ TArray<int32> GetCustomHairChoices() const {return CustomHairChoices;}
+ int32 GetCustomHairMask(int32 Group);
+ void RefreshCustomHair();
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool CommitCustomMarkings(const TArray<int32>& Choices);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ TArray<int32> GetCustomMarkings() const {return CustomMarkings;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ TArray<int32> GetCustomPhysiqueBaseline() const {return CustomPhysiqueBaseline;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") FString GetRaceName() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") int32 GetRaceMightBonus() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") int32 GetRaceInsightBonus() const;
@@ -594,6 +645,7 @@ public:
  int32 MerchantSellIndex=0;
  int32 MerchantSellCode=0;
  bool CanOpenCoinMerchant() const;
+ bool CanTradeNewMerchantStock() const;
  void SelectMerchantSaleItem(int32 Direction);
  int64 GetMerchantSaleQuote() const;
  FString GetMerchantSaleItemText() const;
@@ -816,7 +868,7 @@ public:
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Dungeon")
  void OnDungeonZoneCharted(int32 Zone);
 
- // Shrine discovery controls respawn. Regular two-second saves keep progress
+ // Shrine discovery controls respawn. Regular two-minute saves keep progress
  // without moving the active checkpoint to every room crossed.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Shrines") FName ActiveShrineId = NAME_None;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Shrines") TArray<FName> DiscoveredShrineIds;
@@ -832,6 +884,11 @@ public:
  // A single permanent world checkpoint. Death never erases experience or items.
  UFUNCTION(BlueprintPure, Category="Moonfall|World") double GetCelestialClockSeconds() const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|World") bool TryWaitCelestialHours(int32 Hours);
+ const MoonfallJourney::FProgress& GetJourneyProgress() const {return JourneyProgress;}
+ bool TryRecordLunarDiscovery();
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Journey") bool ClaimJourneyReward(int32 Milestone,int32 Choice);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Journey") int32 GetJourneyRewardCode(int32 Milestone,int32 Choice) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Journey") int32 GetJourneyAvailableMask() const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool SaveWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool LoadWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") void RespawnAtCheckpoint();
@@ -873,6 +930,19 @@ public:
  TObjectPtr<USoundAttenuation> EnemyImpactAttenuation=nullptr;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
  TObjectPtr<USoundConcurrency> EnemyImpactConcurrency=nullptr;
+ // Optional priority attenuation overrides share the existing concurrency budget.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
+ TObjectPtr<USoundAttenuation> ImportantImpactAttenuation=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
+ TObjectPtr<USoundAttenuation> ExecutionImpactAttenuation=nullptr;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float CombatImpactVolume=1.f;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float AmbientContactVolume=1.f;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float ImportantContactVolume=1.f;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float ExecutionContactVolume=1.f;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX")
  TMap<FName,TObjectPtr<UNiagaraSystem>> EnemyImpactEffects;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
@@ -885,6 +955,15 @@ public:
  // Optional native sword-contact banks; missing special assets fall back to Hit.
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
  TMap<FName,TObjectPtr<USoundBase>> PlayerMeleeImpactSounds;
+ // Optional Style.Outcome keys; fall back to the original melee contact bank.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
+ TMap<FName,TObjectPtr<USoundBase>> WeaponSpecificImpactSounds;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio")
+ bool bEnableCombatSoundIdentity=false;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float WeaponContactVolume=1.f;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float SpellContactVolume=1.f;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX")
  TMap<FName,TObjectPtr<UNiagaraSystem>> PlayerMeleeImpactEffects;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
@@ -905,6 +984,8 @@ public:
  int64 GetAuditTextureMemory() const { return AuditTextureMemory; }
  int64 GetAuditTexturePool() const { return AuditTexturePool; }
  const FString& GetBugReportStatus() const { return BugReportStatus; }
+ const FString& GetCharacterSaveStatus() const { return CharacterSaveStatus; }
+ bool IsCharacterExitArmed() const;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") bool bOptionsOpen = false;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") int32 OptionsSelection = 0;
  bool bCelestialWaitOpen=false;
@@ -1157,6 +1238,11 @@ public:
  UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas|Chronicle") bool bAtlasChronicleFocus = false;
  // Quest log reuses Atlas input and modal safety. Tracking preferences are session-only.
  bool bQuestLogOpen = false;
+ bool bJourneyPageOpen=false;
+ int32 JourneyMenuSelection=0;
+ FString JourneyMenuFeedback;
+ void ToggleJourneyPage();
+ void ConfirmJourneySelection();
  bool bManualQuestTracking = false;
  MoonfallQuestJournal::FMask ManualQuestMask{};
  int32 QuestLogSelection = 0;
@@ -1332,6 +1418,8 @@ public:
  void OnSpellImpact(int32 School, bool bLeftHand, FVector ImpactPoint,
    float AppliedDamage, bool bCritical, bool bKillingBlow);
 private:
+ MoonfallJourney::FProgress JourneyProgress{};
+ float NextLunarDiscoveryAttemptAt=0.f;
  friend class AMoonfallMasteryOrb;
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
  bool CanUseCampaignElementMastery() const;
@@ -1347,6 +1435,23 @@ private:
  void ReconcileMasteryOrbOverlaps();
  void AwardConfirmedSkillMastery(MoonfallSkillMastery::Action Action, MoonfallSkillMastery::Challenge Challenge=MoonfallSkillMastery::Challenge::Standard);
  float PlayerMuscle=0.f;
+ FString CustomPlayerGivenName;
+ FString CustomPlayerSurname;
+ int32 CustomPlayerBackground=0;
+ bool StageCommitCustomPlayerShape(const TArray<int32>& Draft,bool bStageOnly);
+ bool StageCommitCustomPlayerColors(const TArray<int32>& Draft,bool bStageOnly);
+ bool StageCommitCustomPhysiqueBaseline(const TArray<int32>& Draft,bool bStageOnly);
+ bool StageCommitCustomHair(int32 Hair,int32 FacialHair,bool bStageOnly);
+ bool StageCommitCustomMarkings(const TArray<int32>& Choices,bool bStageOnly);
+ TArray<int32> CustomAppearanceDraft;
+ TArray<int32> CustomCommittedShape;
+ TArray<int32> CustomCommittedColors;
+ TArray<int32> CustomPhysiqueBaseline;
+ TArray<int32> CustomHairChoices;
+ TArray<int32> CustomMarkings;
+ UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInterface>> CustomColorSources;
+ UPROPERTY(Transient) TMap<int32,TObjectPtr<UMaterialInstanceDynamic>> CustomColorInstances;
+ void ReleaseCustomPlayerColors();
  float PlayerUpperBody=0.f;
  float PlayerCore=0.f;
  float PlayerLegs=0.f;
@@ -1452,6 +1557,10 @@ private:
  int64 AuditTexturePool=-1;
  void RefreshGraphicsMemoryAudit();
  void ExportBugReport();
+ void RequestCharacterSave();
+ void RequestCharacterSaveExit();
+ FString CharacterSaveStatus;
+ double CharacterExitArmedAt=-1.0;
  FString BugReportStatus;
  MoonfallDiagnostics::FBreadcrumbs BugBreadcrumbs;
  double LastBugReportAt=-1;
@@ -1470,7 +1579,7 @@ private:
  double CelestialSavedPhase = 0.0;
  double CelestialSessionAnchor = 0.0;
  bool bCelestialWaitInProgress = false;
- // Mark the occupied XY cell; routine two-second autosave persists discovery.
+ // Mark the occupied XY cell; routine two-minute autosave persists discovery.
  void RevealAtlasAtWorldLocation();
  // Collision-aware teleport during load can fire shrine overlaps before all
  // progress has been restored. Never allow nested discovery saves in this phase.
@@ -1480,6 +1589,8 @@ private:
  // Protect an existing unsupported or unreadable slot from routine autosaves.
  // Cleared only after a supported save has been loaded successfully.
  bool bPersistentSaveWritesBlocked = false;
+ static constexpr float CharacterAutosaveIntervalSeconds = 120.f;
+ static constexpr float CharacterAutosaveRetrySeconds = 2.f;
  float SecondsSinceLastWorldSave = 0.f;
  float DefeatElapsedSeconds = 0.f;
  // Delay routine checkpoint overwrites after respawning into danger.
