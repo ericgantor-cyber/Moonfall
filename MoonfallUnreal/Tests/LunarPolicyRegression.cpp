@@ -96,6 +96,33 @@ int main(){
      REQUIRE(got==expected);
     }
    }
+ // Cross-product ecology regression, including malformed inputs and
+ // unverified campaign state. Keep conflict-driven foes ordinary.
+ int profiles=0,clues=0;
+ const int minutes[]={-1,0,359,360,1199,1200,1439,1440};
+ const int dangers[]={-1,0,64,65,100,101};
+ for(int r=-1;r<=6;++r)for(int v=-1;v<=6;++v)
+  for(int m:minutes)for(int w=-1;w<=6;++w)for(int d:dangers){
+   const auto weather=static_cast<EWeather>(w);
+   const bool valid=r>=0&&r<6&&v>=0&&v<=5&&m>=0&&m<1440&&w>=0&&w<=5&&d>=0&&d<=100;
+   const bool night=(m>=0&&m<360)||(m>=1200&&m<1440);
+   const bool active=valid&&v<5&&w!=3&&w!=4;
+   for(int conflict=0;conflict<2;++conflict)for(int ready=0;ready<2;++ready){
+    const auto p=RoadEncounterMonsterProfile(r,m,weather,d,v,conflict,ready);
+    const bool lunar=active&&!conflict&&ready;
+    REQUIRE(p.LunarTouched==lunar&&p.Nocturnal==(lunar&&night));
+    if(!lunar)REQUIRE(p.Health==35.f&&p.Damage==4.f&&p.LunarStage==0);
+    else REQUIRE(p.LunarStage>=1&&p.LunarStage<=3&&p.Health<=55.f&&p.Damage<=6.f);
+    ++profiles;
+   }
+   for(int e=0;e<5;++e){
+    const int clue=LunarTrailClue(r,v,m,weather,d,static_cast<EEvent>(e));
+    REQUIRE((clue>0)==(active&&night&&(e==0||e==1)));
+    REQUIRE(clue>=0&&clue<=3);
+    ++clues;
+   }
+  }
+ REQUIRE(profiles==98304&&clues==122880);
  REQUIRE(LunarSignatureRecovery(-1)==0&&LunarSignatureRecovery(12)==0);
  REQUIRE(MoonfallRoadLandmarks::LunarSceneryBudget==216);
  std::cout<<"PASS: "<<poses<<" poses; "<<rewards<<" rewards; "<<rarity<<" rarity checks; "<<progression<<" guardian transitions; six unique audio keys\n";
