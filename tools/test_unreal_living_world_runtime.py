@@ -441,6 +441,8 @@ int main(){
    assert(P.Nocturnal==Night);
    assert(P.Health==(Night?(Danger>=65?45.f:42.f):35.f));
    assert(P.Damage==(Night?(Danger>=65?5.f:4.5f):4.f));
+   assert(P.ChaseSpeed==(Night?(Danger>=65?220.f:205.f):180.f));
+   assert(P.AttackCooldown==(Night?(Danger>=65?1.1f:1.2f):1.3f));
  }
  return 0;
 }
@@ -461,6 +463,8 @@ int main(){
         self.assertIn("RoadEncounterMonsterProfile(",spawn)
         self.assertIn("SupplyEvent!=Event,bRegionalDangerReady",spawn)
         self.assertIn("Enemy->AttackDamage=RoadProfile.Damage;",spawn)
+        self.assertIn("if(RoadProfile.Nocturnal){\n    Enemy->ChaseSpeed=RoadProfile.ChaseSpeed;\n    Enemy->AttackCooldown=RoadProfile.AttackCooldown;\n   }",spawn)
+        self.assertLess(spawn.index("Enemy->AttackCooldown=RoadProfile.AttackCooldown;"),spawn.index("Enemy->FinishSpawning(SpawnTransform);"))
         self.assertIn('if(RoadProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")))',spawn)
         self.assertLess(spawn.index("Enemy->Health=RoadProfile.Health;"),spawn.index("Enemy->FinishSpawning(SpawnTransform);"))
         self.assertEqual(spawn.count("SpawnActorDeferred<AMoonfallEnemy>"),1)
