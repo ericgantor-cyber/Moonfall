@@ -2883,7 +2883,12 @@ void AMoonfallCombatHUD::DrawHUD()
     const FLinearColor Gold(0.79f,0.65f,0.40f);
     DrawRect(FLinearColor(0.035f,0.04f,0.065f,0.97f),PX,PY,PW,PH);
     DrawModalChrome(PX,PY,PW,PH,Gold);
-    DrawText(TEXT("HERO PROFILE"),FLinearColor::White,PX+14.f,PY+14.f,nullptr,0.91f);
+    const FString ProfileName=Hero->GetSavedCharacterName(true);
+    const FString ProfileTitle=ProfileName.IsEmpty()?FString(TEXT("HERO PROFILE")):ProfileName;
+    float NameW=0.f,NameH=0.f;
+    GetTextSize(ProfileTitle,NameW,NameH,nullptr,.91f*BagScale);
+    const float NameScale=NameW>0.f?FMath::Min(.91f,.91f*(PW-28.f)*BagScale/NameW):.91f;
+    DrawText(ProfileTitle,FLinearColor::White,PX+14.f,PY+14.f,nullptr,NameScale);
     const float ImageH=FMath::Min(PH-205.f,(PW-24.f)*1.5f),ImageW=ImageH/1.5f;
     const float ImageX=PX+(PW-ImageW)*0.5f,ImageY=PY+47.f;
     DrawRect(FLinearColor(0.09f,0.10f,0.14f),ImageX,ImageY,ImageW,ImageH);
@@ -2993,8 +2998,13 @@ void AMoonfallCombatHUD::DrawHUD()
      : Hero->bCharacterRacePageOpen
        ? (PanelWidth < 550.f ? TEXT("ANCESTRY") : TEXT("MOONFALL  |  ANCESTRY"))
        : (PanelWidth < 550.f ? TEXT("CHARACTER") : TEXT("MOONFALL  |  CHARACTER"));
-   DrawText(CharacterTitle, FLinearColor::White,
-     Left + 18.f, Top + 17.f, nullptr, PanelWidth < 550.f ? 0.80f : 1.05f);
+   const FString SavedName=Hero->GetSavedCharacterName(true);
+   const FString NamedTitle=SavedName.IsEmpty()?FString(CharacterTitle):SavedName;
+   float TitleW=0.f,TitleH=0.f;
+   const float BaseTitleScale=PanelWidth<550.f?.80f:1.05f;
+   GetTextSize(NamedTitle,TitleW,TitleH,nullptr,BaseTitleScale*BagScale);
+   const float TitleScale=TitleW>0.f?FMath::Min(BaseTitleScale,BaseTitleScale*(PanelWidth-90.f)*BagScale/TitleW):BaseTitleScale;
+   DrawText(NamedTitle,FLinearColor::White,Left+18.f,Top+17.f,nullptr,TitleScale);
    if(!bProfessions&&Hero->bCharacterRepPageOpen){
     // Moral alignment is distinct from faction standing. Read-only summary
     // uses the existing reputation header; all tab and row hitboxes stay put.
