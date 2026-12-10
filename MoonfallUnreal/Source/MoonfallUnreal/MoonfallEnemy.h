@@ -93,6 +93,7 @@ public:
  FText LunarHorrorTitle;
  // Stable origin for signature attacks, even when crossing a region boundary.
  int32 LunarHorrorRegion=INDEX_NONE;
+ bool HasNamedLunarIdentity() const;
  int32 GetActiveLunarSignature(float Now) const;
  // Only used by explicitly tagged aquatic preview encounters.
  UPROPERTY(EditInstanceOnly, Category="Combat|Aquatic", meta=(ClampMin="0",ClampMax="5"))
