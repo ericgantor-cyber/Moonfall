@@ -1,3 +1,4 @@
+#include "MoonfallPackTactics.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallLocalVoice.h"
 #include "MoonfallLocalDialogueAI.h"
@@ -4388,7 +4389,10 @@ void AMoonfallHeroPawn::TryPlayLunarWindupAudio(const AMoonfallEnemy* Enemy)
  const bool bClaimed=Enemy->ActorHasTag(FName(TEXT("MoonfallLunarClaimed")));
  const FName Key(bNight?TEXT("Lunar.Night"):bBroken?TEXT("Lunar.Howl"):
      bClaimed?TEXT("Lunar.Crackle"):TEXT("Lunar.Whisper"));
- const auto* Sound=EnemyImpactSounds.Find(Key);
+ const int Signature=Enemy->GetActiveLunarSignature(GetWorld()->GetTimeSeconds());
+ const auto* Sound=Signature>0?EnemyImpactSounds.Find(
+    FName(UTF8_TO_TCHAR(MoonfallPackTactics::LunarSignatureAudioKey(Signature)))):nullptr;
+ if(!Sound||!IsValid(Sound->Get()))Sound=EnemyImpactSounds.Find(Key);
  if(!Sound||!IsValid(Sound->Get()))Sound=EnemyImpactSounds.Find(FName(TEXT("Lunar.Whisper")));
  if(!Sound||!IsValid(Sound->Get()))return;
  // Optional, low-priority one-shot, shared attenuation and concurrency.
