@@ -53,6 +53,9 @@ public:
  // V16 restores the recruited follower by stable resident ID, never by actor pointer.
  // V17 stores all nine equipment IDs with legacy mirrors for slots 0–2.
  UPROPERTY() int32 Version = 17;
+ // Optional tagged journey envelope; version zero means absent legacy data.
+ UPROPERTY() int32 JourneyRewardVersion=0;
+ UPROPERTY() TArray<int64> JourneyRewardWords;
  // Optional clock record; absent legacy checkpoints start at noon.
  UPROPERTY() double CelestialClockSeconds = -1.0;
  // Optional campaign-only civic ledger; legacy checkpoints have no record.
