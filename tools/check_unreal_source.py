@@ -5769,11 +5769,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             ("Hero->AwardEnemyCoins(", "Hero->SpawnGroundEquipmentDrop("),
         ):
             section = damage.split(callback, 1)[1].split(next_operation, 1)[0]
-            self.assertIn("!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()", section)
-            self.assertIn("!IsValid(Hero) || Hero->IsActorBeingDestroyed()", section)
-            self.assertIn("GetWorld()!=RewardWorld", section)
-            self.assertIn("Hero->GetWorld()!=RewardWorld", section)
-            self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)!=Hero", section)
+            self.assertIn("if(!CanRewardHero())", section)
+        reward_guard = damage.split("const auto CanRewardHero=[&]()", 1)[1].split("};", 1)[0]
+        for token in ("IsValid(this)", "!IsActorBeingDestroyed()", "RewardWorld&&GetWorld()==RewardWorld",
+                      "IsValid(Hero)", "!Hero->IsActorBeingDestroyed()", "Hero->GetWorld()==RewardWorld",
+                      "Hero->IsPlayerControlled()", "FMath::IsFinite(Hero->Health)", "Hero->Health>0.f",
+                      "UGameplayStatics::GetPlayerPawn(this,0)==Hero", "Hero->IsCombatLifecycleCurrent(RewardEpoch)"):
+            self.assertIn(token, reward_guard)
+        before_reward = damage.split("const auto CanRewardHero=[&]()", 1)[1].split("Hero->RegisterFinisherKill(", 1)[0]
+        self.assertIn("if(!CanRewardHero())", before_reward)
 
     def test_enemy_damage_callbacks_stop_after_actor_teardown(self):
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(", 1)[1].split("\nvoid AMoonfallEnemy::", 1)[0]
