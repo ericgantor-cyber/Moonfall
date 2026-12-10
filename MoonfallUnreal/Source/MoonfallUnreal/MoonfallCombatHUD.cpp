@@ -281,37 +281,7 @@ void AMoonfallCombatHUD::DrawHUD()
     case MoonfallMasterMenu::World:
      Summary=FString::Printf(TEXT("Dungeon bosses defeated: %d"),Hero->GetTotalDefeatedDungeonBosses());break;
     case MoonfallMasterMenu::Quests:{
-     if(Hero->bJourneyPageOpen){
-    const float Scale=FMath::Clamp(Width/540.f,.50f,1.f);
-    const auto& Progress=Hero->GetJourneyProgress();
-    const unsigned Available=Hero->GetJourneyAvailableMask();
-    DrawRect(FLinearColor(.045f,.043f,.049f,.98f),Left,Top,Width,Height);
-    DrawModalChrome(Left,Top,Width,Height,FLinearColor(.55f,.46f,.30f,.98f));
-    DrawText(TEXT("MOONFALL | JOURNEY REWARDS"),FLinearColor(.95f,.82f,.58f),Left+12,Top+12,nullptr,Scale);
-    DrawRect(FLinearColor(.37f,.16f,.22f),Left+Width-42,Top+12,28,28);
-    DrawText(TEXT("X"),FLinearColor::White,Left+Width-33,Top+16);
-    DrawText(FString::Printf(TEXT("Hunts %u/12 | Explore %u/12 | Craft %u/12"),Progress.Counts[0],Progress.Counts[1],Progress.Counts[2]),FLinearColor::White,Left+12,Top+34,nullptr,Scale*.8f);
-    DrawText(TEXT("Choose one item per milestone"),FLinearColor::White,Left+12,Top+49,nullptr,Scale*.75f);
-    const TCHAR* Names[]={TEXT("Weapon"),TEXT("Armor"),TEXT("Trinket")};
-    for(int I=0;I<9;++I){
-     const auto R=MoonfallJourneyUI::Cell(Width,Height,I);
-     const int M=I/3;
-     const bool Ready=(Available&(1u<<M))!=0, Claimed=(Progress.Claimed&(1u<<M))!=0;
-     const auto Ink=Ready?FLinearColor(.63f,.92f,.71f):FLinearColor(.7f,.73f,.78f);
-     DrawRect(I==Hero->JourneyMenuSelection?FLinearColor(.31f,.26f,.38f):FLinearColor(.10f,.12f,.17f),Left+R.X,Top+R.Y,R.W,R.H);
-     DrawHoverFrame(Left+R.X,Top+R.Y,R.W,R.H);
-     DrawText(FString::Printf(TEXT("%u | %s"),MoonfallJourney::Thresholds[M],Names[I%3]),Ink,Left+R.X+4,Top+R.Y+1,nullptr,Scale*.75f);
-     DrawText(Claimed?TEXT("CLAIMED"):Ready?TEXT("READY"):TEXT("LOCKED"),Ink,Left+R.X+4,Top+R.Y+15,nullptr,Scale*.68f);
-    }
-    DrawText(Hero->JourneyMenuFeedback.IsEmpty()?TEXT("A/End: claim | LB/RB: choose"):Hero->JourneyMenuFeedback,FLinearColor::White,Left+12,Top+174,nullptr,Scale*.68f);
-    const auto T=MoonfallJourneyUI::Toggle(Width,Height);
-    DrawRect(FLinearColor(.20f,.30f,.40f),Left+T.X,Top+T.Y,T.W,T.H);
-    DrawHoverFrame(Left+T.X,Top+T.Y,T.W,T.H);
-    DrawText(TEXT("QUESTS"),FLinearColor::White,Left+T.X+10,Top+T.Y+3,nullptr,.7f);
-    DrawLiveMenuHitCue();
-    return;
-   }
-   const auto Active=Hero->GetActiveQuestMask(),Tracked=Hero->GetTrackedQuestMask();
+     const auto Active=Hero->GetActiveQuestMask(),Tracked=Hero->GetTrackedQuestMask();
      Summary=FString::Printf(TEXT("Active: %d  |  Tracked: %d"),MoonfallQuestJournal::Count(Active),MoonfallQuestJournal::Count(Tracked&Active));break;
     }
    }
@@ -1651,6 +1621,36 @@ void AMoonfallCombatHUD::DrawHUD()
    const float Width=FMath::Min(900.f,AtlasViewport.Width-24.f);
    const float Height=FMath::Min(650.f,AtlasViewport.Height-24.f);
    const float Left=(AtlasViewport.Width-Width)*0.5f,Top=(AtlasViewport.Height-Height)*0.5f;
+   if(Hero->bJourneyPageOpen){
+    const float Scale=FMath::Clamp(Width/540.f,.50f,1.f);
+    const auto& Progress=Hero->GetJourneyProgress();
+    const unsigned Available=Hero->GetJourneyAvailableMask();
+    DrawRect(FLinearColor(.045f,.043f,.049f,.98f),Left,Top,Width,Height);
+    DrawModalChrome(Left,Top,Width,Height,FLinearColor(.55f,.46f,.30f,.98f));
+    DrawText(TEXT("MOONFALL | JOURNEY REWARDS"),FLinearColor(.95f,.82f,.58f),Left+12,Top+12,nullptr,Scale);
+    DrawRect(FLinearColor(.37f,.16f,.22f),Left+Width-42,Top+12,28,28);
+    DrawText(TEXT("X"),FLinearColor::White,Left+Width-33,Top+16,nullptr,.9f);
+    DrawText(FString::Printf(TEXT("Hunts %u/12 | Explore %u/12 | Craft %u/12"),Progress.Counts[0],Progress.Counts[1],Progress.Counts[2]),FLinearColor::White,Left+12,Top+34,nullptr,Scale*.8f);
+    DrawText(TEXT("Choose one item per milestone"),FLinearColor::White,Left+12,Top+49,nullptr,Scale*.75f);
+    const TCHAR* Names[]={TEXT("Weapon"),TEXT("Armor"),TEXT("Trinket")};
+    for(int I=0;I<9;++I){
+     const auto R=MoonfallJourneyUI::Cell(Width,Height,I);
+     const int M=I/3;
+     const bool Ready=(Available&(1u<<M))!=0, Claimed=(Progress.Claimed&(1u<<M))!=0;
+     const auto Ink=Ready?FLinearColor(.63f,.92f,.71f):FLinearColor(.7f,.73f,.78f);
+     DrawRect(I==Hero->JourneyMenuSelection?FLinearColor(.31f,.26f,.38f):FLinearColor(.10f,.12f,.17f),Left+R.X,Top+R.Y,R.W,R.H);
+     DrawHoverFrame(Left+R.X,Top+R.Y,R.W,R.H);
+     DrawText(FString::Printf(TEXT("%u | %s"),MoonfallJourney::Thresholds[M],Names[I%3]),Ink,Left+R.X+4,Top+R.Y+1,nullptr,Scale*.75f);
+     DrawText(Claimed?TEXT("CLAIMED"):Ready?TEXT("READY"):TEXT("LOCKED"),Ink,Left+R.X+4,Top+R.Y+15,nullptr,Scale*.68f);
+    }
+    DrawText(Hero->JourneyMenuFeedback.IsEmpty()?TEXT("A/End: claim | LB/RB: choose"):Hero->JourneyMenuFeedback,FLinearColor::White,Left+12,Top+174,nullptr,Scale*.68f);
+    const auto T=MoonfallJourneyUI::Toggle(Width,Height);
+    DrawRect(FLinearColor(.20f,.30f,.40f),Left+T.X,Top+T.Y,T.W,T.H);
+    DrawHoverFrame(Left+T.X,Top+T.Y,T.W,T.H);
+    DrawText(TEXT("QUESTS"),FLinearColor::White,Left+T.X+10,Top+T.Y+3,nullptr,.7f);
+    DrawLiveMenuHitCue();
+    return;
+   }
    const auto Active=Hero->GetActiveQuestMask(),Tracked=Hero->GetTrackedQuestMask();
    const int Count=J::Count(Active),Rows=J::PageRows(AtlasViewport.Height);
    const int Selected=FMath::Clamp(Hero->QuestLogSelection,0,FMath::Max(0,Count-1));
