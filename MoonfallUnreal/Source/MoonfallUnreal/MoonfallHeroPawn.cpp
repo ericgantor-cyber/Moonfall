@@ -14,6 +14,7 @@
 #include "MoonfallLunarEquipment.h"
 #include "MoonfallLunarCombat.h"
 #include "MoonfallChampionLegacy.h"
+#include "MoonfallSanctuarySeal.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallActorRigComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -10416,6 +10417,30 @@ bool AMoonfallHeroPawn::TryDeliverLunarChampionReward(){
  JourneyMenuFeedback=FString::Printf(TEXT("Awakened %s | Legendary reward"),UTF8_TO_TCHAR(MoonfallChampionLegacy::RelicName(Region)));
  return true;
 }
+bool AMoonfallHeroPawn::TryAttuneLunarSanctuary(AMoonfallCheckpointShrine* Shrine){
+ if(!CanUseCampaignElementMastery()||GetWorld()->IsPaused()||!FMath::IsFinite(Health)||Health<=0.f
+    ||!IsValid(Shrine)||!Shrine->HasAuthority()||Shrine->IsActorBeingDestroyed()||Shrine->GetWorld()!=GetWorld()
+    ||!HasDiscoveredShrine(Shrine->ShrineId)||bRespawnInProgress||bWorldProgressSaveInProgress
+    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||bResolvingCombatAction||IsRecentlyInCombatForAmbientAI())return false;
+ const int R=MoonfallSanctuarySeal::Region(TCHAR_TO_UTF8(*Shrine->ShrineId.ToString()));
+ if(!MoonfallSanctuarySeal::Solve(R,LeftSpell,LunarSanctuarySealMask,LunarChampionWonMask,LunarChampionPaidMask))return false;
+ const FVector P=Shrine->GetActorLocation(),H=GetActorLocation();
+ if(P.ContainsNaN()||H.ContainsNaN()||FVector::DistSquared(P,H)>FMath::Square(220.f))return false;
+ FCollisionQueryParams Sight(SCENE_QUERY_STAT(MoonfallLunarSanctuary),false,this);
+ Sight.AddIgnoredActor(Shrine);
+ if(GetWorld()->LineTraceTestByChannel(H,P+FVector(0.f,0.f,80.f),ECC_Visibility,Sight))return false;
+ const auto OldBag=RuneLedger.Bag;
+ const int OldMask=LunarSanctuarySealMask;
+ TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
+ const auto Rune=MoonfallSanctuarySeal::Reward(R);
+ if(!RuneLedger.Bag.Grant(Rune))return false;
+ LunarSanctuarySealMask|=MoonfallChampionLegacy::Bit(R);
+ if(!SaveWorldProgress()){RuneLedger.Bag=OldBag;LunarSanctuarySealMask=OldMask;return false;}
+ JourneyMenuFeedback=TEXT("Lunar sanctuary seal solved");
+ RunePanelFeedback=FString::Printf(TEXT("Sanctuary reward: %s"),UTF8_TO_TCHAR(MoonfallRuneSockets::Catalog[static_cast<int>(Rune)].Name));
+ return true;
+}
 bool AMoonfallHeroPawn::TryRecordLunarDiscovery() {
  if(!HasAuthority()||!IsPlayerControlled()||!GetWorld()||IsActorBeingDestroyed()
     ||!FMath::IsFinite(Health)||Health<=0.f||!bWorldProgressInitialized
@@ -10661,6 +10686,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  if(!MoonfallChampionLegacy::Valid(LunarChampionWonMask,LunarChampionPaidMask))return false;
  Save->LunarChampionWonMask=LunarChampionWonMask;
  Save->LunarChampionPaidMask=LunarChampionPaidMask;
+ if(!MoonfallSanctuarySeal::Valid(LunarSanctuarySealMask,LunarChampionPaidMask))return false;
+ Save->LunarSanctuarySealMask=LunarSanctuarySealMask;
  Save->JourneyRewardVersion=MoonfallJourneySave::Version;
  for(const auto Word:JourneyWords)Save->JourneyRewardWords.Add(static_cast<int64>(Word));
  if(!MoonfallLivingSimulation::ValidCelestialSave(CelestialSavedPhase)||CelestialSavedPhase<0.0||
@@ -10893,7 +10920,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
     ||(!UsesCustomPlayerSaveSlot()&&(!Save->CustomPlayerGivenName.IsEmpty()||!Save->CustomPlayerSurname.IsEmpty()||Save->CustomPlayerBackground!=0))){
   bPersistentSaveWritesBlocked=true;return false;
  }
- if(!MoonfallChampionLegacy::Valid(Save->LunarChampionWonMask,Save->LunarChampionPaidMask)){
+ if(!MoonfallChampionLegacy::Valid(Save->LunarChampionWonMask,Save->LunarChampionPaidMask)
+    ||!MoonfallSanctuarySeal::Valid(Save->LunarSanctuarySealMask,Save->LunarChampionPaidMask)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  MoonfallJourney::FProgress LoadedJourney{};
@@ -11374,6 +11402,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  JourneyProgress=LoadedJourney;
  LunarChampionWonMask=Save->LunarChampionWonMask;
  LunarChampionPaidMask=Save->LunarChampionPaidMask;
+ LunarSanctuarySealMask=Save->LunarSanctuarySealMask;
  RespawnCheckpointLocation = ResolvedCheckpoint;
  bHasRespawnCheckpointLocation = true;
  ActiveShrineId = Save->Version >= 7 ? Save->ActiveShrineId : NAME_None;
