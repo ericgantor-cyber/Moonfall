@@ -68,6 +68,23 @@ static_assert(IncomingSurge(0,10)&&!IncomingSurge(0,11)&&IncomingSurge(5,70));
 static_assert(NetworkPressure(0,0,11,0,0,false)==12&&NetworkPressure(0,0,12,0,0,false)==6);
 static_assert(NetworkPressure(5,0,11,1,1,false)==4&&NetworkPressure(5,0,11,63,63,false)==3);
 static_assert(NetworkPressure(5,0,11,63,63,true)==5&&NetworkPressure(5,0,11,1,0,false)==5);
+// A regional rift incursion follows a defeated champion until its beacon
+// is restored. It replaces an eligible patrol/monster, never adds an actor.
+constexpr int IncursionCycle(int Phase){return Phase>0?(Phase-1)/MoonfallLivingSimulation::LunarSurgeCycle:-1;}
+constexpr bool IncursionEligible(int Region,int Phase,int LastCycle,int Won,int Paid,int Seals,int Danger,
+ MoonfallLivingSimulation::EWeather Weather,MoonfallLivingSimulation::EEvent Event){
+ using namespace MoonfallLivingSimulation;
+ return MoonfallChampionLegacy::Valid(Won,Paid)&&Valid(Seals,Paid)
+  &&MoonfallChampionLegacy::Bit(Region)&&(Won&MoonfallChampionLegacy::Bit(Region))
+  &&!BeaconOnline(Region,Seals,Paid)&&Danger>=0&&Danger<=100
+  &&MoonfallChampionLegacy::HuntWindow(Region,Phase)&&!Severe(Weather)
+  &&IncursionCycle(Phase)>LastCycle
+  &&(Event==EEvent::Patrol||Event==EEvent::Monster);
+}
+static_assert(IncursionEligible(0,12,-1,1,1,0,40,MoonfallLivingSimulation::EWeather::Clear,MoonfallLivingSimulation::EEvent::Patrol));
+static_assert(!IncursionEligible(0,12,0,1,1,0,40,MoonfallLivingSimulation::EWeather::Clear,MoonfallLivingSimulation::EEvent::Patrol));
+static_assert(!IncursionEligible(0,12,-1,1,1,1,40,MoonfallLivingSimulation::EWeather::Clear,MoonfallLivingSimulation::EEvent::Patrol));
+static_assert(!IncursionEligible(0,12,-1,1,1,0,40,MoonfallLivingSimulation::EWeather::Clear,MoonfallLivingSimulation::EEvent::Merchant));
 constexpr auto Reward(int R){return MoonfallRuneSockets::AtQuality(MoonfallLunarRune::ForRegion(R),3);}
 static_assert(Region("waystation_frost")==4&&Region("sanctuary_firstlight")==-1);
 static_assert(Solve(0,0,0,1,1)&&!Solve(0,1,0,1,1)&&!Solve(0,0,1,1,1)&&!Solve(0,0,0,1,0));
