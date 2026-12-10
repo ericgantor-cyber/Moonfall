@@ -3450,7 +3450,7 @@ void AMoonfallHeroPawn::ZoomCameraIn() {
  }
  if (Health <= 0.f || bOptionsOpen || bInventoryOpen) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed() || bResidentContextOpen || FocusedResident.IsValid()) return;
- CameraDistance=MoonfallImpactFeedback::StepZoom(CameraDistance,-1);
+ CameraDistance = MoonfallImpactFeedback::StepZoom(CameraDistance,-1);
  if(IsLocallyControlled()&&GConfig)GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),CameraDistance,GGameUserSettingsIni);
 }
 void AMoonfallHeroPawn::ZoomCameraOut() {
@@ -3477,7 +3477,7 @@ void AMoonfallHeroPawn::ZoomCameraOut() {
  }
  if (Health <= 0.f || bOptionsOpen || bInventoryOpen) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed() || bResidentContextOpen || FocusedResident.IsValid()) return;
- CameraDistance=MoonfallImpactFeedback::StepZoom(CameraDistance,1);
+ CameraDistance = MoonfallImpactFeedback::StepZoom(CameraDistance,1);
  if(IsLocallyControlled()&&GConfig)GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),CameraDistance,GGameUserSettingsIni);
 }
 void AMoonfallHeroPawn::ControllerLeftShoulder()
