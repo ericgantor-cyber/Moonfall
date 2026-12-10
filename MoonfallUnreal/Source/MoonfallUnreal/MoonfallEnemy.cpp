@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallLivingSimulation.h"
 #include "MoonfallAttackOutcome.h"
 #include "MoonfallArena.h"
 #include "Engine/Texture2D.h"
@@ -356,12 +357,41 @@ void AMoonfallEnemy::BeginPlay() {
    }
    }
    if(bLunarArt) {
-    // Three asymmetric crystal-like ridges in the existing detail batch.
-    // The silhouette remains readable even with no supported color parameter.
-    for(int32 I=0;I<3;++I) {
-     const float Side=float(I-1);
-     Crest->AddInstance(FTransform(FRotator(0.f,35.f,Side*26.f),
-       FVector(-18.f,Side*19.f,43.f),FVector(.10f,.10f,I==1?.28f:.18f)));
+    // Three regional horror silhouettes using the existing mesh batch.
+    // No flashing, added collision, animation tick or defense cue changes.
+    const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
+    const int Variant=Region>=0?Region%3:0;
+    const bool bNightHunter=ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
+    if(Variant==0){
+     // Splintered spine, with an off-center tallest growth.
+     for(int32 I=0;I<5;++I){
+      const float Side=float(I-2);
+      Crest->AddInstance(FTransform(FRotator(12.f+I*7.f,35.f,Side*18.f),
+       FVector(-22.f,Side*13.f,40.f+I*2.f),FVector(.09f,.09f,I==3?.34f:.19f)));
+     }
+    }else if(Variant==1){
+     // Crooked rib-like growths crawling around the upper torso.
+     for(int32 I=0;I<3;++I){
+      const float Height=12.f+I*13.f;
+      Crest->AddInstance(FTransform(FRotator(0.f,18.f+I*12.f,-32.f),
+       FVector(-11.f,-34.f,Height),FVector(.19f,.08f,.09f)));
+      Crest->AddInstance(FTransform(FRotator(0.f,-22.f-I*12.f,47.f),
+       FVector(-6.f,34.f,Height+5.f),FVector(.25f,.07f,.08f)));
+     }
+    }else{
+     // Fractured crown, deliberately uneven rather than regal.
+     for(int32 I=0;I<5;++I){
+      const float Side=float(I-2);
+      Crest->AddInstance(FTransform(FRotator(-18.f+I*10.f,45.f,Side*23.f),
+       FVector(3.f,Side*13.f,47.f),FVector(.08f,.08f,I==1?.38f:.23f)));
+     }
+    }
+    if(bNightHunter){
+     // A pair of hooked shoulder splinters marks nocturnal variants.
+     Crest->AddInstance(FTransform(FRotator(30.f,35.f,-42.f),
+       FVector(-14.f,-38.f,27.f),FVector(.08f,.09f,.33f)));
+     Crest->AddInstance(FTransform(FRotator(18.f,-35.f,53.f),
+       FVector(-20.f,38.f,32.f),FVector(.09f,.08f,.26f)));
     }
     const FName ColorParameter(TEXT("Color"));
     FLinearColor ExistingColor;
@@ -369,7 +399,7 @@ void AMoonfallEnemy::BeginPlay() {
        IsValid(Source)&&Source->GetVectorParameterValue(FMaterialParameterInfo(ColorParameter),ExistingColor)) {
      if(auto* Surface=Body->CreateDynamicMaterialInstance(0)) {
       Surface->SetVectorParameterValue(ColorParameter,
-       FLinearColor::LerpUsingHSV(ExistingColor,FLinearColor(.31f,.16f,.44f,ExistingColor.A),.55f));
+       FLinearColor::LerpUsingHSV(ExistingColor,bNightHunter?FLinearColor(.16f,.065f,.25f,ExistingColor.A):FLinearColor(.31f,.16f,.44f,ExistingColor.A),.65f));
      }
     }
    }
