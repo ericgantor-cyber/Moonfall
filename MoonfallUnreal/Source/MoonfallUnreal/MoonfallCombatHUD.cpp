@@ -5025,7 +5025,7 @@ void AMoonfallCombatHUD::DrawHUD()
   const int32 PhaseCount=MoonfallDivineAbilities::FormCount(TransformationGod);
   const bool bLunarChampion=Boss->ActorHasTag(FName(TEXT("MoonfallLunarChampion")));
   const FString BossTitle = bLunarChampion
-    ? FString(UTF8_TO_TCHAR(MoonfallLivingSimulation::LunarChampionName(MoonfallLivingSimulation::RegionFromWorldX(Boss->GetActorLocation().X))))
+    ? FString(UTF8_TO_TCHAR(MoonfallLivingSimulation::LunarChampionName(Boss->LunarChampionRegion)))
     : bDivine
     ? (!Boss->DivineBossTitle.IsEmpty() ? Boss->DivineBossTitle.ToString()
       : FString(bZ ? TEXT("Z, Void Reaper") : bNyra ? TEXT("Nyra, Eclipse Queen")  : bDom ? TEXT("Dom the Hell King") : TEXT("Morvella")))
@@ -5109,7 +5109,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const char* DivineLabel=DivineProfile.Label;
    const FString DivineName=DivineLabel?FString(UTF8_TO_TCHAR(DivineLabel)):FString();
    const FString MoveName = !DivineName.IsEmpty() ? DivineName
-     : bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
+     : (bRegionalBoss||bLunarChampion) && !Boss->DungeonBossAttackLabel.IsEmpty()
        ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
    // Phantom Blade-inspired readable parry/dodge vocabulary, paired with
    // Wukong-style anticipation. Bar count is redundant with defense color.
@@ -5134,7 +5134,7 @@ void AMoonfallCombatHUD::DrawHUD()
         : FString::Printf(TEXT("%s  |  %.1fs  |  GUARD / PARRY / DODGE"),*MoveName,Seconds);
    HudText(WarningText,CueColor,
       X+6.f,Y+55.f,nullptr,FMath::Min(1.35f,0.72f * AlertScale));
-   if (bRegionalBoss && FMath::IsFinite(Boss->DungeonBossAttackWarningDuration)
+   if ((bRegionalBoss||bLunarChampion) && FMath::IsFinite(Boss->DungeonBossAttackWarningDuration)
        && Boss->DungeonBossAttackWarningDuration > 0.f) {
     const float WarningProgress = FMath::Clamp(
       Seconds / Boss->DungeonBossAttackWarningDuration, 0.f, 1.f);
