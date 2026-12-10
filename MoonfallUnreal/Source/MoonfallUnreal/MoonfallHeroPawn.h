@@ -885,6 +885,7 @@ public:
  // Optional lunar windup voices: Lunar.Whisper, Lunar.Crackle, Lunar.Howl, Lunar.Night.
  void TryPlayLunarWindupAudio(const AMoonfallEnemy* Enemy);
  // Optional environmental voice, sharing the existing spatial audio budget.
+ bool IsRoadPresentationBlocked() const;
  void TryPlayLunarAmbientAudio(int32 Stage,int32 GapSeconds);
  // Optional native sword-contact banks; missing special assets fall back to Hit.
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
