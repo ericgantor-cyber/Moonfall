@@ -63,6 +63,25 @@ constexpr int SpawnPersonality(int Requested,bool Eligible,bool Scout,unsigned A
  const unsigned Roll=ActorId%10u;
  return Roll<4u?0:Roll<7u?1:Roll<9u?2:3;
 }
+// Lunar enemies reuse the existing ordinary melee decision system.
+ // A region selects the stalking style; severe daytime mutations favor
+ // heavy pressure, while night hunters retain their flanking behavior.
+ constexpr int LunarPersonality(int Requested,bool Eligible,int Region,int Stage,bool Night){
+  if(!Eligible||Requested!=-1||Region<0||Region>=6||Stage<1||Stage>3)return Requested;
+  if(Night)return 2;
+  if(Stage==3)return 1;
+  return Region%3==0?1:Region%3==1?3:2;
+ }
+ static_assert(LunarPersonality(-1,true,0,1,false)==1);
+ static_assert(LunarPersonality(-1,true,1,2,false)==3);
+ static_assert(LunarPersonality(-1,true,2,1,false)==2);
+ static_assert(LunarPersonality(-1,true,5,3,false)==1);
+ static_assert(LunarPersonality(-1,true,5,3,true)==2);
+ static_assert(LunarPersonality(0,true,5,3,true)==0);
+ static_assert(LunarPersonality(-1,false,5,3,true)==-1);
+ static_assert(LunarPersonality(-1,true,6,3,true)==-1);
+ static_assert(LunarPersonality(-1,true,0,0,false)==-1);
+ static_assert(LunarPersonality(-1,true,0,4,false)==-1);
 // Specialized strikes reuse the existing single committed attack and tell.
 // No added hit, cooldown timer, projectile or damage callback.
 struct FSpecializedStrike {int Kind;float Windup,Damage,Range;};
