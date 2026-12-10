@@ -8,6 +8,13 @@ constexpr bool Valid(float W,float H){return W>=276&&W<=900&&H>=216&&H<=650;}
 constexpr FRect Toggle(float W,float H){
  return Valid(W,H)?FRect{(W-84)/2,H-28,84,22}:FRect{};
 }
+constexpr FRect Claim(float W,float H){
+ return Valid(W,H)?FRect{W-96,H-28,84,22}:FRect{};
+}
+constexpr int FirstAvailable(unsigned Mask){
+ for(int I=0;I<3;++I)if(Mask&(1u<<I))return I*3;
+ return 0;
+}
 constexpr FRect Cell(float W,float H,int Index){
  if(!Valid(W,H)||Index<0||Index>=9)return {};
  const float CW=(W-40)/3;
@@ -24,4 +31,9 @@ constexpr int Step(int Selected,int Delta){
 }
 static_assert(Hit(276,216,13,67)==0&&Hit(276,216,13,139)==6);
 static_assert(!Toggle(276,216).Hit(1,1)&&Toggle(276,216).Y>=Cell(276,216,8).Y+32);
+static_assert(Claim(276,216).X>=Toggle(276,216).X+Toggle(276,216).W);
+static_assert(Claim(900,650).X+Claim(900,650).W<=900);
+static_assert(Claim(276,216).Hit(181,189)&&Hit(276,216,181,189)==-1);
+static_assert(!Claim(275,216).Hit(181,189)&&!Claim(276,215).Hit(181,189));
+static_assert(FirstAvailable(0)==0&&FirstAvailable(1)==0&&FirstAvailable(2)==3&&FirstAvailable(4)==6&&FirstAvailable(6)==3);
 }
