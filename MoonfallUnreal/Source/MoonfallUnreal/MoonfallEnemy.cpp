@@ -3635,7 +3635,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       : Pattern == 2 ? TEXT("WIDE SWEEP")
       : TEXT("CRUSH ATTACK");
     const char* LunarLabel=bLunarChampion?MoonfallLunarChampion::Name(LunarChampionRegion,BossSpecialMove):"";
-    DungeonBossAttackLabel = FText::FromString(LunarLabel[0]?UTF8_TO_TCHAR(LunarLabel):AttackLabel);
+    if(LunarLabel[0])DungeonBossAttackLabel=FText::FromString(UTF8_TO_TCHAR(LunarLabel));
+    else DungeonBossAttackLabel = FText::FromString(AttackLabel);
     if (ActiveGuardianFootprint >= 0) {
      DungeonBossAttackLabel = FText::FromString(UTF8_TO_TCHAR(
        MoonfallGuardianFootprint::Name(
