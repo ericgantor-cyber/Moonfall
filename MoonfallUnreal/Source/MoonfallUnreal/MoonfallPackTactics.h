@@ -125,6 +125,32 @@ constexpr FSpecializedStrike SpecializedStrike(int PersonalityKind,int Sequence,
  static_assert(LunarSignature(-1,4,true).Kind==0&&LunarSignature(6,4,true).Kind==0);
  static_assert(LunarSignature(0,0,true).Kind==0&&LunarSignature(0,-4,true).Kind==0);
  static_assert(LunarSignature(5,4,false).Kind==0);
+// Stage two retains the established signature. Stage one weakens its
+// bonus, while stage three extends warning and increases damage modestly.
+// Never shorten the original warning or increase the maximum reach.
+constexpr FSpecializedStrike StagedLunarSignature(int Region,int Sequence,bool Eligible,int Stage){
+ if(Stage<1||Stage>3)return {};
+ auto Strike=LunarSignature(Region,Sequence,Eligible);
+ if(Strike.Kind==0)return Strike;
+ if(Stage==1){
+  Strike.Damage=1.f+(Strike.Damage-1.f)*.65f;
+ }else if(Stage==3){
+  Strike.Windup+=.20f;
+  const float Damage=Strike.Damage+.10f;
+  Strike.Damage=Damage>2.1f?2.1f:Damage;
+ }
+ return Strike;
+}
+constexpr bool LunarSignatureMatchesRegion(int Kind,int Region){
+ return Region>=0&&Region<6&&Kind==6+Region;
+}
+static_assert(StagedLunarSignature(5,4,true,1).Damage<2.f);
+static_assert(StagedLunarSignature(5,4,true,2).Damage==2.f);
+static_assert(StagedLunarSignature(5,4,true,3).Damage<=2.1f);
+static_assert(StagedLunarSignature(5,4,true,3).Windup>1.55f);
+static_assert(StagedLunarSignature(5,4,true,0).Kind==0&&StagedLunarSignature(5,4,true,4).Kind==0);
+static_assert(StagedLunarSignature(5,3,true,3).Kind==0&&StagedLunarSignature(5,4,false,3).Kind==0);
+static_assert(LunarSignatureMatchesRegion(11,5)&&!LunarSignatureMatchesRegion(6,5)&&!LunarSignatureMatchesRegion(5,-1));
 // Signature presentation uses the committed strike's identity. No collision
 // transform, animation-dependent damage, or new defensive cue.
 // Powerful signatures expose a counterattack window on both hit and miss.
