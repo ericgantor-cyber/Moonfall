@@ -133,7 +133,10 @@ bool AMoonfallEnemy::HasNamedLunarIdentity() const
  return !bBoss&&!bElite&&!LunarHorrorTitle.IsEmpty()
      &&LunarHorrorRegion>=0&&LunarHorrorRegion<6
      &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
-     &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))
+     &&MoonfallPackTactics::ValidCommittedLunarStage(MoonfallPackTactics::LunarStageFromTags(
+       ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+       ActorHasTag(FName(TEXT("MoonfallLunarClaimed"))),
+       ActorHasTag(FName(TEXT("MoonfallLunarBroken")))))
      &&!ActorHasTag(FName(TEXT("MoonfallRegionalConflict")))
      &&!ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
      &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
@@ -161,13 +164,16 @@ void AMoonfallEnemy::RefreshLunarHorrorPose(float Now,bool bReduceMotion)
     &&FMath::IsFinite(CurrentWindup)&&CurrentWindup>0.f
     &&FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now&&HasCurrentCombatTarget()){
   const float T=FMath::Clamp(1.f-(WindupEndsAt-Now)/CurrentWindup,0.f,1.f);
-  const float Weight=ActorHasTag(FName(TEXT("MoonfallLunarBroken")))?1.f:
-    ActorHasTag(FName(TEXT("MoonfallLunarClaimed")))?.65f:.35f;
+  const int Kind=GetActiveLunarSignature(Now);
+  const int Stage=Kind>0?CommittedLunarStage:MoonfallPackTactics::LunarStageFromTags(
+    ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+    ActorHasTag(FName(TEXT("MoonfallLunarClaimed"))),
+    ActorHasTag(FName(TEXT("MoonfallLunarBroken"))));
+  const float Weight=Stage==3?1.f:Stage==2?.65f:Stage==1?.35f:0.f;
   // Smooth asymmetric tension in the crystal batch, not the enemy root.
   const float Arc=4.f*T*(1.f-T);
   const bool bNight=ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
   Pose=FRotator((bNight?-8.f:6.f)*Arc*Weight,4.f*T*Weight,-7.f*Arc*Weight);
-  const int Kind=GetActiveLunarSignature(Now);
   if(Kind>0){
    const auto Accent=MoonfallPackTactics::LunarSignaturePose(Kind,T,Weight,false);
    Pose=FRotator(Accent.Pitch,Accent.Yaw,Accent.Roll);
