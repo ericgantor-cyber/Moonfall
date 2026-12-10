@@ -321,6 +321,17 @@ constexpr bool NamedLunarHorror(int Region,int Phase,int Stage,bool Conflict){
  const int Cadence=Stage==1?8:Stage==2?5:3;
  return ((Phase/5)%Cadence+Region%Cadence)%Cadence==0;
 }
+// Named variants receive stage-scaled base bonuses in the same spawn slot.
+// Reject malformed profiles before applying any reward-bearing identity.
+struct FNamedLunarBonus {float Health,Damage;};
+constexpr FNamedLunarBonus NamedLunarBonus(int Stage){
+ return Stage==1?FNamedLunarBonus{3.f,.25f}:
+        Stage==2?FNamedLunarBonus{5.f,.5f}:
+        Stage==3?FNamedLunarBonus{8.f,.75f}:FNamedLunarBonus{};
+}
+static_assert(NamedLunarBonus(1).Health==3.f&&NamedLunarBonus(2).Health==5.f&&NamedLunarBonus(3).Health==8.f);
+static_assert(NamedLunarBonus(1).Damage<NamedLunarBonus(2).Damage&&NamedLunarBonus(2).Damage<NamedLunarBonus(3).Damage);
+static_assert(NamedLunarBonus(0).Health==0.f&&NamedLunarBonus(4).Damage==0.f);
 constexpr const char* LunarHorrorName(int Region){
  switch(Region){
  case 0:return "ASH-VEIL DEVOURER";
