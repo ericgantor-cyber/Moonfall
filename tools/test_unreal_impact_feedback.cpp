@@ -136,6 +136,29 @@ int main() {
    }
  assert(I::StepZoom(Bad,1)==515.f&&I::StepZoom(250.f,-1)==250.f&&I::StepZoom(850.f,1)==850.f);
  assert(I::StepFov(Bad,1)==95.f&&I::StepFov(70.f,-1)==70.f&&I::StepFov(105.f,1)==105.f);
+ assert(I::StepShoulder(0,-1)==-1&&I::StepShoulder(0,1)==1);
+ assert(I::StepShoulder(-1,-1)==-1&&I::StepShoulder(1,1)==1);
+ for(int Side=-3;Side<=3;++Side)for(float Zoom:{Bad,250.f,450.f,850.f,9999.f})
+  for(int Mask=0;Mask<32;++Mask){
+   const bool Combat=Mask&1,Swim=Mask&2,Finisher=Mask&4,Reduced=Mask&8,Modal=Mask&16;
+   const float X=I::ShoulderOffset(Side,Zoom,Combat,Swim,Finisher,Reduced,Modal);
+   assert(std::isfinite(X)&&std::abs(X)<=75.f);
+   if(Modal||Side==0)assert(X==0.f);
+   else assert(Side<0?X<0.f:X>0.f);
+   assert(I::ShoulderOffset(-Side,Zoom,Combat,Swim,Finisher,Reduced,Modal)==-X);
+   const float Next=I::AdvanceShoulder(0.f,X,.1f,Reduced);
+   assert(std::abs(Next)<=std::abs(X));
+   if(Reduced)assert(Next==X);
+  }
+ assert(I::AdvanceShoulder(Bad,30.f,.1f,false)==30.f);
+ assert(I::AdvanceShoulder(30.f,Bad,.1f,true)==0.f);
+ const float ShoulderReference=I::AdvanceShoulder(-44.f,58.f,.1f,false);
+ for(int Steps:{3,6,12,24}){
+  float Offset=-44.f;
+  for(int K=0;K<Steps;++K)Offset=I::AdvanceShoulder(Offset,58.f,.1f/Steps,false);
+  assert(std::abs(Offset-ShoulderReference)<.001f);
+ }
+
  for(int F=0;F<=180;++F){
   const float Base=I::SafeFov(float(F));
   assert(I::StepFov(float(F),-1)<=Base&&I::StepFov(float(F),1)>=Base);
