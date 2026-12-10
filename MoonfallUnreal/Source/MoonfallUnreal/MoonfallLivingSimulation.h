@@ -713,4 +713,35 @@ static_assert(DeliveredSupplyPressure(std::numeric_limits<int>::min())==0);
 static_assert(RegionFromWorldX(0.f)==3,"World region mapping");
 static_assert(ActivityFor(ERole::Merchant,0,EWeather::Storm)==EActivity::Shelter,"Weather routines");
 static_assert(!MayEncounter(2,true,true,false,false),"Sanctuary is safe");
+// Cross-system regression contract: corruption must decay with progress,
+// preserve normal danger after liberation, and never exceed danger bounds.
+constexpr bool LunarDangerRegression(){
+ for(int Region=0;Region<RegionCount;++Region){
+  for(int Pressure=0;Pressure<=60;++Pressure){
+   for(int Victories=0;Victories<=5;++Victories){
+    const int Danger=RegionalLunarDanger(Region,Pressure,Victories);
+    if(Danger<RegionalDanger(Pressure,Victories)||Danger>100)return false;
+    if(Victories==5&&Danger!=RegionalDanger(Pressure,Victories))return false;
+    if(Victories<5&&RegionalLunarDanger(Region,Pressure,Victories+1)>Danger)return false;
+    if(Pressure<60&&RegionalLunarDanger(Region,Pressure+1,Victories)<Danger)return false;
+   }
+  }
+ }
+ return true;
+}
+static_assert(LunarDangerRegression(),"Lunar danger bounds, recovery and monotonicity");
+// A severe impact can push trade and resident activity across existing
+// safety thresholds without introducing extra event slots or NPC routines.
+static_assert(!CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,
+ RegionalLunarDanger(5,0,0),false));
+static_assert(CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,
+ RegionalLunarDanger(5,0,1),false));
+static_assert(ReactiveEncounter(EEvent::Merchant,EWeather::Clear,
+ RegionalLunarDanger(5,5,0),0)==EEvent::Patrol);
+static_assert(RegionalRoutine(ERole::Citizen,RegionalLunarDanger(5,5,0),true)
+ ==ERegionalRoutine::ReturnHome);
+static_assert(RegionalRoutine(ERole::Citizen,RegionalLunarDanger(5,5,5),true)
+ ==ERegionalRoutine::Normal);
+static_assert(ReactiveEncounter(EEvent::Monster,EWeather::Storm,
+ RegionalLunarDanger(5,0,5),5)==EEvent::Rescue);
 } // namespace MoonfallLivingSimulation
