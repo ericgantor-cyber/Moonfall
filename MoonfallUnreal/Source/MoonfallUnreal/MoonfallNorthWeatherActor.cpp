@@ -21,6 +21,9 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "Components/PrimitiveComponent.h"
+#include "CollisionQueryParams.h"
 
 AMoonfallNorthWeatherActor::AMoonfallNorthWeatherActor() {
  PrimaryActorTick.bCanEverTick=false;
@@ -104,6 +107,7 @@ void AMoonfallNorthWeatherActor::SetWeatherProvinceIndex(int32 NewProvinceIndex)
 }
 void AMoonfallNorthWeatherActor::DeactivateWeatherPreview() {
  StopRegionalAmbience();
+ ResetInteriorAcoustics();
  ResetFootsteps();
  if(IsValid(AmbientEventAudio))AmbientEventAudio->Stop();
  if(IsValid(WeatherLight)) WeatherLight->SetVisibility(false);
@@ -169,6 +173,7 @@ void AMoonfallNorthWeatherActor::CheckWeatherProximity() {
    MoonfallNorth::WithinWeatherRange(bWeatherActive,
      static_cast<float>(FVector::DistSquared(
        Player->GetActorLocation(),GetActorLocation())),Radius);
+ if(bShouldActivate)DetectInteriorAudio();
  if(bShouldActivate==bWeatherActive){if(bWeatherActive)RefreshRegionalAmbience();return;}
  bWeatherActive=bShouldActivate;
  if(bWeatherActive) {
@@ -189,6 +194,7 @@ void AMoonfallNorthWeatherActor::AdvanceWeatherPreview() {
   SetActorLocation(Player->GetActorLocation());
  }
  ParticleStep=(ParticleStep+1)%MoonfallNorth::PrecipitationSteps;
+ AdvanceInteriorAcoustics();
  AdvanceAmbientEvent();
  AdvanceFootsteps();
  // Animate precipitation at 5Hz, but only update light/text every 2s.
@@ -232,7 +238,7 @@ void AMoonfallNorthWeatherActor::RefreshRegionalAmbience(){
   if(ActiveAmbienceProvince!=INDEX_NONE||(IsValid(AmbienceA)&&AmbienceA->IsPlaying())||(IsValid(AmbienceB)&&AmbienceB->IsPlaying()))StopRegionalAmbience();
   return;
  }
- const float Volume=FMath::IsFinite(RegionalAmbienceVolume)?FMath::Clamp(RegionalAmbienceVolume,0.f,1.f):0.f;
+ const float Volume=AmbientVolume();
  if(Volume<=0.f){if(ActiveAmbienceProvince!=INDEX_NONE)StopRegionalAmbience();return;}
  if(ActiveAmbienceProvince==ProvinceIndex){
   auto* Active=bAmbienceUsesA?AmbienceA.Get():AmbienceB.Get();
@@ -250,7 +256,7 @@ void AMoonfallNorthWeatherActor::RefreshRegionalAmbience(){
 }
 void AMoonfallNorthWeatherActor::AdvanceAmbientEvent(){
  if(!IsValid(AmbientEventAudio))return;
- const float Volume=FMath::IsFinite(RegionalAmbienceVolume)?FMath::Clamp(RegionalAmbienceVolume,0.f,1.f):0.f;
+ const float Volume=AmbientVolume();
  if(!bEnableAmbientEvents||!bEnableRegionalAmbience||!bWeatherActive||Volume<=0.f){
   if(AmbientEventAudio->IsPlaying())AmbientEventAudio->Stop();
   return;
@@ -263,6 +269,48 @@ void AMoonfallNorthWeatherActor::AdvanceAmbientEvent(){
  AmbientEventAudio->SetSound(Sound);
  AmbientEventAudio->SetVolumeMultiplier(Volume*.65f);
  AmbientEventAudio->Play();
+}
+float AMoonfallNorthWeatherActor::AmbientVolume() const{
+ const float Base=FMath::IsFinite(RegionalAmbienceVolume)?FMath::Clamp(RegionalAmbienceVolume,0.f,1.f):0.f;
+ return Base*InteriorCurrent.GainPercent/100.f;
+}
+void AMoonfallNorthWeatherActor::ResetInteriorAcoustics(){
+ InteriorTarget=MoonfallNorth::EInteriorAudio::Outside;
+ InteriorCurrent=MoonfallNorth::InteriorAudio(InteriorTarget);
+ for(auto* Audio:{AmbienceA.Get(),AmbienceB.Get(),AmbientEventAudio.Get()})
+  if(IsValid(Audio))Audio->SetLowPassFilterEnabled(false);
+}
+void AMoonfallNorthWeatherActor::DetectInteriorAudio(){
+ InteriorTarget=MoonfallNorth::EInteriorAudio::Outside;
+ if(!bEnableInteriorAudio||!bFollowPlayerProvince||!GetWorld())return;
+ const APawn* Player=UGameplayStatics::GetPlayerPawn(this,0);
+ if(!IsValid(Player))return;
+ const FVector Start=Player->GetActorLocation()+FVector(0,0,60);
+ if(Start.ContainsNaN())return;
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallInteriorAudio),false,this);
+ Params.AddIgnoredActor(Player);
+ FHitResult Hit;
+ if(!GetWorld()->LineTraceSingleByChannel(Hit,Start,Start+FVector(0,0,1200),ECC_Visibility,Params))return;
+ const auto* Actor=Hit.GetActor();
+ const auto* Component=Hit.GetComponent();
+ const auto Tagged=[Actor,Component](FName Tag){
+  return (IsValid(Actor)&&Actor->ActorHasTag(Tag))||(IsValid(Component)&&Component->ComponentHasTag(Tag));
+ };
+ if(Tagged(TEXT("MoonfallDungeonAudioRoof")))InteriorTarget=MoonfallNorth::EInteriorAudio::Dungeon;
+ else if(Tagged(TEXT("MoonfallTavernAudioRoof")))InteriorTarget=MoonfallNorth::EInteriorAudio::Tavern;
+}
+void AMoonfallNorthWeatherActor::AdvanceInteriorAcoustics(){
+ if(!bEnableInteriorAudio)InteriorTarget=MoonfallNorth::EInteriorAudio::Outside;
+ const auto Next=MoonfallNorth::AdvanceInteriorAudio(InteriorCurrent,InteriorTarget);
+ if(Next.GainPercent==InteriorCurrent.GainPercent&&Next.LowPassHz==InteriorCurrent.LowPassHz)return;
+ InteriorCurrent=Next;
+ const float Volume=AmbientVolume();
+ for(auto* Audio:{AmbienceA.Get(),AmbienceB.Get(),AmbientEventAudio.Get()}){
+  if(!IsValid(Audio))continue;
+  Audio->SetLowPassFilterFrequency(static_cast<float>(Next.LowPassHz));
+  Audio->SetLowPassFilterEnabled(Next.LowPassHz<20000);
+  Audio->SetVolumeMultiplier(Audio==AmbientEventAudio.Get()?Volume*.65f:Volume);
+ }
 }
 void AMoonfallNorthWeatherActor::ResetFootsteps(){
  LastFootstepPawn.Reset();
