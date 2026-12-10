@@ -1,6 +1,7 @@
 #include "MoonfallNorthWeatherActor.h"
 #include "MoonfallNorthWeatherPreview.h"
 #include "MoonfallNorthPrecipitation.h"
+#include "MoonfallNorthAmbientEvents.h"
 #include "MoonfallNorthWeatherRange.h"
 #include "MoonfallNorthContinentActor.h"
 #include "MoonfallNorthContinentLayout.h"
@@ -23,7 +24,8 @@ AMoonfallNorthWeatherActor::AMoonfallNorthWeatherActor() {
  SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("WeatherRoot")));
  AmbienceA=CreateDefaultSubobject<UAudioComponent>(TEXT("RegionalAmbienceA"));
  AmbienceB=CreateDefaultSubobject<UAudioComponent>(TEXT("RegionalAmbienceB"));
- for(auto* Audio:{AmbienceA.Get(),AmbienceB.Get()}){
+ AmbientEventAudio=CreateDefaultSubobject<UAudioComponent>(TEXT("RegionalAmbientEvent"));
+ for(auto* Audio:{AmbienceA.Get(),AmbienceB.Get(),AmbientEventAudio.Get()}){
   Audio->SetupAttachment(GetRootComponent());
   Audio->SetAutoActivate(false);
   Audio->bAllowSpatialization=false;
@@ -98,6 +100,7 @@ void AMoonfallNorthWeatherActor::SetWeatherProvinceIndex(int32 NewProvinceIndex)
 }
 void AMoonfallNorthWeatherActor::DeactivateWeatherPreview() {
  StopRegionalAmbience();
+ if(IsValid(AmbientEventAudio))AmbientEventAudio->Stop();
  if(IsValid(WeatherLight)) WeatherLight->SetVisibility(false);
  if(IsValid(WeatherText)) WeatherText->SetVisibility(false);
  if(IsValid(WeatherParticles)) WeatherParticles->ClearInstances();
@@ -138,6 +141,7 @@ void AMoonfallNorthWeatherActor::CheckWeatherProximity() {
    // Effects are local to the player, never collision-enabled.
    SetActorLocation(Player->GetActorLocation());
    if(ProvinceIndex!=ClosestProvince) {
+    if(IsValid(AmbientEventAudio))AmbientEventAudio->Stop();
     ProvinceIndex=ClosestProvince;
     WeatherStep=0;
     ParticleStep=0;
@@ -180,6 +184,7 @@ void AMoonfallNorthWeatherActor::AdvanceWeatherPreview() {
   SetActorLocation(Player->GetActorLocation());
  }
  ParticleStep=(ParticleStep+1)%MoonfallNorth::PrecipitationSteps;
+ AdvanceAmbientEvent();
  // Animate precipitation at 5Hz, but only update light/text every 2s.
  // Text creation and light color/intensity changes are not needed each step.
  if(ParticleStep%10==0) {
@@ -236,6 +241,22 @@ void AMoonfallNorthWeatherActor::RefreshRegionalAmbience(){
  if(Previous->IsPlaying())Previous->FadeOut(0.8f,0.f);
  bAmbienceUsesA=!bAmbienceUsesA;
  ActiveAmbienceProvince=ProvinceIndex;
+}
+void AMoonfallNorthWeatherActor::AdvanceAmbientEvent(){
+ if(!IsValid(AmbientEventAudio))return;
+ const float Volume=FMath::IsFinite(RegionalAmbienceVolume)?FMath::Clamp(RegionalAmbienceVolume,0.f,1.f):0.f;
+ if(!bEnableAmbientEvents||!bEnableRegionalAmbience||!bWeatherActive||Volume<=0.f){
+  if(AmbientEventAudio->IsPlaying())AmbientEventAudio->Stop();
+  return;
+ }
+ if(AmbientEventAudio->IsPlaying())return;
+ const int Cue=static_cast<int>(MoonfallNorth::AmbientCueAt(ProvinceIndex,ParticleStep,bEnableWeatherFronts));
+ if(!RegionalAmbientEvents.IsValidIndex(Cue))return;
+ USoundBase* Sound=RegionalAmbientEvents[Cue].Get();
+ if(!IsValid(Sound)||Sound->IsLooping()||!FMath::IsFinite(Sound->GetDuration())||Sound->GetDuration()<=0.f||Sound->GetDuration()>10.f)return;
+ AmbientEventAudio->SetSound(Sound);
+ AmbientEventAudio->SetVolumeMultiplier(Volume*.65f);
+ AmbientEventAudio->Play();
 }
 void AMoonfallNorthWeatherActor::RefreshWeatherParticles() {
  if(!IsValid(WeatherParticles)) return;
