@@ -5355,12 +5355,13 @@ void AMoonfallCombatHUD::DrawHUD()
   if (!bSanctuaryObjective)
    HudRegionEmblem(Left+Width-16.f,Top+109.f,8.f,ClimateRegion,
      FLinearColor(0.53f,0.77f,0.92f));
-  const auto Climate=MoonfallLivingSimulation::WeatherFor(ClimateRegion,
-      MoonfallLivingSimulation::Phase(GetWorld()->GetTimeSeconds(),360.f));
+  const int32 ClimatePhase=MoonfallLivingSimulation::Phase(GetWorld()->GetTimeSeconds(),360.f);
+  const auto Climate=MoonfallLivingSimulation::WeatherFor(ClimateRegion,ClimatePhase);
+  const bool bLunarSurge=MoonfallLivingSimulation::LunarSurgeActive(ClimateRegion,ClimatePhase);
   const int32 ClockMinute=MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds());
   HudText(FString::Printf(TEXT("%02d:%02d | %s"),
       ClockMinute/60,ClockMinute%60,
-      UTF8_TO_TCHAR(MoonfallLivingSimulation::WeatherName(Climate))),
+      bLunarSurge?TEXT("LUNAR SURGE"):UTF8_TO_TCHAR(MoonfallLivingSimulation::WeatherName(Climate))),
     FLinearColor(0.7f,0.85f,0.96f),Left+Width-160.f,Top+7.f,nullptr,0.64f);
   HudText(Objective, FLinearColor::White,
     Left + 14.f, Top + 33.f, nullptr, HudViewport.Width < 1050.f ? 0.68f : 0.82f);
