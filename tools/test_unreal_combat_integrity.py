@@ -418,5 +418,22 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("WarningRemaining > 0.f && Boss->HasCurrentCombatTarget()",hud)
 
 
+    def test_dodge_revalidates_after_finisher_cancellation(self):
+        dodge=self.hero.split("void AMoonfallHeroPawn::Dodge()",1)[1].split("\n}\n",1)[0]
+        cancel=dodge.index("CancelExecutionPresentation();")
+        spend=dodge.index("Stamina = FMath::Clamp(Stamina - DodgeStaminaCost")
+        for capture in ("DodgeWorld=GetWorld()", "DodgeController=GetController()",
+                        "DodgeEpoch=GetCombatLifecycleEpoch()"):
+            self.assertLess(dodge.index(capture),cancel)
+        after=dodge[cancel:spend]
+        for guard in ("GetWorld()!=DodgeWorld.Get()", "GetController()!=DodgeController.Get()",
+                      "!IsCombatLifecycleCurrent(DodgeEpoch)", "GetWorld()->IsPaused()",
+                      "IsFinisherPresentationBlocked()", "GetCharacterMovement()->IsSwimming()",
+                      "bWorldProgressSaveInProgress", "Stamina<DodgeStaminaCost",
+                      "!FMath::IsFinite(DodgeCooldown)", "!FMath::IsFinite(DodgeLaunchSpeed)"):
+            self.assertIn(guard,after)
+        self.assertLess(spend,dodge.index("LaunchCharacter("))
+
+
 if __name__ == "__main__":
     unittest.main()
