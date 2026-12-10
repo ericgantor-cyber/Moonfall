@@ -135,6 +135,40 @@ static_assert(RestorationHint(0,1,1,1)==ERestorationHint::BeaconOnline);
 static_assert(RestorationHint(0,0,1,1)==ERestorationHint::None);
 static_assert(RestorationHint(5,1,1,1)==ERestorationHint::None);
 static_assert(RestorationHint(-1,63,63,63)==ERestorationHint::None);
+// Read-only roadmap. Never expose an unearned relic or inscription.
+enum class ERoadmapStage { Unknown, Explore, ReachLevel, Hunt, Claim, Riddle, Restored };
+constexpr ERoadmapStage Roadmap(int Region,int Level,int Victories,int Won,int Paid,int Seals,bool Discovered){
+ if(!Discovered||!MoonfallChampionLegacy::Bit(Region)||Level<1||Level>100||
+    Victories<0||Victories>5||!MoonfallChampionLegacy::Valid(Won,Paid)||!Valid(Seals,Paid))return ERoadmapStage::Unknown;
+ switch(RestorationHint(Region,Won,Paid,Seals)){
+  case ERestorationHint::BeaconOnline:return ERoadmapStage::Restored;
+  case ERestorationHint::ShrineRiddle:return ERoadmapStage::Riddle;
+  case ERestorationHint::RewardPending:return ERoadmapStage::Claim;
+  default:break;
+ }
+ if(Victories<2)return ERoadmapStage::Explore;
+ if(Level<10)return ERoadmapStage::ReachLevel;
+ return ERoadmapStage::Hunt;
+}
+constexpr const char* RoadmapLabel(ERoadmapStage Stage){
+ switch(Stage){
+ case ERoadmapStage::Explore:return "Defeat 2 dungeon bosses";
+ case ERoadmapStage::ReachLevel:return "Reach level 10";
+ case ERoadmapStage::Hunt:return "Hunt after lunar surge";
+ case ERoadmapStage::Claim:return "Recover champion reward";
+ case ERoadmapStage::Riddle:return "Solve waystation riddle";
+ case ERoadmapStage::Restored:return "Beacon restored";
+ default:return "Unexplored";
+ }
+}
+static_assert(Roadmap(0,10,1,0,0,0,true)==ERoadmapStage::Explore);
+static_assert(Roadmap(0,9,2,0,0,0,true)==ERoadmapStage::ReachLevel);
+static_assert(Roadmap(0,10,2,0,0,0,true)==ERoadmapStage::Hunt);
+static_assert(Roadmap(0,10,5,1,0,0,true)==ERoadmapStage::Claim);
+static_assert(Roadmap(0,10,5,1,1,0,true)==ERoadmapStage::Riddle);
+static_assert(Roadmap(0,10,5,1,1,1,true)==ERoadmapStage::Restored);
+static_assert(Roadmap(0,10,5,1,1,1,false)==ERoadmapStage::Unknown);
+static_assert(Roadmap(0,10,5,0,1,1,true)==ERoadmapStage::Unknown);
 constexpr int NetworkPressure(int Pressure,int Region,int Phase,int Seals,int Paid,bool LocalCombat){
  using namespace MoonfallLivingSimulation;
  const int Base=ClampPressure(Pressure);
