@@ -400,8 +400,10 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const int32 RawRegionalDanger=GetLocalRegionalDanger();
  RegionalConcernBand=MoonfallRegionalRecovery::Band(RawRegionalDanger,RegionalConcernBand);
  const int32 RoutineDanger=MoonfallRegionalRecovery::EffectiveDanger(RawRegionalDanger,RegionalConcernBand);
- const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,RoutineDanger,
-     !bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost&&!MoonfallLivingSimulation::Severe(Weather));
+ const auto Regional=MoonfallLivingSimulation::NightResidentRoutine(Role,RoutineDanger,
+     !bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost&&!MoonfallLivingSimulation::Severe(Weather),
+     DailyHour,bUsePersonalityRoutines&&!bCompanionDowned,SocialRole==FName(TEXT("Citizen")));
+ const bool bNightWatch=Regional==RegionRoutine::GuardWatch&&RoutineDanger<35;
  const bool bWeatherPatrol=MoonfallLivingSimulation::WeatherGuardPatrol(Role,Weather,
      bUsePersonalityRoutines&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost);
  const bool bRegionalHome=Regional==RegionRoutine::ReturnHome;
@@ -501,7 +503,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   else if (bHoldPost) LivingIntent=TEXT("On Alert");
   else if (bSheltering) LivingIntent=TEXT("Seeking Shelter");
   else if (bInvestigatingCrime) LivingIntent=TEXT("Investigating Crime");
-  else if (bGuard) LivingIntent=bWeatherPatrol?TEXT("Weather Patrol"):bRegionalWatch?TEXT("Regional Watch"):bReviewingCombatReport?TEXT("Reviewing Reports"):bRegimeWatch?TEXT("Overseer Watch"):TEXT("On Duty");
+  else if (bGuard) LivingIntent=bWeatherPatrol?TEXT("Weather Patrol"):bRegionalWatch?(bNightWatch?TEXT("Night Watch"):TEXT("Regional Watch")):bReviewingCombatReport?TEXT("Reviewing Reports"):bRegimeWatch?TEXT("Overseer Watch"):TEXT("On Duty");
   else if (bRegionalHome) { LivingIntent=TEXT("Staying Near Home"); bRoutineHome=true; }
   else if (Regional==RegionRoutine::CautiousWork) LivingIntent=TEXT("Cautious Work");
   else if (!bMerchant&&!bScout&&SocialRole==FName(TEXT("Citizen"))
@@ -799,18 +801,21 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
    if(Society->GetGuardCrimeEvidence(ResidentId,AuthoredHomeLocation,Evidence))return TEXT("Investigating Crime");
   }
  }
- const bool bRegionalIntent=LivingIntent==TEXT("Regional Watch")||
+ const bool bRegionalIntent=LivingIntent==TEXT("Regional Watch")||LivingIntent==TEXT("Night Watch")||
      LivingIntent==TEXT("Staying Near Home")||LivingIntent==TEXT("Cautious Work");
  const int32 RawDanger=GetLocalRegionalDanger();
  const int32 Band=MoonfallRegionalRecovery::Band(RawDanger,RegionalConcernBand);
- const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,
-     MoonfallRegionalRecovery::EffectiveDanger(RawDanger,Band),!MoonfallLivingSimulation::Severe(Weather));
+ const int32 ActivityDanger=MoonfallRegionalRecovery::EffectiveDanger(RawDanger,Band);
+ const auto Regional=MoonfallLivingSimulation::NightResidentRoutine(Role,
+     ActivityDanger,!MoonfallLivingSimulation::Severe(Weather),
+     LastDailyRoutineHour,bFreshRoutine&&!bAmbientVisitor&&bUsePersonalityRoutines&&!bCompanionDowned,
+     SocialRole==FName(TEXT("Citizen")));
  // Derive the label from the same recovery policy as movement; do not
  // report yesterday's high-alert activity after the danger tier changes.
  if(bRegionalIntent){
   using R=MoonfallLivingSimulation::ERegionalRoutine;
   switch(Regional){
-   case R::GuardWatch:return TEXT("Regional Watch");
+   case R::GuardWatch:return ActivityDanger<35?TEXT("Night Watch"):TEXT("Regional Watch");
    case R::ReturnHome:return TEXT("Staying Near Home");
    case R::CautiousWork:return TEXT("Cautious Work");
    default:break;
