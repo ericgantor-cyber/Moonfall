@@ -1502,6 +1502,9 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   }
   if (Health <= 0.0f) {
+   if(IsConfirmedLunarIncursionDefeat()){
+    if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();IsValid(Mode))Mode->ResolveLunarIncursion(this);
+   }
    if(IsConfirmedLunarChampionDefeat()){
     if(auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));IsValid(Hero))Hero->RecordLunarChampionDefeat(this);
    }
@@ -3669,6 +3672,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  }
 }
 
+bool AMoonfallEnemy::IsConfirmedLunarIncursionDefeat() const {
+ return !bBoss&&bElite&&bResolvingDamage&&HasAuthority()&&!IsActorBeingDestroyed()&&GetWorld()
+    &&FMath::IsFinite(Health)&&Health==0.f&&LunarIncursionRegion>=0&&LunarIncursionRegion<6
+    &&ActorHasTag(FName(TEXT("MoonfallLunarIncursion")))
+    &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+    &&IsValid(GetOwner())&&GetOwner()==GetWorld()->GetAuthGameMode();
+}
 bool AMoonfallEnemy::IsConfirmedLunarChampionDefeat() const {
  return bBoss&&bResolvingDamage&&HasAuthority()&&!IsActorBeingDestroyed()&&GetWorld()
     &&FMath::IsFinite(Health)&&Health==0.f&&LunarChampionRegion>=0&&LunarChampionRegion<6
