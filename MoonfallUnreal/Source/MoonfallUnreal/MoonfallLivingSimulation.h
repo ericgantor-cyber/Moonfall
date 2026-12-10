@@ -211,6 +211,21 @@ constexpr int LunarMutationStage(int Corruption){
 static_assert(LunarMutationStage(0)==0&&LunarMutationStage(1)==1&&LunarMutationStage(5)==1);
 static_assert(LunarMutationStage(6)==2&&LunarMutationStage(12)==2&&LunarMutationStage(13)==3);
 static_assert(LunarMutationStage(20)==3&&LunarMutationStage(21)==0&&LunarMutationStage(-1)==0);
+// Subtle, steady regional lighting: retain weather identity and brightness.
+ // Severe weather owns its original tint. Invalid or liberated regions are neutral.
+ constexpr float LunarWeatherTintWeight(int Corruption,EWeather Weather){
+  if(Severe(Weather))return 0.f;
+  const int Stage=LunarMutationStage(Corruption);
+  return Stage==1?.08f:Stage==2?.16f:Stage==3?.24f:0.f;
+ }
+ static_assert(LunarWeatherTintWeight(1,EWeather::Clear)==.08f);
+ static_assert(LunarWeatherTintWeight(12,EWeather::Fog)==.16f);
+ static_assert(LunarWeatherTintWeight(20,EWeather::Rain)==.24f);
+ static_assert(LunarWeatherTintWeight(20,EWeather::Storm)==0.f);
+ static_assert(LunarWeatherTintWeight(20,EWeather::Snow)==0.f);
+ static_assert(LunarWeatherTintWeight(0,EWeather::Clear)==0.f);
+ static_assert(LunarWeatherTintWeight(-1,EWeather::Clear)==0.f);
+ static_assert(LunarWeatherTintWeight(21,EWeather::Clear)==0.f);
 // Roadside folklore reflects verified guardian progression, never a new quest
 // or a claim that a particular creature is present. Weather/escort instructions
 // retain priority over flavour text. Zero means no lunar report.
