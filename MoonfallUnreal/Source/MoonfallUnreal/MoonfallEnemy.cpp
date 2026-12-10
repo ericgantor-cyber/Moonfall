@@ -128,9 +128,22 @@ int32 AMoonfallEnemy::GetActiveDefenseCue(float Now) const {
  return static_cast<int32>(Defense);
 }
 
+bool AMoonfallEnemy::HasNamedLunarIdentity() const
+{
+ return !bBoss&&!bElite&&!LunarHorrorTitle.IsEmpty()
+     &&LunarHorrorRegion>=0&&LunarHorrorRegion<6
+     &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+     &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))
+     &&!ActorHasTag(FName(TEXT("MoonfallRegionalConflict")))
+     &&!ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+     &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+     &&!ActorHasTag(FName(TEXT("MoonfallEnemyRole_Ranged")))
+     &&!ActorHasTag(FName(TEXT("MoonfallEnemyRole_Caster")))
+     &&!ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")));
+}
 int32 AMoonfallEnemy::GetActiveLunarSignature(float Now) const
 {
- if(CommittedLunarSignature<6||CommittedLunarSignature>11||bBoss||bElite
+ if(CommittedLunarSignature<6||CommittedLunarSignature>11||!HasNamedLunarIdentity()
      ||bSupportCastCommitted||bCompanionAttackCommitted||IsActorBeingDestroyed()
      ||!FMath::IsFinite(Health)||Health<=0.f||!FMath::IsFinite(Now)
      ||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
@@ -441,7 +454,7 @@ void AMoonfallEnemy::BeginPlay() {
     }
     // Named horrors carry region-specific silhouettes, not extra HUD labels.
     // Limit each to four extra instances in the existing non-colliding batch.
-    if(!LunarHorrorTitle.IsEmpty()&&LunarHorrorRegion>=0&&LunarHorrorRegion<6){
+    if(HasNamedLunarIdentity()){
      const float Weight=Stage==1?.65f:Stage==2?.85f:1.f;
      const auto Growth=[&](const FRotator& R,const FVector& P,const FVector& S){
       Crest->AddInstance(FTransform(R,P,S*Weight));
@@ -1763,10 +1776,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
      // regular-monster equipment drop on every level reload.
      Hero->AwardExperience(5);
     } else {
-     const bool bNamedLunarReward=!bBoss&&!bElite&&!LunarHorrorTitle.IsEmpty()
-         &&LunarHorrorRegion>=0&&LunarHorrorRegion<6
-         &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
-         &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")));
+     const bool bNamedLunarReward=HasNamedLunarIdentity();
      Hero->AwardExperience(MoonfallQuestXP::LunarEnemyReward(SpawnBalanceLevel,bElite,bBoss,bNamedLunarReward));
      if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
          || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
@@ -2603,10 +2613,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        &&!Hero->GetActorLocation().ContainsNaN()&&!GetActorLocation().ContainsNaN();
   };
   // Capture only the real resolving melee commitment, before clearing clocks.
-  const int32 ResolvedLunarSignature=(!bBoss&&!bElite&&!bSupportCastCommitted
-      &&!bCompanionAttackCommitted&&!bRangedCombatRole&&!bSanctuaryPractice
-      &&!LunarHorrorTitle.IsEmpty()&&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))
-      &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter"))))?CommittedLunarSignature:0;
+  const int32 ResolvedLunarSignature=(HasNamedLunarIdentity()&&!bSupportCastCommitted
+      &&!bCompanionAttackCommitted&&!bRangedCombatRole&&!bSanctuaryPractice)?CommittedLunarSignature:0;
   CommittedLunarSignature=0;
   const int32 ResolvedSwordAngle = CommittedSwordAngle;
   CommittedSwordAngle = -1;
@@ -3761,11 +3769,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // personality special on that sequence. They use the same hit resolution.
    const auto LunarSignature=MoonfallPackTactics::LunarSignature(
       LunarHorrorRegion,AttackSequence,
-      !bBoss&&!bElite&&!bSanctuaryPractice&&!bRangedCombatRole
-      &&!LunarHorrorTitle.IsEmpty()
-      &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
-      &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))
-      &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))));
+      HasNamedLunarIdentity()&&!bSanctuaryPractice&&!bRangedCombatRole);
    CommittedLunarSignature=LunarSignature.Kind;
    if(LunarSignature.Kind>0){
     CurrentWindup=FMath::Max(CurrentWindup,LunarSignature.Windup);
