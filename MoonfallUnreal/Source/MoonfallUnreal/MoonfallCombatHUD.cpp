@@ -1631,7 +1631,8 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawRect(FLinearColor(.37f,.16f,.22f),Left+Width-42,Top+12,28,28);
     DrawText(TEXT("X"),FLinearColor::White,Left+Width-33,Top+16,nullptr,.9f);
     DrawText(FString::Printf(TEXT("Hunts %u/12 | Explore %u/12 | Craft %u/12"),Progress.Counts[0],Progress.Counts[1],Progress.Counts[2]),FLinearColor::White,Left+12,Top+34,nullptr,Scale*.8f);
-    DrawText(TEXT("Choose one item per milestone"),FLinearColor::White,Left+12,Top+49,nullptr,Scale*.75f);
+    const unsigned ReadyCount=((Available&1u)?1u:0u)+((Available&2u)?1u:0u)+((Available&4u)?1u:0u);
+    DrawText(FString::Printf(TEXT("%u ready | Choose one per milestone"),ReadyCount),FLinearColor::White,Left+12,Top+49,nullptr,Scale*.75f);
     const TCHAR* Names[]={TEXT("Weapon"),TEXT("Chest"),TEXT("Trinket")};
     for(int I=0;I<9;++I){
      const auto R=MoonfallJourneyUI::Cell(Width,Height,I);
@@ -1648,12 +1649,20 @@ void AMoonfallCombatHUD::DrawHUD()
     const int Selection=FMath::Clamp(Hero->JourneyMenuSelection,0,8);
     const int PreviewCode=Hero->GetJourneyRewardCode(Selection/3,Selection%3);
     const TCHAR* RewardRarities[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
-    const FString Hint=PreviewCode>0?FString::Printf(TEXT("%s T%d | A/End: claim"),RewardRarities[FMath::Clamp((PreviewCode/1000)%10,0,5)],PreviewCode%1000):FString(TEXT("A/End: claim | LB/RB: choose"));
+    const int WornCode=Hero->GetEquipmentSlotCode(Selection%3);
+    const int PowerDelta=PreviewCode>0?Hero->GetItemPower(PreviewCode)-Hero->GetItemPower(WornCode):0;
+    const FString Hint=PreviewCode>0?FString::Printf(TEXT("%s T%d | Power %+d | A/End"),RewardRarities[FMath::Clamp((PreviewCode/1000)%10,0,5)],PreviewCode%1000,PowerDelta):FString(TEXT("Locked / claimed | LB/RB: choose"));
     DrawText(Hero->JourneyMenuFeedback.IsEmpty()?Hint:Hero->JourneyMenuFeedback,FLinearColor::White,Left+12,Top+174,nullptr,Scale*.68f);
     const auto T=MoonfallJourneyUI::Toggle(Width,Height);
     DrawRect(FLinearColor(.20f,.30f,.40f),Left+T.X,Top+T.Y,T.W,T.H);
     DrawHoverFrame(Left+T.X,Top+T.Y,T.W,T.H);
     DrawText(TEXT("QUESTS"),FLinearColor::White,Left+T.X+10,Top+T.Y+3,nullptr,.7f);
+    const auto Claim=MoonfallJourneyUI::Claim(Width,Height);
+    if(Claim.W>0){
+     DrawRect(PreviewCode>0?FLinearColor(.18f,.37f,.26f):FLinearColor(.13f,.14f,.17f),Left+Claim.X,Top+Claim.Y,Claim.W,Claim.H);
+     if(PreviewCode>0)DrawHoverFrame(Left+Claim.X,Top+Claim.Y,Claim.W,Claim.H);
+     DrawText(TEXT("CLAIM"),PreviewCode>0?FLinearColor::White:FLinearColor::Gray,Left+Claim.X+12,Top+Claim.Y+3,nullptr,.7f);
+    }
     DrawLiveMenuHitCue();
     return;
    }
