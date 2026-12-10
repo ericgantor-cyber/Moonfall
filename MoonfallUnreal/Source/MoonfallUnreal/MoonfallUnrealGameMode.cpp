@@ -1828,9 +1828,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       Story+=TEXT(" The old folk call the worst of them Moon-Broken.");
     }else if(LunarRumor==4)
      Story+=TEXT(" The moon's curse has receded here, though ordinary dangers remain.");
-    const int TrailClue=MoonfallLivingSimulation::LunarTrailClue(
+    const int TrailClue=bRegionalDangerReady?MoonfallLivingSimulation::LunarTrailClue(
         Region,RegionalBossVictories[Region],
-        MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),CurrentWeather,Danger,Event);
+        MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),CurrentWeather,Danger,Event):0;
     if(TrailClue==1)
      Story+=TEXT(" After dark, look for faint crystal dust on the old road.");
     else if(TrailClue==2)
