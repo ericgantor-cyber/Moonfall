@@ -12425,6 +12425,11 @@ bool AMoonfallHeroPawn::ActivateMoralityAscension(){
   return false;
  }
  const float Damage=Profile.Damage*FMath::Clamp(SpellPowerMultiplier,0.5f,3.f);
+ const int LunarRegion=MoonfallLivingSimulation::RegionFromWorldX(Origin.X);
+ const int LunarPhase=MoonfallLivingSimulation::Phase(Now,360.f);
+ const bool bLunarAscension=CanUseCampaignElementMastery()&&Origin.Y<=-1800.f
+     &&!IsNearStartingSanctuary()&&MoonfallLunarCombat::AscensionLearned(JourneyProgress,
+         static_cast<uint32>(DefeatedDungeonBossMask),Profile.School,GetElementMasteryRank(Profile.School));
  CombatRecoveryEndsAt=FMath::Max(FMath::IsFinite(CombatRecoveryEndsAt)?CombatRecoveryEndsAt:0.f,Now+5.f);
  SwordBuffer.Clear();DodgeBuffer.Clear();BufferedDodgeDirection=FVector::ZeroVector;
  for(const auto& Contact:Contacts){
@@ -12440,7 +12445,11 @@ bool AMoonfallHeroPawn::ActivateMoralityAscension(){
   if(P.ContainsNaN()||FVector::DistSquared(Origin,P)>FMath::Square(Profile.Radius))continue;
   FHitResult Block;
   if(GetWorld()->LineTraceSingleByChannel(Block,Origin,P,ECC_Visibility,Query)&&Block.GetActor()!=Enemy)continue;
-  const float Resolved=Damage*MoonfallSpellBook::ResistanceMultiplier(Profile.School,Enemy->ElementalResistanceBps(Profile.School));
+  const bool bLunarContact=bLunarAscension&&P.Y<=-1800.f
+      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallDungeonEncounter")));
+  const float LunarBonus=MoonfallLunarCombat::AscensionMultiplier(LunarRegion,
+      MoonfallLivingSimulation::RegionFromWorldX(P.X),LunarPhase,bLunarContact,bLunarAscension);
+  const float Resolved=Damage*LunarBonus*MoonfallSpellBook::ResistanceMultiplier(Profile.School,Enemy->ElementalResistanceBps(Profile.School));
   if(FMath::IsFinite(Resolved)&&Resolved>0.f)Enemy->TakeSpellDamage(Resolved);
  }
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
