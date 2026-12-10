@@ -362,16 +362,18 @@ void AMoonfallEnemy::BeginPlay() {
     const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
     const int Variant=Region>=0?Region%3:0;
     const bool bNightHunter=ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
+    const int Stage=ActorHasTag(FName(TEXT("MoonfallLunarBroken")))?3:
+      ActorHasTag(FName(TEXT("MoonfallLunarClaimed")))?2:1;
     if(Variant==0){
      // Splintered spine, with an off-center tallest growth.
-     for(int32 I=0;I<5;++I){
+     for(int32 I=0;I<(Stage==1?3:5);++I){
       const float Side=float(I-2);
       Crest->AddInstance(FTransform(FRotator(12.f+I*7.f,35.f,Side*18.f),
        FVector(-22.f,Side*13.f,40.f+I*2.f),FVector(.09f,.09f,I==3?.34f:.19f)));
      }
     }else if(Variant==1){
      // Crooked rib-like growths crawling around the upper torso.
-     for(int32 I=0;I<3;++I){
+     for(int32 I=0;I<(Stage==1?1:3);++I){
       const float Height=12.f+I*13.f;
       Crest->AddInstance(FTransform(FRotator(0.f,18.f+I*12.f,-32.f),
        FVector(-11.f,-34.f,Height),FVector(.19f,.08f,.09f)));
@@ -380,11 +382,20 @@ void AMoonfallEnemy::BeginPlay() {
      }
     }else{
      // Fractured crown, deliberately uneven rather than regal.
-     for(int32 I=0;I<5;++I){
+     for(int32 I=0;I<(Stage==1?3:5);++I){
       const float Side=float(I-2);
       Crest->AddInstance(FTransform(FRotator(-18.f+I*10.f,45.f,Side*23.f),
        FVector(3.f,Side*13.f,47.f),FVector(.08f,.08f,I==1?.38f:.23f)));
      }
+    }
+    if(Stage==3){
+     // Moon-broken growths crowd the jaw and upper back.
+     Crest->AddInstance(FTransform(FRotator(35.f,20.f,45.f),
+       FVector(34.f,19.f,18.f),FVector(.09f,.08f,.28f)));
+     Crest->AddInstance(FTransform(FRotator(-25.f,-20.f,-35.f),
+       FVector(30.f,-19.f,23.f),FVector(.08f,.10f,.21f)));
+     Crest->AddInstance(FTransform(FRotator(50.f,35.f,18.f),
+       FVector(-40.f,8.f,33.f),FVector(.10f,.09f,.36f)));
     }
     if(bNightHunter){
      // A pair of hooked shoulder splinters marks nocturnal variants.
@@ -399,7 +410,7 @@ void AMoonfallEnemy::BeginPlay() {
        IsValid(Source)&&Source->GetVectorParameterValue(FMaterialParameterInfo(ColorParameter),ExistingColor)) {
      if(auto* Surface=Body->CreateDynamicMaterialInstance(0)) {
       Surface->SetVectorParameterValue(ColorParameter,
-       FLinearColor::LerpUsingHSV(ExistingColor,bNightHunter?FLinearColor(.16f,.065f,.25f,ExistingColor.A):FLinearColor(.31f,.16f,.44f,ExistingColor.A),.65f));
+       FLinearColor::LerpUsingHSV(ExistingColor,bNightHunter?FLinearColor(.16f,.065f,.25f,ExistingColor.A):FLinearColor(.31f,.16f,.44f,ExistingColor.A),Stage==1?.30f:Stage==2?.65f:.85f));
      }
     }
    }
