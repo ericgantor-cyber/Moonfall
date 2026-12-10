@@ -48,6 +48,8 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
  bool bEnableRegionalAmbience=false;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
+ bool bEnableCombatDucking=false;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
  TArray<TObjectPtr<USoundBase>> RegionalAmbience;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
  float RegionalAmbienceVolume=0.25f;
@@ -123,6 +125,8 @@ private:
  void AdvanceInteriorSoundscape();
  void StopInteriorSoundscape();
  float AmbientVolume() const;
+ int32 CombatDuckPercent=100;
+ void AdvanceCombatDucking();
  int32 ActiveAmbienceProvince=INDEX_NONE;
  bool bAmbienceUsesA=false;
  void RefreshRegionalAmbience();
