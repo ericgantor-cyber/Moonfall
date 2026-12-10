@@ -139,6 +139,37 @@ inline FCameraFrame AdvanceCamera(float Offset,float CurrentDistance,float BaseD
      +5.0*SafeOffset*(Follow-Decay);
  return {Clamp(float(SafeOffset*Decay),0.f,MaxImpulse),Clamp(float(Distance),250.f,874.f)};
 }
+// Gameplay camera policy: user zoom is authoritative; context only adds
+// a small bounded framing margin. Never rotates the aim or moves the pawn.
+inline constexpr float DefaultDistance=450.f,MinDistance=250.f,MaxDistance=850.f;
+inline constexpr float DefaultFov=90.f;
+inline float SafeZoom(float Distance){
+ return std::isfinite(Distance)?Clamp(Distance,MinDistance,MaxDistance):DefaultDistance;
+}
+inline float StepZoom(float Distance,int Direction){
+ return SafeZoom(SafeZoom(Distance)+(Direction>0?65.f:Direction<0?-65.f:0.f));
+}
+struct FFraming {float Distance,Fov;};
+inline FFraming Framing(float Zoom,float BaseFov,bool Sprint,bool Combat,bool Swimming,bool Finisher,bool Reduced,bool Modal){
+ const float Base=SafeZoom(Zoom);
+ const float Fov=std::isfinite(BaseFov)?Clamp(BaseFov,70.f,105.f):DefaultFov;
+ if(Reduced||Modal)return {Base,Fov};
+ // Contexts are exclusive; no cumulative zoom or FOV bonuses.
+ const float Extra=Finisher?32.f:Swimming?24.f:Combat?40.f:Sprint?28.f:0.f;
+ const float Wide=Finisher?0.f:Swimming?2.f:Combat?3.f:Sprint?5.f:0.f;
+ return {SafeZoom(Base+Extra),Clamp(Fov+Wide,70.f,105.f)};
+}
+inline float AdvanceFov(float Current,float Target,float Delta,bool Reduced){
+ const float SafeTarget=std::isfinite(Target)?Clamp(Target,70.f,105.f):DefaultFov;
+ if(Reduced||!std::isfinite(Current))return SafeTarget;
+ const float SafeCurrent=Clamp(Current,70.f,105.f);
+ const double T=std::isfinite(Delta)?Clamp(Delta,0.f,.1f):0.f;
+ return Clamp(float(SafeTarget+(SafeCurrent-SafeTarget)*std::exp(-5.0*T)),70.f,105.f);
+}
+inline FCameraFrame AdaptiveCamera(float Offset,float Current,float Target,float Delta,bool Reduced,bool Modal){
+ if(Reduced)return {0.f,SafeZoom(Target)};
+ return AdvanceCamera(Modal?0.f:Offset,Current,Target,Delta);
+}
 inline FResult ConfirmedHit(float CurrentOffset, float LastHitAt,
  float Now, float DealtDamage, int ComboStage, bool bBoss, bool bLethal,
  bool bReduceMotion, bool bBlockedByMenu) {
