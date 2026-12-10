@@ -10,6 +10,7 @@
 #include "MoonfallMasterMenu.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallLunarRuneReward.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallActorRigComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -10374,11 +10375,22 @@ bool AMoonfallHeroPawn::TryRecordLunarDiscovery() {
  const auto Previous=JourneyProgress;
  auto Candidate=Previous;
  if(!MoonfallJourneySave::RecordLunarDiscovery(Candidate,Region))return false;
- // Throttle failed disk writes; never consume discovery on failure.
+ // The rune and unique Journey ID must commit together. A full rune stack
+ // defers both; a failed save restores both, with a bounded retry.
  NextLunarDiscoveryAttemptAt=Now+60.f;
+ const auto Reward=MoonfallLunarRune::ForRegion(Region);
+ const auto PreviousBag=RuneLedger.Bag;
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
+ if(!RuneLedger.Bag.Grant(Reward))return false;
  JourneyProgress=Candidate;
- if(!SaveWorldProgress()){JourneyProgress=Previous;return false;}
+ if(!SaveWorldProgress()){
+  JourneyProgress=Previous;
+  RuneLedger.Bag=PreviousBag;
+  return false;
+ }
+ const FString Message=FString::Printf(TEXT("Lunar discovery: %s rune"),UTF8_TO_TCHAR(MoonfallRuneSockets::Catalog[static_cast<int>(Reward)].Name));
+ JourneyMenuFeedback=Message;
+ RunePanelFeedback=Message;
  return true;
 }
 
