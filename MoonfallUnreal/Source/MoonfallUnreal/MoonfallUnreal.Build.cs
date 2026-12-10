@@ -9,6 +9,7 @@ public class MoonfallUnreal : ModuleRules
         PublicDefinitions.Add("MOONFALL_V19_EDITOR_PREVIEW=" + (Preview ? "1" : "0"));
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.Add("Niagara");
+        PrivateDependencyModuleNames.Add("ProceduralMeshComponent");
         PrivateDependencyModuleNames.Add("RHI");
         PrivateDependencyModuleNames.Add("RenderCore");
         PrivateDependencyModuleNames.Add("Json");

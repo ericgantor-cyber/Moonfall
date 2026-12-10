@@ -2,6 +2,7 @@
 // Lightweight six-region living-world policy. Pure engine-free C++17.
 #include <cmath>
 #include <limits>
+#include <string_view>
 namespace MoonfallLivingSimulation {
 constexpr int RegionCount=6;
 // Up to 80 weak resident references; select at most 20 nearby residents
@@ -117,8 +118,21 @@ inline float RoadEncounterOffset(float worldX,float travelVelocityX) {
  if(RegionFromWorldX(worldX-preferred)==region)return -preferred;
  return 0.f;
 }
+// Residual Moonfall fragments cause one six-minute regional surge every
+// twelve weather phases. Only one region is affected; no new actors or saves.
+// This is a session weather cycle, not a persistent or offline event calendar.
+constexpr int LunarSurgeCycle=72;
+constexpr int LunarSurgeRegion(int phase) {
+ if(phase<0)return -1;
+ const int Step=phase%LunarSurgeCycle;
+ return Step%12==11?Step/12:-1;
+}
+constexpr bool LunarSurgeActive(int region,int phase){
+ return region>=0&&region<RegionCount&&LunarSurgeRegion(phase)==region;
+}
 constexpr EWeather WeatherFor(int region,int phase) {
  if(region<0||region>=6||phase<0)return EWeather::Clear;
+ if(LunarSurgeActive(region,phase))return EWeather::Storm;
  const int cycle=(phase%6+region*3)%6;
  if(region==4)return cycle<3?EWeather::Snow:(cycle==3?EWeather::Storm:EWeather::Fog);
  if(region==0||region==5)return cycle<2?EWeather::Ash:
@@ -138,6 +152,457 @@ constexpr const char* WeatherName(EWeather w) {
  }return "CLEAR";
 }
 constexpr bool Severe(EWeather w){return w==EWeather::Storm||w==EWeather::Snow;}
+// Session-local abstract civic development. No spawned population, player
+// rewards, quest completion or territory ownership changes are implied.
+constexpr float CivicGrowthPeriod=60.f;
+constexpr int CivicHouseholdsMax=24;
+struct FCivicGrowth { int Development=20; int Reserves=50; int Households=4; };
+constexpr int CivicClamp(int Value){return Value<0?0:Value>100?100:Value;}
+constexpr bool ValidCivicGrowth(FCivicGrowth S){
+ return S.Development>=0&&S.Development<=100&&S.Reserves>=0&&S.Reserves<=100
+     &&S.Households>=0&&S.Households<=CivicHouseholdsMax;
+}
+constexpr FCivicGrowth StepCivicGrowth(FCivicGrowth S,EWeather Weather,int Danger,int TradeStrain){
+ if(!ValidCivicGrowth(S)||Danger<0||Danger>100||TradeStrain<0||TradeStrain>100||
+    static_cast<int>(Weather)<0||static_cast<int>(Weather)>static_cast<int>(EWeather::Ash))return S;
+ const bool Harsh=Severe(Weather)||Weather==EWeather::Ash;
+ const int Income=Harsh?1:Weather==EWeather::Clear?6:4;
+ const int Expense=2+TradeStrain/25+(Danger>=65?4:Danger>=50?2:0);
+ S.Reserves=CivicClamp(S.Reserves+Income-Expense);
+ if(Danger>=65||S.Reserves<15)S.Development=CivicClamp(S.Development-2);
+ else if(!Harsh&&Danger<50&&S.Reserves>=35){
+  const int Planned=S.Reserves>=70?4:2;
+  const int Build=100-S.Development<Planned?100-S.Development:Planned;
+  S.Development+=Build;
+  S.Reserves=CivicClamp(S.Reserves-Build);
+ }
+ return S;
+}
+// Adjacent settlements exchange surplus using a single immutable snapshot
+// and bounded donor/recipient budgets. No player wallet or treaty changes.
+struct FCivicNetwork { FCivicGrowth Regions[RegionCount]{}; };
+// Permanent statistical house IDs. Zero means unassigned; 1..6 is region+1.
+constexpr int CivicFamilyLimit=RegionCount*CivicHouseholdsMax;
+// Two persistent offspring slots per statistical household. Zero is empty;
+// a positive value is simulated age in civic steps, not real-world years.
+constexpr int CivicAdultAge=180;
+constexpr int CivicChildSlots=2;
+constexpr int CivicAgeStride=CivicAdultAge+1;
+struct FCivicFamilies {
+ int Home[CivicFamilyLimit]{};
+ int Age[CivicFamilyLimit][CivicChildSlots]{};
+ // Zero is a founding house; positive links encode parent house and adult offspring slot.
+ int Lineage[CivicFamilyLimit]{};
+ // Portable productive property, not land deeds or player inventory.
+ int Property[CivicFamilyLimit]{};
+};
+constexpr int CivicPropertyMax=100;
+constexpr int CivicBusinessThreshold=20;
+constexpr int CivicBusinessKind(int Id){return Id>=0&&Id<CivicFamilyLimit?Id%6:-1;}
+constexpr const char* CivicBusinessName(int Kind){
+ return Kind==0?"FARMING":Kind==1?"SMITHING":Kind==2?"WEAVING":Kind==3?"TRADING":Kind==4?"HERBALISM":Kind==5?"CARPENTRY":"UNKNOWN";
+}
+constexpr int CivicPropertyGrant(int ParentProperty){
+ return ParentProperty>=20?(ParentProperty/4>10?10:ParentProperty/4):0;
+}
+constexpr bool ValidCivicProperty(int Property){return Property>=0&&Property<=CivicPropertyMax;}
+constexpr int CivicParentLink(int Parent,int Slot){
+ return Parent>=0&&Parent<CivicFamilyLimit&&Slot>=0&&Slot<CivicChildSlots?1+Parent*CivicChildSlots+Slot:0;
+}
+constexpr int CivicParentHouse(int Link){return Link>0&&Link<=CivicFamilyLimit*CivicChildSlots?(Link-1)/CivicChildSlots:-1;}
+constexpr int CivicParentSlot(int Link){return Link>0&&Link<=CivicFamilyLimit*CivicChildSlots?(Link-1)%CivicChildSlots:-1;}
+constexpr int CivicLineageRoot(const FCivicFamilies& Families,int Id){
+ if(Id<0||Id>=CivicFamilyLimit||Families.Home[Id]<=0)return -1;
+ for(int Depth=0;Depth<CivicFamilyLimit;++Depth){
+  const int Link=Families.Lineage[Id];if(Link==0)return Id;
+  const int Parent=CivicParentHouse(Link);
+  if(Parent<0||Parent>=Id||Families.Home[Parent]<=0)return -1;
+  Id=Parent;
+ }
+ return -1;
+}
+constexpr int CivicGeneration(const FCivicFamilies& Families,int Id){
+ if(Id<0||Id>=CivicFamilyLimit||Families.Home[Id]<=0)return -1;
+ int Generation=1;
+ for(int Depth=0;Depth<CivicFamilyLimit;++Depth){
+  const int Link=Families.Lineage[Id];if(Link==0)return Generation;
+  const int Parent=CivicParentHouse(Link);
+  if(Parent<0||Parent>=Id||Families.Home[Parent]<=0)return -1;
+  Id=Parent;++Generation;
+ }
+ return -1;
+}
+constexpr int CivicDescendantHouse(const FCivicFamilies& Families,int Parent,int Slot){
+ const int Link=CivicParentLink(Parent,Slot);if(!Link)return -1;
+ for(int Id=Parent+1;Id<CivicFamilyLimit;++Id)if(Families.Home[Id]>0&&Families.Lineage[Id]==Link)return Id;
+ return -1;
+}
+constexpr const char* CivicLifeStage(int Age){
+ return Age<=0||Age>CivicAdultAge?"EMPTY":Age<12?"BABY":Age<36?"TODDLER":Age<96?"CHILD":Age<CivicAdultAge?"TEEN":"ADULT";
+}
+constexpr bool ValidCivicChildRecord(int Record){return Record>=0&&Record<CivicAgeStride*CivicAgeStride;}
+constexpr int PackCivicChildren(const FCivicFamilies& F,int Id){
+ if(Id<0||Id>=CivicFamilyLimit)return -1;
+ return F.Age[Id][0]+CivicAgeStride*F.Age[Id][1];
+}
+constexpr bool RestoreCivicChildren(FCivicFamilies& F,int Id,int Record){
+ if(Id<0||Id>=CivicFamilyLimit||!ValidCivicChildRecord(Record))return false;
+ F.Age[Id][0]=Record%CivicAgeStride;F.Age[Id][1]=Record/CivicAgeStride;
+ return true;
+}
+constexpr bool ValidCivicFamilies(const FCivicNetwork& State,const FCivicFamilies& Families){
+ int Counts[RegionCount]{};
+ bool Linked[CivicFamilyLimit][CivicChildSlots]{};
+ for(int Id=0;Id<CivicFamilyLimit;++Id){
+  const int Home=Families.Home[Id];
+  if(Home<0||Home>RegionCount||!ValidCivicProperty(Families.Property[Id])||(!Home&&Families.Property[Id]))return false;
+  if(Home>0)++Counts[Home-1];
+  for(int Age:Families.Age[Id])if(Age<0||Age>CivicAdultAge||(!Home&&Age))return false;
+  if(!Families.Age[Id][0]&&Families.Age[Id][1])return false;
+  if(Families.Age[Id][1]>Families.Age[Id][0])return false;
+  const int Link=Families.Lineage[Id];
+  if(Link!=0){
+   const int Parent=CivicParentHouse(Link),Slot=CivicParentSlot(Link);
+   // Strictly older IDs prevent cycles. Each grown offspring can found only one house.
+   if(!Home||Parent<0||Parent>=Id||Slot<0||!Families.Home[Parent]||
+      Families.Age[Parent][Slot]!=CivicAdultAge||Linked[Parent][Slot])return false;
+   Linked[Parent][Slot]=true;
+  }
+ }
+ for(int Z=0;Z<RegionCount;++Z)
+  if(!ValidCivicGrowth(State.Regions[Z])||Counts[Z]!=State.Regions[Z].Households)return false;
+ return true;
+}
+constexpr FCivicFamilies SeedCivicFamilies(const FCivicNetwork& State){
+ FCivicFamilies Result{};int Next=0;
+ for(int Z=0;Z<RegionCount;++Z){
+  if(!ValidCivicGrowth(State.Regions[Z]))return {};
+  for(int H=0;H<State.Regions[Z].Households;++H)Result.Home[Next++]=Z+1;
+ }
+ return Result;
+}
+constexpr int FreeCivicFamily(const FCivicFamilies& Families){
+ for(int I=0;I<CivicFamilyLimit;++I)if(Families.Home[I]==0)return I;
+ return -1;
+}
+constexpr int MigratingCivicFamily(const FCivicFamilies& Before,const FCivicFamilies& Current,int Source){
+ for(int I=CivicFamilyLimit-1;I>=0;--I)
+  if(Before.Home[I]==Source+1&&Current.Home[I]==Source+1)return I;
+ return -1;
+}
+// Safe, developed corridors support stronger relief shipments without
+// creating resources. Risky corridors keep the original modest transfer.
+constexpr int CivicCorridorCapacity(int DangerA,int DangerB,int DevelopmentA,int DevelopmentB){
+ if(DangerA<0||DangerB<0||DangerA>=65||DangerB>=65||
+    DevelopmentA<0||DevelopmentA>100||DevelopmentB<0||DevelopmentB>100)return 0;
+ return DangerA<25&&DangerB<25&&DevelopmentA>=60&&DevelopmentB>=35?8:5;
+}
+static_assert(CivicCorridorCapacity(10,10,60,35)==8);
+static_assert(CivicCorridorCapacity(25,10,60,35)==5);
+static_assert(CivicCorridorCapacity(10,10,59,35)==5);
+static_assert(CivicCorridorCapacity(65,10,100,100)==0);
+constexpr FCivicNetwork ExchangeCivicReserves(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
+ for(int Z=0;Z<RegionCount;++Z)if(!ValidCivicGrowth(State.Regions[Z])||Danger[Z]<0||Danger[Z]>100||
+     static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return State;
+ const FCivicNetwork Before=State;
+ for(int Z=0;Z<RegionCount-1;++Z){
+  if(Danger[Z]>=65||Danger[Z+1]>=65||Severe(Weather[Z])||Severe(Weather[Z+1])||Weather[Z]==EWeather::Ash||Weather[Z+1]==EWeather::Ash)continue;
+  const int A=Before.Regions[Z].Reserves,B=Before.Regions[Z+1].Reserves;
+  const int Donor=A>=65&&B<=35?Z:B>=65&&A<=35?Z+1:-1;
+  if(Donor<0)continue;
+  const int Recipient=Donor==Z?Z+1:Z;
+  const int Available=State.Regions[Donor].Reserves-60;
+  const int Need=40-State.Regions[Recipient].Reserves;
+  const int Units=Available<Need?Available:Need;
+  const int Capacity=CivicCorridorCapacity(Danger[Donor],Danger[Recipient],
+      Before.Regions[Donor].Development,Before.Regions[Recipient].Development);
+  const int Transfer=Units<0?0:Units>Capacity?Capacity:Units;
+  State.Regions[Donor].Reserves-=Transfer;
+  State.Regions[Recipient].Reserves+=Transfer;
+ }
+ return State;
+}
+constexpr int CivicGrowthTier(int Development);
+constexpr int CivicHouseholdCapacity(int Tier);
+// Destination scoring accounts for current housing headroom, reserve pressure
+// and safety. No new persistent state; ties retain deterministic road order.
+constexpr int CivicMigrationScore(int Reserves,int Development,int Danger,int Households,int Capacity){
+ if(Reserves<35||Reserves>100||Development<0||Development>100||
+    Danger<0||Danger>=50||Households<0||Capacity>24||Capacity<=Households)return -1;
+ return Reserves+Development-2*Danger+3*(Capacity-Households);
+}
+static_assert(CivicMigrationScore(60,60,10,5,12)>CivicMigrationScore(60,60,20,5,12));
+static_assert(CivicMigrationScore(60,60,10,5,12)>CivicMigrationScore(60,60,10,11,12));
+static_assert(CivicMigrationScore(60,60,10,12,12)==-1);
+static_assert(CivicMigrationScore(34,60,10,5,12)==-1);
+// Aggregate migration preserves persistent family identities.
+// Snapshot destinations and sources; each source can send at most one household.
+constexpr FCivicNetwork MigrateCivicHouseholds(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount],FCivicFamilies* Families=nullptr){
+ if(Families&&!ValidCivicFamilies(State,*Families))return State;
+ const FCivicFamilies BeforeFamilies=Families?*Families:FCivicFamilies{};
+ for(int Z=0;Z<RegionCount;++Z)if(!ValidCivicGrowth(State.Regions[Z])||Danger[Z]<0||Danger[Z]>100||
+     static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return State;
+ const FCivicNetwork Before=State;
+ for(int Z=0;Z<RegionCount;++Z){
+  const auto Source=Before.Regions[Z];
+  const int Capacity=CivicHouseholdCapacity(CivicGrowthTier(Source.Development));
+  if(Source.Households<=1||Severe(Weather[Z])||Weather[Z]==EWeather::Ash||
+     !(Danger[Z]>=65||Source.Reserves<20||Source.Households>Capacity))continue;
+  int Best=-1,BestScore=-1;
+  for(int N=Z-1;N<=Z+1;N+=2){
+   if(N<0||N>=RegionCount||Danger[N]>=50||Severe(Weather[N])||Weather[N]==EWeather::Ash)continue;
+   const auto Dest=Before.Regions[N];
+   const int DestCapacity=CivicHouseholdCapacity(CivicGrowthTier(Dest.Development));
+   if(Dest.Reserves<35||State.Regions[N].Households>=DestCapacity||Dest.Households>=DestCapacity)continue;
+   const int Score=CivicMigrationScore(Dest.Reserves,Dest.Development,Danger[N],State.Regions[N].Households,DestCapacity);
+   if(Score>BestScore){Best=N;BestScore=Score;}
+  }
+  if(Best>=0&&State.Regions[Z].Households>1){
+   if(Families){
+    const int Id=MigratingCivicFamily(BeforeFamilies,*Families,Z);
+    if(Id<0)continue;
+    Families->Home[Id]=Best+1;
+   }
+   --State.Regions[Z].Households;++State.Regions[Best].Households;
+  }
+ }
+ return State;
+}
+// Births are abstract family events, never spawned actors or romantic rewards.
+// One birth per region per step, with a resource charge and 12-step spacing.
+constexpr void AdvanceCivicChildren(FCivicNetwork& State,FCivicFamilies& Families,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
+ for(int Id=0;Id<CivicFamilyLimit;++Id)if(Families.Home[Id]>0)
+  for(int& Age:Families.Age[Id])if(Age>0&&Age<CivicAdultAge)++Age;
+ for(int Z=0;Z<RegionCount;++Z){
+  auto& S=State.Regions[Z];
+  if(Danger[Z]>40||Severe(Weather[Z])||Weather[Z]==EWeather::Ash||
+     S.Reserves<80||S.Households>CivicHouseholdCapacity(CivicGrowthTier(S.Development)))continue;
+  for(int Id=0;Id<CivicFamilyLimit;++Id){
+   if(Families.Home[Id]!=Z+1||Families.Age[Id][1]!=0)continue;
+   if(Families.Age[Id][0]==0)Families.Age[Id][0]=1;
+   else if(Families.Age[Id][0]>=12)Families.Age[Id][1]=1;
+   else continue;
+   S.Reserves-=8;break;
+  }
+ }
+}
+// Mature offspring may establish their own household, preserving the original
+// family tree record. The new home is a branch of the same surname, not a clone.
+constexpr bool EstablishCivicDescendant(FCivicGrowth& S,FCivicFamilies& Families,int Region,int Danger,EWeather Weather){
+ if(Region<0||Region>=RegionCount||Danger<0||Danger>40||Severe(Weather)||Weather==EWeather::Ash||
+    S.Reserves<70||S.Households>=CivicHouseholdCapacity(CivicGrowthTier(S.Development)))return false;
+ for(int Parent=0;Parent<CivicFamilyLimit;++Parent){
+  if(Families.Home[Parent]!=Region+1)continue;
+  for(int Slot=0;Slot<CivicChildSlots;++Slot){
+   if(Families.Age[Parent][Slot]!=CivicAdultAge||CivicDescendantHouse(Families,Parent,Slot)>=0)continue;
+   for(int Id=Parent+1;Id<CivicFamilyLimit;++Id){
+    if(Families.Home[Id]!=0)continue;
+    Families.Home[Id]=Region+1;Families.Lineage[Id]=CivicParentLink(Parent,Slot);
+    const int Grant=CivicPropertyGrant(Families.Property[Parent]);
+    Families.Property[Parent]-=Grant;Families.Property[Id]=Grant;
+    ++S.Households;S.Reserves-=10;return true;
+   }
+  }
+ }
+ return false;
+}
+// Workshops preserve their capital during temporary closures. In calm regions
+// diversified mature workshops can support additional production, while
+// moderate danger reduces surplus before it reaches the communal ledger.
+constexpr int CivicWorkshopSurplus(int Output,int Danger){
+ if(Output<=0||Danger<0||Danger>=65)return 0;
+ const int Cap=Danger>=45?2:6;
+ return Output<Cap?Output:Cap;
+}
+constexpr int CivicWorkshopInvestment(int Property,int Reserves,int Danger){
+ if(!ValidCivicProperty(Property)||Property>=CivicPropertyMax||Reserves<=60||Reserves>100||Danger<0||Danger>=45)return 0;
+ const int Budget=Reserves>=85&&Danger<25?4:2;
+ const int Affordable=Reserves-60<Budget?Reserves-60:Budget;
+ return Property>CivicPropertyMax-Affordable?CivicPropertyMax-Property:Affordable;
+}
+static_assert(CivicWorkshopSurplus(12,20)==6&&CivicWorkshopSurplus(12,50)==2);
+static_assert(CivicWorkshopSurplus(12,65)==0&&CivicWorkshopSurplus(-1,0)==0);
+static_assert(CivicWorkshopInvestment(98,90,10)==2);
+static_assert(CivicWorkshopInvestment(20,85,24)==4&&CivicWorkshopInvestment(20,85,25)==2);
+static_assert(CivicWorkshopInvestment(20,59,0)==0&&CivicWorkshopInvestment(20,90,45)==0);
+static_assert(CivicWorkshopInvestment(20,60,0)==0&&CivicWorkshopInvestment(20,61,0)==1);
+static_assert(CivicWorkshopInvestment(20,101,0)==0);
+// Existing mature workshops contribute to communal reserves. Investment
+// is a real reserve expense, bounded to one house per region per step.
+constexpr void AdvanceCivicLivelihoods(FCivicNetwork& State,FCivicFamilies& Families,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount]){
+ if(!ValidCivicFamilies(State,Families))return;
+ for(int Z=0;Z<RegionCount;++Z)if(Danger[Z]<0||Danger[Z]>100||
+    static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return;
+ for(int Z=0;Z<RegionCount;++Z){
+  auto& S=State.Regions[Z];
+  if(Danger[Z]>=65||Severe(Weather[Z])||Weather[Z]==EWeather::Ash)continue;
+  int Output=0,Invest=-1;
+  for(int Id=0;Id<CivicFamilyLimit;++Id){
+   if(Families.Home[Id]!=Z+1)continue;
+   const int Property=Families.Property[Id];
+   if(Property>=CivicBusinessThreshold)Output+=Property>=60?2:1;
+   if(Property<CivicPropertyMax&&(Invest<0||Property<Families.Property[Invest]))Invest=Id;
+  }
+  S.Reserves=CivicClamp(S.Reserves+CivicWorkshopSurplus(Output,Danger[Z]));
+  if(Danger[Z]<45&&S.Reserves>=60&&Invest>=0){
+   const int Amount=CivicWorkshopInvestment(Families.Property[Invest],S.Reserves,Danger[Z]);
+   Families.Property[Invest]+=Amount;S.Reserves-=Amount;
+  }
+ }
+}
+constexpr FCivicNetwork StepCivicNetwork(FCivicNetwork State,const int (&Danger)[RegionCount],const EWeather (&Weather)[RegionCount],const int (&Strain)[RegionCount],FCivicFamilies* Families=nullptr){
+ if(Families&&!ValidCivicFamilies(State,*Families))return State;
+ for(int Z=0;Z<RegionCount;++Z){
+  if(!ValidCivicGrowth(State.Regions[Z])||Danger[Z]<0||Danger[Z]>100||Strain[Z]<0||Strain[Z]>100||
+      static_cast<int>(Weather[Z])<0||static_cast<int>(Weather[Z])>static_cast<int>(EWeather::Ash))return State;
+ }
+ for(int Z=0;Z<RegionCount;++Z)State.Regions[Z]=StepCivicGrowth(State.Regions[Z],Weather[Z],Danger[Z],Strain[Z]);
+ State=ExchangeCivicReserves(State,Danger,Weather);
+ // New households represent aggregate settlement formation, not instant births.
+ for(int Z=0;Z<RegionCount;++Z){
+  auto& S=State.Regions[Z];
+  const int Capacity=CivicHouseholdCapacity(CivicGrowthTier(S.Development));
+  // Prefer a grown local descendant before an unrelated new household.
+  if(Families&&EstablishCivicDescendant(S,*Families,Z,Danger[Z],Weather[Z]))continue;
+  if(S.Households<Capacity&&S.Reserves>=70&&Danger[Z]<35&&!Severe(Weather[Z])&&Weather[Z]!=EWeather::Ash){
+   if(Families){
+    const int Id=FreeCivicFamily(*Families);if(Id<0)continue;
+    Families->Home[Id]=Z+1;
+   }
+   ++S.Households;S.Reserves-=10;
+  }
+ }
+ State=MigrateCivicHouseholds(State,Danger,Weather,Families);
+ if(Families){
+  AdvanceCivicChildren(State,*Families,Danger,Weather);
+  AdvanceCivicLivelihoods(State,*Families,Danger,Weather);
+ }
+ return State;
+}
+constexpr int CivicGrowthTier(int Development){
+ return Development<0||Development>100?-1:Development<35?0:Development<60?1:Development<85?2:3;
+}
+constexpr const char* CivicGrowthLabel(int Tier){
+ return Tier==0?"ESTABLISHED":Tier==1?"EXPANDING":Tier==2?"DEVELOPED":Tier==3?"PROSPEROUS":"UNKNOWN";
+}
+constexpr float CivicGrowthVisualScale(int Tier){return Tier==1?1.08f:Tier==2?1.16f:Tier==3?1.24f:1.f;}
+// Planning estimates, not actual NPC headcounts. Each tier adds one lot.
+constexpr int CivicConstructionLots=3;
+constexpr int CivicPiecesPerLot=3;
+constexpr int CivicLotCount(int Tier){return Tier>=0&&Tier<=3?Tier:0;}
+// Fixed-size visual market plan. Preserve business identity by house ID;
+// highest investment wins, with stable ID tie-breaking. No economy mutation.
+struct FCivicMarketPlan {int Owner[CivicConstructionLots]={-1,-1,-1};};
+constexpr FCivicMarketPlan CivicMarketPlan(const FCivicFamilies& Families,int Region,int Tier){
+ FCivicMarketPlan Plan{};
+ if(Region<0||Region>=RegionCount)return Plan;
+ for(int Lot=0;Lot<CivicLotCount(Tier);++Lot){
+  int Best=-1;
+  for(int Id=0;Id<CivicFamilyLimit;++Id){
+   if(Families.Home[Id]!=Region+1||!ValidCivicProperty(Families.Property[Id])||Families.Property[Id]<CivicBusinessThreshold)continue;
+   bool Used=false;for(int Prior=0;Prior<Lot;++Prior)if(Plan.Owner[Prior]==Id)Used=true;
+   if(Used)continue;
+   if(Best<0||Families.Property[Id]>Families.Property[Best])Best=Id;
+  }
+  Plan.Owner[Lot]=Best;
+ }
+ return Plan;
+}
+// Presentation tiers change only at investment milestones.
+constexpr int CivicBusinessVisualTier(int Value){
+ return !ValidCivicProperty(Value)||Value<CivicBusinessThreshold?0:Value<60?1:2;
+}
+constexpr int CivicMarketVisualKey(int Owner,int Property){
+ return Owner>=0&&Owner<CivicFamilyLimit&&CivicBusinessVisualTier(Property)>0?1+Owner*2+CivicBusinessVisualTier(Property)-1:0;
+}
+// Only existing permanent contract residents may act as market brokers.
+// Keep their stable IDs for buyback, quests and saved relationships.
+constexpr std::string_view CivicBrokerIds[RegionCount]={
+ "waystation_ashen_artisan","waystation_moonveil_scholar","waystation_hollows_tinker",
+ "waystation_foundry_tinker","waystation_frost_scholar","waystation_eclipse_elder"
+};
+constexpr int CivicBrokerRegion(std::string_view Id){
+ for(int Z=0;Z<RegionCount;++Z)if(Id==CivicBrokerIds[Z])return Z;
+ return -1;
+}
+constexpr bool CivicBrokerOpen(int Region,int Tier,int FirstOwner){
+ return Region>=0&&Region<RegionCount&&CivicLotCount(Tier)>0&&FirstOwner>=0&&FirstOwner<CivicFamilyLimit;
+}
+constexpr int CivicMarketVisualOwner(int Key){return Key>0&&Key<=CivicFamilyLimit*2?(Key-1)/2:-1;}
+constexpr int CivicMarketVisualTier(int Key){return Key>0&&Key<=CivicFamilyLimit*2?1+(Key-1)%2:0;}
+static_assert(CivicMarketVisualKey(143,100)==288&&CivicMarketVisualOwner(288)==143);
+static_assert(CivicMarketVisualTier(1)==1&&CivicMarketVisualTier(2)==2);
+
+constexpr int CivicHouseholdCapacity(int Tier){return Tier>=0&&Tier<=3?4+Tier*4:0;}
+constexpr int CivicPieceIndex(int Region,int Lot,int Piece){
+ return Region>=0&&Region<RegionCount&&Lot>=0&&Lot<CivicConstructionLots&&Piece>=0&&Piece<CivicPiecesPerLot?
+ (Region*CivicConstructionLots+Lot)*CivicPiecesPerLot+Piece:-1;
+}
+static_assert(CivicPieceIndex(5,2,2)==53&&CivicPieceIndex(6,0,0)==-1);
+static_assert(CivicHouseholdCapacity(3)==16&&CivicLotCount(0)==0);
+constexpr bool ShouldAdvanceCivicGrowth(int Previous,int Current){return Previous>=0&&Current>Previous;}
+// Versioned six-entry save ledger. Each entry contains both bounded values.
+constexpr int PackCivicGrowth(FCivicGrowth S){return ValidCivicGrowth(S)?S.Development*101+S.Reserves:-1;}
+constexpr bool ValidCivicRecord(int Record){return Record>=0&&Record<=10200;}
+constexpr FCivicGrowth UnpackCivicGrowth(int Record){
+ return ValidCivicRecord(Record)?FCivicGrowth{Record/101,Record%101}:FCivicGrowth{};
+}
+// V2 extends the existing tagged record; V1 restores four initial households.
+constexpr int CivicRecordStride=10201;
+constexpr bool ValidCivicRecordVersion(int Record,int Version){
+ return Version==1?ValidCivicRecord(Record):(Version==2||Version==3||Version==4||Version==5||Version==6)&&Record>=0&&Record<CivicRecordStride*(CivicHouseholdsMax+1);
+}
+constexpr int PackCivicGrowthV2(FCivicGrowth S){
+ return ValidCivicGrowth(S)?PackCivicGrowth(S)+S.Households*CivicRecordStride:-1;
+}
+constexpr FCivicGrowth UnpackCivicGrowthVersion(int Record,int Version){
+ if(!ValidCivicRecordVersion(Record,Version))return FCivicGrowth{};
+ if(Version==1)return UnpackCivicGrowth(Record);
+ auto S=UnpackCivicGrowth(Record%CivicRecordStride);S.Households=Record/CivicRecordStride;return S;
+}
+static_assert(UnpackCivicGrowthVersion(10200,1).Households==4);
+static_assert(UnpackCivicGrowthVersion(PackCivicGrowthV2({100,100,24}),2).Households==24);
+constexpr long long CivicMaxUtc=253402300799LL;
+constexpr bool ValidCivicUtc(long long Utc){return Utc>0&&Utc<=CivicMaxUtc;}
+// One simulated step per full offline hour, maximum 24 steps per load.
+// Backward clocks and sub-hour gaps do not generate extra progress.
+constexpr int OfflineCivicSteps(long long Saved,long long Now){
+ if(!ValidCivicUtc(Saved)||!ValidCivicUtc(Now)||Now<=Saved)return 0;
+ const auto Hours=(Now-Saved)/3600;
+ return Hours>24?24:static_cast<int>(Hours);
+}
+constexpr FCivicGrowth CatchUpCivicGrowth(FCivicGrowth S,int Region,long long Saved,long long Now){
+ if(!ValidCivicGrowth(S)||Region<0||Region>=RegionCount)return S;
+ const int Steps=OfflineCivicSteps(Saved,Now);
+ // Conservative background assumptions: no simulated combat or quest
+ // victories, fixed trade strain and deterministic regional weather.
+ for(int I=0;I<Steps;++I){
+  const int Phase=static_cast<int>((Saved/3600+I+1)%6);
+  S=StepCivicGrowth(S,WeatherFor(Region,Phase),40,25);
+ }
+ return S;
+}
+constexpr FCivicNetwork CatchUpCivicGrowthNetwork(FCivicNetwork State,long long Saved,long long Now,FCivicFamilies* Families=nullptr){
+ const int Steps=OfflineCivicSteps(Saved,Now);
+ for(int I=0;I<Steps;++I){
+  int Danger[RegionCount]{},Strain[RegionCount]{};
+  EWeather Weather[RegionCount]{};
+  for(int Z=0;Z<RegionCount;++Z){
+   Danger[Z]=40;Strain[Z]=25;
+   Weather[Z]=WeatherFor(Z,static_cast<int>((Saved/3600+I+1)%6));
+  }
+  State=StepCivicNetwork(State,Danger,Weather,Strain,Families);
+ }
+ return State;
+}
+static_assert(PackCivicGrowth({100,100})==10200&&UnpackCivicGrowth(10200).Reserves==100);
+static_assert(OfflineCivicSteps(3600,7199)==0&&OfflineCivicSteps(3600,7200)==1);
+static_assert(OfflineCivicSteps(3600,360000)==24&&OfflineCivicSteps(7200,3600)==0);
+static_assert(StepCivicGrowth({20,50},EWeather::Clear,40,0).Development==22);
+static_assert(StepCivicGrowth({20,50},EWeather::Storm,80,0).Development==18);
+static_assert(CivicGrowthTier(34)==0&&CivicGrowthTier(35)==1&&CivicGrowthTier(85)==3);
+static_assert(!ShouldAdvanceCivicGrowth(-1,5)&&ShouldAdvanceCivicGrowth(5,6));
+
 // A nocturnal road hunter uses the existing monster slot, never an extra
 // spawn. Civilian events, weather rescues and liberated regions stay intact.
 struct FRoadMonsterProfile {float Health=35.f;float Damage=4.f;bool Nocturnal=false;};
@@ -676,7 +1141,24 @@ constexpr bool MayEncounter(int region,bool sanctuary,bool nearRoad,bool inMenu,
  return region>=0&&region<6&&!sanctuary&&nearRoad&&!inMenu&&!eventAlive;
 }
 static_assert(ResidentWindowIndex(std::numeric_limits<int>::max(),1,80)==48,"Cursor arithmetic must not overflow");
-static_assert(WeatherFor(5,std::numeric_limits<int>::max())==WeatherFor(5,std::numeric_limits<int>::max()%6),"Weather cycle arithmetic must not overflow");
+static_assert(WeatherFor(5,std::numeric_limits<int>::max())==WeatherFor(5,std::numeric_limits<int>::max()%LunarSurgeCycle),"Weather cycle arithmetic must not overflow");
+constexpr bool ValidLunarSurgeSchedule(){
+ int Counts[RegionCount]{};
+ for(int P=0;P<LunarSurgeCycle;++P){
+  int Active=0;
+  for(int Z=0;Z<RegionCount;++Z)if(LunarSurgeActive(Z,P)){
+   ++Counts[Z];++Active;
+   if(WeatherFor(Z,P)!=EWeather::Storm)return false;
+  }
+  if(Active>1)return false;
+ }
+ for(int Count:Counts)if(Count!=1)return false;
+ return true;
+}
+static_assert(ValidLunarSurgeSchedule(),"One bounded surge per region per cycle");
+static_assert(!LunarSurgeActive(-1,11)&&!LunarSurgeActive(6,11)&&!LunarSurgeActive(0,-1));
+static_assert(LunarSurgeActive(0,11)&&LunarSurgeActive(5,71)&&LunarSurgeActive(0,83));
+static_assert(!LunarSurgeActive(0,10)&&!LunarSurgeActive(0,12));
 static_assert(EncounterFor(5,std::numeric_limits<int>::max())==EncounterFor(5,std::numeric_limits<int>::max()%5),"Encounter cycle arithmetic must not overflow");
 static_assert(ResidentWindowCount(0)==0,"Empty resident registry");
 static_assert(ResidentWindowCount(8)==8,"Small settlement pulse");

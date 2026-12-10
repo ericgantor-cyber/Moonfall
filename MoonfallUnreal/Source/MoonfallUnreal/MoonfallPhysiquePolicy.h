@@ -12,6 +12,11 @@ inline bool CanApplyFullerBust(bool AdultFemale,bool FittedCostume,bool Protecte
 inline float Sanitize(float Value) {
  return std::isfinite(Value)?std::clamp(Value,0.f,1.f):0.f;
 }
+// Cosmetic baseline fills the unearned fraction without replacing earned progress.
+inline float BaselineVisual(float Baseline,float Earned){
+ const float B=Sanitize(Baseline),E=Sanitize(Earned);
+ return Sanitize(B+(1.f-B)*E);
+}
 inline float Advance(float Current,float Gain) {
  const float Safe=Sanitize(Current);
  if(!std::isfinite(Gain)||Gain<=0.f)return Safe;
