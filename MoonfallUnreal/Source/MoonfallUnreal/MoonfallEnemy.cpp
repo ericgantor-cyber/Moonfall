@@ -1758,7 +1758,11 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
      // regular-monster equipment drop on every level reload.
      Hero->AwardExperience(5);
     } else {
-     Hero->AwardExperience(MoonfallQuestXP::EnemyReward(SpawnBalanceLevel,bElite,bBoss));
+     const bool bNamedLunarReward=!bBoss&&!bElite&&!LunarHorrorTitle.IsEmpty()
+         &&LunarHorrorRegion>=0&&LunarHorrorRegion<6
+         &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+         &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")));
+     Hero->AwardExperience(MoonfallQuestXP::LunarEnemyReward(SpawnBalanceLevel,bElite,bBoss,bNamedLunarReward));
      if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
          || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
      Hero->AwardEnemyCoins(SpawnBalanceLevel,bElite,bBoss);
@@ -2593,6 +2597,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        &&Hero->IsCombatLifecycleCurrent(ResolvedCombatEpoch)
        &&!Hero->GetActorLocation().ContainsNaN()&&!GetActorLocation().ContainsNaN();
   };
+  // Capture only the real resolving melee commitment, before clearing clocks.
+  const int32 ResolvedLunarSignature=(!bBoss&&!bElite&&!bSupportCastCommitted
+      &&!bCompanionAttackCommitted&&!bRangedCombatRole&&!bSanctuaryPractice
+      &&!LunarHorrorTitle.IsEmpty()&&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))
+      &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter"))))?CommittedLunarSignature:0;
+  CommittedLunarSignature=0;
   const int32 ResolvedSwordAngle = CommittedSwordAngle;
   CommittedSwordAngle = -1;
   WindupEndsAt = -1.f;
@@ -2615,7 +2625,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       &&!bDivineSignatureActive&&!bComboSecondHitActive&&!bRangedCombatRole
       &&ActiveGuardianFootprint<0 ? BossSpecialMove : 0;
   const float AttackRecoveryAt = Now + FormRecovery
-      + MoonfallBossPhase::RecoveryExtension(CurrentAttackMultiplier,bElite||bBoss,RegionalRecoveryMove);
+      + MoonfallBossPhase::RecoveryExtension(CurrentAttackMultiplier,bElite||bBoss,RegionalRecoveryMove)
+      + MoonfallPackTactics::LunarSignatureRecovery(ResolvedLunarSignature);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
   // Resolve the committed support action instead of firing a projectile.
   if(bSupportCastCommitted){
