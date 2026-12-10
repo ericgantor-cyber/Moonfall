@@ -3658,6 +3658,21 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     CurrentAttackMultiplier=Special.Damage;
     CurrentAttackRangeMultiplier=Special.Range;
    }
+   // Named lunar signatures replace a normal strike, including any ordinary
+   // personality special on that sequence. They use the same hit resolution.
+   const auto LunarSignature=MoonfallPackTactics::LunarSignature(
+      LunarHorrorRegion,AttackSequence,
+      !bBoss&&!bElite&&!bSanctuaryPractice&&!bRangedCombatRole
+      &&!LunarHorrorTitle.IsEmpty()
+      &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+      &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))
+      &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))));
+   if(LunarSignature.Kind>0){
+    CurrentWindup=FMath::Max(CurrentWindup,LunarSignature.Windup);
+    CurrentAttackMultiplier=LunarSignature.Damage;
+    CurrentAttackRangeMultiplier=LunarSignature.Range;
+    bComboSecondHitPending=false;
+   }
    if (bSanctuaryPractice) {
     // Allow new players to read and react to the existing visual tell.
     CurrentWindup = MoonfallPracticeAI::ReadableWindup(CurrentWindup, AttackSequence);
