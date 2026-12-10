@@ -1,4 +1,5 @@
 #pragma once
+#include "MoonfallLunarRuntimePolicy.h"
 // C++17 road-landmark placement. Keep decorative silhouettes in the
 // 450-unit open gaps between 900-unit-wide dungeon chamber footprints,
 // never overlapping the 30 contiguous dungeons or walkable public road.
@@ -110,4 +111,14 @@ static_assert(LunarGrovesSafe());
 static_assert(LunarGroveParts(1,0)==0&&LunarGroveParts(2,0)==2&&LunarGroveParts(3,0)==3);
 static_assert(LunarGroveParts(3,1)==0&&LunarGroveParts(3,-1)==0&&LunarGroveParts(3,8)==0);
 static_assert(LunarGroveParts(4,0)==0&&LunarSceneryBudget==264);
+constexpr int ActualLunarSceneryStageCount(int Stage){
+ int Count=8*LunarShardCount(Stage)+2*LunarTrailParts(Stage);
+ for(int Site=0;Site<8;++Site)Count+=LunarGroveParts(Stage,Site);
+ return Count;
+}
+static_assert(ActualLunarSceneryStageCount(0)==MoonfallLunarRuntime::SceneryStageCount(0));
+static_assert(ActualLunarSceneryStageCount(1)==MoonfallLunarRuntime::SceneryStageCount(1));
+static_assert(ActualLunarSceneryStageCount(2)==MoonfallLunarRuntime::SceneryStageCount(2));
+static_assert(ActualLunarSceneryStageCount(3)==MoonfallLunarRuntime::SceneryStageCount(3));
+static_assert(LunarSceneryBudget==MoonfallLunarRuntime::SceneryBudget);
 } // namespace MoonfallRoadLandmarks
