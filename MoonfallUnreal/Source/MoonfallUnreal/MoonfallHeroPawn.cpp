@@ -4001,10 +4001,13 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
       &&!CastPosition.ContainsNaN()&&!LunarTargetLocation.ContainsNaN()
       &&CastPosition.Y<=-1800.f&&LunarTargetLocation.Y<=-1800.f
       &&!IsNearStartingSanctuary()&&!Enemy->ActorHasTag(DungeonTag);
+  const int LunarRegion=MoonfallLivingSimulation::RegionFromWorldX(CastPosition.X);
+  const int LunarTargetRegion=MoonfallLivingSimulation::RegionFromWorldX(LunarTargetLocation.X);
+  const bool bLearnedLunarArcana=MoonfallLunarCombat::LearnedSchool(JourneyProgress,
+      static_cast<uint32>(DefeatedDungeonBossMask),School,SchoolMasteryRank);
   const float LunarMultiplier=MoonfallLunarCombat::DirectMultiplier(
-      MoonfallLivingSimulation::RegionFromWorldX(CastPosition.X),
-      MoonfallLivingSimulation::RegionFromWorldX(LunarTargetLocation.X),
-      MoonfallLivingSimulation::Phase(Time,360.f),School,bLunarEligible);
+      LunarRegion,LunarTargetRegion,MoonfallLivingSimulation::Phase(Time,360.f),School,bLunarEligible)
+      *MoonfallLunarCombat::LearnedMultiplier(LunarRegion,LunarTargetRegion,School,bLunarEligible,bLearnedLunarArcana);
   const float SpellDamage = (18.f + School * 5.f) * Multiplier * SpellPowerMultiplier * LunarMultiplier
     * WeaponDamageBonus * CounterMultiplier * MomentumBonus * HitComboMultiplier
     * (1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus()) * ((GetWorld() && GetWorld()->GetTimeSeconds() < RacePowerActiveUntil && (RaceId == 1 || RaceId == 9 || RaceId == 10)) ? 1.15f : 1.f)
