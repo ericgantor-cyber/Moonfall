@@ -169,6 +169,21 @@ constexpr float LunarSignatureRecovery(int Kind){
 static_assert(LunarSignatureRecovery(0)==0.f&&LunarSignatureRecovery(12)==0.f);
 static_assert(LunarSignatureRecovery(11)>LunarSignatureRecovery(6));
 static_assert(LunarSignatureRecovery(7)>0.f&&LunarSignatureRecovery(11)<=.65f);
+// Match the stronger moon-broken commitment with a longer punish window.
+constexpr float StagedLunarRecovery(int Kind,int Stage){
+ const float Base=LunarSignatureRecovery(Kind);
+ if(Base<=0.f||Stage<1||Stage>3)return 0.f;
+ return Stage==3?Base+.15f:Base;
+}
+// A malformed pair of mutually exclusive mutation tags is not a signature.
+constexpr int LunarStageFromTags(bool Touched,bool Claimed,bool Broken){
+ return !Touched||(Claimed&&Broken)?0:Broken?3:Claimed?2:1;
+}
+static_assert(StagedLunarRecovery(11,3)>.65f&&StagedLunarRecovery(11,3)<=.81f);
+static_assert(StagedLunarRecovery(6,1)==LunarSignatureRecovery(6));
+static_assert(StagedLunarRecovery(0,3)==0.f&&StagedLunarRecovery(6,0)==0.f);
+static_assert(LunarStageFromTags(true,false,false)==1&&LunarStageFromTags(true,true,false)==2&&LunarStageFromTags(true,false,true)==3);
+static_assert(LunarStageFromTags(false,true,false)==0&&LunarStageFromTags(true,true,true)==0);
 struct FLunarPose {float Pitch,Yaw,Roll;};
 constexpr FLunarPose LunarSignaturePose(int Kind,float Progress,float Weight,bool Reduced){
  if(Reduced||!(Progress>=0.f&&Progress<=1.f)||!(Weight>=0.f&&Weight<=1.f))return {};
