@@ -11,6 +11,16 @@ PROFILES = (
     ("coastal_scrub_preview", "M_CoastalScrub", (0.048, 0.11, 0.036), 0.94),
 )
 
+REGIONAL_PROFILES = (
+    ("M_TundraStone", (0.52, 0.58, 0.64), 0.83),
+    ("M_GravewindStone", (0.13, 0.105, 0.12), 0.94),
+    ("M_VerdantFoliage", (0.055, 0.22, 0.075), 0.88),
+    ("M_SkyshardRock", (0.23, 0.27, 0.30), 0.84),
+    ("M_SunkenMasonry", (0.29, 0.22, 0.15), 0.91),
+    ("M_StarveilCrystal", (0.26, 0.16, 0.46), 0.26),
+    ("M_NightspireObsidian", (0.055, 0.035, 0.075), 0.32),
+)
+
 USE_WIND = False
 # Amplitudes in centimeters. Keep the displacement bounded to a few cm.
 WIND = {"autumn_canopy_preview": (3.5, 0.75),
@@ -68,6 +78,16 @@ def run(use_wind=USE_WIND):
         if wind:
             name += "_Wind"
         prepared.append((component, name, color, roughness, component.get_material(0), wind))
+    if (continent.get_editor_property("b_enable_reference_terrain")
+            and continent.get_editor_property("b_expand_reference_terrain")
+            and continent.get_editor_property("b_enable_all_province_terrain")):
+        groups = list(continent.get_editor_property("regional_scenery_preview"))
+        if len(groups) != len(REGIONAL_PROFILES):
+            raise RuntimeError("Unexpected regional scenery group count.")
+        for component, (name, color, roughness) in zip(groups, REGIONAL_PROFILES):
+            if component is None or component.get_num_materials() < 1:
+                raise RuntimeError("Missing regional scenery component: " + name)
+            prepared.append((component, name, color, roughness, component.get_material(0), None))
     assets = unreal.EditorAssetLibrary
     edit = unreal.MaterialEditingLibrary
     tools = unreal.AssetToolsHelpers.get_asset_tools()
