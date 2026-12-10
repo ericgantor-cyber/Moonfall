@@ -78,4 +78,36 @@ int main(){
  assert(!MoonfallJourneySave::Decode(99,Good.data(),MoonfallJourneySave::WordCount,Live));
  MoonfallJourneySave::FWords After{};
  assert(MoonfallJourneySave::Encode(Live,After)&&After==Good);
+ // Reward preparation is transactional, and repeated completions cannot mint rewards.
+ using namespace MoonfallJourney;
+ FProgress Ledger{};
+ FProgress Candidate=Live;
+ assert(!PrepareClaim(Ledger,0,Candidate));
+ MoonfallJourneySave::FWords CandidateWords{};
+ assert(MoonfallJourneySave::Encode(Candidate,CandidateWords)&&CandidateWords==Good);
+ assert(!Record(Ledger,static_cast<ETrack>(99),1));
+ assert(!Record(Ledger,ETrack::Hunts,0));
+ assert(!Record(Ledger,ETrack::Hunts,std::numeric_limits<std::uint64_t>::max()));
+ for(unsigned I=1;I<=12;++I){
+  assert(Record(Ledger,ETrack::Hunts,I));
+  assert(!Record(Ledger,ETrack::Hunts,I));
+  assert(Ledger.Counts[0]==I);
+  const unsigned Expected=I>=12?7u:I>=7?3u:I>=3?1u:0u;
+  assert(Unlocked(Ledger)==Expected);
+ }
+ assert(!Record(Ledger,ETrack::Hunts,13));
+ assert(!PrepareClaim(Ledger,99,Candidate));
+ for(unsigned M=0;M<3;++M){
+  assert(PrepareClaim(Ledger,M,Candidate));
+  assert((Ledger.Claimed&(1u<<M))==0);
+  Ledger=Candidate;
+  assert(!PrepareClaim(Ledger,M,Candidate));
+ }
+ assert(Available(Ledger)==0);
+ MoonfallJourneySave::FWords ClaimedWords{};
+ assert(MoonfallJourneySave::Encode(Ledger,ClaimedWords));
+ FProgress Reloaded{};
+ assert(MoonfallJourneySave::Decode(MoonfallJourneySave::Version,ClaimedWords.data(),MoonfallJourneySave::WordCount,Reloaded));
+ assert(Available(Reloaded)==0&&Reloaded.Claimed==7);
+ for(unsigned M=0;M<3;++M)assert(!PrepareClaim(Reloaded,M,Candidate));
 }
