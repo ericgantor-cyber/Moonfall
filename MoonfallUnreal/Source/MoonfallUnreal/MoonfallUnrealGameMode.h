@@ -136,6 +136,7 @@ public:
  // Internal hit-time support; does not attack enemies or grant immunity.
  float ConsumeLocalCompanionCover(AMoonfallHeroPawn* Hero,float Damage,const FVector& Source);
  void ReportCompanionThreat(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,float Now);
+ void ResolveLunarIncursion(const AMoonfallEnemy* Enemy);
  AMoonfallWorldNPC* SelectCompanionCounterTarget(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,float Now,float Range) const;
  void ResolveCompanionCounterAttack(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,
       AMoonfallWorldNPC* Target,const FVector& Direction,float Damage,float Range);
@@ -232,6 +233,7 @@ private:
  void ProcessResidentCrimeReport(const AMoonfallHeroPawn* Hero);
  void ShareNearbyResidentRumor(TArrayView<const TWeakObjectPtr<AMoonfallWorldNPC>> Candidates);
  TWeakObjectPtr<AActor> ActiveAmbientEncounter;
+ TWeakObjectPtr<AMoonfallEnemy> ResolvedLunarIncursion;
  // World-pulse ownership prevents the sole active encounter despawning
  // during an open NPC conversation or an active nearby monster battle.
  float ActiveAmbientExpiresAt = -1.f;
@@ -247,6 +249,7 @@ private:
  int32 ActiveSupplyStalls=0;
  float NextAmbientEncounterAt = 120.f;
  int32 LastAmbientEventPhase = -1;
+ int32 LastLunarIncursionCycle[DungeonZoneCount]={-1,-1,-1,-1,-1,-1};
  // Transient placement failure memory. No save fields or additional timers.
  int32 LastFailedRoadRegion=INDEX_NONE;
  int32 LastFailedRoadPhase=INDEX_NONE;
