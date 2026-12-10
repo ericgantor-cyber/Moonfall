@@ -393,7 +393,8 @@ void AMoonfallEnemy::BeginPlay() {
    if(bLunarArt) {
     // Three regional horror silhouettes using the existing mesh batch.
     // No flashing, added collision, animation tick or defense cue changes.
-    const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
+    const int Region=LunarHorrorRegion>=0&&LunarHorrorRegion<6?LunarHorrorRegion:
+        MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
     const int Variant=Region>=0?Region%3:0;
     const bool bNightHunter=ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
     const int Stage=ActorHasTag(FName(TEXT("MoonfallLunarBroken")))?3:
@@ -1672,6 +1673,8 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    BossWarningEndTime = -1.f;
    bComboSecondHitPending = false;
    bComboSecondHitActive = false;
+   CommittedLunarSignature=0;
+   RefreshLunarHorrorPose(Now,true);
    LockedAttackDirection = FVector::ZeroVector;
    NextAttackAt = FMath::Max(
        FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, Now + 0.35f);
@@ -1680,6 +1683,8 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   }
   if (Health <= 0.0f) {
+   CommittedLunarSignature=0;
+   RefreshLunarHorrorPose(0.f,true);
    // Record the actual resolved defeat before optional presentation callbacks.
    if(IsConfirmedDivineDefeat()){
     if(auto* Arena=Cast<AMoonfallArena>(GetOwner());IsValid(Arena)&&!Arena->IsActorBeingDestroyed())
@@ -3577,6 +3582,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
          ||!HasLiveEncounterParent()||GetWorld()->IsPaused())return;
      if(!CanSupportCandidate()||SupportAttemptsUsed<0||SupportAttemptsUsed>=MoonfallPackTactics::SupportAttempts)continue;
      if(Candidate->GetActorLocation()!=Aim||GetActorLocation()!=CastOrigin)continue;
+     CommittedLunarSignature=0;
      LockedSupportTarget=Candidate;
      bSupportCastCommitted=true;
      ++SupportAttemptsUsed; // interruptions spend an attempt, preventing retry loops.
