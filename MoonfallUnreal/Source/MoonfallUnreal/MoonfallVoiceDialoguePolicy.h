@@ -52,6 +52,11 @@ namespace MoonfallVoiceDialogue
  // Recognize common complete spoken questions even without a local model.
  // Only exact normalized phrases are aliases; action/control words are
  // deliberately excluded. Unknown questions retain the existing AI fallback.
+ inline bool IsPlayerNameQuestion(std::string_view Text){
+  char Buffer[512]{};
+  const auto S=NormalizePhrase(Text,Buffer);
+  return S=="what is my name"||S=="what s my name"||S=="do you know my name"||S=="do you remember my name";
+ }
  inline bool IsSceneRequest(std::string_view Text){
   char Buffer[512]{};
   const auto S=NormalizePhrase(Text,Buffer);

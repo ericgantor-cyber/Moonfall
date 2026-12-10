@@ -1,5 +1,6 @@
 #include "MoonfallCheckpointShrine.h"
 #include "MoonfallHeroPawn.h"
+#include "MoonfallSanctuarySeal.h"
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -176,7 +177,15 @@ void AMoonfallCheckpointShrine::RefreshShrineDisplay(const AMoonfallHeroPawn* He
  // discovered shrines have been deactivated.
  const FString ShrineState = bCurrentRespawn ? TEXT("ACTIVE RESPAWN SHRINE")
      : bDiscovered ? TEXT("ACTIVE SHRINE") : TEXT("UNDISCOVERED SHRINE");
- ShrineLabel->SetText(FText::FromString(GetMapDisplayName() + TEXT("\n") + ShrineState));
+ FString LunarLabel;
+ const int Region=MoonfallSanctuarySeal::Region(TCHAR_TO_UTF8(*ShrineId.ToString()));
+ if(bDiscovered&&MoonfallChampionLegacy::RelicAwakened(Hero->GetLunarChampionWonMask(),Hero->GetLunarChampionPaidMask(),Region)){
+  LunarLabel+=TEXT("\n");
+  const bool bOpened=(Hero->GetLunarSanctuarySealMask()&MoonfallChampionLegacy::Bit(Region))!=0;
+  LunarLabel+=bOpened?TEXT("LUNAR SEAL OPEN"):UTF8_TO_TCHAR(MoonfallSanctuarySeal::Clue(Region));
+  if(bOpened){LunarLabel+=TEXT("\n");LunarLabel+=UTF8_TO_TCHAR(MoonfallSanctuarySeal::Inscription(Region,Hero->GetLunarSanctuarySealMask()));}
+ }
+ ShrineLabel->SetText(FText::FromString(GetMapDisplayName()+TEXT("\n")+ShrineState+LunarLabel));
  // High-contrast secondary cue. Permanent activation is independent from
  // which shrine currently owns the respawn checkpoint; text remains primary
  // so the state is still readable without color vision.
@@ -222,6 +231,8 @@ void AMoonfallCheckpointShrine::TryDiscoverOrQueueRetry(AMoonfallHeroPawn* Hero)
      || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()) return;
  if (Hero->HasDiscoveredShrine(ShrineId))
  {
+  Hero->TryAttuneLunarSanctuary(this);
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsValid(Hero)||Hero->IsActorBeingDestroyed())return;
   RefreshShrineDisplay(Hero);
   GetWorldTimerManager().ClearTimer(DiscoveryRetryTimer);
   PendingDiscoveryHero.Reset();
