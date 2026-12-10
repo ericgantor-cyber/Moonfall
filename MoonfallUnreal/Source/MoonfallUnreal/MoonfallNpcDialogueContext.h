@@ -116,6 +116,17 @@ namespace MoonfallNpcDialogueContext {
  constexpr int RecordMoment(int Packed,int Slot,int Moment){
   return Slot>=0&&Slot<CourtshipSlots&&Moment>=0&&Moment<3?Packed|(1<<(3*Slot+Moment)):Packed;
  }
+ // Live encounter duration is independent of frame rate; no timed button press.
+ constexpr double MomentDuration(int Moment){return Moment==0?8.0:Moment==1?10.0:Moment==2?6.0:0.0;}
+ enum class ELiveMoment { Cancel, Wait, Complete };
+ constexpr ELiveMoment LiveMomentState(int Moment,double Started,double Now,bool Safe){
+  const double Duration=MomentDuration(Moment);
+  if(!Safe||Duration<=0.0||!(Started>=0.0)||!(Now>=Started)||Started>1.0e12||Now>1.0e12)return ELiveMoment::Cancel;
+  return Now-Started>=Duration?ELiveMoment::Complete:ELiveMoment::Wait;
+ }
+ constexpr const char* MomentCue(int Moment){
+  return Moment==0?"Relationship.Meal":Moment==1?"Relationship.Stargaze":Moment==2?"Relationship.Conversation":"";
+ }
  constexpr const char* MomentLabel(int Moment){
   return Moment==0?"Share a quiet meal":Moment==1?"Talk beneath the stars":Moment==2?"Share hopes for the future":"";
  }

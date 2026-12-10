@@ -108,6 +108,16 @@ int main(){
   }
  }
  assert(!ValidMoments(0,-1)&&!ValidMoments(0,4096));
+ for(int M=0;M<3;++M){
+  assert(MomentDuration(M)>0&&std::string_view(MomentCue(M)).size()>0);
+  assert(LiveMomentState(M,100,100,true)==ELiveMoment::Wait);
+  assert(LiveMomentState(M,100,100+MomentDuration(M)-0.01,true)==ELiveMoment::Wait);
+  assert(LiveMomentState(M,100,100+MomentDuration(M),true)==ELiveMoment::Complete);
+  assert(LiveMomentState(M,100,200,false)==ELiveMoment::Cancel);
+  assert(LiveMomentState(M,100,99,true)==ELiveMoment::Cancel);
+ }
+ assert(LiveMomentState(-1,100,200,true)==ELiveMoment::Cancel);
+ assert(LiveMomentState(0,100,std::numeric_limits<double>::quiet_NaN(),true)==ELiveMoment::Cancel);
  assert(CourtshipSlot("Alden")==-1&&CourtshipSlot("Geargrin")==0);
  assert(SetPartnerStage(SetPartnerStage(0,0,4),1,2)==20);
  assert(ValidPolyLedger(20,3)&&!ValidPolyLedger(20,1));
