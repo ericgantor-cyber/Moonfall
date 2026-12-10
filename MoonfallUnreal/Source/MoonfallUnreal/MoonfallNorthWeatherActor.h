@@ -4,6 +4,7 @@
 #include "TimerManager.h"
 #include "MoonfallNorthWeatherActor.generated.h"
 class USceneComponent;
+class APawn;
 class UAudioComponent;
 class USoundBase;
 class UPointLightComponent;
@@ -54,6 +55,11 @@ public:
  bool bEnableAmbientEvents=false;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
  TArray<TObjectPtr<USoundBase>> RegionalAmbientEvents;
+ // Optional local movement audio; nine non-looping cues indexed by surface.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
+ bool bEnableFootsteps=false;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
+ TArray<TObjectPtr<USoundBase>> RegionalFootsteps;
 
  // Maximum range of this local preview. Effects stop outside range.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse",
@@ -84,6 +90,13 @@ private:
  UPROPERTY(Transient)
  TObjectPtr<UAudioComponent> AmbientEventAudio;
  void AdvanceAmbientEvent();
+ UPROPERTY(Transient)
+ TObjectPtr<UAudioComponent> FootstepAudio;
+ TWeakObjectPtr<APawn> LastFootstepPawn;
+ FVector LastFootstepLocation=FVector::ZeroVector;
+ int32 FootstepCarry=0;
+ void ResetFootsteps();
+ void AdvanceFootsteps();
  int32 ActiveAmbienceProvince=INDEX_NONE;
  bool bAmbienceUsesA=false;
  void RefreshRegionalAmbience();
