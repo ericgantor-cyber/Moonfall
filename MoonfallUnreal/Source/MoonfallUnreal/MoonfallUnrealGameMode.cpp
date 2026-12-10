@@ -1224,6 +1224,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   const bool bRecoverTrade=LastTradeRecoveryPhase>=0&&TradePhase>LastTradeRecoveryPhase;
   LastTradeRecoveryPhase=TradePhase;
   for(int32 Z=0;Z<DungeonZoneCount;++Z){
+   // Refresh restored campaign victories before evaluating this pulse's trade danger.
+   if(bCampaignReady){
+    int32 Victories=0;
+    for(int32 D=0;D<DungeonsPerZone;++D)if(Hero->HasDefeatedDungeonBoss(Z,D))++Victories;
+    RegionalBossVictories[Z]=Victories;
+   }
    if(bRecoverTrade){
     // Use the existing recovery pulse and the verified campaign's treaties.
     // No bonus during storms, local fighting or unsafe regional conditions.
@@ -1242,11 +1248,6 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     RegionalPressure[Z]=MoonfallLivingSimulation::TerritorialRecovery(RegionalPressure[Z],RecordedGovernment,Z,
        Hero->RegionalTreatyMask,MoonfallMoney::DevelopmentWelfare(Works,RecordedGovernment),Hero->RegionalEscortRewardMask,
        bCombatNearby&&LocalRegion==Z);
-   }
-   if(bCampaignReady){
-    int32 Victories=0;
-    for(int32 D=0;D<DungeonsPerZone;++D)if(Hero->HasDefeatedDungeonBoss(Z,D))++Victories;
-    RegionalBossVictories[Z]=Victories;
    }
   }
   bRegionalDangerReady=bCampaignReady;
