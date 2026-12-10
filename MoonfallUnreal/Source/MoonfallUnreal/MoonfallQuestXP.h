@@ -13,6 +13,15 @@ constexpr int EnemyReward(int Level,bool Elite,bool Boss) {
  const int Scale=1000+18*Early+10*Late;
  return ((Boss?125:Elite?50:25)*Scale+500)/1000;
 }
+// Named road horrors receive a modest XP premium, without boss or elite loot.
+constexpr int LunarEnemyReward(int Level,bool Elite,bool Boss,bool NamedLunar){
+ const int Base=EnemyReward(Level,Elite,Boss);
+ return NamedLunar&&!Elite&&!Boss?Base+(Base+2)/4:Base;
+}
+static_assert(LunarEnemyReward(1,false,false,true)==31);
+static_assert(LunarEnemyReward(1,false,false,false)==25);
+static_assert(LunarEnemyReward(1,true,false,true)==50&&LunarEnemyReward(1,false,true,true)==125);
+static_assert(LunarEnemyReward(0,false,false,true)==0&&LunarEnemyReward(101,false,false,true)==0);
 constexpr int Reward(int SalvageCost, int PlayerLevel) {
  // Only validated contracts and living, levelable characters may earn XP.
  if (SalvageCost < 1 || SalvageCost > 30
