@@ -9617,14 +9617,19 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
  const FName PreviousShrineId = ActiveShrineId;
  const FVector PreviousCheckpoint = RespawnCheckpointLocation;
  const bool bPreviousCheckpointValid = bHasRespawnCheckpointLocation;
+ const auto PreviousJourney=JourneyProgress;
+ auto NextJourney=PreviousJourney;
+ // Prepare the candidate before mutating the shrine or checkpoint ledger.
+ if(!bPreviewOnlyShrine&&!MoonfallJourneySave::ReconcileShrines(NextJourney,DiscoveredShrineIds.Num()+1))
+  return false;
  DiscoveredShrineIds.Add(Shrine->ShrineId);
  ActiveShrineId = Shrine->ShrineId;
  RespawnCheckpointLocation = NewRespawn;
  bHasRespawnCheckpointLocation = true;
  // Campaign shrines persist atomically; preview shrines are session-local.
  if (!bPreviewOnlyShrine) {
-  const auto PreviousJourney=JourneyProgress;
-  if (!MoonfallJourneySave::ReconcileShrines(JourneyProgress,DiscoveredShrineIds.Num()) || !SaveWorldProgress()) {
+  JourneyProgress=NextJourney;
+  if (!SaveWorldProgress()) {
    JourneyProgress=PreviousJourney;
    DiscoveredShrineIds.Remove(Shrine->ShrineId);
    ActiveShrineId = PreviousShrineId;
