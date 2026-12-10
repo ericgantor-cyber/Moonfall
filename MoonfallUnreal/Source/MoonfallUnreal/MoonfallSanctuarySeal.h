@@ -84,8 +84,9 @@ constexpr bool IncursionEligible(int Region,int Phase,int LastCycle,int Won,int 
  using namespace MoonfallLivingSimulation;
  return MoonfallChampionLegacy::Valid(Won,Paid)&&Valid(Seals,Paid)
   &&MoonfallChampionLegacy::Bit(Region)&&(Won&MoonfallChampionLegacy::Bit(Region))
-  &&!BeaconOnline(Region,Seals,Paid)&&Danger>=0&&Danger<=100
-  &&MoonfallChampionLegacy::HuntWindow(Region,Phase)&&!Severe(Weather)
+  &&!BeaconOnline(Region,Seals,Paid)&&Danger>=0&&Danger<=100&&LastCycle>=-1
+  &&(Weather==EWeather::Clear||Weather==EWeather::Fog||Weather==EWeather::Rain||Weather==EWeather::Ash)
+  &&MoonfallChampionLegacy::HuntWindow(Region,Phase)
   &&IncursionCycle(Region,Phase)>LastCycle
   &&(Event==EEvent::Patrol||Event==EEvent::Monster);
 }
