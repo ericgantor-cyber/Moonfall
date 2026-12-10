@@ -13120,11 +13120,12 @@ FString AMoonfallHeroPawn::GetCourtshipRowLabel(int32 Row) const {
 void AMoonfallHeroPawn::CancelLiveCourtshipMoment(){
  using namespace MoonfallNpcDialogueContext;
  if(LiveCourtshipMoment==INDEX_NONE)return;
+ const bool IsAffectionMoment=IsAffection(LiveCourtshipMoment);
  const FName Cue(UTF8_TO_TCHAR(MomentCue(LiveCourtshipMoment)));
  auto* R=LiveCourtshipResident.Get();
  LiveCourtshipMoment=INDEX_NONE;LiveCourtshipStartedAt=-1.0;NextLiveCourtshipCheckAt=-1.0;LiveCourtshipResident.Reset();
  ResidentContextSelection=0;
- if(GetWorld()){ResidentFeedbackMessage=TEXT("Shared activity ended. No memory recorded.");ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.0;}
+ if(GetWorld()){ResidentFeedbackMessage=IsAffectionMoment?TEXT("Affection ended. Take all the space you need."):TEXT("Shared activity ended. No memory recorded.");ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.0;}
  if(IsValid(R)&&!R->IsActorBeingDestroyed()&&!IsActorBeingDestroyed())R->OnRelationshipMomentEnded(this,Cue,false);
 }
 void AMoonfallHeroPawn::TickLiveCourtshipMoment(){
@@ -13191,10 +13192,11 @@ bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
   if(Choice==4){CourtshipPage=0;ResidentContextSelection=6;return true;}
   if(Choice<0||Choice>=4)return false;
   const int32 Moment=Choice+3;
-  if(!CanRequestAffection(Slot,Stage,Moment,R->GetBondWithHero(this),R->GetSocialDisposition(this)!=TEXT("Hostile"),FVector::DistSquared(GetActorLocation(),R->GetActorLocation())))
-   return Feedback(TEXT("Not right now. Let us respect each other and take our time."),false);
+  const auto Boundary=AffectionBoundary(Slot,Stage,Moment,R->GetBondWithHero(this),R->GetSocialDisposition(this)!=TEXT("Hostile"),FVector::DistSquared(GetActorLocation(),R->GetActorLocation()));
+  if(Boundary!=EAffectionBoundary::Welcome)return Feedback(UTF8_TO_TCHAR(AffectionBoundaryReply(Boundary,Slot,Moment)),false);
   const double Now=GetWorld()->GetTimeSeconds();
-  if(LiveMomentState(Moment,Now,Now,true)!=ELiveMoment::Wait||(LastCourtshipAdvanceAt[Slot]>=0.0&&Now-LastCourtshipAdvanceAt[Slot]<10.0))return Feedback(TEXT("Let us take our time."),false);
+  if(LiveMomentState(Moment,Now,Now,true)!=ELiveMoment::Wait||!CourtshipPaceReady(LastCourtshipAdvanceAt[Slot],Now))return Feedback(TEXT("Let us take our time."),false);
+  LastCourtshipAdvanceAt[Slot]=Now;
   LiveCourtshipMoment=Moment;LiveCourtshipStartedAt=Now;NextLiveCourtshipCheckAt=Now;
   LiveCourtshipResident=R;ResidentContextSelection=0;
   Feedback(TEXT("Yes, I would like that. You can cancel at any time."),true);ResidentFeedbackUntil=Now+MomentDuration(Moment);
@@ -13208,8 +13210,9 @@ bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
   if(!CanShareMoment(CourtshipPackedStages,CourtshipSharedMoments,Slot,Choice,Trust,R->GetSocialDisposition(this)!=TEXT("Hostile")))
    return Feedback((SharedMoments(CourtshipSharedMoments,Slot)&(1<<Choice))?TEXT("I remember that moment fondly."):TEXT("I am not ready to share that moment."),false);
   const double Now=GetWorld()->GetTimeSeconds();
-  if(!FMath::IsFinite(Now)||Now<0.0||(LastCourtshipAdvanceAt[Slot]>=0.0&&Now-LastCourtshipAdvanceAt[Slot]<10.0))return Feedback(TEXT("Let us take our time."),false);
+  if(!CourtshipPaceReady(LastCourtshipAdvanceAt[Slot],Now))return Feedback(TEXT("Let us take our time."),false);
   if(LiveMomentState(Choice,Now,Now,true)!=ELiveMoment::Wait)return false;
+  LastCourtshipAdvanceAt[Slot]=Now;
   LiveCourtshipMoment=Choice;LiveCourtshipStartedAt=Now;NextLiveCourtshipCheckAt=Now;
   LiveCourtshipResident=R;ResidentContextSelection=0;
   Feedback(TEXT("Sharing a moment together. You may cancel at any time."),true);
@@ -13230,7 +13233,7 @@ bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
  if(Choice<0||Choice>2)return false;
  const double Now=GetWorld()->GetTimeSeconds();
  if(!FMath::IsFinite(Now)||Now<0.0)return false;
- if(Choice==0&&LastCourtshipAdvanceAt[Slot]>=0.0&&Now-LastCourtshipAdvanceAt[Slot]<10.0)return Feedback(TEXT("Let us take our time."),false);
+ if(Choice==0&&!CourtshipPaceReady(LastCourtshipAdvanceAt[Slot],Now))return Feedback(TEXT("Let us take our time."),false);
  const int32 OldPacked=CourtshipPackedStages,OldAgreement=CourtshipAgreementMask,OldMoments=CourtshipSharedMoments;
  int32 Next=Stage;
  const bool bWasAgreed=(OldAgreement&(1<<Slot))!=0;

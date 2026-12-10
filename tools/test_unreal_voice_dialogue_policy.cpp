@@ -125,6 +125,23 @@ int main(){
   assert(!CanRequestAffection(Slot,Stage,M,Trust,true,180.0*180.0+1));
   assert(std::string_view(AffectionReply(Slot,M)).size()>0);
  }
+ // Specific refusal reasons must preserve the same eligibility result.
+ assert(AffectionBoundary(-1,4,3,100,true,0)==EAffectionBoundary::Unavailable);
+ assert(AffectionBoundary(0,4,3,100,false,0)==EAffectionBoundary::Unsafe);
+ assert(AffectionBoundary(0,4,3,100,true,32401)==EAffectionBoundary::TooFar);
+ assert(AffectionBoundary(3,2,5,100,true,0)==EAffectionBoundary::NotReady);
+ assert(AffectionBoundary(0,2,5,44,true,0)==EAffectionBoundary::LowTrust);
+ assert(AffectionBoundary(0,2,5,45,true,0)==EAffectionBoundary::Welcome);
+ assert(std::string_view(AffectionBoundaryReply(EAffectionBoundary::NotReady,3,5))!=
+        std::string_view(AffectionBoundaryReply(EAffectionBoundary::NotReady,0,5)));
+ assert(CourtshipPaceReady(-1,0));
+ assert(!CourtshipPaceReady(100,100));
+ assert(!CourtshipPaceReady(100,109.999));
+ assert(CourtshipPaceReady(100,110));
+ assert(!CourtshipPaceReady(100,99));
+ assert(!CourtshipPaceReady(-2,100));
+ assert(!CourtshipPaceReady(-1,std::numeric_limits<double>::infinity()));
+ assert(!CourtshipPaceReady(std::numeric_limits<double>::quiet_NaN(),100));
  assert(!CanRequestAffection(-1,4,3,100,true,0));
  assert(!CanRequestAffection(0,4,7,100,true,0));
  assert(!CanRequestAffection(0,4,3,100,true,std::numeric_limits<double>::quiet_NaN()));
