@@ -6608,7 +6608,7 @@ void AMoonfallHeroPawn::ConfirmJourneySelection(){
 }
 void AMoonfallHeroPawn::StepQuestLog(int32 Direction) {
  if(!bAtlasOpen||!bQuestLogOpen||(Direction!=1&&Direction!=-1)) return;
- if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,Direction*3);return;}
+ if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,Direction*3);JourneyMenuFeedback.Reset();return;}
  const int Last=FMath::Max(0,MoonfallQuestJournal::Count(GetActiveQuestMask())-1);
  QuestLogSelection=FMath::Clamp(FMath::Clamp(QuestLogSelection,0,Last)+Direction,0,Last);
 }
@@ -6620,7 +6620,7 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
  int32 ViewW=0, ViewH=0;
  PC->GetViewportSize(ViewW,ViewH);
  if (ViewW<300 || ViewH<240) return;
- if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,Direction);return;}
+ if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,Direction);JourneyMenuFeedback.Reset();return;}
  namespace J=MoonfallQuestJournal;
  const auto AtlasViewport=MoonfallMenuScale::Viewport(float(ViewW),float(ViewH));
  QuestLogSelection=J::SelectPage(QuestLogSelection,J::PageRows(AtlasViewport.Height),
@@ -7537,7 +7537,7 @@ void AMoonfallHeroPawn::OptionsLeft() {
  if(StepMasterMenuFocus(-1))return;
  if(IsRunePanelOpen()){StepRunePanelSocket(-1);return;}
  if(HasRingNavigationFocus()){RingNavigationIndex=FMath::Max(0,RingNavigationIndex-1);return;}
- if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen)JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,-1);else ResetQuestTracking(); return; }
+ if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,-1);JourneyMenuFeedback.Reset();}else ResetQuestTracking(); return; }
  if (bTalentWebOpen) { TalentMove(-1,0); return; }
  if(bResidentContextOpen){NavigateResidentContextHorizontal(-1);return;}
  if (bCharacterStatsOpen && bInventoryOpen) { StepCharacterPage(-1); return; }
@@ -7568,7 +7568,7 @@ void AMoonfallHeroPawn::OptionsRight() {
   if(Slot>=0&&Slot<MoonfallEquipmentLayout::ActiveSlotCount)RingNavigationIndex=Next;
   return;
  }
- if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen)JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,1);else ToggleSelectedQuestTracking(); return; }
+ if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,1);JourneyMenuFeedback.Reset();}else ToggleSelectedQuestTracking(); return; }
  if (bTalentWebOpen) { TalentMove(1,0); return; }
  if(bResidentContextOpen){NavigateResidentContextHorizontal(1);return;}
  if (bCharacterStatsOpen && bInventoryOpen) { StepCharacterPage(1); return; }
@@ -13390,7 +13390,7 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
       const int32 Hit=MoonfallJourneyUI::Hit(PanelW,PanelH,X,Y);
       if(Hit>=0){
        if(Hit==JourneyMenuSelection)ConfirmJourneySelection();
-       else JourneyMenuSelection=Hit;
+       else {JourneyMenuSelection=Hit;JourneyMenuFeedback.Reset();}
       }
       return;
      }
