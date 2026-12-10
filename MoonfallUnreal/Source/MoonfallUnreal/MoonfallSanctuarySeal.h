@@ -70,7 +70,15 @@ static_assert(NetworkPressure(5,0,11,1,1,false)==4&&NetworkPressure(5,0,11,63,63
 static_assert(NetworkPressure(5,0,11,63,63,true)==5&&NetworkPressure(5,0,11,1,0,false)==5);
 // A regional rift incursion follows a defeated champion until its beacon
 // is restored. It replaces an eligible patrol/monster, never adds an actor.
-constexpr int IncursionCycle(int Phase){return Phase>0?(Phase-1)/MoonfallLivingSimulation::LunarSurgeCycle:-1;}
+constexpr int IncursionCycle(int Region,int Phase){
+ if(!MoonfallChampionLegacy::Bit(Region)||Phase<=0)return -1;
+ for(int I=1;I<=5&&I<=Phase;++I)
+  if(MoonfallLivingSimulation::LunarSurgeActive(Region,Phase-I))
+   return (Phase-I)/MoonfallLivingSimulation::LunarSurgeCycle;
+ return -1;
+}
+static_assert(IncursionCycle(5,72)==0&&IncursionCycle(5,76)==0);
+static_assert(IncursionCycle(5,144)==1&&IncursionCycle(0,0)==-1);
 constexpr bool IncursionEligible(int Region,int Phase,int LastCycle,int Won,int Paid,int Seals,int Danger,
  MoonfallLivingSimulation::EWeather Weather,MoonfallLivingSimulation::EEvent Event){
  using namespace MoonfallLivingSimulation;
@@ -78,7 +86,7 @@ constexpr bool IncursionEligible(int Region,int Phase,int LastCycle,int Won,int 
   &&MoonfallChampionLegacy::Bit(Region)&&(Won&MoonfallChampionLegacy::Bit(Region))
   &&!BeaconOnline(Region,Seals,Paid)&&Danger>=0&&Danger<=100
   &&MoonfallChampionLegacy::HuntWindow(Region,Phase)&&!Severe(Weather)
-  &&IncursionCycle(Phase)>LastCycle
+  &&IncursionCycle(Region,Phase)>LastCycle
   &&(Event==EEvent::Patrol||Event==EEvent::Monster);
 }
 static_assert(IncursionEligible(0,12,-1,1,1,0,40,MoonfallLivingSimulation::EWeather::Clear,MoonfallLivingSimulation::EEvent::Patrol));
