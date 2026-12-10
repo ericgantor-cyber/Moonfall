@@ -1390,6 +1390,8 @@ void AMoonfallHeroPawn::BeginPlay() {
  if(IsLocallyControlled()&&GConfig)GConfig->GetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),CameraDistance,GGameUserSettingsIni);
  if(IsLocallyControlled()&&GConfig)GConfig->GetFloat(TEXT("Moonfall.Camera"),TEXT("BaseFov"),CameraBaseFov,GGameUserSettingsIni);
  CameraBaseFov=MoonfallImpactFeedback::SafeFov(CameraBaseFov);
+ if(IsLocallyControlled()&&GConfig)GConfig->GetInt(TEXT("Moonfall.Camera"),TEXT("Shoulder"),CameraShoulder,GGameUserSettingsIni);
+ CameraShoulder=MoonfallImpactFeedback::SafeShoulder(CameraShoulder);
  if(IsValid(FollowCamera))FollowCamera->SetFieldOfView(CameraBaseFov);
  CameraDistance=MoonfallImpactFeedback::SafeZoom(CameraDistance);
  if(IsValid(CameraBoom))CameraBoom->TargetArmLength=CameraDistance;
@@ -2548,6 +2550,14 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
      FMath::Clamp(ImpactCameraOffset, 0.f, 24.f),CurrentCameraDistance,SafeDistance,SafeCameraDelta,bReduceMotion,bCameraModal);
  ImpactCameraOffset=CameraFrame.Offset;
  if(bHasCamera)CameraBoom->TargetArmLength=CameraFrame.Distance;
+ if(bHasCamera){
+  // SocketOffset participates in the spring arm's native collision sweep.
+  const float Shoulder=MoonfallImpactFeedback::ShoulderOffset(CameraShoulder,CameraDistance,bCameraCombat,bWaterSwimming,bCameraFinisher,bReduceMotion,bCameraModal);
+  FVector Socket=CameraBoom->SocketOffset;
+  if(Socket.ContainsNaN())Socket=FVector::ZeroVector;
+  Socket.Y=MoonfallImpactFeedback::AdvanceShoulder(static_cast<float>(Socket.Y),Shoulder,SafeCameraDelta,bReduceMotion);
+  CameraBoom->SocketOffset=Socket;
+ }
  if(IsValid(FollowCamera)){
   // When the native sweep compresses the arm, avoid additional wide-angle distortion.
   const bool bObstructed=bHasCamera&&CameraBoom->IsCollisionFixApplied();
@@ -3438,6 +3448,7 @@ void AMoonfallHeroPawn::QueueCameraPreferenceSave(){
  if(!IsLocallyControlled()||!GConfig)return;
  GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),MoonfallImpactFeedback::SafeZoom(CameraDistance),GGameUserSettingsIni);
  GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("BaseFov"),MoonfallImpactFeedback::SafeFov(CameraBaseFov),GGameUserSettingsIni);
+ GConfig->SetInt(TEXT("Moonfall.Camera"),TEXT("Shoulder"),MoonfallImpactFeedback::SafeShoulder(CameraShoulder),GGameUserSettingsIni);
  bCameraPreferencesDirty=true;
  CameraPreferencesFlushAt=FPlatformTime::Seconds()+1.0;
 }
@@ -7840,6 +7851,10 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
   CameraBaseFov=MoonfallImpactFeedback::StepFov(CameraBaseFov,Direction);
   QueueCameraPreferenceSave();
   return; // Camera preferences do not reconfigure the renderer.
+ } else if(OptionsSelection==10){
+  CameraShoulder=MoonfallImpactFeedback::StepShoulder(CameraShoulder,Direction);
+  QueueCameraPreferenceSave();
+  return;
  }
  BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::GraphicsChanged,FPlatformTime::Seconds());
  PerformanceAudit.Reset();
