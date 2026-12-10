@@ -437,7 +437,20 @@ void AMoonfallEnemy::BeginPlay() {
    &&!ActorHasTag(FName(TEXT("MoonfallEnemyRole_Caster")));
  const int32 RequestedPersonality=TacticalPersonality==-1&&GetClass()!=AMoonfallEnemy::StaticClass()
    ?0:TacticalPersonality;
- TacticalPersonality=MoonfallPackTactics::SpawnPersonality(RequestedPersonality,
+ // Lunar corruption changes the existing stalking rhythm, not the
+ // committed warning clock. Respect explicitly authored personalities.
+ int32 SpawnPersonalityRequest=RequestedPersonality;
+ if(GetClass()==AMoonfallEnemy::StaticClass()
+    &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+    &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))){
+  const int Stage=ActorHasTag(FName(TEXT("MoonfallLunarBroken")))?3:
+    ActorHasTag(FName(TEXT("MoonfallLunarClaimed")))?2:1;
+  SpawnPersonalityRequest=MoonfallPackTactics::LunarPersonality(
+    RequestedPersonality,bPersonalityEligible,
+    MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X),Stage,
+    ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter"))));
+ }
+ TacticalPersonality=MoonfallPackTactics::SpawnPersonality(SpawnPersonalityRequest,
    bPersonalityEligible,ActorHasTag(FName(TEXT("DungeonScout"))),GetUniqueID());
  SpawnBalanceLevel = bSanctuaryPracticeAtSpawn ? 1
    : (EncounterLevelOverride > 0 ? FMath::Clamp(EncounterLevelOverride, 1, 100)
