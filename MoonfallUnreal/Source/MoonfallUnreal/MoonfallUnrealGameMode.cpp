@@ -169,7 +169,7 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
     Enemy->ActorHasTag(FName(TEXT("MoonfallAmbientEncounter"))),
     Enemy->ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
     Enemy->ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter"))));
- if((Threat==EThreat::Lunar||Threat==EThreat::LunarNight)&&!Enemy->LunarHorrorTitle.IsEmpty())
+ if((Threat==EThreat::Lunar||Threat==EThreat::LunarNight)&&Enemy->HasNamedLunarIdentity())
   return FString::Printf(TEXT("ROAD EVENT: %s"),*Enemy->LunarHorrorTitle.ToString());
  switch(Threat){
  case EThreat::Conflict:return TEXT("REGIONAL CONFLICT | HOSTILE ROAD ENCOUNTER");
