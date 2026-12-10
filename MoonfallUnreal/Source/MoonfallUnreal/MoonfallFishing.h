@@ -32,17 +32,32 @@ namespace MoonfallFishing
         int Remaining(int Id,double Now) const {
             if(SchoolSpecies(Id)<0||!std::isfinite(Now)||Now<0||
                 Used[Id]<0||Used[Id]>SchoolCapacity||!std::isfinite(RecoverAt[Id])||RecoverAt[Id]<0.0)return 0;
-            return Used[Id]<SchoolCapacity?SchoolCapacity-Used[Id]:Now>=RecoverAt[Id]?SchoolCapacity:0;
+            // A successful catch arms renewal even for partially fished schools.
+            // Legacy partial records with no deadline retain their current stock.
+            return (RecoverAt[Id]>0.0&&Now>=RecoverAt[Id])||Used[Id]==0?SchoolCapacity:
+                Used[Id]==SchoolCapacity&&RecoverAt[Id]==0.0?SchoolCapacity:SchoolCapacity-Used[Id];
         }
         bool Available(int Id,double Now) const { return Remaining(Id,Now)>0; }
         bool Take(int Id,double Now,double Recovery=SchoolRecovery) {
             if(!Available(Id,Now)||!std::isfinite(Recovery)||Recovery<75.0||Recovery>SchoolRecovery
                 ||!std::isfinite(Now+Recovery)||Now+Recovery<=Now) return false;
-            if(Used[Id]>=SchoolCapacity) { Used[Id]=0; RecoverAt[Id]=0.0; }
-            if(++Used[Id]==SchoolCapacity) RecoverAt[Id]=Now+Recovery;
+            Used[Id]=SchoolCapacity-Remaining(Id,Now)+1;
+            RecoverAt[Id]=Now+Recovery;
             return true;
         }
     };
+    // Outstanding units are the depleted portion, not an entire extra school.
+    inline int PendingSchoolRenewal(const FSchoolStock& S,int I,double Now){
+        return I>=0&&I<SchoolCount&&std::isfinite(Now)&&Now>=0.0&&S.Used[I]>0&&S.Used[I]<=SchoolCapacity&&
+            std::isfinite(S.RecoverAt[I])&&S.RecoverAt[I]>Now?S.Used[I]:0;
+    }
+    struct FSchoolRenewalEntry {double Delay=0.0;int Units=0;};
+    template<int N> inline void InsertSchoolRenewal(FSchoolRenewalEntry (&Entries)[N],int& Count,double Delay,int Units){
+        if(Count<0||Count>=N||Units<=0||Units>SchoolCapacity||!std::isfinite(Delay)||Delay<=0.0)return;
+        int Pos=Count++;
+        while(Pos>0&&Entries[Pos-1].Delay>Delay){Entries[Pos]=Entries[Pos-1];--Pos;}
+        Entries[Pos]={Delay,Units};
+    }
     struct FSchoolSupply {
         int Ready=0;
         double NextSeconds=-1.0;
@@ -53,7 +68,7 @@ namespace MoonfallFishing
         for(int I=0;I<SchoolCount;++I){
             if(S.Used[I]<0||S.Used[I]>SchoolCapacity||!std::isfinite(S.RecoverAt[I])||S.RecoverAt[I]<0.0)continue;
             P.Ready+=S.Remaining(I,Now);
-            if(S.Used[I]==SchoolCapacity&&S.RecoverAt[I]>Now){
+            if(PendingSchoolRenewal(S,I,Now)>0){
                 const double Delay=S.RecoverAt[I]-Now;
                 if(P.NextSeconds<0.0||Delay<P.NextSeconds)P.NextSeconds=Delay;
             }
@@ -66,17 +81,15 @@ namespace MoonfallFishing
         if(Missing<=0||!std::isfinite(Now)||Now<0.0)return -1.0;
         const auto P=SchoolSupply(S,Now);
         if(P.Ready>=Missing)return 0.0;
-        double Delays[SchoolCount]{};
+        FSchoolRenewalEntry Entries[SchoolCount]{};
         int Count=0;
         for(int I=0;I<SchoolCount;++I){
-            if(S.Used[I]!=SchoolCapacity||!std::isfinite(S.RecoverAt[I])||S.RecoverAt[I]<=Now)continue;
-            const double Delay=S.RecoverAt[I]-Now;
-            int Pos=Count++;
-            while(Pos>0&&Delays[Pos-1]>Delay){Delays[Pos]=Delays[Pos-1];--Pos;}
-            Delays[Pos]=Delay;
+            const int Units=PendingSchoolRenewal(S,I,Now);
+            if(Units>0)InsertSchoolRenewal(Entries,Count,S.RecoverAt[I]-Now,Units);
         }
-        const int Needed=(Missing-P.Ready-1)/SchoolCapacity+1;
-        return Needed<=Count?Delays[Needed-1]:-1.0;
+        int Needed=Missing-P.Ready;
+        for(int I=0;I<Count;++I){Needed-=Entries[I].Units;if(Needed<=0)return Entries[I].Delay;}
+        return -1.0;
     }
     struct FFishingSupplyAdvice {
         int Province=-2,Ready=0;
@@ -194,27 +207,26 @@ namespace MoonfallFishing
         FFishingRenewal P{};
         if(Missing<=0||!std::isfinite(Now)||Now<0.0)return P;
         P.Missing=Missing;
-        double Delays[10*SchoolCount]{};
+        FSchoolRenewalEntry Entries[10*SchoolCount]{};
         int Count=0;
         for(int Slot=0;Slot<10;++Slot){
             if(Slot>0&&!(Visited&(1u<<(Slot-1))))continue;
             const auto& S=Banks[Slot];
             P.Ready+=SchoolSupply(S,Now).Ready;
             for(int I=0;I<SchoolCount;++I){
-                if(S.Used[I]!=SchoolCapacity||!std::isfinite(S.RecoverAt[I])||S.RecoverAt[I]<=Now)continue;
-                const double Delay=S.RecoverAt[I]-Now;
-                int Pos=Count++;
-                while(Pos>0&&Delays[Pos-1]>Delay){Delays[Pos]=Delays[Pos-1];--Pos;}
-                Delays[Pos]=Delay;
+                const int Units=PendingSchoolRenewal(S,I,Now);
+                if(Units>0)InsertSchoolRenewal(Entries,Count,S.RecoverAt[I]-Now,Units);
             }
         }
         if(P.Ready>=Missing){P.Ready=Missing;P.CompleteSeconds=0.0;return P;}
         const int Left=Missing-P.Ready;
-        const int Total=Count*SchoolCapacity;
+        int Total=0;
+        if(Count>0)P.NextSeconds=Entries[0].Delay;
+        for(int I=0;I<Count;++I){
+            Total+=Entries[I].Units;
+            if(Total>=Left){P.CompleteSeconds=Entries[I].Delay;break;}
+        }
         P.Future=Total<Left?Total:Left;
-        if(Count>0)P.NextSeconds=Delays[0];
-        const int Needed=(Left-1)/SchoolCapacity+1;
-        if(Needed<=Count)P.CompleteSeconds=Delays[Needed-1];
         return P;
     }
     // Trophy quality is a catch record, not a separate crafting item.
