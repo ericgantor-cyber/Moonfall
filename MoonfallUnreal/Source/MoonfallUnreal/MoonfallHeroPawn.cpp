@@ -31,6 +31,8 @@
 #include "MoonfallChronicleUI.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallJourneyGearRewards.h"
+#include "MoonfallJourneyMenu.h"
 #include "MoonfallMasterySave.h"
 #include "MoonfallMasteryOrb.h"
 #include "Misc/CommandLine.h"
@@ -360,8 +362,12 @@ bool AMoonfallHeroPawn::CraftRuneBatch(int32 RuneId,int32 Count){
  auto Progress=GetRunecraftingProgress();
  if(!ForgeBatch(RuneLedger.Bag,Progress,Salvage,static_cast<Rune>(RuneId),Count))return false;
  Jewelcrafting=Progress;
+ const auto PreviousJourney=JourneyProgress;
+ // Credit only newly committed lifetime craft ordinals, bounded by the ledger.
+ for(int32 I=OldProgress.Crafts;I<Progress.Crafts&&JourneyProgress.Counts[2]<MoonfallJourney::Thresholds[2];++I)
+  MoonfallJourney::Record(JourneyProgress,MoonfallJourney::ETrack::Crafting,static_cast<std::uint64_t>(I)+1);
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
- if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;return false;}
+ if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;JourneyProgress=PreviousJourney;return false;}
  MarkEquipmentInventoryDirty();return true;
 }
 int32 AMoonfallHeroPawn::GetGeneratedRuneFormulaCount() const{return MoonfallGeneratedRecipes::Count;}
@@ -383,8 +389,12 @@ bool AMoonfallHeroPawn::CraftGeneratedRuneFormula(int32 FormulaId,int32 Count){
  auto Progress=GetRunecraftingProgress();
  if(!MoonfallGeneratedRecipes::Craft(FormulaId,Count,RuneLedger.Bag,Progress,Salvage))return false;
  Jewelcrafting=Progress;
+ const auto PreviousJourney=JourneyProgress;
+ // Credit only newly committed lifetime craft ordinals, bounded by the ledger.
+ for(int32 I=OldProgress.Crafts;I<Progress.Crafts&&JourneyProgress.Counts[2]<MoonfallJourney::Thresholds[2];++I)
+  MoonfallJourney::Record(JourneyProgress,MoonfallJourney::ETrack::Crafting,static_cast<std::uint64_t>(I)+1);
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
- if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;return false;}
+ if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;JourneyProgress=PreviousJourney;return false;}
  MarkEquipmentInventoryDirty();return true;
 }
 bool AMoonfallHeroPawn::ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32 SocketIndex,int32 RuneId){
@@ -6351,7 +6361,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bOptionsOpen = false;
   bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
   bAtlasOpen = false;
-  bQuestLogOpen = false;
+  bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();
   QuestLogSelection = 0;
   bInventoryScrollbarDragging = false;
   AtlasDiscoveredShrineLocations.Reset();
@@ -6601,10 +6611,29 @@ void AMoonfallHeroPawn::ToggleQuestLog() {
   if(!bAtlasOpen) return;
   bQuestLogOpen=true;
  } else bQuestLogOpen=!bQuestLogOpen;
+ bJourneyPageOpen=false;
+ JourneyMenuFeedback.Reset();
  QuestLogSelection=0;
+}
+void AMoonfallHeroPawn::ToggleJourneyPage(){
+ if(!bAtlasOpen||!bQuestLogOpen||bOptionsOpen||IsActorBeingDestroyed()||Health<=0.f||!FMath::IsFinite(Health))return;
+ bJourneyPageOpen=!bJourneyPageOpen;
+ JourneyMenuSelection=bJourneyPageOpen?MoonfallJourneyUI::FirstAvailable(GetJourneyAvailableMask()):0;
+ JourneyMenuFeedback.Reset();
+}
+void AMoonfallHeroPawn::ConfirmJourneySelection(){
+ if(!bJourneyPageOpen||!bAtlasOpen||!bQuestLogOpen)return;
+ JourneyMenuSelection=FMath::Clamp(JourneyMenuSelection,0,8);
+ if(!GetJourneyRewardCode(JourneyMenuSelection/3,JourneyMenuSelection%3)){
+  JourneyMenuFeedback=TEXT("Milestone locked or already claimed");return;
+ }
+ if(!HasBagRoom()){JourneyMenuFeedback=TEXT("Bag full - free a slot");return;}
+ JourneyMenuFeedback=ClaimJourneyReward(JourneyMenuSelection/3,JourneyMenuSelection%3)
+  ?TEXT("Reward saved to bag"):TEXT("Claim unavailable - no reward spent");
 }
 void AMoonfallHeroPawn::StepQuestLog(int32 Direction) {
  if(!bAtlasOpen||!bQuestLogOpen||(Direction!=1&&Direction!=-1)) return;
+ if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,Direction*3);JourneyMenuFeedback.Reset();return;}
  const int Last=FMath::Max(0,MoonfallQuestJournal::Count(GetActiveQuestMask())-1);
  QuestLogSelection=FMath::Clamp(FMath::Clamp(QuestLogSelection,0,Last)+Direction,0,Last);
 }
@@ -6616,6 +6645,7 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
  int32 ViewW=0, ViewH=0;
  PC->GetViewportSize(ViewW,ViewH);
  if (ViewW<300 || ViewH<240) return;
+ if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,Direction);JourneyMenuFeedback.Reset();return;}
  namespace J=MoonfallQuestJournal;
  const auto AtlasViewport=MoonfallMenuScale::Viewport(float(ViewW),float(ViewH));
  QuestLogSelection=J::SelectPage(QuestLogSelection,J::PageRows(AtlasViewport.Height),
@@ -6623,6 +6653,7 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
 }
 void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
  if(!bAtlasOpen||!bQuestLogOpen||Health<=0.f||!FMath::IsFinite(Health)) return;
+ if(bJourneyPageOpen){ConfirmJourneySelection();return;}
  namespace J=MoonfallQuestJournal;
  const auto Active=GetActiveQuestMask();
  const int Count=J::Count(Active);
@@ -6638,7 +6669,7 @@ void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
  bManualQuestTracking=true;
 }
 void AMoonfallHeroPawn::ResetQuestTracking() {
- if(!bAtlasOpen||!bQuestLogOpen) return;
+ if(!bAtlasOpen||!bQuestLogOpen||bJourneyPageOpen) return;
  bManualQuestTracking=false;
  ManualQuestMask={};
 }
@@ -6649,7 +6680,7 @@ void AMoonfallHeroPawn::ToggleAtlasChronicleFocus() {
  if (bTalentWebOpen) return;
  // Tab remains the Atlas Chronicle shortcut and NEVER changes C pages.
  if (!bAtlasOpen || Health <= 0.f || bOptionsOpen) return;
- if (bQuestLogOpen) return;
+ if (bQuestLogOpen) { ToggleJourneyPage(); return; }
  ResetStrongholdTravelSelection();
  bAtlasChronicleFocus = !bAtlasChronicleFocus;
  // An untouched selection follows the recommended revealed chapter. Once a
@@ -6850,7 +6881,7 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if(!bAtlasOpen)ReleaseBackpackPointer();
  bAtlasOpen = !bAtlasOpen;
  if(bAtlasOpen)NotifyGuardModalEntry(this);
- bQuestLogOpen=false;
+ bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
@@ -6858,7 +6889,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
- if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
+ if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset(); if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
  if (FocusedResident.IsValid()) CloseResidentContext();
  if (bOptionsOpen || !FMath::IsFinite(Health) || Health < 0.f) return;
  if (!bInventoryOpen) {
@@ -7547,7 +7578,7 @@ void AMoonfallHeroPawn::OptionsLeft() {
  if(StepMasterMenuFocus(-1))return;
  if(IsRunePanelOpen()){StepRunePanelSocket(-1);return;}
  if(HasRingNavigationFocus()){RingNavigationIndex=FMath::Max(0,RingNavigationIndex-1);return;}
- if (bAtlasOpen&&bQuestLogOpen) { ResetQuestTracking(); return; }
+ if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,-1);JourneyMenuFeedback.Reset();}else ResetQuestTracking(); return; }
  if (bTalentWebOpen) { TalentMove(-1,0); return; }
  if(bResidentContextOpen){NavigateResidentContextHorizontal(-1);return;}
  if (bCharacterStatsOpen && bInventoryOpen) { StepCharacterPage(-1); return; }
@@ -7578,7 +7609,7 @@ void AMoonfallHeroPawn::OptionsRight() {
   if(Slot>=0&&Slot<MoonfallEquipmentLayout::ActiveSlotCount)RingNavigationIndex=Next;
   return;
  }
- if (bAtlasOpen&&bQuestLogOpen) { ToggleSelectedQuestTracking(); return; }
+ if (bAtlasOpen&&bQuestLogOpen) { if(bJourneyPageOpen){JourneyMenuSelection=MoonfallJourneyUI::Step(JourneyMenuSelection,1);JourneyMenuFeedback.Reset();}else ToggleSelectedQuestTracking(); return; }
  if (bTalentWebOpen) { TalentMove(1,0); return; }
  if(bResidentContextOpen){NavigateResidentContextHorizontal(1);return;}
  if (bCharacterStatsOpen && bInventoryOpen) { StepCharacterPage(1); return; }
@@ -9623,13 +9654,20 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
  const FName PreviousShrineId = ActiveShrineId;
  const FVector PreviousCheckpoint = RespawnCheckpointLocation;
  const bool bPreviousCheckpointValid = bHasRespawnCheckpointLocation;
+ const auto PreviousJourney=JourneyProgress;
+ auto NextJourney=PreviousJourney;
+ // Prepare the candidate before mutating the shrine or checkpoint ledger.
+ if(!bPreviewOnlyShrine&&!MoonfallJourneySave::ReconcileShrines(NextJourney,DiscoveredShrineIds.Num()+1))
+  return false;
  DiscoveredShrineIds.Add(Shrine->ShrineId);
  ActiveShrineId = Shrine->ShrineId;
  RespawnCheckpointLocation = NewRespawn;
  bHasRespawnCheckpointLocation = true;
  // Campaign shrines persist atomically; preview shrines are session-local.
  if (!bPreviewOnlyShrine) {
+  JourneyProgress=NextJourney;
   if (!SaveWorldProgress()) {
+   JourneyProgress=PreviousJourney;
    DiscoveredShrineIds.Remove(Shrine->ShrineId);
    ActiveShrineId = PreviousShrineId;
    RespawnCheckpointLocation = PreviousCheckpoint;
@@ -9855,6 +9893,8 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  constexpr int32 MaxSalvage = 100000000;
  const int32 SafeSalvage = FMath::Clamp(Salvage, 0, MaxSalvage);
  const int32 SalvageEarned = FMath::Min(CompletionReward, MaxSalvage - SafeSalvage);
+ const auto PreviousJourney=JourneyProgress;
+ MoonfallJourney::Record(JourneyProgress,MoonfallJourney::ETrack::Hunts,static_cast<std::uint64_t>(Zone*5+Dungeon+1));
  DefeatedDungeonBossMask |= static_cast<int32>(1u << (Zone * 5 + Dungeon));
  if(bCompletesWorld&&RecordedChronicleEnding==0)
   RecordedChronicleEnding=static_cast<int32>(MoonfallChronicle::EndingForAlignment(MoralityAlignment));
@@ -9863,6 +9903,7 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  // save rolls both fields back. Do not notify Blueprint before persistence.
  if (!SaveWorldProgress()) {
   DefeatedDungeonBossMask = PreviousMask;
+  JourneyProgress=PreviousJourney;
   RecordedChronicleEnding=PreviousEnding;
   Salvage = PreviousSalvage;
   return false;
@@ -9928,6 +9969,8 @@ bool AMoonfallHeroPawn::DiscoverDungeonEntrance(int32 Zone, int32 Dungeon)
  const float PreviousMaxHealth = MaxHealth, PreviousHealth = Health, PreviousMana = Mana;
  const float PreviousSpellPower = SpellPowerMultiplier;
  const bool bCompletesZone = GetDiscoveredDungeonCount(Zone) == 4;
+ const auto PreviousJourney=JourneyProgress;
+ MoonfallJourney::Record(JourneyProgress,MoonfallJourney::ETrack::Exploration,static_cast<std::uint64_t>(Zone*5+Dungeon+1));
  DiscoveredDungeonMask |= static_cast<int32>(1u << (Zone * 5 + Dungeon));
  if (Reward.RewardXP > 0) {
   Level = Reward.FinalLevel;
@@ -9943,6 +9986,7 @@ bool AMoonfallHeroPawn::DiscoverDungeonEntrance(int32 Zone, int32 Dungeon)
  // No callbacks until the durable discovery and XP have both committed.
  if (!SaveWorldProgress()) {
   DiscoveredDungeonMask = PreviousMask;
+  JourneyProgress=PreviousJourney;
   Level = PreviousLevel; Experience = PreviousXP; ExperienceToNextLevel = PreviousNextXP;
   MaxHealth = PreviousMaxHealth; Health = PreviousHealth; Mana = PreviousMana;
   SpellPowerMultiplier = PreviousSpellPower;
@@ -10273,6 +10317,52 @@ bool AMoonfallHeroPawn::TryWaitCelestialHours(int32 Hours) {
  return true;
 }
 
+int32 AMoonfallHeroPawn::GetJourneyAvailableMask() const {
+ return static_cast<int32>(MoonfallJourney::Available(JourneyProgress));
+}
+int32 AMoonfallHeroPawn::GetJourneyRewardCode(int32 Milestone,int32 Choice) const {
+ if(Milestone<0||Milestone>=3||Choice<0||Choice>=3||
+    !(GetJourneyAvailableMask()&(1<<Milestone))||Level<1||Level>100)return 0;
+ // Fixed milestone tiers make offers stable across level-ups and reloads.
+ const int32 Tier=5+Milestone*5;
+ return MoonfallJourney::BuildChoices(Milestone,Tier,MoonfallEquipmentLayout::ActiveSlotCount)[Choice];
+}
+bool AMoonfallHeroPawn::ClaimJourneyReward(int32 Milestone,int32 Choice) {
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+    ||!bWorldProgressInitialized||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress
+    ||bWorldProgressSaveInProgress||bMerchantSaleInProgress||bEquipmentCraftInProgress
+    ||bEquipBestInProgress||bTalentAllocationInProgress||bResolvingCombatAction
+    ||!HasAlignedInventoryInstances()||!HasBagRoom()||InventoryItemCodes.Num()>=10000
+    ||NextInventoryInstanceId<=0||NextInventoryInstanceId>=MAX_int64)return false;
+ if(!GetJourneyRewardCode(Milestone,Choice))return false;
+ const int32 Tier=5+Milestone*5;
+ const MoonfallJourney::FOffer Offer{static_cast<unsigned>(Milestone),Tier,
+    MoonfallJourney::BuildChoices(Milestone,Tier,MoonfallEquipmentLayout::ActiveSlotCount)};
+ MoonfallJourney::FClaim Candidate{};
+ if(!MoonfallJourney::PrepareReward(JourneyProgress,Offer,static_cast<unsigned>(Choice),
+    MoonfallEquipmentLayout::ActiveSlotCount,true,Candidate)||!ValidMoonfallItemCode(Candidate.ItemCode))return false;
+ TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
+ const auto PreviousJourney=JourneyProgress;
+ const int64 PreviousNextId=NextInventoryInstanceId;
+ const int64 Id=AllocateInventoryInstanceId();
+ if(Id<=0)return false;
+ const int32 AddedIndex=InventoryItemCodes.Add(Candidate.ItemCode);
+ BagInstanceIds.Add(Id);
+ JourneyProgress=Candidate.Progress;
+ MarkEquipmentInventoryDirty();
+ if(!SaveWorldProgress()){
+  JourneyProgress=PreviousJourney;
+  InventoryItemCodes.RemoveAt(AddedIndex);
+  BagInstanceIds.RemoveAt(AddedIndex);
+  NextInventoryInstanceId=PreviousNextId;
+  MarkEquipmentInventoryDirty();
+  return false;
+ }
+ ReconcileCraftedInventorySelection();
+ SecondsSinceLastWorldSave=0.f;
+ return true;
+}
+
 bool AMoonfallHeroPawn::SaveWorldProgress() {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bEquipBestInProgress) return false;
  // A placed, AI-controlled or secondary custom pawn must never overwrite
@@ -10419,6 +10509,10 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  UMoonfallPersistentSave* Save = Cast<UMoonfallPersistentSave>(
      UGameplayStatics::CreateSaveGameObject(UMoonfallPersistentSave::StaticClass()));
  if (!Save) return false;
+ MoonfallJourneySave::FWords JourneyWords{};
+ if(!MoonfallJourneySave::Encode(JourneyProgress,JourneyWords))return false;
+ Save->JourneyRewardVersion=MoonfallJourneySave::Version;
+ for(const auto Word:JourneyWords)Save->JourneyRewardWords.Add(static_cast<int64>(Word));
  if(!MoonfallLivingSimulation::ValidCelestialSave(CelestialSavedPhase)||CelestialSavedPhase<0.0||
     !FMath::IsFinite(CelestialSessionAnchor)||CelestialSessionAnchor<0.0||
     !FMath::IsFinite(GetWorld()->GetTimeSeconds())||GetWorld()->GetTimeSeconds()<CelestialSessionAnchor)return false;
@@ -10647,6 +10741,16 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  if(!ValidCustomPlayerIdentity(Save->CustomPlayerGivenName,Save->CustomPlayerSurname,Save->CustomPlayerBackground)
     ||(!UsesCustomPlayerSaveSlot()&&(!Save->CustomPlayerGivenName.IsEmpty()||!Save->CustomPlayerSurname.IsEmpty()||Save->CustomPlayerBackground!=0))){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ MoonfallJourney::FProgress LoadedJourney{};
+ MoonfallJourneySave::FWords JourneyWords{};
+ const int32 JourneyCount=Save->JourneyRewardWords.Num();
+ if(JourneyCount!=0&&JourneyCount!=MoonfallJourneySave::WordCount){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ for(int32 I=0;I<JourneyCount;++I)JourneyWords[I]=Save->JourneyRewardWords[I];
+ if(!MoonfallJourneySave::Decode(Save->JourneyRewardVersion,JourneyWords.data(),JourneyCount,LoadedJourney)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(!MoonfallDivineAbilities::ValidDefeatHistory(Save->DivineDefeatHistory)
@@ -10972,6 +11076,15 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   return false;
  }
+ // Reconcile only validated lifetime records before touching live state.
+ if(!MoonfallJourneySave::ReconcileLifetime(LoadedJourney,
+      Save->Version>=8?static_cast<uint32>(Save->DiscoveredDungeonMask):0u,
+      Save->Version>=10?static_cast<uint32>(Save->DefeatedDungeonBossMask):0u,
+      LoadedJewelcrafting.Crafts)||
+    !MoonfallJourneySave::ReconcileShrines(LoadedJourney,
+      Save->Version>=7?Save->DiscoveredShrineIds.Num():0)){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
  if(!MoonfallChronicle::ValidEnding(Save->RecordedChronicleEnding,
       Save->Version>=8?static_cast<uint32>(Save->DiscoveredDungeonMask):0u,
       Save->Version>=10?static_cast<uint32>(Save->DefeatedDungeonBossMask):0u)){
@@ -11105,6 +11218,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   return false;
  }
  bPersistentSaveWritesBlocked = false;
+ JourneyProgress=LoadedJourney;
  RespawnCheckpointLocation = ResolvedCheckpoint;
  bHasRespawnCheckpointLocation = true;
  ActiveShrineId = Save->Version >= 7 ? Save->ActiveShrineId : NAME_None;
@@ -11431,7 +11545,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentRespecArmed = false;
  if (bQuestLogOpen) {
   bAtlasOpen = false;
-  bQuestLogOpen = false;
+  bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();
   QuestLogSelection = 0;
   if (APlayerController* PC=Cast<APlayerController>(Controller)) PC->bShowMouseCursor=false;
  }
@@ -11490,7 +11604,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentWebOpen = false;bTalentRespecArmed=false;
  bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
  bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
- bQuestLogOpen = false;QuestLogSelection = 0;
+ bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();QuestLogSelection = 0;
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  bInventoryScrollbarDragging=false;
  ClearRingNavigationFocus();ClearRingPointerDrag();
@@ -13868,6 +13982,16 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
      const int32 Id=MoonfallRegionalAtlas::Hit(MouseX-PanelL,MouseY-PanelT,PanelW,PanelH);
      if(Id>=0) SelectRegionalWaypoint(Id==RegionalWaypoint?-1:Id);
      return;
+    }
+    if(bQuestLogOpen){
+     const float X=MouseX-PanelL,Y=MouseY-PanelT;
+     if(MoonfallJourneyUI::Toggle(PanelW,PanelH).Hit(X,Y)){ToggleJourneyPage();return;}
+     if(bJourneyPageOpen){
+      if(MoonfallJourneyUI::Claim(PanelW,PanelH).Hit(X,Y)){ConfirmJourneySelection();return;}
+      const int32 Hit=MoonfallJourneyUI::Hit(PanelW,PanelH,X,Y);
+      if(Hit>=0){JourneyMenuSelection=Hit;JourneyMenuFeedback.Reset();}
+      return;
+     }
     }
     const auto QuestButtons=MoonfallQuestJournal::HeaderButtons(PanelW);
     if (QuestButtons.HitMap(MouseX-PanelL,MouseY-PanelT)) {
