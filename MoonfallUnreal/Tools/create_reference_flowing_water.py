@@ -3,9 +3,40 @@ PACKAGE = "/Game/MoonfallProduction/ReferenceScenery"
 NAME = "M_ReferenceFlowingWater"
 
 
+def create_bank(unreal,assets):
+    path=PACKAGE+"/M_ReferenceStreamBank"
+    if assets.does_asset_exist(path):
+        if not isinstance(assets.load_asset(path),unreal.MaterialInterface):
+            raise RuntimeError("Existing bank asset is not a material.")
+        return
+    edit=unreal.MaterialEditingLibrary
+    material=unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        "M_ReferenceStreamBank",PACKAGE,unreal.Material,unreal.MaterialFactoryNew())
+    if material is None:
+        raise RuntimeError("Could not create stream bank material.")
+    try:
+        tint=edit.create_material_expression(material,unreal.MaterialExpressionConstant3Vector,-300,0)
+        rough=edit.create_material_expression(material,unreal.MaterialExpressionConstant,-300,150)
+        if tint is None or rough is None:
+            raise RuntimeError("Missing bank material expressions.")
+        tint.set_editor_property("constant",unreal.LinearColor(0.13,0.10,0.065,1))
+        rough.set_editor_property("r",0.82)
+        for expr,prop in ((tint,unreal.MaterialProperty.MP_BASE_COLOR),(rough,unreal.MaterialProperty.MP_ROUGHNESS)):
+            if not edit.connect_material_property(expr,"",prop):
+                raise RuntimeError("Bank graph wiring failed.")
+        edit.recompile_material(material)
+        if not assets.save_loaded_asset(material):
+            raise RuntimeError("Could not save bank material.")
+    except Exception:
+        assets.delete_asset(path)
+        raise
+
+
 def run():
     import unreal
     assets = unreal.EditorAssetLibrary
+    assets.make_directory(PACKAGE)
+    create_bank(unreal,assets)
     path = PACKAGE + "/" + NAME
     if assets.does_asset_exist(path):
         if not isinstance(assets.load_asset(path), unreal.MaterialInterface):
