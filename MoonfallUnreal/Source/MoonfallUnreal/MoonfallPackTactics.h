@@ -184,6 +184,24 @@ static_assert(StagedLunarRecovery(6,1)==LunarSignatureRecovery(6));
 static_assert(StagedLunarRecovery(0,3)==0.f&&StagedLunarRecovery(6,0)==0.f);
 static_assert(LunarStageFromTags(true,false,false)==1&&LunarStageFromTags(true,true,false)==2&&LunarStageFromTags(true,false,true)==3);
 static_assert(LunarStageFromTags(false,true,false)==0&&LunarStageFromTags(true,true,true)==0);
+// Named predators retain an individual stalking personality instead of
+// converging on one generic aggressive profile at high corruption.
+constexpr int NamedLunarPersonality(int Requested,bool Eligible,int Region,int Stage,bool Night){
+ if(Requested!=-1||!Eligible||Region<0||Region>=6||Stage<1||Stage>3)return Requested;
+ if(Region==1||Region==2)return 3; // Hushed One and Rib-Saint: patient
+ if(Region==4)return 2; // Pale Stalker: flanking
+ if(Night&&Region==3)return 2; // Howler circles at night
+ return 1; // heavy predators
+}
+constexpr bool ValidCommittedLunarStage(int Stage){return Stage>=1&&Stage<=3;}
+static_assert(NamedLunarPersonality(-1,true,1,3,true)==3);
+static_assert(NamedLunarPersonality(-1,true,4,3,false)==2);
+static_assert(NamedLunarPersonality(-1,true,3,2,true)==2);
+static_assert(NamedLunarPersonality(-1,true,3,2,false)==1);
+static_assert(NamedLunarPersonality(0,true,5,3,true)==0);
+static_assert(NamedLunarPersonality(-1,true,6,3,true)==-1);
+static_assert(!ValidCommittedLunarStage(0)&&ValidCommittedLunarStage(3)&&!ValidCommittedLunarStage(4));
+
 struct FLunarPose {float Pitch,Yaw,Roll;};
 constexpr FLunarPose LunarSignaturePose(int Kind,float Progress,float Weight,bool Reduced){
  if(Reduced||!(Progress>=0.f&&Progress<=1.f)||!(Weight>=0.f&&Weight<=1.f))return {};
