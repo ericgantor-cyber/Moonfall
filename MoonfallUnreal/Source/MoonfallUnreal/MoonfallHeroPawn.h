@@ -925,6 +925,7 @@ public:
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Combat") void OnDamageImpact(float DamageTaken);
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Accessibility") bool bReduceMotion = false;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Camera", meta=(ClampMin="70.0",ClampMax="105.0")) float CameraBaseFov=90.f;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Camera", meta=(ClampMin="-1",ClampMax="1")) int32 CameraShoulder=0;
  // Optional authored systems indexed by the six existing spell schools.
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX")
  TArray<TObjectPtr<UNiagaraSystem>> SpellImpactSystems;
