@@ -59,6 +59,9 @@ public:
  TObjectPtr<UInstancedStaticMeshComponent> AutumnCanopyPreview;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  TObjectPtr<UInstancedStaticMeshComponent> CoastalScrubPreview;
+ // Independent material/mesh groups for provinces 2 through 8.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
+ TArray<TObjectPtr<UInstancedStaticMeshComponent>> RegionalSceneryPreview;
  // One nonblocking region/hub sign per province, generated in editor.
  // Names identify built locations, never hidden quest or divine lore.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
