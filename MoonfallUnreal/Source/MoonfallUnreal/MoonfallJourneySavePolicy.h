@@ -5,6 +5,16 @@ namespace MoonfallJourneySave {
 constexpr int Version=1;
 constexpr int WordCount=40;
 using FWords=std::array<std::int64_t,WordCount>;
+// Shrine IDs are stored in a validated append-only discovery ledger.
+// Reserve 31..94 for one-based shrine ordinals, apart from dungeon IDs 1..30.
+constexpr bool ReconcileShrines(MoonfallJourney::FProgress& Out,int Count){
+ using namespace MoonfallJourney;
+ if(!Valid(Out)||Count<0||Count>64)return false;
+ FProgress P=Out;
+ for(int I=1;I<=Count&&P.Counts[1]<Thresholds[2];++I)
+  Record(P,ETrack::Exploration,static_cast<std::uint64_t>(30+I));
+ Out=P;return true;
+}
 // Recover authoritative lifetime progress for old or partially tracked saves.
 // Preserve existing IDs and claimed milestones; never grant items during load.
 constexpr bool ReconcileLifetime(MoonfallJourney::FProgress& Out,
