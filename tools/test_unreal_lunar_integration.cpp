@@ -4,6 +4,7 @@
 #include "MoonfallLunarEquipment.h"
 #include "MoonfallJourneySavePolicy.h"
 #include <cassert>
+#include <limits>
 int main(){
  using namespace MoonfallSanctuarySeal;
  for(int R=0;R<6;++R){
@@ -25,4 +26,32 @@ int main(){
  }
  assert(MysteryComplete(63,63));
  assert(!MysteryComplete(62,63));
+ // Exhaust every six-region saved mask combination, including impossible ownership.
+ for(int Won=-1;Won<=64;++Won)for(int Paid=-1;Paid<=64;++Paid)for(int Seals=-1;Seals<=64;++Seals){
+  const bool Good=Won>=0&&Won<=63&&Paid>=0&&Paid<=63&&Seals>=0&&Seals<=63
+   &&(Paid&~Won)==0&&(Seals&~Paid)==0;
+  for(int R=0;R<6;++R){
+   const int B=MoonfallChampionLegacy::Bit(R);
+   assert(Solve(R,MoonfallChampionLegacy::RelicSchool(R),Seals,Won,Paid)
+    ==(Good&&(Paid&B)!=0&&(Seals&B)==0));
+  }
+ }
+ using namespace MoonfallLivingSimulation;
+ for(int R=0;R<6;++R){
+  const int B=MoonfallChampionLegacy::Bit(R);
+  const int P=R*12+12;
+  assert(IncursionEligible(R,P,-1,B,B,0,40,EWeather::Clear,EEvent::Patrol));
+  assert(!IncursionEligible(R,P,-2,B,B,0,40,EWeather::Clear,EEvent::Patrol));
+  assert(!IncursionEligible(R,P,-1,B,B,0,40,static_cast<EWeather>(99),EEvent::Patrol));
+  assert(!IncursionEligible(R,P,-1,B,B,0,40,EWeather::Storm,EEvent::Patrol));
+  assert(!IncursionEligible(R,P,-1,B,B,0,101,EWeather::Clear,EEvent::Patrol));
+  assert(!IncursionEligible(R,P,-1,B,B,0,-1,EWeather::Clear,EEvent::Patrol));
+  assert(IncursionCycle(R,P+72)==IncursionCycle(R,P)+1);
+  const int Extreme=std::numeric_limits<int>::max();
+  assert(IncomingSurge(R,Extreme)==IncomingSurge(R,Extreme%LunarSurgeCycle));
+  assert(NetworkPressure(Extreme,R,Extreme,B,B,false)==59);
+  assert(NetworkPressure(std::numeric_limits<int>::min(),R,Extreme,B,B,false)==0);
+ }
+ assert(IncursionCycle(-1,12)==-1&&IncursionCycle(6,12)==-1);
+ assert(IncursionCycle(0,-1)==-1);
 }
