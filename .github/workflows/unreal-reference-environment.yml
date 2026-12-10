@@ -5,6 +5,7 @@ on:
       - 'MoonfallUnreal/Tools/*reference*.py'
       - 'MoonfallUnreal/Tools/*terrain*.py'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallNorth*.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatSoundIdentity.h'
       - '.github/workflows/unreal-reference-environment.yml'
   push:
     branches: [main]
@@ -12,6 +13,7 @@ on:
       - 'MoonfallUnreal/Tools/*reference*.py'
       - 'MoonfallUnreal/Tools/*terrain*.py'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallNorth*.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatSoundIdentity.h'
       - '.github/workflows/unreal-reference-environment.yml'
 jobs:
   preview-policy:
@@ -33,4 +35,4 @@ jobs:
       - name: Compile scenery placement and palette assertions
         run: |
           cd MoonfallUnreal/Source/MoonfallUnreal
-          printf '#include "MoonfallNorthScenicLayout.h"\n#include "MoonfallNorthReferenceCorridor.h"\n#include "MoonfallNorthTerrainPolicy.h"\n#include "MoonfallNorthScenicRelief.h"\n#include "MoonfallNorthBiomeTones.h"\n#include "MoonfallNorthAmbientEvents.h"\n#include "MoonfallNorthFootstepPolicy.h"\n#include "MoonfallNorthInteriorAudio.h"\n' | g++ -std=c++17 -Wall -Wextra -pedantic -x c++ -fsyntax-only -
+          printf '#include "MoonfallNorthScenicLayout.h"\n#include "MoonfallNorthReferenceCorridor.h"\n#include "MoonfallNorthTerrainPolicy.h"\n#include "MoonfallNorthScenicRelief.h"\n#include "MoonfallNorthBiomeTones.h"\n#include "MoonfallNorthAmbientEvents.h"\n#include "MoonfallNorthFootstepPolicy.h"\n#include "MoonfallNorthInteriorAudio.h"\n#include "MoonfallCombatSoundIdentity.h"\n' | g++ -std=c++17 -Wall -Wextra -pedantic -x c++ -fsyntax-only -
