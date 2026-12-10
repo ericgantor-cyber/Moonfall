@@ -4331,6 +4331,10 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
 {
  // All native sword, spell, enemy and execution contacts share the budget.
  if(!IsValid(Sound)||Point.ContainsNaN()||!MoonfallAttackOutcome::ValidImpactAudio(Volume,Pitch))return;
+ if(!GetWorld()||GetWorld()->IsPaused()||GetNetMode()==NM_DedicatedServer||IsActorBeingDestroyed())return;
+ const float Lane=bExecution?ExecutionContactVolume:bImportant?ImportantContactVolume:AmbientContactVolume;
+ Volume=MoonfallAttackOutcome::CombatGain(Volume,CombatImpactVolume,Lane);
+ if(Volume<=0.f)return;
  const bool bHasMix=IsValid(EnemyImpactAttenuation.Get())&&IsValid(EnemyImpactConcurrency.Get());
  // Older finisher assets remain audible without newly configured banks.
  if(!bExecution&&!bHasMix)return;
@@ -4340,8 +4344,13 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
   LastImportantEnemyImpactSoundAt=-100.f;
  LastEnemyImpactSoundAt=Now;
  if(bImportant)LastImportantEnemyImpactSoundAt=Now;
+ USoundAttenuation* Attenuation=bHasMix?EnemyImpactAttenuation.Get():nullptr;
+ if(bHasMix){
+  if(bExecution&&IsValid(ExecutionImpactAttenuation.Get()))Attenuation=ExecutionImpactAttenuation.Get();
+  else if(bImportant&&IsValid(ImportantImpactAttenuation.Get()))Attenuation=ImportantImpactAttenuation.Get();
+ }
  UGameplayStatics::PlaySoundAtLocation(this,Sound,Point,FMath::Clamp(Volume,0.f,1.f),FMath::Clamp(Pitch,.5f,2.f),0.f,
-     bHasMix?EnemyImpactAttenuation.Get():nullptr,bHasMix?EnemyImpactConcurrency.Get():nullptr);
+     Attenuation,bHasMix?EnemyImpactConcurrency.Get():nullptr);
 }
 
 void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact,int32 RelicProfile,FName GuardFeedback)
