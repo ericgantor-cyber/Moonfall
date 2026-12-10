@@ -6,6 +6,8 @@
 #include "MoonfallNorthContinentLayout.h"
 #include "MoonfallNorthProvinceWeather.h"
 #include "Components/SceneComponent.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundBase.h"
 #include "Components/PointLightComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -19,6 +21,13 @@
 AMoonfallNorthWeatherActor::AMoonfallNorthWeatherActor() {
  PrimaryActorTick.bCanEverTick=false;
  SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("WeatherRoot")));
+ AmbienceA=CreateDefaultSubobject<UAudioComponent>(TEXT("RegionalAmbienceA"));
+ AmbienceB=CreateDefaultSubobject<UAudioComponent>(TEXT("RegionalAmbienceB"));
+ for(auto* Audio:{AmbienceA.Get(),AmbienceB.Get()}){
+  Audio->SetupAttachment(GetRootComponent());
+  Audio->bAutoActivate=false;
+  Audio->bAllowSpatialization=false;
+ }
  WeatherLight=CreateDefaultSubobject<UPointLightComponent>(TEXT("ClimateAccent"));
  WeatherLight->SetupAttachment(GetRootComponent());
  WeatherLight->SetRelativeLocation(FVector(0.f,0.f,350.f));
@@ -88,6 +97,7 @@ void AMoonfallNorthWeatherActor::SetWeatherProvinceIndex(int32 NewProvinceIndex)
  else RefreshWeatherPreview();
 }
 void AMoonfallNorthWeatherActor::DeactivateWeatherPreview() {
+ StopRegionalAmbience();
  if(IsValid(WeatherLight)) WeatherLight->SetVisibility(false);
  if(IsValid(WeatherText)) WeatherText->SetVisibility(false);
  if(IsValid(WeatherParticles)) WeatherParticles->ClearInstances();
@@ -150,7 +160,7 @@ void AMoonfallNorthWeatherActor::CheckWeatherProximity() {
    MoonfallNorth::WithinWeatherRange(bWeatherActive,
      static_cast<float>(FVector::DistSquared(
        Player->GetActorLocation(),GetActorLocation())),Radius);
- if(bShouldActivate==bWeatherActive) return;
+ if(bShouldActivate==bWeatherActive){if(bWeatherActive)RefreshRegionalAmbience();return;}
  bWeatherActive=bShouldActivate;
  if(bWeatherActive) {
   RefreshWeatherPreview();
@@ -180,6 +190,7 @@ void AMoonfallNorthWeatherActor::AdvanceWeatherPreview() {
  }
 }
 void AMoonfallNorthWeatherActor::RefreshWeatherPreview() {
+ RefreshRegionalAmbience();
  if(!IsValid(WeatherLight) || !IsValid(WeatherText) || !IsValid(WeatherParticles)) return;
  const auto* Climate=MoonfallNorth::ClimateFor(ProvinceIndex);
  if(!bEnableWeatherPreview || !Climate || (bWeatherRuntimeInitialized && !bWeatherActive)) {
@@ -197,6 +208,34 @@ void AMoonfallNorthWeatherActor::RefreshWeatherPreview() {
  WeatherText->SetTextRenderColor(Color);
  WeatherText->SetVisibility(bShowWeatherLabel);
  RefreshWeatherParticles();
+}
+void AMoonfallNorthWeatherActor::StopRegionalAmbience(){
+ if(IsValid(AmbienceA))AmbienceA->Stop();
+ if(IsValid(AmbienceB))AmbienceB->Stop();
+ ActiveAmbienceProvince=INDEX_NONE;
+}
+void AMoonfallNorthWeatherActor::RefreshRegionalAmbience(){
+ if(!bWeatherRuntimeInitialized||!bWeatherActive||!bEnableWeatherPreview||
+    !bEnableRegionalAmbience||!RegionalAmbience.IsValidIndex(ProvinceIndex)||
+    !IsValid(AmbienceA)||!IsValid(AmbienceB)||!IsValid(RegionalAmbience[ProvinceIndex])){
+  if(ActiveAmbienceProvince!=INDEX_NONE)StopRegionalAmbience();
+  return;
+ }
+ const float Volume=FMath::IsFinite(RegionalAmbienceVolume)?FMath::Clamp(RegionalAmbienceVolume,0.f,1.f):0.f;
+ if(Volume<=0.f){StopRegionalAmbience();return;}
+ if(ActiveAmbienceProvince==ProvinceIndex){
+  auto* Active=bAmbienceUsesA?AmbienceA.Get():AmbienceB.Get();
+  if(Active->IsPlaying()&&Active->Sound==RegionalAmbience[ProvinceIndex])return;
+ }
+ auto* Next=bAmbienceUsesA?AmbienceB.Get():AmbienceA.Get();
+ auto* Previous=bAmbienceUsesA?AmbienceA.Get():AmbienceB.Get();
+ Next->Stop();
+ Next->SetSound(RegionalAmbience[ProvinceIndex]);
+ Next->SetVolumeMultiplier(Volume);
+ Next->FadeIn(0.8f,1.f);
+ if(Previous->IsPlaying())Previous->FadeOut(0.8f,0.f);
+ bAmbienceUsesA=!bAmbienceUsesA;
+ ActiveAmbienceProvince=ProvinceIndex;
 }
 void AMoonfallNorthWeatherActor::RefreshWeatherParticles() {
  if(!IsValid(WeatherParticles)) return;
