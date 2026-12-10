@@ -6793,6 +6793,8 @@ FString AMoonfallHeroPawn::GetStrongholdTravelLabel(int32 Zone) const {
  return TEXT("FAST TRAVEL [A]");
 }
 bool AMoonfallHeroPawn::RequestStrongholdTravel(){
+ if(bStrongholdTravelInProgress||bRespawnInProgress||!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return false;
+ TGuardValue<bool> TravelGuard(bStrongholdTravelInProgress,true);
  const int32 Zone=AtlasSelectedRegion;
  StrongholdTravelStatus.Reset(); StrongholdTravelStatusZone=Zone;
  const auto Reject=[this](const TCHAR* Reason){
@@ -6853,12 +6855,20 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  }
  if(GetWorld()->OverlapBlockingTestByChannel(Target,GetActorQuat(),ECC_Pawn,FCollisionShape::MakeCapsule(Radius,HalfHeight),Params)
     ||GetWorld()->OverlapBlockingTestByProfile(Target,GetActorQuat(),Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,HalfHeight),Params))return Reject(TEXT("LANDING BLOCKED"));
- if(!TeleportTo(Target,GetActorRotation(),false,false))return Reject(TEXT("LANDING BLOCKED"));
- // Teleport overlaps can synchronously destroy or replace the player or movement component.
- if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!IsLocallyControlled()
-    ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!FMath::IsFinite(Health)||Health<=0.f)return true;
+ const TWeakObjectPtr<UWorld> TravelWorld=GetWorld();
+ const uint32 TravelEpoch=GetCombatLifecycleEpoch();
+ const bool bArrived=TeleportTo(Target,GetActorRotation(),false,false);
+ const auto CanFinishTravel=[&](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&TravelWorld.IsValid()&&GetWorld()==TravelWorld.Get()
+      &&IsLocallyControlled()&&UGameplayStatics::GetPlayerPawn(this,0)==this
+      &&IsCombatLifecycleCurrent(TravelEpoch)&&FMath::IsFinite(Health)&&Health>0.f;
+ };
+ if(!CanFinishTravel())return bArrived;
+ if(!bArrived)return Reject(TEXT("LANDING BLOCKED"));
+ ConsumeMovementInputVector();
  if(auto* CurrentMovement=GetCharacterMovement();IsValid(CurrentMovement))CurrentMovement->StopMovementImmediately();
- if(IsValid(this)&&!IsActorBeingDestroyed()&&bAtlasOpen&&!bQuestLogOpen&&!bAtlasChronicleFocus)ToggleAtlas();
+ if(CanFinishTravel()&&bAtlasOpen&&!bQuestLogOpen&&!bAtlasChronicleFocus&&!bOptionsOpen&&!bInventoryOpen
+    &&!bTalentWebOpen&&!bResidentContextOpen&&!FocusedResident.IsValid())ToggleAtlas();
  return true;
 }
 void AMoonfallHeroPawn::ToggleAtlas() {

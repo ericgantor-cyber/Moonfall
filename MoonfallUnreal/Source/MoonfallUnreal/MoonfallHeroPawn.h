@@ -1180,6 +1180,7 @@ public:
  bool CanRequestStrongholdTravel(int32 Zone) const;
  bool IsStrongholdTravelArmed() const;
  bool RequestStrongholdTravel();
+ bool bStrongholdTravelInProgress=false;
  int32 PendingStrongholdTravelZone=INDEX_NONE;
  double StrongholdTravelConfirmAt=0.0;
  FString StrongholdTravelStatus;
