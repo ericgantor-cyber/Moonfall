@@ -8,6 +8,7 @@
 #include "MoonfallCharacterPresentation.h"
 #include "MoonfallTalentWeb.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallLunarCombat.h"
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallUnrealGameMode.h"
 #include "MoonfallChronicle.h"
@@ -3919,7 +3920,10 @@ void AMoonfallCombatHUD::DrawHUD()
       ANSI_TO_TCHAR(Selected.School),Selected.ManaCost,Selected.Cooldown),
       FLinearColor(0.94f,0.82f,0.54f),Book.RowX,Book.DetailsY,nullptr,
       Book.Width<500.f ? 0.57f : 0.88f);
-    const FString Detail(ANSI_TO_TCHAR(Selected.Description));
+    FString Detail(ANSI_TO_TCHAR(Selected.Description));
+    if(MoonfallLunarCombat::LearnedSchool(Hero->GetJourneyProgress(),
+       static_cast<uint32>(Hero->DefeatedDungeonBossMask),SelectedSpell,Hero->GetElementMasteryRank(SelectedSpell)))
+     Detail+=TEXT(" | Lunar Arcana: +3% in favored regions.");
     BookFitText(Detail,FLinearColor(0.86f,0.87f,0.94f),
        Book.RowX,Book.DetailsY+23.f,Book.Width<500.f?0.60f:0.80f,Book.RowWidth,23.f);
    }
