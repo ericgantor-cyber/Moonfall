@@ -219,6 +219,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Boss|Divine|Lore") FText GetDivinePhaseLoreForHero(const AMoonfallHeroPawn* Hero) const;
  bool IsConfirmedDivineDefeat() const;
  bool IsConfirmedLunarChampionDefeat() const;
+ bool IsConfirmedLunarIncursionDefeat() const;
+ int32 LunarIncursionRegion=-1;
  // Approved portrait path for boss UI and encounter Blueprints; never a player selection.
  UFUNCTION(BlueprintPure, Category="Boss|Divine") TSoftObjectPtr<UTexture2D> GetDivinePortrait() const;
  // Read-only committed signature; never predict a move from the current phase.
