@@ -1906,8 +1906,10 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        MoonfallLivingSimulation::Phase(Now,360.f),CurrentWeather,Danger,RegionalBossVictories[Region]);
    const bool bChampion=MoonfallLivingSimulation::LunarChampion(Lunar.Active,Phase,Hero->Level,RegionalBossVictories[Region]);
    Enemy->bBoss=bChampion;
-   Enemy->Health=bChampion?Lunar.Health*2.f:Lunar.Active?Lunar.Health:NightProfile.Health;
-   Enemy->AttackDamage=bChampion?7.f:Lunar.Active?Lunar.Damage:NightProfile.Damage;
+   Enemy->Health=NightProfile.Health;
+   Enemy->AttackDamage=NightProfile.Damage;
+   if(bChampion){Enemy->Health=Lunar.Health*2.f;Enemy->AttackDamage=7.f;}
+   else if(Lunar.Active){Enemy->Health=Lunar.Health;Enemy->AttackDamage=Lunar.Damage;}
    if(bChampion){Enemy->LunarChampionRegion=Region;Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarChampion")));}
    if(Lunar.Active){
     Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarCorrupted")));
@@ -2061,7 +2063,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    ActiveSupplyInitialDistance=FMath::Abs(DestinationX-SpawnPosition.X);
   }
  }
- ActiveAmbientExpiresAt=Now+(Spawned->ActorHasTag(FName(TEXT("MoonfallLunarChampion")))?180.f:100.f);
+ ActiveAmbientExpiresAt=Now+100.f;
+ if(Spawned->ActorHasTag(FName(TEXT("MoonfallLunarChampion"))))ActiveAmbientExpiresAt=Now+180.f;
  if(ActiveSupplyRegion!=INDEX_NONE)ActiveAmbientExpiresAt=Now+MoonfallLivingSimulation::SupplyRouteLifetime(static_cast<int32>(ActiveSupplyInitialDistance));
  LastAmbientEventPhase=Phase;
  NextAmbientEncounterAt=Now+150.f;
