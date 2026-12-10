@@ -143,7 +143,7 @@ bool AMoonfallEnemy::HasNamedLunarIdentity() const
 }
 int32 AMoonfallEnemy::GetActiveLunarSignature(float Now) const
 {
- if(CommittedLunarSignature<6||CommittedLunarSignature>11||!HasNamedLunarIdentity()
+ if(!MoonfallPackTactics::LunarSignatureMatchesRegion(CommittedLunarSignature,LunarHorrorRegion)||!HasNamedLunarIdentity()
      ||bSupportCastCommitted||bCompanionAttackCommitted||IsActorBeingDestroyed()
      ||!FMath::IsFinite(Health)||Health<=0.f||!FMath::IsFinite(Now)
      ||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
@@ -2614,7 +2614,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   };
   // Capture only the real resolving melee commitment, before clearing clocks.
   const int32 ResolvedLunarSignature=(HasNamedLunarIdentity()&&!bSupportCastCommitted
-      &&!bCompanionAttackCommitted&&!bRangedCombatRole&&!bSanctuaryPractice)?CommittedLunarSignature:0;
+      &&!bCompanionAttackCommitted&&!bRangedCombatRole&&!bSanctuaryPractice
+      &&MoonfallPackTactics::LunarSignatureMatchesRegion(CommittedLunarSignature,LunarHorrorRegion))?CommittedLunarSignature:0;
   CommittedLunarSignature=0;
   const int32 ResolvedSwordAngle = CommittedSwordAngle;
   CommittedSwordAngle = -1;
@@ -3767,9 +3768,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    // Named lunar signatures replace a normal strike, including any ordinary
    // personality special on that sequence. They use the same hit resolution.
-   const auto LunarSignature=MoonfallPackTactics::LunarSignature(
+   const int LunarStage=ActorHasTag(FName(TEXT("MoonfallLunarBroken")))?3:
+       ActorHasTag(FName(TEXT("MoonfallLunarClaimed")))?2:1;
+   const auto LunarSignature=MoonfallPackTactics::StagedLunarSignature(
       LunarHorrorRegion,AttackSequence,
-      HasNamedLunarIdentity()&&!bSanctuaryPractice&&!bRangedCombatRole);
+      HasNamedLunarIdentity()&&!bSanctuaryPractice&&!bRangedCombatRole,LunarStage);
    CommittedLunarSignature=LunarSignature.Kind;
    if(LunarSignature.Kind>0){
     CurrentWindup=FMath::Max(CurrentWindup,LunarSignature.Windup);
