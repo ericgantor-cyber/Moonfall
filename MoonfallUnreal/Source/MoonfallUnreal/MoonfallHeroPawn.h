@@ -885,6 +885,7 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|World") double GetCelestialClockSeconds() const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|World") bool TryWaitCelestialHours(int32 Hours);
  const MoonfallJourney::FProgress& GetJourneyProgress() const {return JourneyProgress;}
+ bool TryRecordLunarDiscovery();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Journey") bool ClaimJourneyReward(int32 Milestone,int32 Choice);
  UFUNCTION(BlueprintPure, Category="Moonfall|Journey") int32 GetJourneyRewardCode(int32 Milestone,int32 Choice) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Journey") int32 GetJourneyAvailableMask() const;
@@ -1418,6 +1419,7 @@ public:
    float AppliedDamage, bool bCritical, bool bKillingBlow);
 private:
  MoonfallJourney::FProgress JourneyProgress{};
+ float NextLunarDiscoveryAttemptAt=0.f;
  friend class AMoonfallMasteryOrb;
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
  bool CanUseCampaignElementMastery() const;
