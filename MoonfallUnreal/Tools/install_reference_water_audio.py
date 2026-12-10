@@ -1,0 +1,86 @@
+"""Optional two-source spatial audio for the isolated scenic water preview."""
+from install_reference_streams import STREAMS, MAP, TAG as STREAM_TAG
+from install_reference_ambience import PACKAGE
+import math
+
+TAG = "MoonfallReferenceWaterAudio"
+# One emitter per water feature, near its downstream cascade.
+PROFILES = ((4, "Verdant brook audio", "Verdant", 350, 2200, 0.22),
+            (5, "Skyshard waterfall audio", "Skyshard", 500, 3000, 0.28))
+
+
+def validate():
+    assert len(PROFILES) == len(STREAMS) == 2
+    for (zone, _, _, inner, falloff, volume), stream in zip(PROFILES, STREAMS):
+        assert zone == stream[0] and 0 < inner < falloff <= 3000
+        assert 0 < volume <= 0.3
+        assert all(math.isfinite(v) for v in stream[3][-1])
+    return True
+
+
+def run():
+    import unreal
+    if not validate():
+        raise RuntimeError("Invalid water audio profiles.")
+    world = unreal.EditorLevelLibrary.get_editor_world()
+    if not world or world.get_path_name().split(".")[0] != MAP:
+        raise RuntimeError("Open the isolated Northern Expanse preview.")
+    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    cls = getattr(unreal, "MoonfallNorthContinentActor", None)
+    existing = actors.get_all_level_actors() if actors else []
+    continents = [a for a in existing if cls is not None and isinstance(a, cls)]
+    if len(continents) != 1:
+        raise RuntimeError("Expected one compiled continent.")
+    continent = continents[0]
+    tag = unreal.Name(TAG)
+    if any(tag in a.get_editor_property("tags") for a in existing):
+        raise RuntimeError("Water audio already installed.")
+    if not any(unreal.Name(STREAM_TAG) in a.get_editor_property("tags") for a in existing):
+        raise RuntimeError("Install the scenic streams first.")
+    rotation, scale = continent.get_actor_rotation(), continent.get_actor_scale3d()
+    if any(abs(v)>0.01 for v in (rotation.pitch,rotation.yaw,rotation.roll)) or any(abs(v-1)>0.001 for v in (scale.x,scale.y,scale.z)):
+        raise RuntimeError("Use an unrotated unit-scale continent.")
+    prepared = []
+    for (zone,label,name,inner,falloff,volume),stream in zip(PROFILES,STREAMS):
+        sound = unreal.EditorAssetLibrary.load_asset(PACKAGE+"/A_Reference_"+name)
+        if not isinstance(sound,unreal.SoundWave) or not sound.get_editor_property("looping"):
+            raise RuntimeError("Install looping reference ambience first: "+name)
+        center = continent.get_province_center_world_location(zone)
+        x,y,z = stream[3][-1]
+        position = unreal.Vector(center.x+x,center.y+y,center.z-100+z+100)
+        attenuation = unreal.SoundAttenuationSettings()
+        for key,value in {
+            "attenuate":True,"spatialize":True,
+            "attenuation_shape_extents":unreal.Vector(inner,0,0),
+            "falloff_distance":float(falloff),
+        }.items():
+            attenuation.set_editor_property(key,value)
+        prepared.append((label,position,sound,attenuation,volume))
+    created=[]
+    with unreal.ScopedEditorTransaction("Install spatial water audio"):
+        try:
+            for label,position,sound,attenuation,volume in prepared:
+                actor=actors.spawn_actor_from_class(unreal.AmbientSound,position,unreal.Rotator(0,0,0))
+                if actor is None:
+                    raise RuntimeError("Could not place water audio.")
+                created.append(actor)
+                actor.set_actor_label(label)
+                actor.set_editor_property("tags",[tag])
+                audio=actor.get_editor_property("audio_component")
+                if audio is None:
+                    raise RuntimeError("Missing audio component.")
+                audio.set_editor_property("sound",sound)
+                audio.set_editor_property("allow_spatialization",True)
+                audio.set_editor_property("override_attenuation",True)
+                audio.set_editor_property("attenuation_overrides",attenuation)
+                audio.set_editor_property("volume_multiplier",volume)
+                audio.set_editor_property("auto_activate",True)
+        except Exception:
+            for actor in reversed(created):
+                actors.destroy_actor(actor)
+            raise
+    unreal.log("Two spatial water audio previews placed; check attenuation and playback before saving.")
+
+
+if __name__ == "__main__":
+    run()
