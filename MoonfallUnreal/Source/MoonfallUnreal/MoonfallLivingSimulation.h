@@ -314,6 +314,30 @@ static_assert(LunarRoadMonsterProfile(5,720,EWeather::Clear,40,2).LunarStage==2)
 static_assert(LunarRoadMonsterProfile(5,720,EWeather::Clear,20,4).LunarStage==1);
 static_assert(LunarRoadMonsterProfile(5,720,EWeather::Clear,0,5).LunarStage==0);
 static_assert(LunarRoadMonsterProfile(5,720,EWeather::Storm,80,0).LunarStage==0);
+// Separate ecological monsters from conflict-driven encounters. Do not
+// manufacture lunar or nocturnal stats when the regional ledger is unknown.
+constexpr FRoadMonsterProfile RoadEncounterMonsterProfile(int Region,int Minute,
+ EWeather Weather,int Danger,int Victories,bool Conflict,bool LedgerReady){
+ if(!LedgerReady||Conflict||Region<0||Region>=RegionCount||
+    Minute<0||Minute>=1440||Danger<0||Danger>100||Victories<0||Victories>5||
+    static_cast<int>(Weather)<0||static_cast<int>(Weather)>static_cast<int>(EWeather::Ash))return {};
+ return LunarRoadMonsterProfile(Region,Minute,Weather,Danger,Victories);
+}
+// Flavor clues describe local ecology, not the actual presence of an enemy.
+constexpr int LunarTrailClue(int Region,int Victories,int Minute,EWeather Weather,int Danger,EEvent Event){
+ if(!RoadNight(Minute))return 0;
+ const int Stage=LunarRoadRumorStage(Region,Victories,Danger,Weather,Event);
+ return Stage>=1&&Stage<=3?Stage:0;
+}
+static_assert(RoadEncounterMonsterProfile(5,0,EWeather::Clear,65,0,false,true).LunarStage==3);
+static_assert(!RoadEncounterMonsterProfile(5,0,EWeather::Clear,65,0,true,true).Nocturnal);
+static_assert(!RoadEncounterMonsterProfile(5,0,EWeather::Clear,65,0,false,false).LunarTouched);
+static_assert(!RoadEncounterMonsterProfile(-1,0,EWeather::Clear,65,0,false,true).Nocturnal);
+static_assert(RoadEncounterMonsterProfile(5,0,EWeather::Clear,65,5,false,true).Health==35.f);
+static_assert(LunarTrailClue(5,0,1200,EWeather::Fog,50,EEvent::Patrol)==3);
+static_assert(LunarTrailClue(5,0,720,EWeather::Fog,50,EEvent::Patrol)==0);
+static_assert(LunarTrailClue(5,5,1200,EWeather::Fog,50,EEvent::Patrol)==0);
+static_assert(LunarTrailClue(5,0,1200,EWeather::Storm,50,EEvent::Patrol)==0);
 // Rare named variants replace an existing ordinary lunar encounter, not a
 // new spawn. Rotate on the five-phase encounter cycle; no random rerolls on retries.
 constexpr bool NamedLunarHorror(int Region,int Phase,int Stage,bool Conflict){
