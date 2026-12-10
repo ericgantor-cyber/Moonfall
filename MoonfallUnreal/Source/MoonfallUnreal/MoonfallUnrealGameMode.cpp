@@ -1934,8 +1934,11 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    const bool bChampion=bHunt;
    Enemy->bBoss=bChampion;
    Enemy->bElite=bIncursion;
-   Enemy->Health=bChampion?(Danger>=65?104.f:96.f):bIncursion?64.f:Lunar.Active?Lunar.Health:NightProfile.Health;
-   Enemy->AttackDamage=bChampion?7.f:bIncursion?6.f:Lunar.Active?Lunar.Damage:NightProfile.Damage;
+   Enemy->Health=NightProfile.Health;
+   Enemy->AttackDamage=NightProfile.Damage;
+   if(bChampion){Enemy->Health=Danger>=65?104.f:96.f;Enemy->AttackDamage=7.f;}
+   else if(bIncursion){Enemy->Health=64.f;Enemy->AttackDamage=6.f;}
+   else if(Lunar.Active){Enemy->Health=Lunar.Health;Enemy->AttackDamage=Lunar.Damage;}
    if(bIncursion){Enemy->LunarIncursionRegion=Region;Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarIncursion")));}
    if(bChampion){Enemy->LunarChampionRegion=Region;Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarChampion")));}
    if(Lunar.Active||bChampion||bIncursion){
@@ -2070,7 +2073,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // conversation or current monster battle never introduces a second event.
  Spawned->SetLifeSpan(0.f);
  ActiveAmbientEncounter=Spawned;
- if(bIncursion)LastLunarIncursionCycle[Region]=MoonfallSanctuarySeal::IncursionCycle(LunarPhase);
+ if(bIncursion)LastLunarIncursionCycle[Region]=MoonfallSanctuarySeal::IncursionCycle(Region,LunarPhase);
  ActiveSupplyRegion=INDEX_NONE;
  bActiveSupplyRelief=false;
  ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyVerifiedPosition=FVector::ZeroVector;
@@ -2091,7 +2094,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    ActiveSupplyInitialDistance=FMath::Abs(DestinationX-SpawnPosition.X);
   }
  }
- ActiveAmbientExpiresAt=Now+(Spawned->ActorHasTag(FName(TEXT("MoonfallLunarChampion")))?180.f:100.f);
+ ActiveAmbientExpiresAt=Now+100.f;
+ if(Spawned->ActorHasTag(FName(TEXT("MoonfallLunarChampion"))))ActiveAmbientExpiresAt=Now+180.f;
  if(ActiveSupplyRegion!=INDEX_NONE)ActiveAmbientExpiresAt=Now+MoonfallLivingSimulation::SupplyRouteLifetime(static_cast<int32>(ActiveSupplyInitialDistance));
  LastAmbientEventPhase=Phase;
  NextAmbientEncounterAt=Now+150.f;
