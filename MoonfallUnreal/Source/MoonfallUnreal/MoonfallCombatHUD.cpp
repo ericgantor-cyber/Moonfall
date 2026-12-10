@@ -1680,6 +1680,27 @@ void AMoonfallCombatHUD::DrawHUD()
       }
      }
     }
+    // Full-height Journey panels can show all six next steps without
+    // displacing reward cells, earned inscriptions or the action buttons.
+    if(Height>=480.f&&Width>=350.f&&Hero->IsCompanionPartyRestoreReady()){
+     static const TCHAR* JourneyRegions[6]={TEXT("Ashen Wilds"),TEXT("Moonveil Forest"),TEXT("Hollow Depths"),
+       TEXT("Iron Foundry"),TEXT("Frostbound Reach"),TEXT("Eclipse Wastes")};
+     DrawText(TEXT("LUNAR RESTORATION"),FLinearColor(.85f,.72f,1.f),Left+12,Top+315,nullptr,Scale*.78f);
+     for(int R=0;R<6;++R){
+      bool bKnown=false;
+      for(int D=0;D<5&&!bKnown;++D)bKnown=Hero->HasDiscoveredDungeon(R,D);
+      for(int Y=0;Y<7&&!bKnown;++Y)for(int X=0;X<8&&!bKnown;++X)bKnown=Hero->HasExploredAtlasCell(R,X,Y);
+      const auto Stage=MoonfallSanctuarySeal::Roadmap(R,Hero->Level,Hero->GetDefeatedDungeonBossCount(R),
+        Hero->GetLunarChampionWonMask(),Hero->GetLunarChampionPaidMask(),Hero->GetLunarSanctuarySealMask(),bKnown);
+      const FString Row=FString::Printf(TEXT("%s | %s"),JourneyRegions[R],UTF8_TO_TCHAR(MoonfallSanctuarySeal::RoadmapLabel(Stage)));
+      const float RowScale=Scale*.68f;
+      float TW=0.f,TH=0.f;
+      GetTextSize(Row,TW,TH,nullptr,RowScale);
+      const float Fit=TW>0.f?FMath::Min(RowScale,RowScale*(Width-24.f)/TW):RowScale;
+      DrawText(Row,Stage==MoonfallSanctuarySeal::ERoadmapStage::Restored?FLinearColor(.63f,.92f,.71f):FLinearColor(.85f,.87f,.91f),
+        Left+12,Top+333+R*16,nullptr,Fit);
+     }
+    }
     const auto T=MoonfallJourneyUI::Toggle(Width,Height);
     DrawRect(FLinearColor(.20f,.30f,.40f),Left+T.X,Top+T.Y,T.W,T.H);
     DrawHoverFrame(Left+T.X,Top+T.Y,T.W,T.H);
