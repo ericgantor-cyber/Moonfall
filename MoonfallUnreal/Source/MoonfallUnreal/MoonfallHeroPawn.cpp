@@ -6340,7 +6340,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bOptionsOpen = false;
   bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
   bAtlasOpen = false;
-  bQuestLogOpen=false;bJourneyPageOpen=false;
+  bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();
   QuestLogSelection = 0;
   bInventoryScrollbarDragging = false;
   AtlasDiscoveredShrineLocations.Reset();
@@ -6595,7 +6595,7 @@ void AMoonfallHeroPawn::ToggleQuestLog() {
  QuestLogSelection=0;
 }
 void AMoonfallHeroPawn::ToggleJourneyPage(){
- if(!bAtlasOpen||!bQuestLogOpen||bOptionsOpen||Health<=0.f||!FMath::IsFinite(Health))return;
+ if(!bAtlasOpen||!bQuestLogOpen||bOptionsOpen||IsActorBeingDestroyed()||Health<=0.f||!FMath::IsFinite(Health))return;
  bJourneyPageOpen=!bJourneyPageOpen;
  JourneyMenuSelection=0;
  JourneyMenuFeedback.Reset();
@@ -6644,7 +6644,7 @@ void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
  bManualQuestTracking=true;
 }
 void AMoonfallHeroPawn::ResetQuestTracking() {
- if(!bAtlasOpen||!bQuestLogOpen) return;
+ if(!bAtlasOpen||!bQuestLogOpen||bJourneyPageOpen) return;
  bManualQuestTracking=false;
  ManualQuestMask={};
 }
@@ -6856,7 +6856,7 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if(!bAtlasOpen)ReleaseBackpackPointer();
  bAtlasOpen = !bAtlasOpen;
  if(bAtlasOpen)NotifyGuardModalEntry(this);
- bQuestLogOpen=false;bJourneyPageOpen=false;
+ bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
@@ -6864,7 +6864,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
- if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false;bJourneyPageOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
+ if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset(); if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
  if (FocusedResident.IsValid()) CloseResidentContext();
  if (bOptionsOpen || !FMath::IsFinite(Health) || Health < 0.f) return;
  if (!bInventoryOpen) {
@@ -11382,7 +11382,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentRespecArmed = false;
  if (bQuestLogOpen) {
   bAtlasOpen = false;
-  bQuestLogOpen=false;bJourneyPageOpen=false;
+  bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();
   QuestLogSelection = 0;
   if (APlayerController* PC=Cast<APlayerController>(Controller)) PC->bShowMouseCursor=false;
  }
@@ -11440,7 +11440,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentWebOpen = false;bTalentRespecArmed=false;
  bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
  bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
- bQuestLogOpen=false;bJourneyPageOpen=false;QuestLogSelection = 0;
+ bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();QuestLogSelection = 0;
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  bInventoryScrollbarDragging=false;
  ClearRingNavigationFocus();ClearRingPointerDrag();
