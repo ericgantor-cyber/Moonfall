@@ -423,6 +423,47 @@ void AMoonfallEnemy::BeginPlay() {
      Crest->AddInstance(FTransform(FRotator(18.f,-35.f,53.f),
        FVector(-20.f,38.f,32.f),FVector(.09f,.08f,.26f)));
     }
+    // Named horrors carry region-specific silhouettes, not extra HUD labels.
+    // Limit each to four extra instances in the existing non-colliding batch.
+    if(!LunarHorrorTitle.IsEmpty()&&LunarHorrorRegion>=0&&LunarHorrorRegion<6){
+     const float Weight=Stage==1?.65f:Stage==2?.85f:1.f;
+     const auto Growth=[&](const FRotator& R,const FVector& P,const FVector& S){
+      Crest->AddInstance(FTransform(R,P,S*Weight));
+     };
+     switch(LunarHorrorRegion){
+      case 0: // Ash-Veil Devourer: split jaw and heavy dorsal shard.
+       Growth(FRotator(40,15,20),FVector(39,19,4),FVector(.10f,.09f,.32f));
+       Growth(FRotator(-35,-10,-30),FVector(39,-19,4),FVector(.10f,.09f,.26f));
+       Growth(FRotator(15,40,10),FVector(-35,0,42),FVector(.13f,.13f,.42f));
+       break;
+      case 1: // Hushed One: narrow, irregular throat cage.
+       for(int32 I=0;I<4;++I)
+        Growth(FRotator(12.f*I,20.f,22.f*(I-2)),FVector(40.f,7.f*(I-2),14.f+8.f*I),FVector(.07f,.07f,.20f));
+       break;
+      case 2: // Rib-Saint: broad, crooked rib hooks.
+       for(float Side:{-1.f,1.f}){
+        Growth(FRotator(10,Side*35,Side*55),FVector(5,Side*43,12),FVector(.30f,.08f,.08f));
+        Growth(FRotator(-20,Side*25,Side*35),FVector(-8,Side*39,29),FVector(.24f,.08f,.08f));
+       }
+       break;
+      case 3: // Moonsplit Howler: fractured shoulder columns.
+       Growth(FRotator(20,30,-40),FVector(-8,-42,35),FVector(.13f,.09f,.40f));
+       Growth(FRotator(-15,-25,30),FVector(-12,38,31),FVector(.10f,.13f,.33f));
+       Growth(FRotator(15,20,25),FVector(30,0,40),FVector(.08f,.10f,.27f));
+       break;
+      case 4: // Pale Stalker: swept-back narrow spurs.
+       for(float Side:{-1.f,1.f}){
+        Growth(FRotator(-35,Side*25,Side*15),FVector(-30,Side*28,38),FVector(.07f,.07f,.38f));
+        Growth(FRotator(-50,Side*15,Side*30),FVector(-36,Side*30,12),FVector(.08f,.08f,.29f));
+       }
+       break;
+      case 5: // Crown of Teeth: uneven forward-facing crown fangs.
+       for(int32 I=0;I<4;++I)
+        Growth(FRotator(35.f-12.f*I,25.f,18.f*(I-2)),FVector(22.f,13.f*(I-2),53.f),FVector(.10f,.08f,I==1?.42f:.28f));
+       break;
+      default:break;
+     }
+    }
     const FName ColorParameter(TEXT("Color"));
     FLinearColor ExistingColor;
     if(auto* Source=Body->GetMaterial(0);
