@@ -38,6 +38,7 @@
 #include "MoonfallPhysiqueRules.h"
 #include "Animation/Skeleton.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundConcurrency.h"
@@ -2435,17 +2436,17 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   DefeatElapsedSeconds = 0.f;
   if (!FMath::IsFinite(SecondsSinceLastWorldSave)) SecondsSinceLastWorldSave = 0.f;
   SecondsSinceLastWorldSave += SafeTimerDelta;
-  SecondsSinceLastWorldSave = FMath::Clamp(SecondsSinceLastWorldSave, 0.f, 2.f);
+  SecondsSinceLastWorldSave = FMath::Clamp(SecondsSinceLastWorldSave, 0.f, CharacterAutosaveIntervalSeconds);
   // A failed synchronous save must not retry on every rendered frame.
-  // Keep the normal two-second cadence and leave manual transactions unaffected.
-  if (SecondsSinceLastWorldSave >= 2.f && GetWorld()
+  // Keep the normal two-minute cadence and leave manual transactions unaffected.
+  if (SecondsSinceLastWorldSave >= CharacterAutosaveIntervalSeconds && GetWorld()
       && FMath::IsFinite(GetWorld()->GetTimeSeconds())
       && bWorldProgressInitialized && !bWorldProgressLoadInProgress && !bPersistentSaveWritesBlocked) {
    const float SaveNow = GetWorld()->GetTimeSeconds();
    if (!FMath::IsFinite(NextSafeCheckpointAt)) NextSafeCheckpointAt = SaveNow;
    if (SaveNow >= NextSafeCheckpointAt) {
     if (SaveWorldProgress()) SecondsSinceLastWorldSave = 0.f;
-    else NextSafeCheckpointAt = SaveNow + 2.f;
+    else NextSafeCheckpointAt = SaveNow + CharacterAutosaveRetrySeconds;
    }
   }
  } else {
@@ -2666,6 +2667,8 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("GraphicsQuality"), IE_Pressed, this, &AMoonfallHeroPawn::CycleGraphicsQuality);
  Input->BindAction(TEXT("DisplayMode"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleDisplayMode);
  Input->BindAction(TEXT("BugReport"), IE_Pressed, this, &AMoonfallHeroPawn::ExportBugReport);
+ Input->BindAction(TEXT("CharacterSave"), IE_Pressed, this, &AMoonfallHeroPawn::RequestCharacterSave);
+ Input->BindAction(TEXT("CharacterSaveExit"), IE_Pressed, this, &AMoonfallHeroPawn::RequestCharacterSaveExit);
  Input->BindAction(TEXT("Options"), IE_Pressed, this, &AMoonfallHeroPawn::OpenOptions);
  Input->BindAction(TEXT("MasterMenuFocus"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleMasterMenuFocus);
  Input->BindAction(TEXT("MasterMenuPrevious"), IE_Pressed, this, &AMoonfallHeroPawn::PreviousMasterMenuPage);
@@ -7312,6 +7315,22 @@ void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
  }
  Super::EndPlay(EndPlayReason);
 }
+void AMoonfallHeroPawn::RequestCharacterSave(){
+ if(!bOptionsOpen||bCelestialWaitOpen||!GetWorld()||!IsLocallyControlled()||
+    GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this||
+    bMerchantSaleInProgress||bTalentAllocationInProgress||bResolvingCombatAction||bRespawnInProgress)return;
+ CharacterSaveStatus=SaveWorldProgress()?TEXT("Character saved"):TEXT("Save failed - progress kept in memory");
+}
+void AMoonfallHeroPawn::RequestCharacterSaveExit(){
+ if(!bOptionsOpen||bCelestialWaitOpen||!GetWorld()||!IsLocallyControlled()||
+    GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this||
+    bMerchantSaleInProgress||bTalentAllocationInProgress||bResolvingCombatAction||bRespawnInProgress)return;
+ APlayerController* PC=Cast<APlayerController>(Controller);
+ if(!IsValid(PC))return;
+ if(!SaveWorldProgress()){CharacterSaveStatus=TEXT("Save failed - exit cancelled");return;}
+ CharacterSaveStatus=TEXT("Character saved");
+ UKismetSystemLibrary::QuitGame(this,PC,EQuitPreference::Quit,false);
+}
 void AMoonfallHeroPawn::ExportBugReport() {
  // Explicit local action only. No raw logs, saves, account data or network.
  if (!bOptionsOpen || !IsLocallyControlled() || !GetWorld() || IsActorBeingDestroyed()
@@ -9931,7 +9950,7 @@ bool AMoonfallHeroPawn::HasExploredAtlasCell(int32 Zone, int32 Column, int32 Row
 void AMoonfallHeroPawn::RevealAtlasAtWorldLocation()
 {
  // A fixed six-zone XY grid with at most 336 explored cells (48 saved bytes).
- // Mark once per occupied cell; persistence uses the existing two-second autosave.
+ // Mark once per occupied cell; persistence uses the existing two-minute autosave.
  if (!bWorldProgressInitialized || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked
      || Health <= 0.f || !FMath::IsFinite(Health)) return;
  const FVector Position = GetActorLocation();
@@ -10534,7 +10553,9 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   Save->LeftSageTechnique=SavedTechnique(SageTechniques[0],LeftSpell);
   Save->RightSageTechnique=SavedTechnique(SageTechniques[1],RightSpell);
  }
- return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
+ const bool bSaved=UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
+ if(bSaved)SecondsSinceLastWorldSave=0.f;
+ return bSaved;
 }
 bool AMoonfallHeroPawn::LoadWorldProgress() {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bResolvingCombatAction) return false;
@@ -10556,7 +10577,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  constexpr int32 MaxEquipmentSaveVersion=MoonfallEquipmentLayout::ActiveSlotCount==MoonfallEquipmentLayout::FullSlotCount?19:
      MoonfallEquipmentLayout::ActiveSlotCount==MoonfallEquipmentLayout::SixteenSlotCount?18:17;
  if (!Save || Save->Version < 1 || Save->Version > MaxEquipmentSaveVersion || !MoonfallMoney::Valid(Save->WalletCopper)) {
-  // Protect newer/corrupt-but-detected saves. Calling Tick's two-second
+  // Protect newer/corrupt-but-detected saves. Calling Tick's two-minute
   // autosave must not replace progress from another Moonfall version.
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
@@ -10689,7 +10710,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  // Fail closed on oversized legacy or V7 collections. Simply scanning the
  // first 10,000 inventory entries (or skipping a large quest-state map)
- // would silently discard the remainder on the next two-second autosave.
+ // would silently discard the remainder on the next two-minute autosave.
  // Keep the original slot intact rather than saving truncated progress.
  if(!MoonfallMoney::ValidBagCapacity(Save->BagCapacity)||Save->VaultItemCodes.Num()>MoonfallMoney::VaultMax){bPersistentSaveWritesBlocked=true;return false;}
  for(const int32 Code:Save->VaultItemCodes)if(!ValidMoonfallItemCode(Code)){bPersistentSaveWritesBlocked=true;return false;}
@@ -10840,7 +10861,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   return false;
  }
  // V10: Reject invalid/unexplored boss bits rather than silently
- // overwriting the original save through the two-second autosave.
+ // overwriting the original save through the two-minute autosave.
  if (Save->Version >= 10 &&
      ((static_cast<uint32>(Save->DefeatedDungeonBossMask) & ~((1u << 30) - 1u)) != 0u
       || (static_cast<uint32>(Save->DefeatedDungeonBossMask)
@@ -11292,15 +11313,16 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
   QuestLogSelection = 0;
   if (APlayerController* PC=Cast<APlayerController>(Controller)) PC->bShowMouseCursor=false;
  }
- // No new run and no loot reset. Prefer a fully restored on-disk checkpoint.
- if (!LoadWorldProgress()) {
+ // A live character is authoritative after initialization; never rewind earned progress on death.
+ // Disk restoration remains available only before initial progress has been established.
+ if (bWorldProgressInitialized || !LoadWorldProgress()) {
   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   if (!FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f || !FMath::IsFinite(MaxMana)
       || MaxMana < 0.f || !FMath::IsFinite(MaxStamina) || MaxStamina < 0.f) return;
   // The memory-only restore must have the same write/interaction protection as
   // disk restoration, including synchronous teleport and health callbacks.
   TGuardValue<bool> FallbackRestoreGuard(bWorldProgressLoadInProgress,true);
-  // A missing, unreadable or blocked save should not erase progress. Try the
+  // Preserve live progression, including when a disk save is unavailable. Try the
   // last known in-memory shrine (if valid) before the authored level spawn.
   // All teleports use collision checks, never a forced placement.
   bool bFoundSafeRespawn = bHasRespawnCheckpointLocation
@@ -11415,7 +11437,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
   if (!FMath::IsFinite(DamageImmunityUntil)) DamageImmunityUntil = Now;
   DamageImmunityUntil = FMath::Max(DamageImmunityUntil, Now + 3.f);
   NextSafeCheckpointAt = Now + 5.f;
-  SecondsSinceLastWorldSave = 0.f;
+  // Keep the elapsed autosave interval across death; the safety delay above still applies.
   // A collision-aware respawn can trigger shrine overlap while Health <= 0,
   // before the saved or fallback health restoration. That overlap is refused
   // and does not necessarily fire again once the hero is alive. Recheck once
@@ -13416,9 +13438,13 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     } else if (MouseX>=MenuLeft+MenuWidth-150.f && MouseX<=MenuLeft+MenuWidth-10.f
         && MouseY>=MenuTop+42.f && MouseY<=MenuTop+60.f) {
      ExportBugReport();
+    } else if(MouseY>=MenuTop+MenuHeight-28.f&&MouseY<MenuTop+MenuHeight-6.f){
+     const float Half=MenuWidth*0.5f;
+     if(MouseX>=MenuLeft+10.f&&MouseX<MenuLeft+Half-3.f)RequestCharacterSave();
+     else if(MouseX>=MenuLeft+Half+3.f&&MouseX<MenuLeft+MenuWidth-10.f)RequestCharacterSaveExit();
     } else {
      // Match all options rows and +/- button bounds to MoonfallCombatHUD.
-     const float RowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;
+     const float RowGap = (MenuHeight - ((MenuWidth>=480.f&&MenuHeight>=460.f)?150.f:130.f)) / MoonfallPerformance::OptionCount;
      const float RowHeight = FMath::Min(38.f, RowGap - 2.f);
      const float FirstRowY = MenuTop + 63.f;
      const int32 ClickedRow = FMath::FloorToInt((MouseY - FirstRowY) / RowGap);
