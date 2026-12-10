@@ -1,5 +1,6 @@
 #pragma once
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallJourneyRewardPolicy.h"
 // Residual lunar surges amplify direct hostile magic in the affected region.
 // No changes to mana, cooldown, healing, critical rolls, or save state.
 namespace MoonfallLunarCombat {
@@ -11,6 +12,37 @@ constexpr float DirectMultiplier(int Region,int TargetRegion,int Phase,int Schoo
     !MoonfallLivingSimulation::LunarSurgeActive(Region,Phase))return 1.f;
  return FavoredSchool(Region)==School?1.10f:1.05f;
 }
+// A witnessed surge or a regional dungeon victory supplies the lore.
+// The boss route remains available after the Journey exploration cap.
+constexpr bool KnowsRegion(const MoonfallJourney::FProgress& Progress,
+ std::uint32_t Defeated,int Region){
+ if(Region<0||Region>=6||!MoonfallJourney::Valid(Progress)||(Defeated&~((1u<<30)-1u)))return false;
+ if(Defeated&(31u<<(Region*5)))return true;
+ for(unsigned I=0;I<Progress.Counts[1];++I)
+  if(Progress.CompletionIds[1][I]==static_cast<std::uint64_t>(95+Region))return true;
+ return false;
+}
+constexpr bool LearnedSchool(const MoonfallJourney::FProgress& Progress,
+ std::uint32_t Defeated,int School,int Rank){
+ if(School<0||School>=6||School==3||Rank<4||Rank>10)return false;
+ for(int R=0;R<6;++R)
+  if(FavoredSchool(R)==School&&KnowsRegion(Progress,Defeated,R))return true;
+ return false;
+}
+constexpr float LearnedMultiplier(int Region,int TargetRegion,int School,bool Eligible,bool Learned){
+ return Eligible&&Learned&&Region>=0&&Region<6&&Region==TargetRegion&&FavoredSchool(Region)==School?1.03f:1.f;
+}
+constexpr bool ValidLearnedArcana(){
+ MoonfallJourney::FProgress P{};
+ if(LearnedSchool(P,0,0,4)||!LearnedSchool(P,1u,0,4)||LearnedSchool(P,1u,0,3))return false;
+ if(!MoonfallJourney::Record(P,MoonfallJourney::ETrack::Exploration,96))return false;
+ return LearnedSchool(P,0,5,4)&&!LearnedSchool(P,0,3,10)
+  &&LearnedMultiplier(1,1,5,true,true)==1.03f
+  &&LearnedMultiplier(1,2,5,true,true)==1.f
+  &&LearnedMultiplier(1,1,5,false,true)==1.f
+  &&LearnedMultiplier(1,1,5,true,false)==1.f;
+}
+static_assert(ValidLearnedArcana(),"Lunar arcana must be earned and region bounded");
 constexpr bool ValidResonance(){
  for(int R=0;R<6;++R)for(int S=0;S<6;++S){
   const int Phase=R*12+11;
