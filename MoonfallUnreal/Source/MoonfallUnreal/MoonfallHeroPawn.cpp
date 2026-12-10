@@ -7210,11 +7210,17 @@ int32 AMoonfallHeroPawn::ForgeInventoryItemLevels(int32 InventoryIndex, int32 Ma
  const int32 InitialCode = InventoryItemCodes[InventoryIndex];
  const int64 InitialInstanceId = GetBagItemInstanceId(InventoryIndex);
  if (!ValidMoonfallItemCode(InitialCode) || InitialInstanceId <= 0) return 0;
+ const TWeakObjectPtr<UWorld> ForgeWorld=GetWorld();
+ const TWeakObjectPtr<AController> ForgeController=GetController();
+ const bool bHadController=GetController()!=nullptr;
+ const uint32 ForgeEpoch=CombatLifecycleEpoch;
  for (int32 Step = 0; Step < Limit; ++Step) {
   // A synchronous crafting notification may destroy the hero, close the
   // inventory, or begin another transaction. Stop before touching the bag.
-  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
-      || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked
+  if (!IsValid(this) || IsActorBeingDestroyed() || !ForgeWorld.IsValid() || GetWorld()!=ForgeWorld.Get()
+      || (bHadController&&!ForgeController.IsValid()) || GetController()!=ForgeController.Get()
+      || CombatLifecycleEpoch!=ForgeEpoch || !HasAuthority() || !bWorldProgressInitialized
+      || bWorldProgressSaveInProgress || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked
       || bTalentAllocationInProgress || bEquipmentCraftInProgress || bEquipBestInProgress || bMerchantSaleInProgress
       || !bInventoryOpen || bOptionsOpen || bCharacterStatsOpen || bSpellBookOpen
       || bTalentWebOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()
