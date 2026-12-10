@@ -3,6 +3,164 @@ from pathlib import Path
 import shutil, subprocess, tempfile, unittest
 SRC=Path(__file__).resolve().parents[1]/"MoonfallUnreal"/"Source"/"MoonfallUnreal"
 class LivingWorldPolicyTests(unittest.TestCase):
+    def test_civic_growth_save_validation_and_initial_restore(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        writer=hero.split("bool AMoonfallHeroPawn::SaveWorldProgress()",1)[1].split("bool AMoonfallHeroPawn::LoadWorldProgress()",1)[0]
+        reader=hero.split("bool AMoonfallHeroPawn::LoadWorldProgress()",1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()",1)[0]
+        for token in ("CivicGrowthVersion=0","CivicGrowthRecords","CivicGrowthSavedUtc=0"):
+            self.assertIn(token,save)
+        self.assertLess(writer.index("CaptureCivicGrowth"),writer.index("SaveGameToSlot"))
+        self.assertIn("if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized()",writer)
+        self.assertLess(reader.index("ValidCivicRecordVersion(Record,Save->CivicGrowthVersion)"),reader.index("TeleportTo(SavedCheckpoint"))
+        self.assertLess(reader.index("OnHealthChanged(Health, MaxHealth)"),reader.index("CivicMode->RestoreCivicGrowth"))
+        self.assertIn("if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone",reader)
+        self.assertIn("&&UGameplayStatics::GetPlayerPawn(this,0)==this",reader)
+        restore=mode.split("void AMoonfallUnrealGameMode::RestoreCivicGrowth(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
+        self.assertIn("bCivicGrowthInitialized",restore)
+        self.assertIn("CatchUpCivicGrowth",restore)
+        self.assertLess(restore.index("ValidCivicRecordVersion(Record,Version)"),restore.index("RegionalCivicDevelopment[Z]=State.Development"))
+        self.assertIn("LastCivicGrowthPhase=",restore)
+        self.assertIn("bCivicGrowthInitialized=true",restore)
+
+    def test_civic_construction_is_bounded_and_independent(self):
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        visual=arena.split("void AMoonfallArena::UpdateCivicConstruction(",1)[1].split("void AMoonfallArena::UpdateWaystationWelfare(",1)[0]
+        for token in ("CivicPieceIndex", "CivicConstructionPose", "AppliedCivicConstruction[Zone]==Tier", "UpdateInstanceTransform", "CivicLotCount(Tier)"):
+            self.assertIn(token,visual)
+        for forbidden in ("SpawnActor","NewObject","SetTimer","Hero->","AddInstance","RemoveInstance"):
+            self.assertNotIn(forbidden,visual)
+        self.assertIn("RegionalCivicConstruction->SetCollisionEnabled(ECollisionEnabled::NoCollision)",arena)
+        self.assertIn("RegionalCivicConstruction->SetCanEverAffectNavigation(false)",arena)
+        self.assertLess(mode.index("LivingArena->UpdateCivicConstruction(this)"),mode.index("if (!bHeroReady) return;"))
+        self.assertIn("HOUSEHOLDS %d/%d",arena)
+
+    def test_civic_market_brokers_reuse_named_resident_transactions(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        journal=(SRC/"MoonfallQuestJournal.h").read_text()
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        broker=mode.split("bool AMoonfallUnrealGameMode::IsCivicMarketBroker(",1)[1].split("FString AMoonfallUnrealGameMode::GetCivicMarketLotLabel",1)[0]
+        for token in ("HasAuthority()", "bAmbientVisitor", "bResidentDefeated", "CivicBrokerRegion", "RegionFromWorldX", "CivicBrokerOpen"):
+            self.assertIn(token,broker)
+        for resident in ("waystation_ashen_artisan","waystation_moonveil_scholar","waystation_hollows_tinker","waystation_foundry_tinker","waystation_frost_scholar","waystation_eclipse_elder"):
+            self.assertIn(resident,policy)
+            self.assertIn(resident,journal)
+        gate=hero.split("bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {",1)[1].split("void AMoonfallHeroPawn::SelectMerchantSaleItem",1)[0]
+        for token in ("IsNamedMoonfallResident", "CanTradeNewMerchantStock()", "IsCivicMarketBroker(Resident,false)", "GetMerchantBuybackHistory().Count>0", "bPersistentSaveWritesBlocked", "bWorldProgressLoadInProgress"):
+            self.assertIn(token,gate)
+        self.assertIn("Trade at family market",hud)
+        self.assertIn("Recover sold items",hud)
+        self.assertIn("Market closed; buyback only",hero)
+        self.assertIn("CanTradeNewMerchantStock()?0:2",hero)
+        self.assertIn("if((Choice==5||Choice==6)&&!CanTradeNewMerchantStock())return false;",hero)
+        self.assertIn("Arena->bEnableRegionalWaystations",broker)
+
+    def test_civic_market_visuals_reuse_existing_lots(self):
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        visual=arena.split("void AMoonfallArena::UpdateCivicConstruction(",1)[1].split("void AMoonfallArena::UpdateWaystationWelfare(",1)[0]
+        self.assertIn("AppliedCivicMarket[MarketIndex]==MarketKey",visual)
+        self.assertIn("Mode->GetCivicMarketLotLabel(Zone,Lot)",visual)
+        self.assertIn("Sign->SetVisibility(MarketKey>0)",visual)
+        self.assertIn("CivicMarketSigns.SetNum",arena)
+        self.assertIn("MarketSign->SetCanEverAffectNavigation(false)",arena)
+        self.assertIn("CivicMarketPlan(CivicFamilies,Region",mode)
+
+    def test_civic_family_businesses_persist(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        self.assertIn("CivicFamilyProperty",save)
+        self.assertIn("GetRegionalCivicLivelihoods",mode)
+        self.assertIn("Families.Property[Id]=Save->CivicFamilyProperty[Id]",hero)
+        self.assertIn("AppliedWaystationBusinesses[Zone]==Businesses",arena)
+
+    def test_civic_generational_lineage_and_named_offspring(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        self.assertIn("CivicFamilyLineages",save)
+        self.assertIn("GetRegionalCivicLineages",mode)
+        self.assertIn("CivicOffspringName(CivicFamilies,Parent,Slot)",mode)
+        self.assertIn("CivicDescendantHouse(CivicFamilies,Id,Slot)>=0",mode)
+        self.assertIn("Families.Lineage[Id]=Save->CivicFamilyLineages[Id]",hero)
+        self.assertIn("AppliedWaystationGeneration[Zone]==Generation",arena)
+
+    def test_civic_babies_persist_and_update_regional_signs(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        self.assertIn("CivicFamilyChildren",save)
+        self.assertIn("GetRegionalCivicBabies",mode)
+        self.assertIn("GetRegionalCivicChildren",mode)
+        self.assertIn("PackCivicChildren(CivicFamilies,Id)",mode)
+        self.assertIn("RestoreCivicChildren(Families,Id,Save->CivicFamilyChildren[Id])",hero)
+        self.assertIn("AppliedWaystationBabies[Zone]==Babies",arena)
+
+    def test_persistent_civic_family_roster(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        self.assertIn("TArray<int32> CivicFamilyHomes",save)
+        self.assertIn("GetRegionalFamilyNames",mode)
+        self.assertIn("StepCivicNetwork(Network,Danger,Weather,Strain,&CivicFamilies)",mode)
+        self.assertIn("CatchUpCivicGrowthNetwork(Network,SavedUtc,NowUtc,&Families)",mode)
+        self.assertIn("ValidCivicFamilies(CivicNetwork,Families)",hero)
+        self.assertIn("CaptureCivicGrowth(Save->CivicGrowthRecords,Save->CivicFamilyHomes,Save->CivicFamilyChildren,Save->CivicFamilyLineages,Save->CivicFamilyProperty)",hero)
+
+    def test_authored_family_names_preserve_resident_ids(self):
+        import re
+        catalog=(SRC/"MoonfallResidentNames.h").read_text()
+        journal=(SRC/"MoonfallQuestJournal.h").read_text().split("inline constexpr FResident Residents[] = {",1)[1].split("};",1)[0]
+        authored=re.findall(r'\{"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\}',catalog)
+        ids=re.findall(r'\{"([^"]+)",',journal)
+        self.assertEqual(len(authored),27)
+        self.assertEqual(set(row[0] for row in authored),set(ids))
+        self.assertEqual(len(set(row[2] for row in authored)),27)
+        for _,surname,full in authored:
+            self.assertTrue(full.endswith(" "+surname))
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertEqual(arena.count("->ApplyAuthoredFamilyName();"),4)
+        self.assertIn('ResidentId = FName(FString(Resident.Name).Replace(TEXT(" "), TEXT("")))',arena)
+        self.assertIn("MoonfallResidentNames::Find(Id.Get())",npc)
+        self.assertEqual(hud.count("MoonfallResidentNames::FullNameOr(Entry.Id,Entry.Name)"),2)
+
+    def test_civic_household_migration_persists_and_refreshes_text_only(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        self.assertIn("RegionalCivicHouseholds[Z]=State.Households",mode)
+        self.assertIn("RegionalCivicHouseholds[Z]=Next.Households",mode)
+        self.assertIn("Save->CivicGrowthVersion=6",hero)
+        self.assertIn("Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2&&Save->CivicGrowthVersion!=3&&Save->CivicGrowthVersion!=4&&Save->CivicGrowthVersion!=5&&Save->CivicGrowthVersion!=6",hero)
+        self.assertIn("UnpackCivicGrowthVersion(Records[Z],Version)",mode)
+        self.assertIn("AppliedWaystationHouseholds[Zone]==Households",arena)
+        self.assertIn("AppliedWaystationHouseholds[Zone]=Households",arena)
+
+    def test_autonomous_civic_growth_runs_without_hero(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        header=(SRC/"MoonfallArena.h").read_text()
+        civic=mode.split("const int32 CivicPhase=",1)[1].split("// Retire old ambient actors",1)[0]
+        for token in ("ShouldAdvanceCivicGrowth", "Z<DungeonZoneCount", "StepCivicNetwork", "RegionalCivicDevelopment[Z]=Next.Development", "LastCivicGrowthPhase=CivicPhase"):
+            self.assertIn(token,civic)
+        for forbidden in ("Hero->","bHeroReady","bCampaignReady","SpawnActor","SetTimer"):
+            self.assertNotIn(forbidden,civic)
+        self.assertLess(mode.index("const int32 CivicPhase="),mode.index("if (!bHeroReady) return;"))
+        self.assertIn("AppliedWaystationCivic[6]",header)
+        self.assertIn("AppliedWaystationCivic[Zone]==CivicTier",arena)
+        self.assertIn("CivicGrowthVisualScale(CivicTier)",arena)
+        self.assertIn("for(int32& Tier:AppliedWaystationCivic)Tier=INDEX_NONE;",arena)
+
     def test_shared_celestial_schedule_and_specialist_routines(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -29,6 +187,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
         if not compiler:self.skipTest("C++17 compiler unavailable")
         code=r'''
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallResidentNames.h"
 #include "MoonfallNpcDecisionPolicy.h"
 #include "MoonfallPackTactics.h"
 #include "MoonfallLivingWorldPolicy.h"
@@ -38,6 +197,269 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ for(int D=0;D<=100;D+=5)for(int R=0;R<=100;R+=5)
+  for(int W=0;W<6;++W)for(int Danger=0;Danger<=100;Danger+=5)for(int Trade=0;Trade<=100;Trade+=25){
+   const auto Next=StepCivicGrowth({D,R},static_cast<EWeather>(W),Danger,Trade);
+   assert(ValidCivicGrowth(Next));
+   if(Danger>=65)assert(Next.Development<=D);
+   if(Severe(static_cast<EWeather>(W))||W==static_cast<int>(EWeather::Ash))assert(Next.Development<=D);
+  }
+ FCivicGrowth Peaceful{},Hostile{};
+ for(int I=0;I<60;++I){
+  Peaceful=StepCivicGrowth(Peaceful,EWeather::Clear,40,0);
+  Hostile=StepCivicGrowth(Hostile,EWeather::Storm,80,100);
+ }
+ assert(Peaceful.Development==100&&Hostile.Development==0);
+ assert(StepCivicGrowth({20,50},EWeather::Clear,-1,0).Development==20);
+ assert(StepCivicGrowth({20,50},static_cast<EWeather>(99),0,0).Reserves==50);
+ assert(!ShouldAdvanceCivicGrowth(8,8)&&!ShouldAdvanceCivicGrowth(8,7));
+ assert(CivicGrowthVisualScale(3)>CivicGrowthVisualScale(0));
+ for(int H=0;H<=CivicHouseholdsMax;++H)for(int D=0;D<=100;++D)for(int R=0;R<=100;++R){
+  const int Packed=PackCivicGrowthV2({D,R,H});
+  assert(ValidCivicRecordVersion(Packed,2));
+  const auto Decoded=UnpackCivicGrowthVersion(Packed,2);
+  assert(Decoded.Development==D&&Decoded.Reserves==R&&Decoded.Households==H);
+ }
+ assert(ValidCivicRecordVersion(0,3)&&ValidCivicRecordVersion(0,4)&&ValidCivicRecordVersion(0,5)&&ValidCivicRecordVersion(0,6)&&!ValidCivicRecordVersion(0,7));
+ assert(!ValidCivicRecordVersion(CivicRecordStride*(CivicHouseholdsMax+1),2));
+ assert(UnpackCivicGrowthVersion(10200,1).Households==4);
+ FCivicNetwork Economy{};
+ Economy.Regions[0]={85,80,4};
+ auto Property=SeedCivicFamilies(Economy);
+ int EconomyDanger[RegionCount]{};
+ EWeather EconomyWeather[RegionCount]{};
+ Property.Property[0]=80;Property.Property[1]=60;Property.Property[2]=20;
+ AdvanceCivicLivelihoods(Economy,Property,EconomyDanger,EconomyWeather);
+ // Three businesses produce five units; at 85 reserves the peaceful
+ // workshop invests four in the poorest household, leaving 81.
+ assert(Economy.Regions[0].Reserves==81&&Property.Property[3]==4);
+ EconomyDanger[0]=65;
+ AdvanceCivicLivelihoods(Economy,Property,EconomyDanger,EconomyWeather);
+ assert(Economy.Regions[0].Reserves==81&&Property.Property[3]==4);
+ // Moderate danger caps output and prevents investment.
+ EconomyDanger[0]=50;
+ AdvanceCivicLivelihoods(Economy,Property,EconomyDanger,EconomyWeather);
+ assert(Economy.Regions[0].Reserves==83&&Property.Property[3]==4);
+ EconomyDanger[0]=0;
+ // The reserve floor is invariant across every legal input.
+ for(int Reserve=0;Reserve<=100;++Reserve)for(int P=0;P<=100;++P)for(int Danger=0;Danger<=100;++Danger){
+  const int Amount=CivicWorkshopInvestment(P,Reserve,Danger);
+  assert(Amount>=0&&Amount<=4&&P+Amount<=100);
+  if(Amount>0)assert(Reserve-Amount>=60&&Danger<45);
+ }
+ FCivicNetwork Floor{};Floor.Regions[0]={85,61,1};
+ auto FloorFamilies=SeedCivicFamilies(Floor);
+ AdvanceCivicLivelihoods(Floor,FloorFamilies,EconomyDanger,EconomyWeather);
+ assert(Floor.Regions[0].Reserves==60&&FloorFamilies.Property[0]==1);
+ EconomyDanger[1]=-1;
+ AdvanceCivicLivelihoods(Floor,FloorFamilies,EconomyDanger,EconomyWeather);
+ assert(Floor.Regions[0].Reserves==60&&FloorFamilies.Property[0]==1);
+ EconomyDanger[1]=0;
+ Property.Age[0][0]=CivicAdultAge;
+ assert(EstablishCivicDescendant(Economy.Regions[0],Property,0,0,EWeather::Clear));
+ const int Heir=CivicDescendantHouse(Property,0,0);
+ assert(Heir>=0&&Property.Property[0]==70&&Property.Property[Heir]==10);
+ assert(ValidCivicFamilies(Economy,Property));
+ auto InvalidProperty=Property;InvalidProperty.Property[0]=101;
+ assert(!ValidCivicFamilies(Economy,InvalidProperty));
+ for(int Value=0;Value<=100;++Value){
+  const int Grant=CivicPropertyGrant(Value);
+  assert(Grant>=0&&Grant<=10&&Grant<=Value);
+  assert((Value-Grant)+Grant==Value);
+ }
+
+ // Multigenerational household formation, lineage and duplicate protection.
+ FCivicNetwork Dynasty{};
+ Dynasty.Regions[0]={100,100,4};
+ auto Lineage=SeedCivicFamilies(Dynasty);
+ Lineage.Age[0][0]=CivicAdultAge;
+ assert(EstablishCivicDescendant(Dynasty.Regions[0],Lineage,0,40,EWeather::Clear));
+ const int Branch=CivicDescendantHouse(Lineage,0,0);
+ assert(Branch>=0&&Lineage.Lineage[Branch]==CivicParentLink(0,0));
+ assert(CivicLineageRoot(Lineage,Branch)==0&&CivicGeneration(Lineage,Branch)==2);
+ assert(Dynasty.Regions[0].Households==5&&Dynasty.Regions[0].Reserves==90);
+ assert(!EstablishCivicDescendant(Dynasty.Regions[0],Lineage,0,40,EWeather::Clear));
+ Lineage.Age[Branch][0]=CivicAdultAge;
+ assert(!EstablishCivicDescendant(Dynasty.Regions[0],Lineage,0,65,EWeather::Clear));
+ assert(!EstablishCivicDescendant(Dynasty.Regions[0],Lineage,0,40,EWeather::Storm));
+ assert(EstablishCivicDescendant(Dynasty.Regions[0],Lineage,0,40,EWeather::Clear));
+ const int Grandchild=CivicDescendantHouse(Lineage,Branch,0);
+ assert(Grandchild>=0&&CivicGeneration(Lineage,Grandchild)==3);
+ assert(CivicLineageRoot(Lineage,Grandchild)==0&&ValidCivicFamilies(Dynasty,Lineage));
+ auto BrokenLineage=Lineage;BrokenLineage.Lineage[0]=CivicParentLink(Grandchild,0);
+ assert(!ValidCivicFamilies(Dynasty,BrokenLineage));
+ BrokenLineage=Lineage;BrokenLineage.Lineage[Grandchild]=CivicParentLink(0,0);
+ assert(!ValidCivicFamilies(Dynasty,BrokenLineage));
+ BrokenLineage=Lineage;BrokenLineage.Age[0][0]=179;
+ assert(!ValidCivicFamilies(Dynasty,BrokenLineage));
+ int DynastyDanger[RegionCount]{},DynastyStrain[RegionCount]{};
+ EWeather DynastyWeather[RegionCount]{};
+ for(int I=0;I<100;++I){
+  Dynasty=StepCivicNetwork(Dynasty,DynastyDanger,DynastyWeather,DynastyStrain,&Lineage);
+  assert(ValidCivicFamilies(Dynasty,Lineage));
+  assert(CivicLineageRoot(Lineage,Grandchild)==0);
+ }
+ Dynasty=CatchUpCivicGrowthNetwork(Dynasty,3600,90000,&Lineage);
+ assert(ValidCivicFamilies(Dynasty,Lineage)&&CivicGeneration(Lineage,Grandchild)==3);
+
+ FCivicNetwork BirthWorld{};
+ BirthWorld.Regions[0]={85,100,4};
+ auto BirthFamilies=SeedCivicFamilies(BirthWorld);
+ int BirthDanger[RegionCount]{};
+ EWeather BirthWeather[RegionCount]{};
+ AdvanceCivicChildren(BirthWorld,BirthFamilies,BirthDanger,BirthWeather);
+ assert(BirthFamilies.Age[0][0]==1&&BirthFamilies.Age[0][1]==0);
+ assert(BirthWorld.Regions[0].Reserves==92);
+ assert(std::string_view(CivicLifeStage(1))=="BABY");
+ assert(std::string_view(CivicLifeStage(12))=="TODDLER");
+ assert(std::string_view(CivicLifeStage(36))=="CHILD");
+ assert(std::string_view(CivicLifeStage(96))=="TEEN");
+ assert(std::string_view(CivicLifeStage(180))=="ADULT");
+ BirthDanger[0]=65;
+ for(int I=0;I<179;++I)AdvanceCivicChildren(BirthWorld,BirthFamilies,BirthDanger,BirthWeather);
+ assert(BirthFamilies.Age[0][0]==180&&BirthFamilies.Age[0][1]==0);
+ assert(BirthWorld.Regions[0].Reserves==92);
+ for(int A=0;A<=CivicAdultAge;++A)for(int B=0;B<=A;++B){
+  BirthFamilies.Age[0][0]=A;BirthFamilies.Age[0][1]=B;
+  const int Record=PackCivicChildren(BirthFamilies,0);
+  FCivicFamilies Restored{};
+  assert(RestoreCivicChildren(Restored,0,Record));
+  assert(Restored.Age[0][0]==A&&Restored.Age[0][1]==B);
+ }
+ assert(!RestoreCivicChildren(BirthFamilies,0,-1));
+ assert(!RestoreCivicChildren(BirthFamilies,0,CivicAgeStride*CivicAgeStride));
+
+ FCivicNetwork Named{};
+ Named.Regions[0]={20,15,6};Named.Regions[1]={85,80,4};
+ auto Houses=SeedCivicFamilies(Named);
+ assert(ValidCivicFamilies(Named,Houses));
+ int NamedDanger[RegionCount]{},NamedStrain[RegionCount]{};
+ EWeather NamedWeather[RegionCount]{};
+ NamedDanger[0]=65;
+ const int Moving=5;
+ auto Moved=MigrateCivicHouseholds(Named,NamedDanger,NamedWeather,&Houses);
+ assert(ValidCivicFamilies(Moved,Houses)&&Houses.Home[Moving]==2);
+ assert(Moved.Regions[0].Households==5&&Moved.Regions[1].Households==5);
+ NamedDanger[0]=0;
+ for(int I=0;I<100;++I){
+  Moved=StepCivicNetwork(Moved,NamedDanger,NamedWeather,NamedStrain,&Houses);
+  assert(ValidCivicFamilies(Moved,Houses));
+ }
+ const auto OfflineHouses=CatchUpCivicGrowthNetwork(Moved,3600,90000,&Houses);
+ assert(ValidCivicFamilies(OfflineHouses,Houses));
+ auto InvalidHouses=Houses;InvalidHouses.Home[0]=7;
+ assert(!ValidCivicFamilies(OfflineHouses,InvalidHouses));
+
+ int MigrationDanger[RegionCount]{};
+ EWeather MigrationWeather[RegionCount]{};
+ for(int A=1;A<=CivicHouseholdsMax;++A)for(int B=0;B<=CivicHouseholdsMax;++B){
+  FCivicNetwork Net{};
+  Net.Regions[0]={20,15,A};Net.Regions[1]={85,80,B};
+  MigrationDanger[0]=65;
+  const auto Out=MigrateCivicHouseholds(Net,MigrationDanger,MigrationWeather);
+  int BeforeTotal=0,AfterTotal=0;
+  for(int Z=0;Z<RegionCount;++Z){
+   BeforeTotal+=Net.Regions[Z].Households;AfterTotal+=Out.Regions[Z].Households;
+   assert(ValidCivicGrowth(Out.Regions[Z]));
+  }
+  assert(BeforeTotal==AfterTotal);
+  assert(Out.Regions[0].Households==A-((A>1&&B<16)?1:0));
+ }
+ FCivicNetwork Family{};
+ Family.Regions[1]={85,90,4};
+ int FamilyStrain[RegionCount]{};
+ MigrationDanger[0]=0;
+ const auto Formed=StepCivicNetwork(Family,MigrationDanger,MigrationWeather,FamilyStrain);
+ assert(Formed.Regions[1].Households==5);
+ MigrationWeather[0]=EWeather::Storm;
+ Family.Regions[0]={20,10,6};
+ assert(MigrateCivicHouseholds(Family,MigrationDanger,MigrationWeather).Regions[0].Households==6);
+ MigrationWeather[0]=EWeather::Ash;
+ assert(MigrateCivicHouseholds(Family,MigrationDanger,MigrationWeather).Regions[0].Households==6);
+
+ assert(StepCivicGrowth({100,70},EWeather::Clear,40,0).Reserves==74);
+ FCivicNetwork MarketWorld{};
+ auto MarketFamilies=SeedCivicFamilies(MarketWorld);
+ MarketFamilies.Property[0]=20;MarketFamilies.Property[1]=80;
+ MarketFamilies.Property[2]=80;MarketFamilies.Property[3]=19;
+ const auto Plan=CivicMarketPlan(MarketFamilies,0,3);
+ assert(Plan.Owner[0]==1&&Plan.Owner[1]==2&&Plan.Owner[2]==0);
+ assert(CivicMarketPlan(MarketFamilies,0,0).Owner[0]==-1);
+ assert(CivicMarketPlan(MarketFamilies,0,1).Owner[1]==-1);
+ assert(CivicMarketPlan(MarketFamilies,1,3).Owner[0]==-1);
+ for(int Owner=0;Owner<CivicFamilyLimit;++Owner)for(int Value=0;Value<=100;++Value){
+  const int Key=CivicMarketVisualKey(Owner,Value);
+  if(Value<20)assert(Key==0);
+  else {
+   assert(CivicMarketVisualOwner(Key)==Owner);
+   assert(CivicMarketVisualTier(Key)==(Value<60?1:2));
+  }
+ }
+ MarketFamilies.Home[1]=2;
+ assert(CivicMarketPlan(MarketFamilies,0,3).Owner[0]==2);
+ assert(CivicMarketPlan(MarketFamilies,1,3).Owner[0]==1);
+ for(int Z=0;Z<RegionCount;++Z){
+  assert(CivicBrokerRegion(CivicBrokerIds[Z])==Z);
+  for(int Tier=-1;Tier<=4;++Tier)for(int Owner=-1;Owner<=CivicFamilyLimit;++Owner)
+   assert(CivicBrokerOpen(Z,Tier,Owner)==(Tier>=1&&Tier<=3&&Owner>=0&&Owner<CivicFamilyLimit));
+ }
+ assert(CivicBrokerRegion("Alden")==-1&&CivicBrokerRegion("")==-1);
+ assert(!CivicBrokerOpen(-1,3,0)&&!CivicBrokerOpen(RegionCount,3,0));
+
+
+ for(int Z=0;Z<RegionCount;++Z)for(int L=0;L<CivicConstructionLots;++L)
+  for(int P=0;P<CivicPiecesPerLot;++P)assert(CivicPieceIndex(Z,L,P)==Z*9+L*3+P);
+ int CivicDanger[RegionCount]{};
+ EWeather CivicWeather[RegionCount]{};
+ int CivicStrain[RegionCount]{};
+ for(int A=0;A<=100;++A)for(int B=0;B<=100;++B){
+  FCivicNetwork Net{};
+  Net.Regions[1].Reserves=A;Net.Regions[2].Reserves=B;
+  const auto Out=ExchangeCivicReserves(Net,CivicDanger,CivicWeather);
+  int BeforeTotal=0,AfterTotal=0;
+  for(int Z=0;Z<RegionCount;++Z){
+   BeforeTotal+=Net.Regions[Z].Reserves;AfterTotal+=Out.Regions[Z].Reserves;
+   assert(ValidCivicGrowth(Out.Regions[Z]));
+   assert(Net.Regions[Z].Development==Out.Regions[Z].Development);
+  }
+  assert(BeforeTotal==AfterTotal);
+ }
+ FCivicNetwork Surplus{};
+ Surplus.Regions[1].Reserves=65;Surplus.Regions[0].Reserves=20;Surplus.Regions[2].Reserves=20;
+ const auto Distributed=ExchangeCivicReserves(Surplus,CivicDanger,CivicWeather);
+ assert(Distributed.Regions[1].Reserves==60&&Distributed.Regions[0].Reserves==25&&Distributed.Regions[2].Reserves==20);
+ CivicDanger[1]=65;
+ assert(ExchangeCivicReserves(Surplus,CivicDanger,CivicWeather).Regions[1].Reserves==65);
+ CivicDanger[1]=0;CivicWeather[1]=EWeather::Storm;
+ assert(ExchangeCivicReserves(Surplus,CivicDanger,CivicWeather).Regions[1].Reserves==65);
+ CivicWeather[1]=EWeather::Ash;
+ assert(ExchangeCivicReserves(Surplus,CivicDanger,CivicWeather).Regions[1].Reserves==65);
+ CivicWeather[1]=EWeather::Clear;
+ assert(ValidCivicGrowth(StepCivicNetwork(Surplus,CivicDanger,CivicWeather,CivicStrain).Regions[1]));
+ const auto OfflineNet=CatchUpCivicGrowthNetwork(Surplus,3600,90000);
+ const auto CappedNet=CatchUpCivicGrowthNetwork(Surplus,3600,999999);
+ for(int Z=0;Z<RegionCount;++Z){
+  assert(ValidCivicGrowth(OfflineNet.Regions[Z]));
+  assert(OfflineNet.Regions[Z].Development==CappedNet.Regions[Z].Development);
+  assert(OfflineNet.Regions[Z].Reserves==CappedNet.Regions[Z].Reserves);
+ }
+ for(int D=0;D<=100;++D)for(int R=0;R<=100;++R){
+  const int Packed=PackCivicGrowth({D,R});
+  assert(ValidCivicRecord(Packed));
+  const auto Decoded=UnpackCivicGrowth(Packed);
+  assert(Decoded.Development==D&&Decoded.Reserves==R);
+ }
+ assert(!ValidCivicRecord(-1)&&!ValidCivicRecord(10201));
+ assert(!ValidCivicUtc(0)&&!ValidCivicUtc(CivicMaxUtc+1));
+ assert(OfflineCivicSteps(3600,7199)==0&&OfflineCivicSteps(3600,7200)==1);
+ assert(OfflineCivicSteps(7200,3600)==0&&OfflineCivicSteps(3600,360000)==24);
+ for(int Z=0;Z<RegionCount;++Z){
+  const auto A=CatchUpCivicGrowth({20,50},Z,3600,90000);
+  const auto B=CatchUpCivicGrowth({20,50},Z,3600,999999);
+  assert(ValidCivicGrowth(A)&&A.Development==B.Development&&A.Reserves==B.Reserves);
+  const auto Unchanged=CatchUpCivicGrowth({20,50},Z,7200,3600);
+  assert(Unchanged.Development==20&&Unchanged.Reserves==50);
+ }
  for(int Minute=0;Minute<1440;++Minute)for(unsigned Flags=0;Flags<16;++Flags){
   const float Hour=Minute/60.f;
   const bool Expected=Flags==7&&((Minute>=360&&Minute<390)||(Minute>=1200&&Minute<1230));
@@ -1449,7 +1871,9 @@ int main(){
                         weather.index("Light->SetLightColor(Tint);"))
         self.assertLess(weather.index("Light->SetIntensity(Intensity*MoonfallLivingSimulation::RegionalCelestialLightScale(Hour));"),
                         weather.index("AppliedRegionWeather[Zone]=WeatherId;"))
-        self.assertIn("const int32 WeatherId=static_cast<int32>(Weather);", weather)
+        self.assertIn("const int32 WeatherId=bLunarSurge?6:static_cast<int32>(Weather);", weather)
+        self.assertIn("LunarSurgeActive(Zone,Phase)", weather)
+        self.assertIn("if(bLunarSurge){Tint=", weather)
         self.assertLess(arena.index("DungeonRoad->PreAllocateInstancesMemory(30);"),
                         arena.index("DungeonRoad->AddInstance("))
 
@@ -2656,7 +3080,7 @@ int main(){
         visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("void AMoonfallArena::UpdateRegionWeather(",1)[0]
         self.assertIn("AppliedWaystationSupply[6]",header)
         self.assertIn("for(int32& Tier:AppliedWaystationSupply)Tier=INDEX_NONE;",arena)
-        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier)continue;",visual)
+        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households&&AppliedWaystationBabies[Zone]==Babies&&AppliedWaystationGeneration[Zone]==Generation&&AppliedWaystationBusinesses[Zone]==Businesses)continue;",visual)
         geometry=visual.split("if(!bGeometryCurrent){",1)[1].split("// A supply-only change",1)[0]
         sign=visual.split("// A supply-only change",1)[1]
         self.assertIn("UpdateInstanceTransform",geometry)
