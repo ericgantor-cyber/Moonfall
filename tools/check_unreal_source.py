@@ -2997,6 +2997,23 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(writer.index("UGameplayStatics::SaveGameToSlot("), writer.index("if(bSaved)SecondsSinceLastWorldSave=0.f;"))
         self.assertIn("return bSaved;", writer)
 
+    def test_saved_character_name_connects_ui_and_dialogue(self):
+        getter = self.hero_cpp.split("FString AMoonfallHeroPawn::GetSavedCharacterName(bool bFullName) const{",1)[1].split("bool AMoonfallHeroPawn::ValidCustomPlayerIdentity",1)[0]
+        for guard in ("!UsesCustomPlayerSaveSlot()", "!bRaceChosen", "CustomPlayerGivenName.IsEmpty()", "!ValidCustomPlayerIdentity"):
+            self.assertIn(guard,getter)
+        self.assertIn('CustomPlayerGivenName+TEXT(" ")+CustomPlayerSurname',getter)
+        self.assertNotIn("SaveWorldProgress",getter)
+        self.assertIn("GetSavedCharacterName(true)",self.hud)
+        self.assertIn("GetSavedCharacterName(false)",self.hero_cpp)
+        phrase=self.hero_cpp.split("void AMoonfallHeroPawn::HandleResidentPhrase(",1)[1].split("void AMoonfallHeroPawn::CloseResidentContext()",1)[0]
+        self.assertLess(phrase.index("if(IsPlayerNameQuestion(Words))"),phrase.index("const auto Requested=Topic(Words)"))
+        self.assertIn("The player character's in-world name is %s.",phrase)
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text(encoding="utf-8")
+        self.assertIn("GetSavedCharacterName(false)",npc)
+        self.assertIn('Disposition!=TEXT("Hostile")&&Disposition!=TEXT("Wary")&&Bond>=15',npc)
+        policy=(ROOT/"MoonfallVoiceDialoguePolicy.h").read_text(encoding="utf-8")
+        self.assertIn('S=="what is my name"',policy)
+
     def test_integrated_profile_journey_civic_save_is_one_transaction(self):
         writer = self.hero_cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]
         loader = self.hero_cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
