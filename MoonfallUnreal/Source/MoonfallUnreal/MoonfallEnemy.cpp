@@ -464,13 +464,39 @@ void AMoonfallEnemy::BeginPlay() {
       default:break;
      }
     }
+    // Keep all material changes local to this creature and its ornaments.
+    // Optional authored vein/emission channels are never assumed to exist.
+    const auto SurfaceProfile=MoonfallLivingSimulation::LunarSurface(Stage);
     const FName ColorParameter(TEXT("Color"));
-    FLinearColor ExistingColor;
-    if(auto* Source=Body->GetMaterial(0);
-       IsValid(Source)&&Source->GetVectorParameterValue(FMaterialParameterInfo(ColorParameter),ExistingColor)) {
-     if(auto* Surface=Body->CreateDynamicMaterialInstance(0)) {
-      Surface->SetVectorParameterValue(ColorParameter,
-       FLinearColor::LerpUsingHSV(ExistingColor,bNightHunter?FLinearColor(.16f,.065f,.25f,ExistingColor.A):FLinearColor(.31f,.16f,.44f,ExistingColor.A),Stage==1?.30f:Stage==2?.65f:.85f));
+    const FName VeinParameter(TEXT("LunarVeinStrength"));
+    const FName EmissionParameter(TEXT("LunarEmission"));
+    if(GetNetMode()!=NM_DedicatedServer){
+     if(auto* Source=Body->GetMaterial(0);IsValid(Source)){
+      FLinearColor ExistingColor;
+      float ExistingVeins=0.f,ExistingEmission=0.f;
+      const bool bTint=Source->GetVectorParameterValue(FMaterialParameterInfo(ColorParameter),ExistingColor);
+      const bool bVeins=Source->GetScalarParameterValue(FMaterialParameterInfo(VeinParameter),ExistingVeins);
+      const bool bEmission=Source->GetScalarParameterValue(FMaterialParameterInfo(EmissionParameter),ExistingEmission);
+      if(bTint||bVeins||bEmission){
+       if(auto* Surface=Body->CreateDynamicMaterialInstance(0)){
+        if(bTint)Surface->SetVectorParameterValue(ColorParameter,
+          FLinearColor::LerpUsingHSV(ExistingColor,bNightHunter?FLinearColor(.16f,.065f,.25f,ExistingColor.A):FLinearColor(.31f,.16f,.44f,ExistingColor.A),SurfaceProfile.Tint));
+        if(bVeins)Surface->SetScalarParameterValue(VeinParameter,SurfaceProfile.Veins);
+        if(bEmission)Surface->SetScalarParameterValue(EmissionParameter,SurfaceProfile.Emission);
+       }
+      }
+     }
+     // Reuse the known tintable basic-shape parent, never the mutable
+     // attack marker instance. A separate material keeps defense colors intact.
+     if(auto* Source=AttackTellMarker->GetMaterial(0);IsValid(Source)&&!Cast<UMaterialInstanceDynamic>(Source)){
+      FLinearColor ExistingColor;
+      if(Source->GetVectorParameterValue(FMaterialParameterInfo(ColorParameter),ExistingColor)){
+       if(auto* Crystal=UMaterialInstanceDynamic::Create(Source,Crest)){
+        Crystal->SetVectorParameterValue(ColorParameter,FLinearColor::LerpUsingHSV(
+          FLinearColor(.23f,.14f,.32f,1.f),FLinearColor(.58f,.39f,.76f,1.f),SurfaceProfile.Tint));
+        Crest->SetMaterial(0,Crystal);
+       }
+      }
      }
     }
    }
