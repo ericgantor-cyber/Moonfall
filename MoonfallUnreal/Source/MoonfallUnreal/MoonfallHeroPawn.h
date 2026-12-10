@@ -982,6 +982,7 @@ public:
  int64 GetAuditTexturePool() const { return AuditTexturePool; }
  const FString& GetBugReportStatus() const { return BugReportStatus; }
  const FString& GetCharacterSaveStatus() const { return CharacterSaveStatus; }
+ bool IsCharacterExitArmed() const;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") bool bOptionsOpen = false;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") int32 OptionsSelection = 0;
  bool bCelestialWaitOpen=false;
@@ -1555,6 +1556,7 @@ private:
  void RequestCharacterSave();
  void RequestCharacterSaveExit();
  FString CharacterSaveStatus;
+ double CharacterExitArmedAt=-1.0;
  FString BugReportStatus;
  MoonfallDiagnostics::FBreadcrumbs BugBreadcrumbs;
  double LastBugReportAt=-1;
