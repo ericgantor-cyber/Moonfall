@@ -1780,11 +1780,16 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    if (AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0))) {
     if (!IsValid(Hero) || Hero->IsActorBeingDestroyed()) { BeginFinisherDefeat(1); return; }
     UWorld* const RewardWorld=GetWorld();
+    const uint32 RewardEpoch=Hero->GetCombatLifecycleEpoch();
+    const auto CanRewardHero=[&](){
+     return IsValid(this)&&!IsActorBeingDestroyed()&&RewardWorld&&GetWorld()==RewardWorld
+       &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==RewardWorld
+       &&Hero->IsPlayerControlled()&&FMath::IsFinite(Hero->Health)&&Hero->Health>0.f
+       &&UGameplayStatics::GetPlayerPawn(this,0)==Hero&&Hero->IsCombatLifecycleCurrent(RewardEpoch);
+    };
+    if(!CanRewardHero()){BeginFinisherDefeat(1);return;}
     DefeatAnimationStyle = FMath::Max(1, Hero->RegisterFinisherKill(bLastHitWasShatter, bBoss, GetActorLocation(), this));
-    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
-        || !IsValid(Hero) || Hero->IsActorBeingDestroyed()
-        || GetWorld()!=RewardWorld||Hero->GetWorld()!=RewardWorld
-        || UGameplayStatics::GetPlayerPawn(this,0)!=Hero) return;
+    if(!CanRewardHero()){if(IsValid(this)&&!IsActorBeingDestroyed())BeginFinisherDefeat(1);return;}
     const bool bSanctuaryPracticeReward = ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
     if (bSanctuaryPracticeReward) {
      // Practice grants a small one-time-kill reward per actor, not a full
@@ -1793,16 +1798,10 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     } else {
      const bool bNamedLunarReward=HasNamedLunarIdentity();
      Hero->AwardExperience(MoonfallQuestXP::LunarEnemyReward(SpawnBalanceLevel,bElite,bBoss,bNamedLunarReward));
-     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
-         || !IsValid(Hero) || Hero->IsActorBeingDestroyed()
-         || GetWorld()!=RewardWorld||Hero->GetWorld()!=RewardWorld
-         || UGameplayStatics::GetPlayerPawn(this,0)!=Hero) return;
+     if(!CanRewardHero()){if(IsValid(this)&&!IsActorBeingDestroyed())BeginFinisherDefeat(1);return;}
      Hero->AwardEnemyCoins(SpawnBalanceLevel,bElite,bBoss);
      // Coin awards can notify Blueprint/UI listeners synchronously.
-     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
-         || !IsValid(Hero) || Hero->IsActorBeingDestroyed()
-         || GetWorld()!=RewardWorld||Hero->GetWorld()!=RewardWorld
-         || UGameplayStatics::GetPlayerPawn(this,0)!=Hero) return;
+     if(!CanRewardHero()){if(IsValid(this)&&!IsActorBeingDestroyed())BeginFinisherDefeat(1);return;}
      Hero->SpawnGroundEquipmentDrop(bElite, bBoss, GetActorLocation());
     }
    } else BeginFinisherDefeat(1);
