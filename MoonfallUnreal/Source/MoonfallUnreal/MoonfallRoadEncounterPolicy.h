@@ -41,9 +41,10 @@ namespace MoonfallRoadEncounter
  {
   const float Preferred=MoonfallLivingSimulation::RoadEncounterOffset(X,Velocity);
   if(Preferred==0.f)return 0.f;
-  const float Sign=Preferred>0.f?1.f:-1.f;
-  const float Options[6]={Sign*600.f,-Sign*600.f,Sign*900.f,-Sign*900.f,Sign*1200.f,-Sign*1200.f};
-  int Start=0;
+  // Travel direction selects the first candidate only. A stable cycle
+  // prevents a turning hero from repeatedly revisiting blocked locations.
+  const float Options[6]={600.f,-600.f,900.f,-900.f,1200.f,-1200.f};
+  int Start=Preferred>0.f?0:1;
   for(int I=0;I<6;++I)if(Options[I]==FailedOffset){Start=(I+1)%6;break;}
   const int Region=MoonfallLivingSimulation::RegionFromWorldX(X);
   for(int Step=0;Step<6;++Step){
