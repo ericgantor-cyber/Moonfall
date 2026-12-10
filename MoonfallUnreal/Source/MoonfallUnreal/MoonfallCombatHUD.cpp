@@ -9,6 +9,7 @@
 #include "MoonfallTalentWeb.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallLunarCombat.h"
+#include "MoonfallChampionLegacy.h"
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallUnrealGameMode.h"
 #include "MoonfallChronicle.h"
@@ -1637,7 +1638,7 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(TEXT("X"),FLinearColor::White,Left+Width-33,Top+16,nullptr,.9f);
     DrawText(FString::Printf(TEXT("Boss %u/12 | Sites %u/12 | Runes %u/12"),Progress.Counts[0],Progress.Counts[1],Progress.Counts[2]),FLinearColor::White,Left+12,Top+34,nullptr,Scale*.8f);
     const unsigned ReadyCount=((Available&1u)?1u:0u)+((Available&2u)?1u:0u)+((Available&4u)?1u:0u);
-    DrawText(FString::Printf(TEXT("%u ready | Sites: shrines, dungeons, surges"),ReadyCount),FLinearColor::White,Left+12,Top+49,nullptr,Scale*.75f);
+    DrawText(FString::Printf(TEXT("%u ready | Champions %d/6 | Rewards %d/6"),ReadyCount,MoonfallChampionLegacy::Count(Hero->GetLunarChampionWonMask()),MoonfallChampionLegacy::Count(Hero->GetLunarChampionPaidMask())),FLinearColor::White,Left+12,Top+49,nullptr,Scale*.75f);
     const TCHAR* Names[]={TEXT("Weapon"),TEXT("Chest"),TEXT("Trinket")};
     for(int I=0;I<9;++I){
      const auto R=MoonfallJourneyUI::Cell(Width,Height,I);
