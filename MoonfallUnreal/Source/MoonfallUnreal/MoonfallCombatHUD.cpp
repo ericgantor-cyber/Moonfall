@@ -1885,7 +1885,7 @@ void AMoonfallCombatHUD::DrawHUD()
        Left + 23.f, Y, nullptr, Scale * AtlasSideTextScale * 0.91f);
    // Expose residual corruption only for known regions and when the text
    // fits without competing with the biome emblem or compact row layout.
-   const int32 Lunar=MoonfallLivingSimulation::LunarCorruption(Zone,Defeated);
+   const int32 Lunar=IsValid(DangerMode)?DangerMode->GetRegionalLunarCorruption(Zone):-1;
    const FString LunarProgress=FString::Printf(TEXT("D %d/5 | B %d/5 | LUNAR +%d"),Discovered,Defeated,Lunar);
    const float ProgressScale=Scale*AtlasSideTextScale*0.73f;
    float ProgressW=0.f,ProgressH=0.f;
