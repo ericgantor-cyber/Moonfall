@@ -12,6 +12,7 @@
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallLunarRuneReward.h"
 #include "MoonfallLunarEquipment.h"
+#include "MoonfallLunarCombat.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallActorRigComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -3995,7 +3996,16 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
       ?MoonfallSpellBook::ReactionPair(Enemy->ElementMark.School,School):MoonfallSpellBook::ReactionId::None;
   const float Reaction=bReactionEligible
       ?MoonfallSpellBook::ReactionMultiplier(Enemy->ElementMark,School,Time,Enemy->bBoss):1.f;
-  const float SpellDamage = (18.f + School * 5.f) * Multiplier * SpellPowerMultiplier
+  const FVector LunarTargetLocation=Enemy->GetActorLocation();
+  const bool bLunarEligible=bReactionEligible&&CanUseCampaignElementMastery()
+      &&!CastPosition.ContainsNaN()&&!LunarTargetLocation.ContainsNaN()
+      &&CastPosition.Y<=-1800.f&&LunarTargetLocation.Y<=-1800.f
+      &&!IsNearStartingSanctuary()&&!Enemy->ActorHasTag(DungeonTag);
+  const float LunarMultiplier=MoonfallLunarCombat::DirectMultiplier(
+      MoonfallLivingSimulation::RegionFromWorldX(CastPosition.X),
+      MoonfallLivingSimulation::RegionFromWorldX(LunarTargetLocation.X),
+      MoonfallLivingSimulation::Phase(Time,360.f),School,bLunarEligible);
+  const float SpellDamage = (18.f + School * 5.f) * Multiplier * SpellPowerMultiplier * LunarMultiplier
     * WeaponDamageBonus * CounterMultiplier * MomentumBonus * HitComboMultiplier
     * (1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus()) * ((GetWorld() && GetWorld()->GetTimeSeconds() < RacePowerActiveUntil && (RaceId == 1 || RaceId == 9 || RaceId == 10)) ? 1.15f : 1.f)
     * MoonfallAttributes::CriticalMultiplier(bCriticalSpell,bCriticalSpell&&HasLegendaryPerk(0)) * MightMultiplier * TalentMagicMultiplier
