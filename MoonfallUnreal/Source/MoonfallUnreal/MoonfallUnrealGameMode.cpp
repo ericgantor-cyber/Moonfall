@@ -169,6 +169,8 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
     Enemy->ActorHasTag(FName(TEXT("MoonfallAmbientEncounter"))),
     Enemy->ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
     Enemy->ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter"))));
+ if((Threat==EThreat::Lunar||Threat==EThreat::LunarNight)&&!Enemy->LunarHorrorTitle.IsEmpty())
+  return FString::Printf(TEXT("ROAD EVENT: %s"),*Enemy->LunarHorrorTitle.ToString());
  switch(Threat){
  case EThreat::Conflict:return TEXT("REGIONAL CONFLICT | HOSTILE ROAD ENCOUNTER");
  case EThreat::LunarNight:return TEXT("ROAD EVENT: LUNAR NIGHT HUNTER");
@@ -1703,6 +1705,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        CurrentWeather,Danger,RegionalBossVictories[Region]);
    Enemy->Health=RoadProfile.Health;
    Enemy->AttackDamage=RoadProfile.Damage;
+   if(RoadProfile.LunarTouched&&MoonfallLivingSimulation::NamedLunarHorror(
+       Region,Phase,RoadProfile.LunarStage,SupplyEvent!=Event)){
+    Enemy->LunarHorrorTitle=FText::FromString(UTF8_TO_TCHAR(MoonfallLivingSimulation::LunarHorrorName(Region)));
+    Enemy->Health+=5.f;
+    Enemy->AttackDamage+=.5f;
+   }
    if(RoadProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")));
    if(RoadProfile.LunarTouched)Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarTouchedRoadMonster")));
    if(RoadProfile.LunarStage==2)Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarClaimed")));
