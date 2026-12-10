@@ -9623,7 +9623,9 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
  bHasRespawnCheckpointLocation = true;
  // Campaign shrines persist atomically; preview shrines are session-local.
  if (!bPreviewOnlyShrine) {
-  if (!SaveWorldProgress()) {
+  const auto PreviousJourney=JourneyProgress;
+  if (!MoonfallJourneySave::ReconcileShrines(JourneyProgress,DiscoveredShrineIds.Num()) || !SaveWorldProgress()) {
+   JourneyProgress=PreviousJourney;
    DiscoveredShrineIds.Remove(Shrine->ShrineId);
    ActiveShrineId = PreviousShrineId;
    RespawnCheckpointLocation = PreviousCheckpoint;
@@ -10949,7 +10951,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if(!MoonfallJourneySave::ReconcileLifetime(LoadedJourney,
       Save->Version>=8?static_cast<uint32>(Save->DiscoveredDungeonMask):0u,
       Save->Version>=10?static_cast<uint32>(Save->DefeatedDungeonBossMask):0u,
-      LoadedJewelcrafting.Crafts)){
+      LoadedJewelcrafting.Crafts)||
+    !MoonfallJourneySave::ReconcileShrines(LoadedJourney,
+      Save->Version>=7?Save->DiscoveredShrineIds.Num():0)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(!MoonfallChronicle::ValidEnding(Save->RecordedChronicleEnding,
