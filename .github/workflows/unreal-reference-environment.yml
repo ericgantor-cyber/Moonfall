@@ -23,7 +23,7 @@ jobs:
           python3 -m py_compile MoonfallUnreal/Tools/*reference*.py MoonfallUnreal/Tools/create_terrain_blend_preview.py MoonfallUnreal/Tools/install_northern_terrain_materials.py
       - name: Validate stream placement against province and road boundaries
         run: |
-          python3 -c 'import sys; sys.path.insert(0,"MoonfallUnreal/Tools"); import install_reference_streams as s; assert s.validate() and s.validate_banks()'
+          python3 -c 'import sys; sys.path.insert(0,"MoonfallUnreal/Tools"); import install_reference_streams as s; assert s.validate() and s.validate_banks() and s.validate_catalog()'
       - name: Validate deterministic regional ambience generation
         run: |
           python3 -c 'import sys; sys.path.insert(0,"MoonfallUnreal/Tools"); import create_reference_ambience as a; assert a.validate()'
