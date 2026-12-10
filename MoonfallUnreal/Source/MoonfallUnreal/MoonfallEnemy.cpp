@@ -3716,6 +3716,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Publish the visual cue on the commitment tick, after defense flags
    // are initialized and before any Blueprint callback can interrupt it.
    RefreshAttackTellMarker(Now, Hero->bReduceMotion);
+   // Optional horror voice on real melee commitment; never drives the clock.
+   if(!bBoss&&!bElite&&!bRangedCombatRole&&!bSanctuaryPractice
+       &&!bCompanionAttackCommitted&&bCanSeeHero
+       &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))))
+    Hero->TryPlayLunarWindupAudio(this);
    if (ActiveGuardianFootprint >= 0) {
     OnDungeonBossAttackTelegraphed(FName(TEXT("Guardian")),
       FName(UTF8_TO_TCHAR(MoonfallGuardianFootprint::Name(
