@@ -164,6 +164,8 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
  }
  if (Active->ActorHasTag(FName(TEXT("MoonfallLunarChampion"))))
   return TEXT("ROAD EVENT: LUNAR CHAMPION | FIGHT OR LEAVE");
+ if (Active->ActorHasTag(FName(TEXT("MoonfallLunarIncursion"))))
+  return TEXT("LUNAR INCURSION | DEFEAT THE RIFT GUARDIAN");
  if (Active->ActorHasTag(FName(TEXT("MoonfallLunarCorrupted"))))
   return TEXT("ROAD EVENT: LUNAR HUNTER | DODGE OR LEAVE");
  if (Active->ActorHasTag(FName(TEXT("MoonfallRegionalConflict"))))
@@ -1168,6 +1170,17 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  Speaker->OnAmbientNewsShared(Listener->ResidentId,Listener->DisplayName);
 }
 
+void AMoonfallUnrealGameMode::ResolveLunarIncursion(const AMoonfallEnemy* Enemy){
+ if(!HasAuthority()||!GetWorld()||!IsValid(Enemy)||Enemy->GetWorld()!=GetWorld()
+    ||ActiveAmbientEncounter.Get()!=Enemy||!Enemy->IsConfirmedLunarIncursionDefeat())return;
+ const int R=Enemy->LunarIncursionRegion;
+ if(R<0||R>=DungeonZoneCount)return;
+ // The tag is removed by the next destruction; an explicit once-only guard
+ // makes repeated callbacks harmless even before the ambient slot retires.
+ if(ResolvedLunarIncursion.Get()==Enemy)return;
+ ResolvedLunarIncursion=const_cast<AMoonfallEnemy*>(Enemy);
+ RegionalPressure[R]=MoonfallLivingSimulation::ClampPressure(RegionalPressure[R]-12);
+}
 int32 AMoonfallUnrealGameMode::GetRegionalDanger(int32 Region) const
 {
  static_assert(DungeonZoneCount==MoonfallLivingSimulation::RegionCount,"Region count mismatch");
@@ -1895,7 +1908,11 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      MoonfallChampionLegacy::HuntOpportunity(Hero->Level,RegionalBossVictories[Region],
        Hero->GetLunarChampionWonMask(),Region,MoonfallLivingSimulation::Phase(Now,360.f),CurrentWeather)
      &&(CivilEvent==MoonfallLivingSimulation::EEvent::Patrol||CivilEvent==MoonfallLivingSimulation::EEvent::Monster);
- const auto Event=bHunt?MoonfallLivingSimulation::EEvent::Monster:CivilEvent;
+ const int LunarPhase=MoonfallLivingSimulation::Phase(Now,360.f);
+ const bool bIncursion=!bHunt&&Hero->IsCompanionPartyRestoreReady()
+     &&MoonfallSanctuarySeal::IncursionEligible(Region,LunarPhase,LastLunarIncursionCycle[Region],
+       Hero->GetLunarChampionWonMask(),Hero->GetLunarChampionPaidMask(),Hero->GetLunarSanctuarySealMask(),Danger,CurrentWeather,CivilEvent);
+ const auto Event=(bHunt||bIncursion)?MoonfallLivingSimulation::EEvent::Monster:CivilEvent;
  const bool bReliefCaravan=Event==MoonfallLivingSimulation::EEvent::Merchant
     &&MoonfallLivingSimulation::NeedsReliefCargo(CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
  const auto Territory=MoonfallLivingSimulation::TerritoryControl(Regime,Region,Security,Hero->RegionalTreatyMask,
@@ -1916,12 +1933,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        MoonfallLivingSimulation::Phase(Now,360.f),CurrentWeather,Danger,RegionalBossVictories[Region]);
    const bool bChampion=bHunt;
    Enemy->bBoss=bChampion;
-   Enemy->Health=bChampion?(Danger>=65?104.f:96.f):Lunar.Active?Lunar.Health:NightProfile.Health;
-   Enemy->AttackDamage=bChampion?7.f:Lunar.Active?Lunar.Damage:NightProfile.Damage;
+   Enemy->bElite=bIncursion;
+   Enemy->Health=bChampion?(Danger>=65?104.f:96.f):bIncursion?64.f:Lunar.Active?Lunar.Health:NightProfile.Health;
+   Enemy->AttackDamage=bChampion?7.f:bIncursion?6.f:Lunar.Active?Lunar.Damage:NightProfile.Damage;
+   if(bIncursion){Enemy->LunarIncursionRegion=Region;Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarIncursion")));}
    if(bChampion){Enemy->LunarChampionRegion=Region;Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarChampion")));}
-   if(Lunar.Active||bChampion){
+   if(Lunar.Active||bChampion||bIncursion){
     Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarCorrupted")));
-    switch(bChampion?MoonfallChampionLegacy::RelicSchool(Region):Lunar.ResistanceSchool){
+    switch((bChampion||bIncursion)?MoonfallChampionLegacy::RelicSchool(Region):Lunar.ResistanceSchool){
      case 0:Enemy->FlameResistanceBps=1000;break;
      case 1:Enemy->FrostResistanceBps=1000;break;
      case 2:Enemy->ArcaneResistanceBps=1000;break;
@@ -2051,6 +2070,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // conversation or current monster battle never introduces a second event.
  Spawned->SetLifeSpan(0.f);
  ActiveAmbientEncounter=Spawned;
+ if(bIncursion)LastLunarIncursionCycle[Region]=MoonfallSanctuarySeal::IncursionCycle(LunarPhase);
  ActiveSupplyRegion=INDEX_NONE;
  bActiveSupplyRelief=false;
  ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyVerifiedPosition=FVector::ZeroVector;
