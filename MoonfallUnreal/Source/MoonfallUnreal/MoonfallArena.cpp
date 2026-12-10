@@ -361,6 +361,7 @@ void AMoonfallArena::CreateRegionalLandmarks() {
  LastRegionWeatherPhase=-1;
  LastRegionalCelestialHour=-1;
  for (int32& WeatherId : AppliedRegionWeather) WeatherId=INDEX_NONE;
+ for (float& Weight : AppliedLunarTintWeight) Weight=-1.f;
  for (int32 Zone=0;Zone<6;++Zone) {
   UPointLightComponent* Light=NewObject<UPointLightComponent>(this);
   if (!IsValid(Light)) continue;
@@ -486,12 +487,114 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
   }
  }
 }
-void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
+void AMoonfallArena::RefreshLunarFormations(const int32* RegionalVictories,int32 VictoryCount)
+{
+ if(GetNetMode()==NM_DedicatedServer)return;
+ if(!IsValid(RegionLandmarkDetails)){
+  if(IsValid(RegionalLunarFormations)&&RegionalLunarFormations->GetInstanceCount()>0)
+   RegionalLunarFormations->ClearInstances();
+  for(int32& Stage:AppliedLunarFormationStages)Stage=-1;
+  return;
+ }
+ int32 Stages[6]{};
+ bool bChanged=false,bHasShards=false;
+ int32 ExpectedInstances=0;
+ for(int32 Zone=0;Zone<6;++Zone){
+  Stages[Zone]=bEnableRegionalLandmarks&&RegionalVictories&&Zone<VictoryCount?
+    MoonfallLivingSimulation::LunarMutationStage(MoonfallLivingSimulation::LunarCorruption(Zone,RegionalVictories[Zone])):0;
+  bChanged|=Stages[Zone]!=AppliedLunarFormationStages[Zone];
+  bHasShards|=Stages[Zone]>0;
+  ExpectedInstances+=MoonfallLunarRuntime::SceneryStageCount(Stages[Zone]);
+ }
+ if(!bChanged&&((!bHasShards&&!IsValid(RegionalLunarFormations))
+     ||(IsValid(RegionalLunarFormations)&&RegionalLunarFormations->IsRegistered()
+       &&RegionalLunarFormations->GetInstanceCount()==ExpectedInstances)))return;
+ if(IsValid(RegionalLunarFormations)&&!RegionalLunarFormations->IsRegistered()){
+  RegionalLunarFormations->DestroyComponent();
+  RegionalLunarFormations=nullptr;
+ }
+ if(bHasShards&&!IsValid(RegionalLunarFormations)){
+  UStaticMesh* Mesh=RegionLandmarkDetails->GetStaticMesh();
+  if(!IsValid(Mesh))return;
+  auto* Batch=NewObject<UInstancedStaticMeshComponent>(this);
+  if(!IsValid(Batch))return;
+  Batch->SetupAttachment(GetRootComponent());
+  Batch->SetMobility(EComponentMobility::Movable);
+  Batch->SetStaticMesh(Mesh);
+  Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Batch->SetCollisionResponseToAllChannels(ECR_Ignore);
+  Batch->SetGenerateOverlapEvents(false);
+  Batch->SetCanEverAffectNavigation(false);
+  Batch->SetCastShadow(false);
+  Batch->SetCullDistances(4500,7000);
+  AddInstanceComponent(Batch);
+  Batch->RegisterComponent();
+  if(!Batch->IsRegistered()){
+   Batch->DestroyComponent();
+   return;
+  }
+  RegionalLunarFormations=Batch;
+ }
+ if(IsValid(RegionalLunarFormations)){
+  RegionalLunarFormations->ClearInstances();
+  if(bHasShards){
+   RegionalLunarFormations->PreAllocateInstancesMemory(ExpectedInstances);
+   for(int32 Zone=0;Zone<6;++Zone){
+    const float CenterX=(float(Zone*5+2)-14.5f)*1350.f;
+    // Shallow, staggered crystal traces on the existing road surface.
+    // They share the stage-change rebuild and disappear on liberation.
+    for(int32 Trail=0;Trail<2;++Trail){
+     for(int32 Part=0;Part<MoonfallRoadLandmarks::LunarTrailParts(Stages[Zone]);++Part){
+      const auto Mark=MoonfallRoadLandmarks::LunarTrailMark(Trail,Part);
+      RegionalLunarFormations->AddInstance(FTransform(FRotator(0.f,Mark.Yaw,0.f),
+       FVector(CenterX+Mark.X,Mark.Y,2.f),FVector(Mark.Length,.045f,.035f)));
+     }
+    }
+    int32 Site=0;
+    for(const auto& P:MoonfallRoadLandmarks::Placements){
+     for(int32 I=0;I<MoonfallRoadLandmarks::LunarShardCount(Stages[Zone]);++I){
+      const float H=MoonfallRoadLandmarks::LunarShardHeight(I);
+      const float Lean=I==0?0.f:I==1?-12.f:12.f;
+      RegionalLunarFormations->AddInstance(FTransform(FRotator(Lean,45.f,0.f),
+       FVector(CenterX+P.X+MoonfallRoadLandmarks::LunarShardX(I),P.Y+350.f,H*45.f),
+       FVector(.22f,.22f,H)));
+     }
+     const int Parts=MoonfallRoadLandmarks::LunarGroveParts(Stages[Zone],Site++);
+     if(Parts>0){
+      // Bare, leaning trunk and broken branches. Region-specific height
+      // and alternating lean create variation without random rebuilds.
+      const float H=Zone==1?2.1f:Zone==4?1.9f:1.65f;
+      const float Lean=Zone%2==0?8.f:-8.f;
+      const FVector Base(CenterX+P.X,P.Y+500.f,0.f);
+      RegionalLunarFormations->AddInstance(FTransform(FRotator(Lean,0.f,0.f),
+        Base+FVector(0.f,0.f,H*48.f),FVector(.18f,.18f,H)));
+      for(int32 B=1;B<Parts;++B){
+       const float Side=B==1?1.f:-1.f;
+       RegionalLunarFormations->AddInstance(FTransform(FRotator(Side*43.f,0.f,0.f),
+         Base+FVector(Side*29.f,0.f,H*(B==1?73.f:60.f)),
+         FVector(.10f,.10f,.85f)));
+      }
+     }
+    }
+   }
+  }
+ }
+ // Failed or partial batches must not be cached as successfully applied.
+ if(IsValid(RegionalLunarFormations)&&RegionalLunarFormations->GetInstanceCount()!=ExpectedInstances){
+  RegionalLunarFormations->ClearInstances();
+  for(int32& Stage:AppliedLunarFormationStages)Stage=-1;
+  return;
+ }
+ for(int32 Zone=0;Zone<6;++Zone)AppliedLunarFormationStages[Zone]=Stages[Zone];
+}
+void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime,const int32* RegionalVictories,int32 VictoryCount) {
  if (!FMath::IsFinite(WorldTime) || WorldTime<0.f) return;
+ RefreshLunarFormations(RegionalVictories,VictoryCount);
  const int32 Phase=MoonfallLivingSimulation::Phase(WorldTime,360.f);
  const int32 Hour=MoonfallLivingSimulation::CelestialHour(MoonfallLivingSimulation::CelestialMinute(CelestialTime));
  const bool bHourChanged=LastRegionalCelestialHour!=Hour;
- if (LastRegionWeatherPhase==Phase && !bHourChanged) return;
+ // Recheck six cached tint weights even when the weather phase has not changed.
+ // Guardian victories may arrive during the same hour.
  LastRegionWeatherPhase=Phase;
  LastRegionalCelestialHour=Hour;
  for (int32 Zone=0;Zone<RegionWeatherLights.Num() && Zone<6;++Zone) {
@@ -501,7 +604,11 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
   const int32 WeatherId=static_cast<int32>(Weather);
   // Adjacent phases often share the same weather. Avoid redundant render
   // state updates without changing the authored lighting or phase schedule.
-  if (AppliedRegionWeather[Zone]==WeatherId && !bHourChanged) continue;
+  const int Corruption=RegionalVictories&&Zone<VictoryCount?
+      MoonfallLivingSimulation::LunarCorruption(Zone,RegionalVictories[Zone]):-1;
+  const float LunarWeight=MoonfallLivingSimulation::LunarWeatherTintWeight(Corruption,Weather);
+  const bool bTintChanged=AppliedRegionWeather[Zone]!=WeatherId||AppliedLunarTintWeight[Zone]!=LunarWeight;
+  if (!bTintChanged && !bHourChanged) continue;
   FLinearColor Tint(0.66f,0.78f,0.89f);
   float Intensity=300.f;
   switch (Weather) {
@@ -519,7 +626,10 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
     Tint=FLinearColor(0.9f,0.78f,0.54f);Intensity=320.f;break;
   }
   // Hour-only updates need not submit an unchanged color to the renderer.
-  if(AppliedRegionWeather[Zone]!=WeatherId)Light->SetLightColor(Tint);
+  if(bTintChanged){
+   Light->SetLightColor(FMath::Lerp(Tint,FLinearColor(.43f,.24f,.62f),LunarWeight));
+   AppliedLunarTintWeight[Zone]=LunarWeight;
+  }
   Light->SetIntensity(Intensity*MoonfallLivingSimulation::RegionalCelestialLightScale(Hour));
   AppliedRegionWeather[Zone]=WeatherId;
  }

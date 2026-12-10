@@ -63,6 +63,25 @@ constexpr int SpawnPersonality(int Requested,bool Eligible,bool Scout,unsigned A
  const unsigned Roll=ActorId%10u;
  return Roll<4u?0:Roll<7u?1:Roll<9u?2:3;
 }
+// Lunar enemies reuse the existing ordinary melee decision system.
+ // A region selects the stalking style; severe daytime mutations favor
+ // heavy pressure, while night hunters retain their flanking behavior.
+ constexpr int LunarPersonality(int Requested,bool Eligible,int Region,int Stage,bool Night){
+  if(!Eligible||Requested!=-1||Region<0||Region>=6||Stage<1||Stage>3)return Requested;
+  if(Night)return 2;
+  if(Stage==3)return 1;
+  return Region%3==0?1:Region%3==1?3:2;
+ }
+ static_assert(LunarPersonality(-1,true,0,1,false)==1);
+ static_assert(LunarPersonality(-1,true,1,2,false)==3);
+ static_assert(LunarPersonality(-1,true,2,1,false)==2);
+ static_assert(LunarPersonality(-1,true,5,3,false)==1);
+ static_assert(LunarPersonality(-1,true,5,3,true)==2);
+ static_assert(LunarPersonality(0,true,5,3,true)==0);
+ static_assert(LunarPersonality(-1,false,5,3,true)==-1);
+ static_assert(LunarPersonality(-1,true,6,3,true)==-1);
+ static_assert(LunarPersonality(-1,true,0,0,false)==-1);
+ static_assert(LunarPersonality(-1,true,0,4,false)==-1);
 // Specialized strikes reuse the existing single committed attack and tell.
 // No added hit, cooldown timer, projectile or damage callback.
 struct FSpecializedStrike {int Kind;float Windup,Damage,Range;};
@@ -82,6 +101,140 @@ constexpr FSpecializedStrike SpecializedStrike(int PersonalityKind,int Sequence,
        :PersonalityKind==3?FSpecializedStrike{3,0.80f,1.05f,1.15f}
        :FSpecializedStrike{0,0.f,0.f,0.f};
 }
+// Named lunar strikes replace an existing melee commitment. No extra hit,
+ // new defense rule, or hidden reduction of the standard warning.
+ constexpr FSpecializedStrike LunarSignature(int Region,int Sequence,bool Eligible){
+  if(!Eligible||Region<0||Region>=6||Sequence<=0)return {0,0.f,0.f,0.f};
+  const int Cadence=Region==0||Region==3||Region==5?4:3;
+  if(Sequence%Cadence!=0)return {0,0.f,0.f,0.f};
+  switch(Region){
+   case 0:return {6,1.25f,1.95f,1.05f}; // Ash-veil crush
+   case 1:return {7,0.95f,1.10f,1.45f}; // Hushed reach
+   case 2:return {8,1.15f,1.35f,1.30f}; // Rib fracture
+   case 3:return {9,1.40f,1.65f,1.45f}; // Moonsplit sweep
+   case 4:return {10,1.05f,1.20f,1.60f}; // Pale lunge
+   case 5:return {11,1.55f,2.f,1.25f}; // Crown crush
+   default:return {0,0.f,0.f,0.f};
+  }
+ }
+ static_assert(LunarSignature(0,4,true).Kind==6&&LunarSignature(0,3,true).Kind==0);
+ static_assert(LunarSignature(1,3,true).Kind==7&&LunarSignature(1,3,true).Range==1.45f);
+ static_assert(LunarSignature(2,3,true).Kind==8&&LunarSignature(3,4,true).Kind==9);
+ static_assert(LunarSignature(4,3,true).Kind==10&&LunarSignature(5,4,true).Kind==11);
+ static_assert(LunarSignature(5,4,true).Windup==1.55f&&LunarSignature(5,4,true).Damage==2.f);
+ static_assert(LunarSignature(-1,4,true).Kind==0&&LunarSignature(6,4,true).Kind==0);
+ static_assert(LunarSignature(0,0,true).Kind==0&&LunarSignature(0,-4,true).Kind==0);
+ static_assert(LunarSignature(5,4,false).Kind==0);
+// Stage two retains the established signature. Stage one weakens its
+// bonus, while stage three extends warning and increases damage modestly.
+// Never shorten the original warning or increase the maximum reach.
+constexpr FSpecializedStrike StagedLunarSignature(int Region,int Sequence,bool Eligible,int Stage){
+ if(Stage<1||Stage>3)return {};
+ auto Strike=LunarSignature(Region,Sequence,Eligible);
+ if(Strike.Kind==0)return Strike;
+ if(Stage==1){
+  Strike.Damage=1.f+(Strike.Damage-1.f)*.65f;
+ }else if(Stage==3){
+  Strike.Windup+=.20f;
+  const float Damage=Strike.Damage+.10f;
+  Strike.Damage=Damage>2.1f?2.1f:Damage;
+ }
+ return Strike;
+}
+constexpr bool LunarSignatureMatchesRegion(int Kind,int Region){
+ return Region>=0&&Region<6&&Kind==6+Region;
+}
+static_assert(StagedLunarSignature(5,4,true,1).Damage<2.f);
+static_assert(StagedLunarSignature(5,4,true,2).Damage==2.f);
+static_assert(StagedLunarSignature(5,4,true,3).Damage<=2.1f);
+static_assert(StagedLunarSignature(5,4,true,3).Windup>1.55f);
+static_assert(StagedLunarSignature(5,4,true,0).Kind==0&&StagedLunarSignature(5,4,true,4).Kind==0);
+static_assert(StagedLunarSignature(5,3,true,3).Kind==0&&StagedLunarSignature(5,4,false,3).Kind==0);
+static_assert(LunarSignatureMatchesRegion(11,5)&&!LunarSignatureMatchesRegion(6,5)&&!LunarSignatureMatchesRegion(5,-1));
+// Signature presentation uses the committed strike's identity. No collision
+// transform, animation-dependent damage, or new defensive cue.
+// Powerful signatures expose a counterattack window on both hit and miss.
+// Recovery only extends the existing cooldown; never bypass stagger recovery.
+constexpr float LunarSignatureRecovery(int Kind){
+ switch(Kind){
+ case 6:return .45f;
+ case 7:return .20f;
+ case 8:return .35f;
+ case 9:return .50f;
+ case 10:return .25f;
+ case 11:return .65f;
+ default:return 0.f;
+ }
+}
+static_assert(LunarSignatureRecovery(0)==0.f&&LunarSignatureRecovery(12)==0.f);
+static_assert(LunarSignatureRecovery(11)>LunarSignatureRecovery(6));
+static_assert(LunarSignatureRecovery(7)>0.f&&LunarSignatureRecovery(11)<=.65f);
+// Match the stronger moon-broken commitment with a longer punish window.
+constexpr float StagedLunarRecovery(int Kind,int Stage){
+ const float Base=LunarSignatureRecovery(Kind);
+ if(Base<=0.f||Stage<1||Stage>3)return 0.f;
+ return Stage==3?Base+.15f:Base;
+}
+// A malformed pair of mutually exclusive mutation tags is not a signature.
+constexpr int LunarStageFromTags(bool Touched,bool Claimed,bool Broken){
+ return !Touched||(Claimed&&Broken)?0:Broken?3:Claimed?2:1;
+}
+static_assert(StagedLunarRecovery(11,3)>.65f&&StagedLunarRecovery(11,3)<=.81f);
+static_assert(StagedLunarRecovery(6,1)==LunarSignatureRecovery(6));
+static_assert(StagedLunarRecovery(0,3)==0.f&&StagedLunarRecovery(6,0)==0.f);
+static_assert(LunarStageFromTags(true,false,false)==1&&LunarStageFromTags(true,true,false)==2&&LunarStageFromTags(true,false,true)==3);
+static_assert(LunarStageFromTags(false,true,false)==0&&LunarStageFromTags(true,true,true)==0);
+// Named predators retain an individual stalking personality instead of
+// converging on one generic aggressive profile at high corruption.
+constexpr int NamedLunarPersonality(int Requested,bool Eligible,int Region,int Stage,bool Night){
+ if(Requested!=-1||!Eligible||Region<0||Region>=6||Stage<1||Stage>3)return Requested;
+ if(Region==1||Region==2)return 3; // Hushed One and Rib-Saint: patient
+ if(Region==4)return 2; // Pale Stalker: flanking
+ if(Night&&Region==3)return 2; // Howler circles at night
+ return 1; // heavy predators
+}
+constexpr bool ValidCommittedLunarStage(int Stage){return Stage>=1&&Stage<=3;}
+static_assert(NamedLunarPersonality(-1,true,1,3,true)==3);
+static_assert(NamedLunarPersonality(-1,true,4,3,false)==2);
+static_assert(NamedLunarPersonality(-1,true,3,2,true)==2);
+static_assert(NamedLunarPersonality(-1,true,3,2,false)==1);
+static_assert(NamedLunarPersonality(0,true,5,3,true)==0);
+static_assert(NamedLunarPersonality(-1,true,6,3,true)==-1);
+static_assert(!ValidCommittedLunarStage(0)&&ValidCommittedLunarStage(3)&&!ValidCommittedLunarStage(4));
+
+struct FLunarPose {float Pitch,Yaw,Roll;};
+constexpr FLunarPose LunarSignaturePose(int Kind,float Progress,float Weight,bool Reduced){
+ if(Reduced||!(Progress>=0.f&&Progress<=1.f)||!(Weight>=0.f&&Weight<=1.f))return {};
+ const float A=4.f*Progress*(1.f-Progress)*Weight;
+ switch(Kind){
+ case 6:return {-14.f*A,3.f*A,6.f*A};
+ case 7:return {10.f*A,-7.f*A,-5.f*A};
+ case 8:return {-6.f*A,5.f*A,13.f*A};
+ case 9:return {8.f*A,14.f*A,-8.f*A};
+ case 10:return {-12.f*A,4.f*A,2.f*A};
+ case 11:return {16.f*A,-3.f*A,9.f*A};
+ default:return {};
+ }
+}
+constexpr const char* LunarSignatureAudioKey(int Kind){
+ switch(Kind){
+ case 6:return "Lunar.Signature.AshVeil";
+ case 7:return "Lunar.Signature.Hushed";
+ case 8:return "Lunar.Signature.RibSaint";
+ case 9:return "Lunar.Signature.Moonsplit";
+ case 10:return "Lunar.Signature.Pale";
+ case 11:return "Lunar.Signature.Crown";
+ default:return "";
+ }
+}
+static_assert(LunarSignaturePose(6,.5f,1.f,false).Pitch==-14.f);
+static_assert(LunarSignaturePose(9,.5f,.5f,false).Yaw==7.f);
+static_assert(LunarSignaturePose(11,.5f,1.f,true).Pitch==0.f);
+static_assert(LunarSignaturePose(11,1.f,1.f,false).Pitch==0.f);
+static_assert(LunarSignaturePose(11,-1.f,1.f,false).Pitch==0.f);
+static_assert(LunarSignaturePose(11,.5f,2.f,false).Pitch==0.f);
+static_assert(LunarSignaturePose(0,.5f,1.f,false).Roll==0.f);
+static_assert(LunarSignatureAudioKey(6)[0]=='L'&&LunarSignatureAudioKey(11)[0]=='L'&&LunarSignatureAudioKey(12)[0]=='\0');
 // A support cast replaces a normal attack. Limited attempts and a single
 // successful reception per ally prevent mutual healing loops.
 inline constexpr int SupportAttempts=2;

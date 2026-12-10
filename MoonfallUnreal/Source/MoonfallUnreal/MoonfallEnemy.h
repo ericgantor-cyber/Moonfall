@@ -88,6 +88,13 @@ public:
  // Dungeon encounter level captured on first entry. Zero preserves ordinary world scaling.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Encounter")
  int32 EncounterLevelOverride = 0;
+ // Spawn identity, not a boss ID or a permanent kill record.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Lunar")
+ FText LunarHorrorTitle;
+ // Stable origin for signature attacks, even when crossing a region boundary.
+ int32 LunarHorrorRegion=INDEX_NONE;
+ bool HasNamedLunarIdentity() const;
+ int32 GetActiveLunarSignature(float Now) const;
  // Only used by explicitly tagged aquatic preview encounters.
  UPROPERTY(EditInstanceOnly, Category="Combat|Aquatic", meta=(ClampMin="0",ClampMax="5"))
  int32 AquaticProfileId = 0;
@@ -301,6 +308,11 @@ private:
  bool bResolvingPosture = false;
  int32 CommittedSwordAngle = -1;
  void RefreshAttackTellMarker(float Now, bool bReduceMotion);
+ // Weak presentation-only batch; never rotates the collision root.
+ TWeakObjectPtr<UInstancedStaticMeshComponent> LunarHorrorCrest;
+ void RefreshLunarHorrorPose(float Now,bool bReduceMotion);
+ int32 CommittedLunarSignature=0;
+ int32 CommittedLunarStage=0;
  // Weakly retain the current hero for crowded-world AI ticks; never own the pawn.
  TWeakObjectPtr<AMoonfallHeroPawn> CachedHero;
  uint32 CachedHeroCombatEpoch=0;

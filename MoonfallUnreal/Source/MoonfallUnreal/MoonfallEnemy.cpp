@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallLivingSimulation.h"
 #include "MoonfallAttackOutcome.h"
 #include "MoonfallArena.h"
 #include "Engine/Texture2D.h"
@@ -127,7 +128,61 @@ int32 AMoonfallEnemy::GetActiveDefenseCue(float Now) const {
  return static_cast<int32>(Defense);
 }
 
+bool AMoonfallEnemy::HasNamedLunarIdentity() const
+{
+ return !bBoss&&!bElite&&!LunarHorrorTitle.IsEmpty()
+     &&LunarHorrorRegion>=0&&LunarHorrorRegion<6
+     &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+     &&MoonfallPackTactics::ValidCommittedLunarStage(MoonfallPackTactics::LunarStageFromTags(
+       ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+       ActorHasTag(FName(TEXT("MoonfallLunarClaimed"))),
+       ActorHasTag(FName(TEXT("MoonfallLunarBroken")))))
+     &&!ActorHasTag(FName(TEXT("MoonfallRegionalConflict")))
+     &&!ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+     &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+     &&!ActorHasTag(FName(TEXT("MoonfallEnemyRole_Ranged")))
+     &&!ActorHasTag(FName(TEXT("MoonfallEnemyRole_Caster")))
+     &&!ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")));
+}
+int32 AMoonfallEnemy::GetActiveLunarSignature(float Now) const
+{
+ if(!MoonfallPackTactics::LunarSignatureMatchesRegion(CommittedLunarSignature,LunarHorrorRegion)||!HasNamedLunarIdentity()
+     ||!MoonfallPackTactics::ValidCommittedLunarStage(CommittedLunarStage)
+     ||bSupportCastCommitted||bCompanionAttackCommitted||IsActorBeingDestroyed()
+     ||!FMath::IsFinite(Health)||Health<=0.f||!FMath::IsFinite(Now)
+     ||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
+     ||!FMath::IsFinite(CurrentWindup)||CurrentWindup<=0.f
+     ||!HasCurrentCombatTarget())return 0;
+ return CommittedLunarSignature;
+}
+void AMoonfallEnemy::RefreshLunarHorrorPose(float Now,bool bReduceMotion)
+{
+ auto* Crest=LunarHorrorCrest.Get();
+ if(!IsValid(Crest)||GetNetMode()==NM_DedicatedServer)return;
+ FRotator Pose=FRotator::ZeroRotator;
+ if(!bReduceMotion&&FMath::IsFinite(Now)&&FMath::IsFinite(Health)&&Health>0.f
+    &&FMath::IsFinite(CurrentWindup)&&CurrentWindup>0.f
+    &&FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now&&HasCurrentCombatTarget()){
+  const float T=FMath::Clamp(1.f-(WindupEndsAt-Now)/CurrentWindup,0.f,1.f);
+  const int Kind=GetActiveLunarSignature(Now);
+  const int Stage=Kind>0?CommittedLunarStage:MoonfallPackTactics::LunarStageFromTags(
+    ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+    ActorHasTag(FName(TEXT("MoonfallLunarClaimed"))),
+    ActorHasTag(FName(TEXT("MoonfallLunarBroken"))));
+  const float Weight=Stage==3?1.f:Stage==2?.65f:Stage==1?.35f:0.f;
+  // Smooth asymmetric tension in the crystal batch, not the enemy root.
+  const float Arc=4.f*T*(1.f-T);
+  const bool bNight=ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
+  Pose=FRotator((bNight?-8.f:6.f)*Arc*Weight,4.f*T*Weight,-7.f*Arc*Weight);
+  if(Kind>0){
+   const auto Accent=MoonfallPackTactics::LunarSignaturePose(Kind,T,Weight,false);
+   Pose=FRotator(Accent.Pitch,Accent.Yaw,Accent.Roll);
+  }
+ }
+ if(!Crest->GetRelativeRotation().Equals(Pose,.1f))Crest->SetRelativeRotation(Pose);
+}
 void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
+ RefreshLunarHorrorPose(Now,bReduceMotion);
  if (!IsValid(AttackTellMarker)) return;
  // Regional melee bosses share the visual cue; divine and guardian
  // footprint attacks retain their dedicated geometry presentation.
@@ -292,10 +347,15 @@ void AMoonfallEnemy::BeginPlay() {
  const bool bEliteArt = bElite && !bBoss && !ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
  const bool bRaceArt = !bBoss && !bElite && !ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
      && RaceId>=0 && RaceId<MoonfallRaces::Count;
+ // A persistent, non-flashing corruption silhouette and surface tint make
+ // strengthened ambient enemies readable without borrowing defense colors.
+ const bool bLunarArt = !bBoss && !bElite
+     && ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+     && ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")));
  if (GetClass()==AMoonfallEnemy::StaticClass() && DivineBossId.IsNone()
      && !ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
      && !ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
-     && (bRegionalArt || bEliteArt || bRaceArt)
+     && (bRegionalArt || bEliteArt || bRaceArt || bLunarArt)
      && IsValid(Body) && Body->GetStaticMesh()
      && Body->GetStaticMesh()->GetPathName()==TEXT("/Engine/BasicShapes/Sphere.Sphere")
      && IsValid(AttackTellMarker) && AttackTellMarker->GetStaticMesh()) {
@@ -332,7 +392,7 @@ void AMoonfallEnemy::BeginPlay() {
      Crest->AddInstance(FTransform(FRotator(0,0,Side*Shape.Roll),
        FVector(23.f,Side*25.f,30.f),FVector(.10f,Shape.Width,Shape.Height)));
     }
-   } else {
+   } else if(bRegionalArt || bEliteArt) {
    // Armor follows the scaled body without changing the collision root.
    for (const float Side : {-1.f,1.f}) {
     Crest->AddInstance(FTransform(FRotator(0,0,Side*24.f),
@@ -350,8 +410,135 @@ void AMoonfallEnemy::BeginPlay() {
     }
    }
    }
+   if(bLunarArt) {
+    // Three regional horror silhouettes using the existing mesh batch.
+    // No flashing, added collision, animation tick or defense cue changes.
+    const int Region=LunarHorrorRegion>=0&&LunarHorrorRegion<6?LunarHorrorRegion:
+        MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
+    const int Variant=Region>=0?Region%3:0;
+    const bool bNightHunter=ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
+    const int Stage=ActorHasTag(FName(TEXT("MoonfallLunarBroken")))?3:
+      ActorHasTag(FName(TEXT("MoonfallLunarClaimed")))?2:1;
+    if(Variant==0){
+     // Splintered spine, with an off-center tallest growth.
+     for(int32 I=0;I<(Stage==1?3:5);++I){
+      const float Side=float(I-2);
+      Crest->AddInstance(FTransform(FRotator(12.f+I*7.f,35.f,Side*18.f),
+       FVector(-22.f,Side*13.f,40.f+I*2.f),FVector(.09f,.09f,I==3?.34f:.19f)));
+     }
+    }else if(Variant==1){
+     // Crooked rib-like growths crawling around the upper torso.
+     for(int32 I=0;I<(Stage==1?1:3);++I){
+      const float Height=12.f+I*13.f;
+      Crest->AddInstance(FTransform(FRotator(0.f,18.f+I*12.f,-32.f),
+       FVector(-11.f,-34.f,Height),FVector(.19f,.08f,.09f)));
+      Crest->AddInstance(FTransform(FRotator(0.f,-22.f-I*12.f,47.f),
+       FVector(-6.f,34.f,Height+5.f),FVector(.25f,.07f,.08f)));
+     }
+    }else{
+     // Fractured crown, deliberately uneven rather than regal.
+     for(int32 I=0;I<(Stage==1?3:5);++I){
+      const float Side=float(I-2);
+      Crest->AddInstance(FTransform(FRotator(-18.f+I*10.f,45.f,Side*23.f),
+       FVector(3.f,Side*13.f,47.f),FVector(.08f,.08f,I==1?.38f:.23f)));
+     }
+    }
+    if(Stage==3){
+     // Moon-broken growths crowd the jaw and upper back.
+     Crest->AddInstance(FTransform(FRotator(35.f,20.f,45.f),
+       FVector(34.f,19.f,18.f),FVector(.09f,.08f,.28f)));
+     Crest->AddInstance(FTransform(FRotator(-25.f,-20.f,-35.f),
+       FVector(30.f,-19.f,23.f),FVector(.08f,.10f,.21f)));
+     Crest->AddInstance(FTransform(FRotator(50.f,35.f,18.f),
+       FVector(-40.f,8.f,33.f),FVector(.10f,.09f,.36f)));
+    }
+    if(bNightHunter){
+     // A pair of hooked shoulder splinters marks nocturnal variants.
+     Crest->AddInstance(FTransform(FRotator(30.f,35.f,-42.f),
+       FVector(-14.f,-38.f,27.f),FVector(.08f,.09f,.33f)));
+     Crest->AddInstance(FTransform(FRotator(18.f,-35.f,53.f),
+       FVector(-20.f,38.f,32.f),FVector(.09f,.08f,.26f)));
+    }
+    // Named horrors carry region-specific silhouettes, not extra HUD labels.
+    // Limit each to four extra instances in the existing non-colliding batch.
+    if(HasNamedLunarIdentity()){
+     const float Weight=Stage==1?.65f:Stage==2?.85f:1.f;
+     const auto Growth=[&](const FRotator& R,const FVector& P,const FVector& S){
+      Crest->AddInstance(FTransform(R,P,S*Weight));
+     };
+     switch(LunarHorrorRegion){
+      case 0: // Ash-Veil Devourer: split jaw and heavy dorsal shard.
+       Growth(FRotator(40,15,20),FVector(39,19,4),FVector(.10f,.09f,.32f));
+       Growth(FRotator(-35,-10,-30),FVector(39,-19,4),FVector(.10f,.09f,.26f));
+       Growth(FRotator(15,40,10),FVector(-35,0,42),FVector(.13f,.13f,.42f));
+       break;
+      case 1: // Hushed One: narrow, irregular throat cage.
+       for(int32 I=0;I<4;++I)
+        Growth(FRotator(12.f*I,20.f,22.f*(I-2)),FVector(40.f,7.f*(I-2),14.f+8.f*I),FVector(.07f,.07f,.20f));
+       break;
+      case 2: // Rib-Saint: broad, crooked rib hooks.
+       for(float Side:{-1.f,1.f}){
+        Growth(FRotator(10,Side*35,Side*55),FVector(5,Side*43,12),FVector(.30f,.08f,.08f));
+        Growth(FRotator(-20,Side*25,Side*35),FVector(-8,Side*39,29),FVector(.24f,.08f,.08f));
+       }
+       break;
+      case 3: // Moonsplit Howler: fractured shoulder columns.
+       Growth(FRotator(20,30,-40),FVector(-8,-42,35),FVector(.13f,.09f,.40f));
+       Growth(FRotator(-15,-25,30),FVector(-12,38,31),FVector(.10f,.13f,.33f));
+       Growth(FRotator(15,20,25),FVector(30,0,40),FVector(.08f,.10f,.27f));
+       break;
+      case 4: // Pale Stalker: swept-back narrow spurs.
+       for(float Side:{-1.f,1.f}){
+        Growth(FRotator(-35,Side*25,Side*15),FVector(-30,Side*28,38),FVector(.07f,.07f,.38f));
+        Growth(FRotator(-50,Side*15,Side*30),FVector(-36,Side*30,12),FVector(.08f,.08f,.29f));
+       }
+       break;
+      case 5: // Crown of Teeth: uneven forward-facing crown fangs.
+       for(int32 I=0;I<4;++I)
+        Growth(FRotator(35.f-12.f*I,25.f,18.f*(I-2)),FVector(22.f,13.f*(I-2),53.f),FVector(.10f,.08f,I==1?.42f:.28f));
+       break;
+      default:break;
+     }
+    }
+    // Keep all material changes local to this creature and its ornaments.
+    // Optional authored vein/emission channels are never assumed to exist.
+    const auto SurfaceProfile=MoonfallLivingSimulation::LunarSurface(Stage);
+    const FName ColorParameter(TEXT("Color"));
+    const FName VeinParameter(TEXT("LunarVeinStrength"));
+    const FName EmissionParameter(TEXT("LunarEmission"));
+    if(GetNetMode()!=NM_DedicatedServer){
+     if(auto* Source=Body->GetMaterial(0);IsValid(Source)){
+      FLinearColor ExistingColor;
+      float ExistingVeins=0.f,ExistingEmission=0.f;
+      const bool bTint=Source->GetVectorParameterValue(FMaterialParameterInfo(ColorParameter),ExistingColor);
+      const bool bVeins=Source->GetScalarParameterValue(FMaterialParameterInfo(VeinParameter),ExistingVeins);
+      const bool bEmission=Source->GetScalarParameterValue(FMaterialParameterInfo(EmissionParameter),ExistingEmission);
+      if(bTint||bVeins||bEmission){
+       if(auto* Surface=Body->CreateDynamicMaterialInstance(0)){
+        if(bTint)Surface->SetVectorParameterValue(ColorParameter,
+          FLinearColor::LerpUsingHSV(ExistingColor,bNightHunter?FLinearColor(.16f,.065f,.25f,ExistingColor.A):FLinearColor(.31f,.16f,.44f,ExistingColor.A),SurfaceProfile.Tint));
+        if(bVeins)Surface->SetScalarParameterValue(VeinParameter,SurfaceProfile.Veins);
+        if(bEmission)Surface->SetScalarParameterValue(EmissionParameter,SurfaceProfile.Emission);
+       }
+      }
+     }
+     // Reuse the known tintable basic-shape parent, never the mutable
+     // attack marker instance. A separate material keeps defense colors intact.
+     if(auto* Source=AttackTellMarker->GetMaterial(0);IsValid(Source)&&!Cast<UMaterialInstanceDynamic>(Source)){
+      FLinearColor ExistingColor;
+      if(Source->GetVectorParameterValue(FMaterialParameterInfo(ColorParameter),ExistingColor)){
+       if(auto* Crystal=UMaterialInstanceDynamic::Create(Source,Crest)){
+        Crystal->SetVectorParameterValue(ColorParameter,FLinearColor::LerpUsingHSV(
+          FLinearColor(.23f,.14f,.32f,1.f),FLinearColor(.58f,.39f,.76f,1.f),SurfaceProfile.Tint));
+        Crest->SetMaterial(0,Crystal);
+       }
+      }
+     }
+    }
+   }
    AddInstanceComponent(Crest);
    Crest->RegisterComponent();
+   if(bLunarArt)LunarHorrorCrest=Crest;
   }
  }
  // Scale only at spawn to avoid mid-fight HP spikes as the player levels.
@@ -373,7 +560,23 @@ void AMoonfallEnemy::BeginPlay() {
    &&!ActorHasTag(FName(TEXT("MoonfallEnemyRole_Caster")));
  const int32 RequestedPersonality=TacticalPersonality==-1&&GetClass()!=AMoonfallEnemy::StaticClass()
    ?0:TacticalPersonality;
- TacticalPersonality=MoonfallPackTactics::SpawnPersonality(RequestedPersonality,
+ // Lunar corruption changes the existing stalking rhythm, not the
+ // committed warning clock. Respect explicitly authored personalities.
+ int32 SpawnPersonalityRequest=RequestedPersonality;
+ if(GetClass()==AMoonfallEnemy::StaticClass()
+    &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+    &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))){
+  const int Stage=MoonfallPackTactics::LunarStageFromTags(
+    ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+    ActorHasTag(FName(TEXT("MoonfallLunarClaimed"))),
+    ActorHasTag(FName(TEXT("MoonfallLunarBroken"))));
+  const bool bNight=ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
+  SpawnPersonalityRequest=HasNamedLunarIdentity()
+    ?MoonfallPackTactics::NamedLunarPersonality(RequestedPersonality,bPersonalityEligible,LunarHorrorRegion,Stage,bNight)
+    :MoonfallPackTactics::LunarPersonality(RequestedPersonality,bPersonalityEligible,
+      MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X),Stage,bNight);
+ }
+ TacticalPersonality=MoonfallPackTactics::SpawnPersonality(SpawnPersonalityRequest,
    bPersonalityEligible,ActorHasTag(FName(TEXT("DungeonScout"))),GetUniqueID());
  SpawnBalanceLevel = bSanctuaryPracticeAtSpawn ? 1
    : (EncounterLevelOverride > 0 ? FMath::Clamp(EncounterLevelOverride, 1, 100)
@@ -1493,6 +1696,9 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    BossWarningEndTime = -1.f;
    bComboSecondHitPending = false;
    bComboSecondHitActive = false;
+   CommittedLunarSignature=0;
+   CommittedLunarStage=0;
+   RefreshLunarHorrorPose(Now,true);
    LockedAttackDirection = FVector::ZeroVector;
    NextAttackAt = FMath::Max(
        FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, Now + 0.35f);
@@ -1501,6 +1707,9 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   }
   if (Health <= 0.0f) {
+   CommittedLunarSignature=0;
+   CommittedLunarStage=0;
+   RefreshLunarHorrorPose(0.f,true);
    // Record the actual resolved defeat before optional presentation callbacks.
    if(IsConfirmedDivineDefeat()){
     if(auto* Arena=Cast<AMoonfallArena>(GetOwner());IsValid(Arena)&&!Arena->IsActorBeingDestroyed())
@@ -1570,19 +1779,30 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     }
    if (AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0))) {
     if (!IsValid(Hero) || Hero->IsActorBeingDestroyed()) { BeginFinisherDefeat(1); return; }
+    UWorld* const RewardWorld=GetWorld();
     DefeatAnimationStyle = FMath::Max(1, Hero->RegisterFinisherKill(bLastHitWasShatter, bBoss, GetActorLocation(), this));
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
-        || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
+        || !IsValid(Hero) || Hero->IsActorBeingDestroyed()
+        || GetWorld()!=RewardWorld||Hero->GetWorld()!=RewardWorld
+        || UGameplayStatics::GetPlayerPawn(this,0)!=Hero) return;
     const bool bSanctuaryPracticeReward = ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
     if (bSanctuaryPracticeReward) {
      // Practice grants a small one-time-kill reward per actor, not a full
      // regular-monster equipment drop on every level reload.
      Hero->AwardExperience(5);
     } else {
-     Hero->AwardExperience(MoonfallQuestXP::EnemyReward(SpawnBalanceLevel,bElite,bBoss));
+     const bool bNamedLunarReward=HasNamedLunarIdentity();
+     Hero->AwardExperience(MoonfallQuestXP::LunarEnemyReward(SpawnBalanceLevel,bElite,bBoss,bNamedLunarReward));
      if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
-         || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
+         || !IsValid(Hero) || Hero->IsActorBeingDestroyed()
+         || GetWorld()!=RewardWorld||Hero->GetWorld()!=RewardWorld
+         || UGameplayStatics::GetPlayerPawn(this,0)!=Hero) return;
      Hero->AwardEnemyCoins(SpawnBalanceLevel,bElite,bBoss);
+     // Coin awards can notify Blueprint/UI listeners synchronously.
+     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
+         || !IsValid(Hero) || Hero->IsActorBeingDestroyed()
+         || GetWorld()!=RewardWorld||Hero->GetWorld()!=RewardWorld
+         || UGameplayStatics::GetPlayerPawn(this,0)!=Hero) return;
      Hero->SpawnGroundEquipmentDrop(bElite, bBoss, GetActorLocation());
     }
    } else BeginFinisherDefeat(1);
@@ -1708,6 +1928,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // presentation before any early exit that skips the normal visual pass.
  const auto ClearDivinePresentation = [this]()
  {
+  RefreshLunarHorrorPose(0.f,true);
   ClearDivineRecoveryPose();
   RefreshDivineOrnament(); // Null snapshot forces static presentation.
   RefreshDivineWings(false);
@@ -2257,6 +2478,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   LockedAttackDirection=FVector::ZeroVector;
   NextAttackAt=FMath::Max(FMath::IsFinite(NextAttackAt)?NextAttackAt:Now,
       (bBloodBound?ElementDebuffs.BloodBindUntil:ElementDebuffs.FreezeUntil)+0.25f);
+  RefreshLunarHorrorPose(Now,true);
   if(IsValid(AttackTellMarker)&&AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
   return;
@@ -2412,6 +2634,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        &&Hero->IsCombatLifecycleCurrent(ResolvedCombatEpoch)
        &&!Hero->GetActorLocation().ContainsNaN()&&!GetActorLocation().ContainsNaN();
   };
+  // Capture only the real resolving melee commitment, before clearing clocks.
+  const int32 ResolvedLunarSignature=(HasNamedLunarIdentity()&&!bSupportCastCommitted
+      &&!bCompanionAttackCommitted&&!bRangedCombatRole&&!bSanctuaryPractice
+      &&MoonfallPackTactics::LunarSignatureMatchesRegion(CommittedLunarSignature,LunarHorrorRegion))?CommittedLunarSignature:0;
+  const int ResolvedLunarStage=ResolvedLunarSignature>0?CommittedLunarStage:0;
+  CommittedLunarSignature=0;
+  CommittedLunarStage=0;
   const int32 ResolvedSwordAngle = CommittedSwordAngle;
   CommittedSwordAngle = -1;
   WindupEndsAt = -1.f;
@@ -2434,7 +2663,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       &&!bDivineSignatureActive&&!bComboSecondHitActive&&!bRangedCombatRole
       &&ActiveGuardianFootprint<0 ? BossSpecialMove : 0;
   const float AttackRecoveryAt = Now + FormRecovery
-      + MoonfallBossPhase::RecoveryExtension(CurrentAttackMultiplier,bElite||bBoss,RegionalRecoveryMove);
+      + MoonfallBossPhase::RecoveryExtension(CurrentAttackMultiplier,bElite||bBoss,RegionalRecoveryMove)
+      + MoonfallPackTactics::StagedLunarRecovery(ResolvedLunarSignature,ResolvedLunarStage);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
   // Resolve the committed support action instead of firing a projectile.
   if(bSupportCastCommitted){
@@ -3385,6 +3615,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
          ||!HasLiveEncounterParent()||GetWorld()->IsPaused())return;
      if(!CanSupportCandidate()||SupportAttemptsUsed<0||SupportAttemptsUsed>=MoonfallPackTactics::SupportAttempts)continue;
      if(Candidate->GetActorLocation()!=Aim||GetActorLocation()!=CastOrigin)continue;
+     CommittedLunarSignature=0;
+     CommittedLunarStage=0;
      LockedSupportTarget=Candidate;
      bSupportCastCommitted=true;
      ++SupportAttemptsUsed; // interruptions spend an attempt, preventing retry loops.
@@ -3559,6 +3791,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     CurrentAttackMultiplier=Special.Damage;
     CurrentAttackRangeMultiplier=Special.Range;
    }
+   // Named lunar signatures replace a normal strike, including any ordinary
+   // personality special on that sequence. They use the same hit resolution.
+   const int LunarStage=MoonfallPackTactics::LunarStageFromTags(
+       ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+       ActorHasTag(FName(TEXT("MoonfallLunarClaimed"))),
+       ActorHasTag(FName(TEXT("MoonfallLunarBroken"))));
+   const auto LunarSignature=MoonfallPackTactics::StagedLunarSignature(
+      LunarHorrorRegion,AttackSequence,
+      HasNamedLunarIdentity()&&!bSanctuaryPractice&&!bRangedCombatRole,LunarStage);
+   CommittedLunarSignature=0;
+   CommittedLunarStage=0;
    if (bSanctuaryPractice) {
     // Allow new players to read and react to the existing visual tell.
     CurrentWindup = MoonfallPracticeAI::ReadableWindup(CurrentWindup, AttackSequence);
@@ -3575,6 +3818,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       bComboSecondHitPending=false;
      }
     }
+   }
+   // Companion counter-target selection uses the ordinary strike range.
+   // Only a player-facing commitment receives the signature's damage and
+   // warning, so companion attacks cannot silently inherit signature stats.
+   if(!bCompanionAttackCommitted&&LunarSignature.Kind>0){
+    CommittedLunarSignature=LunarSignature.Kind;
+    CommittedLunarStage=LunarStage;
+    CurrentWindup=FMath::Max(CurrentWindup,LunarSignature.Windup);
+    CurrentAttackMultiplier=LunarSignature.Damage;
+    CurrentAttackRangeMultiplier=LunarSignature.Range;
+    bComboSecondHitPending=false;
    }
    // Only the actual basic attack consumes its bag entry or learned response.
    // Authored specials, divine signatures and ranged/guardian overrides do not.
@@ -3639,6 +3893,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Publish the visual cue on the commitment tick, after defense flags
    // are initialized and before any Blueprint callback can interrupt it.
    RefreshAttackTellMarker(Now, Hero->bReduceMotion);
+   // Optional horror voice on real melee commitment; never drives the clock.
+   if(!bBoss&&!bElite&&!bRangedCombatRole&&!bSanctuaryPractice
+       &&!bCompanionAttackCommitted&&bCanSeeHero
+       &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))){
+    UWorld* const AudioWorld=GetWorld();
+    if(!IsValid(Hero)||!HasCurrentCombatTarget())return;
+    Hero->TryPlayLunarWindupAudio(this);
+    if(!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)
+        ||GetWorld()!=AudioWorld||Hero->GetWorld()!=AudioWorld
+        ||!HasCurrentCombatTarget()||!FMath::IsFinite(Health)||Health<=0.f
+        ||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now)return;
+   }
    if (ActiveGuardianFootprint >= 0) {
     OnDungeonBossAttackTelegraphed(FName(TEXT("Guardian")),
       FName(UTF8_TO_TCHAR(MoonfallGuardianFootprint::Name(

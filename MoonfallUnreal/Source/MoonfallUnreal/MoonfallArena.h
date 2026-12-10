@@ -40,6 +40,9 @@ public:
  UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> SanctuaryMoonLights;
  // Six distinct roadside landmarks plus localized weather lighting.
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> RegionLandmarkDetails;
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> RegionalLunarFormations;
+ int32 AppliedLunarFormationStages[6]={-1,-1,-1,-1,-1,-1};
+ void RefreshLunarFormations(const int32* RegionalVictories,int32 VictoryCount);
  UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> RegionWeatherLights;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|World")
  bool bEnableRegionalLandmarks = true;
@@ -49,12 +52,13 @@ public:
  int32 AppliedWaystationWelfare[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
  int32 AppliedWaystationOutpost[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
  int32 AppliedWaystationSupply[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
- void UpdateRegionWeather(float WorldTime,double CelestialTime=0.0);
+ void UpdateRegionWeather(float WorldTime,double CelestialTime=0.0,const int32* RegionalVictories=nullptr,int32 VictoryCount=0);
  void UpdateCelestialGlobalLighting(double CelestialTime);
  // A unique movable directional light must also carry the MoonfallCelestial actor tag.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|World|Lighting")
  bool bEnableCelestialGlobalLighting = true;
  int32 LastRegionWeatherPhase = -1;
+ float AppliedLunarTintWeight[6]={-1.f,-1.f,-1.f,-1.f,-1.f,-1.f};
  int32 LastRegionalCelestialHour = -1;
  int32 AppliedRegionWeather[6] = {INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE};
  // Artist-facing opt-out. Doesn't affect the physical shrine or world routes.

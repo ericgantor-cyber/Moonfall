@@ -24,6 +24,23 @@ class LivingWorldPolicyTests(unittest.TestCase):
         for role in ("Cook","Maid","Guest","Scholar","Tinker","Elder","QuestGiver","Farmer","Miner","Fisher","Healer"):
             self.assertIn("case DutyRole::"+role+":",policy)
 
+    def test_complete_lunar_policy_regressions(self):
+        compiler=shutil.which("g++") or shutil.which("clang++")
+        if not compiler:self.skipTest("C++17 compiler unavailable")
+        tests=SRC.parents[1]/"Tests"
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("LunarPolicyRegression","LunarRuntimePolicyRegression"):
+                with self.subTest(policy=name):
+                    source=tests/(name+".cpp")
+                    self.assertTrue(source.is_file())
+                    exe=Path(d)/name
+                    compiled=subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror",
+                        "-pedantic",str(source),"-o",str(exe)],capture_output=True,text=True,timeout=120)
+                    self.assertEqual(compiled.returncode,0,compiled.stdout+"\n"+compiled.stderr)
+                    result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=30)
+                    self.assertEqual(result.returncode,0,result.stdout+"\n"+result.stderr)
+                    self.assertIn("PASS",result.stdout)
+
     def test_compiled_six_region_rules(self):
         compiler=shutil.which("g++") or shutil.which("clang++")
         if not compiler:self.skipTest("C++17 compiler unavailable")
@@ -440,12 +457,14 @@ int main(){
         spawn=pulse.split("if (Event==MoonfallLivingSimulation::EEvent::Monster)",1)[1].split("// Deferred spawn sets bAmbientVisitor",1)[0]
         self.assertIn("CelestialMinute(Hero->GetCelestialClockSeconds())",spawn)
         self.assertIn("CurrentWeather,Danger,RegionalBossVictories[Region]",spawn)
-        self.assertIn("Enemy->Health=NightProfile.Health;",spawn)
-        self.assertIn("Enemy->AttackDamage=NightProfile.Damage;",spawn)
-        self.assertIn('if(NightProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")))',spawn)
-        self.assertLess(spawn.index("Enemy->Health=NightProfile.Health;"),spawn.index("Enemy->FinishSpawning(SpawnTransform);"))
+        self.assertIn("Enemy->Health=RoadProfile.Health;",spawn)
+        self.assertIn("RoadEncounterMonsterProfile(",spawn)
+        self.assertIn("SupplyEvent!=Event,bRegionalDangerReady",spawn)
+        self.assertIn("Enemy->AttackDamage=RoadProfile.Damage;",spawn)
+        self.assertIn('if(RoadProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")))',spawn)
+        self.assertLess(spawn.index("Enemy->Health=RoadProfile.Health;"),spawn.index("Enemy->FinishSpawning(SpawnTransform);"))
         self.assertEqual(spawn.count("SpawnActorDeferred<AMoonfallEnemy>"),1)
-        self.assertLess(pulse.index("ReliefEncounter(SecurityEvent"),pulse.index("RoadMonsterProfile("))
+        self.assertLess(pulse.index("ReliefEncounter(SecurityEvent"),pulse.index("RoadEncounterMonsterProfile("))
 
     def test_morality_reactions_preserve_social_authority(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
@@ -1444,9 +1463,10 @@ int main(){
         self.assertIn("for (int32& WeatherId : AppliedRegionWeather) WeatherId=INDEX_NONE;", region)
         self.assertIn("LastRegionalCelestialHour=-1;", region)
         self.assertIn("const bool bHourChanged=LastRegionalCelestialHour!=Hour;",weather)
-        self.assertIn("if (LastRegionWeatherPhase==Phase && !bHourChanged) return;",weather)
-        self.assertLess(weather.index("if (AppliedRegionWeather[Zone]==WeatherId && !bHourChanged) continue;"),
-                        weather.index("Light->SetLightColor(Tint);"))
+        self.assertIn("AppliedLunarTintWeight[Zone]!=LunarWeight",weather)
+        self.assertLess(weather.index("if (!bTintChanged && !bHourChanged) continue;"),
+                        weather.index("Light->SetLightColor(FMath::Lerp("))
+        self.assertLess(weather.index("LunarWeatherTintWeight(Corruption,Weather)"),weather.index("if (!bTintChanged && !bHourChanged) continue;"))
         self.assertLess(weather.index("Light->SetIntensity(Intensity*MoonfallLivingSimulation::RegionalCelestialLightScale(Hour));"),
                         weather.index("AppliedRegionWeather[Zone]=WeatherId;"))
         self.assertIn("const int32 WeatherId=static_cast<int32>(Weather);", weather)
@@ -1465,7 +1485,8 @@ int main(){
         self.assertIn("Details->SetCullDistances(18000,28000);",landscape)
         self.assertIn("Light->SetCastShadows(false);",landscape)
         self.assertIn("Light->SetAttenuationRadius(3000.f);",landscape)
-        self.assertIn("LastRegionWeatherPhase==Phase",landscape)
+        self.assertIn("LastRegionWeatherPhase=Phase;",landscape)
+        self.assertIn("if (!bTintChanged && !bHourChanged) continue;",landscape)
         self.assertIn("MoonfallLivingSimulation::WeatherFor(Zone,Phase)",landscape)
         self.assertIn("bEnableRegionalLandmarks = true;",header)
         self.assertIn("CreateRegionalLandmarks();",arena)
@@ -1599,10 +1620,15 @@ int main(){
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
         gate=pulse.split("const bool bModal=",1)[1].split("if (!MoonfallLivingSimulation::MayEncounter(",1)[0]
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        modal_gate=hero.split("bool AMoonfallHeroPawn::IsRoadPresentationBlocked() const",1)[1].split("\n}",1)[0]
+        self.assertIn("Hero->IsRoadPresentationBlocked()",gate)
         for modal in ("bInventoryOpen","bOptionsOpen","bAtlasOpen","bCharacterStatsOpen",
-                      "bSpellBookOpen","bResidentContextOpen","bTalentWebOpen"):
-            self.assertIn("Hero->"+modal,gate)
-        self.assertIn("Hero->FocusedResident.IsValid()",gate)
+                      "bSpellBookOpen","bResidentContextOpen","bTalentWebOpen",
+                      "bWaterSwimming","bCelestialWaitOpen","bCelestialWaitInProgress",
+                      "bRespawnInProgress","bWorldProgressLoadInProgress"):
+            self.assertIn(modal,modal_gate)
+        self.assertIn("FocusedResident.IsValid()",modal_gate)
         self.assertIn("bCombatNearby",gate)
         self.assertLess(pulse.index("ShouldRetireAmbient("),pulse.index("const bool bModal="))
         self.assertLess(pulse.index("MayEncounter("),pulse.index("World->LineTraceSingleByChannel("))
@@ -1618,7 +1644,8 @@ int main(){
         self.assertIn("RegisterLivingResident(*It);",mode)
         self.assertIn("NPC->AdvanceLivingRoutine(Now,HeroLocation,",mode)
         self.assertIn("NPC->WitnessNearbyDanger(Now);",mode)
-        self.assertIn("LivingArena->UpdateRegionWeather(Now,CelestialNow);",mode)
+        self.assertIn("LivingArena->UpdateRegionWeather(Now,CelestialNow,",mode)
+        self.assertLess(mode.index("bRegionalDangerReady=bCampaignReady;"),mode.index("LivingArena->UpdateRegionWeather(Now,CelestialNow,"))
         self.assertIn("MoonfallLivingSimulation::MayEncounter(",mode)
         self.assertIn("Hero->IsNearStartingSanctuary()",mode)
         self.assertIn("HeroLocation.Y > -1800.f",mode)
@@ -1860,8 +1887,11 @@ int main(){
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split(
             "void AMoonfallUnrealGameMode::SpawnDungeonBatch()",1)[0]
-        for guard in ("Hero->bCharacterStatsOpen", "Hero->bSpellBookOpen",
-                      "Hero->FocusedResident.IsValid() || bCombatNearby",
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        modal_gate=hero.split("bool AMoonfallHeroPawn::IsRoadPresentationBlocked() const",1)[1].split("\n}",1)[0]
+        for flag in ("bCharacterStatsOpen","bSpellBookOpen","FocusedResident.IsValid()","IsRecentlyInCombatForAmbientAI()"):
+            self.assertIn(flag,modal_gate)
+        for guard in ("Hero->IsRoadPresentationBlocked()||bCombatNearby",
                       "Ground.GetComponent()!=LivingArena->DungeonRoad",
                       "Ground.ImpactNormal.Z<0.7f", "Hero->IsNearStartingSanctuary()"):
             self.assertIn(guard,pulse)
@@ -1875,9 +1905,12 @@ int main(){
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady",1)[0]
         guide=pulse.split("const bool bGuideSafe=",1)[1].split("NextResidentPulseIndex=",1)[0]
         gate=pulse.split("const bool bModal=",1)[1].split("if (!MoonfallLivingSimulation::MayEncounter(",1)[0]
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        modal_gate=hero.split("bool AMoonfallHeroPawn::IsRoadPresentationBlocked() const",1)[1].split("\n}",1)[0]
+        self.assertIn("Hero->IsRoadPresentationBlocked()",gate)
         for flag in ("bCharacterRacePageOpen","bCharacterRepPageOpen","bCharacterProfessionsPageOpen","bQuestLogOpen"):
             self.assertIn("!Hero->"+flag,guide)
-            self.assertIn("Hero->"+flag,gate)
+            self.assertIn(flag,modal_gate)
         self.assertIn("!Hero->IsActorBeingDestroyed()",pulse.split("const bool bHeroReady=",1)[0])
         enemy=pulse.split("Enemy->FinishSpawning(SpawnTransform);",1)[1].split("} else {",1)[0]
         self.assertIn("!Enemy->IsActorBeingDestroyed()",enemy)
@@ -2643,7 +2676,7 @@ int main(){
         for role in ("Citizen","Scholar","Elder","Scout"):
             self.assertIn('Role!=FName(TEXT("'+role+'"))',offer)
         self.assertIn("SupportsResidentContract(Resident->ResidentId)",offer)
-        visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("void AMoonfallArena::UpdateRegionWeather(",1)[0]
+        visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("\n}",1)[0]
         for token in ("GetInstanceCount()!=24","Zone<6","Zone*4","WelfarePillarScale(Welfare)","UpdateInstanceTransform","AppliedWaystationWelfare[Zone]==Tier","GetSettlementWelfareScore","WaystationWelfareSigns[Zone]","2400.f"):
             self.assertIn(token,visual)
         for forbidden in ("SpawnActor","NewObject","SetTimer","SaveWorldProgress","RegionalWaystationFloors"):
@@ -2653,7 +2686,7 @@ int main(){
     def test_waystation_supply_sign_refresh_does_not_rebuild_geometry(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         header=(SRC/"MoonfallArena.h").read_text()
-        visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("void AMoonfallArena::UpdateRegionWeather(",1)[0]
+        visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("\n}",1)[0]
         self.assertIn("AppliedWaystationSupply[6]",header)
         self.assertIn("for(int32& Tier:AppliedWaystationSupply)Tier=INDEX_NONE;",arena)
         self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier)continue;",visual)

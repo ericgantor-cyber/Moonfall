@@ -1,3 +1,4 @@
+#include "MoonfallPackTactics.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallLocalVoice.h"
 #include "MoonfallLocalDialogueAI.h"
@@ -4342,6 +4343,77 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
  if(bImportant)LastImportantEnemyImpactSoundAt=Now;
  UGameplayStatics::PlaySoundAtLocation(this,Sound,Point,FMath::Clamp(Volume,0.f,1.f),FMath::Clamp(Pitch,.5f,2.f),0.f,
      bHasMix?EnemyImpactAttenuation.Get():nullptr,bHasMix?EnemyImpactConcurrency.Get():nullptr);
+}
+
+bool AMoonfallHeroPawn::IsRoadPresentationBlocked() const
+{
+ return IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
+     ||!FMath::IsFinite(Health)||Health<=0.f||bRespawnInProgress||bWorldProgressLoadInProgress
+     ||bWaterSwimming||bCelestialWaitOpen||bCelestialWaitInProgress
+     ||bInventoryOpen||bOptionsOpen||bAtlasOpen||bCharacterStatsOpen
+     ||bSpellBookOpen||bResidentContextOpen||bTalentWebOpen
+     ||bCharacterRacePageOpen||bCharacterRepPageOpen||bCharacterProfessionsPageOpen
+     ||bQuestLogOpen||FocusedResident.IsValid()||IsRecentlyInCombatForAmbientAI();
+}
+
+void AMoonfallHeroPawn::TryPlayLunarAmbientAudio(int32 Stage,int32 GapSeconds)
+{
+ if(bPublishingEnemyContactFeedback||IsRoadPresentationBlocked()
+     ||GetNetMode()==NM_DedicatedServer||!IsLocallyControlled())return;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!MoonfallLunarRuntime::AmbientAttemptReady(Stage,GapSeconds,Now,LastLunarAmbientAttemptAt))return;
+ const FVector Origin=GetActorLocation();
+ if(Origin.ContainsNaN())return;
+ LastLunarAmbientAttemptAt=Now;
+ const FName Key(Stage==3?TEXT("Lunar.Ambient.MoonBroken"):
+     Stage==2?TEXT("Lunar.Ambient.Claimed"):TEXT("Lunar.Ambient.Touched"));
+ const auto* Sound=EnemyImpactSounds.Find(Key);
+ if(!Sound||!IsValid(Sound->Get()))Sound=EnemyImpactSounds.Find(FName(TEXT("Lunar.Ambient.Touched")));
+ if(!Sound||!IsValid(Sound->Get()))return;
+ // A quiet environmental accent, never a substitute for a combat cue.
+ const FVector Point=Origin+FVector(0.f,320.f,20.f);
+ TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
+ TryPlayCombatImpactSound(Sound->Get(),Point,false,Now,MoonfallLunarRuntime::AmbientGain(Stage),1.f);
+}
+
+void AMoonfallHeroPawn::TryPlayLunarWindupAudio(const AMoonfallEnemy* Enemy)
+{
+ if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->GetWorld()!=GetWorld()
+     ||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f||Enemy->bBoss||Enemy->bElite
+     ||!Enemy->ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+     ||!Enemy->ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))
+     ||!Enemy->HasCurrentCombatTarget()||bPublishingEnemyContactFeedback
+     ||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
+     ||GetNetMode()==NM_DedicatedServer||!IsLocallyControlled()
+     ||!FMath::IsFinite(Health)||Health<=0.f||bRespawnInProgress||bWorldProgressLoadInProgress)return;
+ const FVector Point=Enemy->GetActorLocation(),ViewerPoint=GetActorLocation();
+ if(Point.ContainsNaN()||ViewerPoint.ContainsNaN()
+     ||FVector::DistSquared(Point,ViewerPoint)>FMath::Square(1200.0)
+     ||FMath::Abs(Point.Z-ViewerPoint.Z)>200.0)return;
+ const int Stage=MoonfallPackTactics::LunarStageFromTags(
+     Enemy->ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+     Enemy->ActorHasTag(FName(TEXT("MoonfallLunarClaimed"))),
+     Enemy->ActorHasTag(FName(TEXT("MoonfallLunarBroken"))));
+ if(!MoonfallPackTactics::ValidCommittedLunarStage(Stage)
+     ||Enemy->ActorHasTag(FName(TEXT("MoonfallRegionalConflict")))
+     ||Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+     ||Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))return;
+ const bool bNight=Enemy->ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
+ const bool bBroken=Stage==3;
+ const bool bClaimed=Stage==2;
+ const FName Key(bNight?TEXT("Lunar.Night"):bBroken?TEXT("Lunar.Howl"):
+     bClaimed?TEXT("Lunar.Crackle"):TEXT("Lunar.Whisper"));
+ const int Signature=Enemy->GetActiveLunarSignature(GetWorld()->GetTimeSeconds());
+ const auto* Sound=Signature>0?EnemyImpactSounds.Find(
+    FName(UTF8_TO_TCHAR(MoonfallPackTactics::LunarSignatureAudioKey(Signature)))):nullptr;
+ if(!Sound||!IsValid(Sound->Get()))Sound=EnemyImpactSounds.Find(Key);
+ if(!Sound||!IsValid(Sound->Get()))Sound=EnemyImpactSounds.Find(FName(TEXT("Lunar.Whisper")));
+ if(!Sound||!IsValid(Sound->Get()))return;
+ // Optional, low-priority one-shot, shared attenuation and concurrency.
+ // Missing assets stay silent; no impact or defense cue is substituted.
+ TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
+ TryPlayCombatImpactSound(Sound->Get(),Point,false,GetWorld()->GetTimeSeconds(),
+     bBroken?.45f:.30f,bNight?.85f:1.f);
 }
 
 void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact,int32 RelicProfile,FName GuardFeedback)

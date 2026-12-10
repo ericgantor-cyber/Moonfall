@@ -159,13 +159,26 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
   return FString::Printf(TEXT("ROAD EVENT: %s | APPROACH TO TALK"),
       *Visitor->DisplayName.ToString());
  }
- if (Active->ActorHasTag(FName(TEXT("MoonfallRegionalConflict"))))
-  return TEXT("REGIONAL CONFLICT | HOSTILE ROAD ENCOUNTER");
- if (Active->ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter"))))
-  return TEXT("ROAD EVENT: NIGHT HUNTER | DODGE OR LEAVE");
- if (Active->ActorHasTag(FName(TEXT("MoonfallAmbientEncounter"))))
-  return TEXT("ROAD EVENT: HOSTILE CREATURE | DODGE OR LEAVE");
- return FString();
+ const auto* Enemy=Cast<AMoonfallEnemy>(Active);
+ if(!IsValid(Enemy))return FString();
+ using EThreat=MoonfallRoadEncounter::EThreatHint;
+ const auto Threat=MoonfallRoadEncounter::ThreatHint(
+    FMath::IsFinite(Enemy->Health)&&Enemy->Health>0.f,
+    HeroLocation.Z-Enemy->GetActorLocation().Z,
+    Enemy->ActorHasTag(FName(TEXT("MoonfallRegionalConflict"))),
+    Enemy->ActorHasTag(FName(TEXT("MoonfallAmbientEncounter"))),
+    Enemy->ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+    Enemy->ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter"))));
+ if((Threat==EThreat::Lunar||Threat==EThreat::LunarNight)&&Enemy->HasNamedLunarIdentity())
+  return FString::Printf(TEXT("ROAD EVENT: %s"),*Enemy->LunarHorrorTitle.ToString());
+ switch(Threat){
+ case EThreat::Conflict:return TEXT("REGIONAL CONFLICT | HOSTILE ROAD ENCOUNTER");
+ case EThreat::LunarNight:return TEXT("ROAD EVENT: LUNAR NIGHT HUNTER");
+ case EThreat::Lunar:return TEXT("ROAD EVENT: LUNAR-TOUCHED CREATURE");
+ case EThreat::Night:return TEXT("ROAD EVENT: NIGHT HUNTER | DODGE OR LEAVE");
+ case EThreat::Creature:return TEXT("ROAD EVENT: HOSTILE CREATURE | DODGE OR LEAVE");
+ default:return FString();
+ }
 }
 
 void AMoonfallUnrealGameMode::RegisterLivingResident(AMoonfallWorldNPC* Resident) {
@@ -1166,7 +1179,7 @@ int32 AMoonfallUnrealGameMode::GetRegionalDanger(int32 Region) const
  static_assert(DungeonZoneCount==MoonfallLivingSimulation::RegionCount,"Region count mismatch");
  if(!bEnableLivingWorldPulse||!bEnableReactiveRegionalDanger||!bRegionalDangerReady||
     Region<0||Region>=DungeonZoneCount)return -1;
- return MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Region],RegionalBossVictories[Region]);
+ return MoonfallLivingSimulation::RegionalLunarDanger(Region,RegionalPressure[Region],RegionalBossVictories[Region]);
 }
 
 int32 AMoonfallUnrealGameMode::GetRegionalTradeStrain(int32 Region) const {
@@ -1200,7 +1213,6 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      UGameplayStatics::GetPlayerPawn(this,0));
  if (LivingArena.IsValid()){
   const double CelestialNow=IsValid(Hero)?Hero->GetCelestialClockSeconds():Now;
-  LivingArena->UpdateRegionWeather(Now,CelestialNow);
   LivingArena->UpdateCelestialGlobalLighting(CelestialNow);
  }
  // Even if the player dies, disconnects, or has no valid pawn this pulse,
@@ -1224,11 +1236,17 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   const bool bRecoverTrade=LastTradeRecoveryPhase>=0&&TradePhase>LastTradeRecoveryPhase;
   LastTradeRecoveryPhase=TradePhase;
   for(int32 Z=0;Z<DungeonZoneCount;++Z){
+   // Refresh restored campaign victories before evaluating this pulse's trade danger.
+   if(bCampaignReady){
+    int32 Victories=0;
+    for(int32 D=0;D<DungeonsPerZone;++D)if(Hero->HasDefeatedDungeonBoss(Z,D))++Victories;
+    RegionalBossVictories[Z]=Victories;
+   }
    if(bRecoverTrade){
     // Use the existing recovery pulse and the verified campaign's treaties.
     // No bonus during storms, local fighting or unsafe regional conditions.
     if(RecordedGovernment!=0){
-     const int32 TradeDanger=MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Z],RegionalBossVictories[Z]);
+     const int32 TradeDanger=MoonfallLivingSimulation::RegionalLunarDanger(Z,RegionalPressure[Z],RegionalBossVictories[Z]);
      const auto TradeWeather=MoonfallLivingSimulation::WeatherFor(Z,MoonfallLivingSimulation::Phase(Now,360.f));
      RegionalTradeStrain[Z]=MoonfallLivingSimulation::RecoverConnectedTradeStrain(
         RegionalTradeStrain[Z],RecordedGovernment,Z,Hero->RegionalTreatyMask,
@@ -1243,14 +1261,15 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        Hero->RegionalTreatyMask,MoonfallMoney::DevelopmentWelfare(Works,RecordedGovernment),Hero->RegionalEscortRewardMask,
        bCombatNearby&&LocalRegion==Z);
    }
-   if(bCampaignReady){
-    int32 Victories=0;
-    for(int32 D=0;D<DungeonsPerZone;++D)if(Hero->HasDefeatedDungeonBoss(Z,D))++Victories;
-    RegionalBossVictories[Z]=Victories;
-   }
   }
   bRegionalDangerReady=bCampaignReady;
  }else bRegionalDangerReady=false;
+ // Apply regional atmosphere after the verified progression ledger refresh.
+ if(LivingArena.IsValid()){
+  const double CelestialNow=IsValid(Hero)?Hero->GetCelestialClockSeconds():Now;
+  LivingArena->UpdateRegionWeather(Now,CelestialNow,
+     bRegionalDangerReady?RegionalBossVictories:nullptr,bRegionalDangerReady?DungeonZoneCount:0);
+ }
  // Retire old ambient actors on the existing four-second pulse, not via
  // a fixed SetLifeSpan that could destroy a conversation or active fight.
  if (AActor* Active=ActiveAmbientEncounter.Get()) {
@@ -1598,19 +1617,29 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     ||!Hero->GetActorLocation().Equals(HeroLocation,50.f))return;
  // Event cooldowns and region eligibility are deterministic. We spawn at
  // most one short-lived ambient actor, never inside the starting sanctuary.
- if (Now<NextAmbientEncounterAt) return;
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(HeroLocation.X);
  const bool bSafeZone=Hero->IsNearStartingSanctuary() ||
      HeroLocation.Y > -1800.f;
  const bool bNearRoad=FMath::Abs(HeroLocation.Y+2500.f)<260.f;
  // New encounters wait until gameplay is active, including stats/Spell Book,
  // and never surprise the player while fighting an existing enemy.
- const bool bModal=Hero->bInventoryOpen || Hero->bOptionsOpen ||
-     Hero->bAtlasOpen || Hero->bCharacterStatsOpen ||
-     Hero->bSpellBookOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen ||
-     Hero->bCharacterRacePageOpen || Hero->bCharacterRepPageOpen ||
-     Hero->bCharacterProfessionsPageOpen || Hero->bQuestLogOpen ||
-     Hero->FocusedResident.IsValid() || bCombatNearby;
+ const bool bModal=Hero->IsRoadPresentationBlocked()||bCombatNearby;
+ // Sparse, optional atmosphere uses the same quiet-road eligibility.
+ // Independent of the encounter spawn cooldown; no added world timer.
+ if(bRegionalDangerReady&&Region>=0&&Region<DungeonZoneCount&&!bSafeZone
+     &&bNearRoad&&!bModal&&!ActiveAmbientEncounter.IsValid()){
+  const int Corruption=MoonfallLivingSimulation::LunarCorruption(Region,RegionalBossVictories[Region]);
+  const auto Weather=MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f));
+  const int Minute=MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds());
+  const int Gap=MoonfallLivingSimulation::LunarAmbientGap(Corruption,Minute,Weather);
+  if(Gap>0)Hero->TryPlayLunarAmbientAudio(MoonfallLivingSimulation::LunarMutationStage(Corruption),Gap);
+ }
+ // Audio presentation must not continue into spawning on a stale player.
+ if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World
+    ||!IsValid(Hero)||Hero->GetWorld()!=World||Hero->IsRoadPresentationBlocked()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero
+    ||!Hero->GetActorLocation().Equals(HeroLocation,50.f))return;
+ if (Now<NextAmbientEncounterAt) return;
  if (!MoonfallLivingSimulation::MayEncounter(Region,bSafeZone,bNearRoad,
      bModal,ActiveAmbientEncounter.IsValid())) return;
  const int Phase=MoonfallLivingSimulation::Phase(Now,150.f);
@@ -1686,12 +1715,23 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   if (IsValid(Enemy)) {
    Enemy->bBoss=false;
    Enemy->bElite=false;
-   const auto NightProfile=MoonfallLivingSimulation::RoadMonsterProfile(
-       MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),
-       CurrentWeather,Danger,RegionalBossVictories[Region]);
-   Enemy->Health=NightProfile.Health;
-   Enemy->AttackDamage=NightProfile.Damage;
-   if(NightProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")));
+   const auto RoadProfile=MoonfallLivingSimulation::RoadEncounterMonsterProfile(
+       Region,MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),
+       CurrentWeather,Danger,RegionalBossVictories[Region],SupplyEvent!=Event,bRegionalDangerReady);
+   Enemy->Health=RoadProfile.Health;
+   Enemy->AttackDamage=RoadProfile.Damage;
+   if(RoadProfile.LunarTouched&&MoonfallLivingSimulation::NamedLunarHorror(
+       Region,Phase,RoadProfile.LunarStage,SupplyEvent!=Event)){
+    Enemy->LunarHorrorTitle=FText::FromString(UTF8_TO_TCHAR(MoonfallLivingSimulation::LunarHorrorName(Region)));
+    Enemy->LunarHorrorRegion=Region;
+    const auto Bonus=MoonfallLivingSimulation::NamedLunarBonus(RoadProfile.LunarStage);
+    Enemy->Health+=Bonus.Health;
+    Enemy->AttackDamage+=Bonus.Damage;
+   }
+   if(RoadProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")));
+   if(RoadProfile.LunarTouched)Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarTouchedRoadMonster")));
+   if(RoadProfile.LunarStage==2)Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarClaimed")));
+   if(RoadProfile.LunarStage==3)Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarBroken")));
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallAmbientEncounter")));
    if(SupplyEvent!=Event)Enemy->Tags.AddUnique(FName(TEXT("MoonfallRegionalConflict")));
    Enemy->FinishSpawning(SpawnTransform);
@@ -1770,6 +1810,33 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     FString Story=Visitor->Greeting.ToString()+TEXT(" ")+RegionRumors[Region];
     if (MoonfallLivingSimulation::Severe(CurrentWeather))
      Story+=TEXT(" The weather has made travel dangerous.");
+    // These are local accounts, not a guarantee that a monster is nearby.
+    const int LunarRumor=MoonfallLivingSimulation::LunarRoadRumorStage(
+        Region,RegionalBossVictories[Region],Danger,CurrentWeather,Event);
+    if(LunarRumor==1)
+     Story+=TEXT(" They say a few creatures still carry pale scars from the fallen moon.");
+    else if(LunarRumor==2||LunarRumor==3){
+     static const TCHAR* const LunarRumors[6]={
+      TEXT(" Travelers speak of things with crystal splinters pushing through the ash."),
+      TEXT(" Some swear they hear whispers from creatures twisted beneath the old trees."),
+      TEXT(" Scouts tell of crooked ribs and clicking sounds in the hollow roads."),
+      TEXT(" The watch speaks of creatures scraping jagged growths against the ruined iron."),
+      TEXT(" Travelers describe pale crystalline shapes moving through the frozen passes."),
+      TEXT(" The patrols tell of broken crowns and creatures that no longer look alive.")};
+     Story+=LunarRumors[Region];
+     if(LunarRumor==3)
+      Story+=TEXT(" The old folk call the worst of them Moon-Broken.");
+    }else if(LunarRumor==4)
+     Story+=TEXT(" The moon's curse has receded here, though ordinary dangers remain.");
+    const int TrailClue=bRegionalDangerReady?MoonfallLivingSimulation::LunarTrailClue(
+        Region,RegionalBossVictories[Region],
+        MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),CurrentWeather,Danger,Event):0;
+    if(TrailClue==1)
+     Story+=TEXT(" After dark, look for faint crystal dust on the old road.");
+    else if(TrailClue==2)
+     Story+=TEXT(" The night patrols sometimes find crooked tracks and shattered crystal.");
+    else if(TrailClue==3)
+     Story+=TEXT(" Some nights the tracks end suddenly, as though the ground swallowed their maker.");
     if(Danger>=65&&Event==MoonfallLivingSimulation::EEvent::Patrol)
      Story+=TEXT(" Recent fighting has put this province on alert.");
     else if(Danger>=0&&Danger<35&&RegionalBossVictories[Region]==DungeonsPerZone)
