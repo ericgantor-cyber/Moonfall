@@ -211,6 +211,23 @@ constexpr int LunarMutationStage(int Corruption){
 static_assert(LunarMutationStage(0)==0&&LunarMutationStage(1)==1&&LunarMutationStage(5)==1);
 static_assert(LunarMutationStage(6)==2&&LunarMutationStage(12)==2&&LunarMutationStage(13)==3);
 static_assert(LunarMutationStage(20)==3&&LunarMutationStage(21)==0&&LunarMutationStage(-1)==0);
+// Cross-region regression: every valid campaign progressively weakens
+// corruption, never increases it, and fully restores the region at five wins.
+constexpr bool AllLunarProgressionValid(){
+ for(int Region=0;Region<RegionCount;++Region){
+  int Previous=LunarCorruption(Region,0);
+  if(Previous<=0||Previous>20)return false;
+  for(int Wins=1;Wins<=5;++Wins){
+   const int Current=LunarCorruption(Region,Wins);
+   if(Current<0||Current>=Previous||LunarMutationStage(Current)>LunarMutationStage(Previous))return false;
+   Previous=Current;
+  }
+  if(Previous!=0)return false;
+ }
+ return true;
+}
+static_assert(AllLunarProgressionValid());
+
 // Steady cosmetic strengths, never used for damage, defense or visibility gates.
 struct FLunarSurface {float Tint,Veins,Emission;};
 constexpr FLunarSurface LunarSurface(int Stage){
