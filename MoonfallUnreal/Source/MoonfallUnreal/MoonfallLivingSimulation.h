@@ -624,6 +624,18 @@ constexpr FLunarHunterProfile LunarHunter(int Region,int Phase,EWeather Weather,
  const int School=Region==0?0:Region==1?5:Region==2?2:Region==3?4:Region==4?1:2;
  return {true,Danger>=65?52.f:48.f,5.f,School};
 }
+// Promote an eligible hunter only on alternating road phases, after
+// the player has earned regional experience. No additional spawn slot.
+constexpr bool LunarChampion(bool Hunter,int RoadPhase,int Level,int Victories){
+ return Hunter&&RoadPhase>=0&&RoadPhase%2==0&&Level>=10&&Level<=100&&Victories>=2&&Victories<5;
+}
+static_assert(LunarChampion(true,24,10,2)&&!LunarChampion(true,25,10,2));
+static_assert(!LunarChampion(true,24,9,2)&&!LunarChampion(true,24,10,5)&&!LunarChampion(false,24,10,2));
+constexpr const char* LunarChampionName(int Region){
+ return Region==0?"Ashen Moon Warden":Region==1?"Moonveil Ravager":
+ Region==2?"Hollow Star Revenant":Region==3?"Iron Eclipse Sentinel":
+ Region==4?"Frostmoon Colossus":Region==5?"Eclipse Harbinger":"Lunar Champion";
+}
 static_assert(LunarHunter(0,12,EWeather::Clear,40,0).Active);
 static_assert(LunarHunter(5,72,EWeather::Clear,65,0).Health==52.f);
 static_assert(!LunarHunter(0,11,EWeather::Clear,40,0).Active);
