@@ -882,6 +882,8 @@ public:
  uint32 GetCombatLifecycleEpoch() const { return CombatLifecycleEpoch; }
  bool IsCombatLifecycleCurrent(uint32 Epoch) const { return Epoch==CombatLifecycleEpoch&&!bRespawnInProgress&&!bWorldProgressLoadInProgress; }
  void TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact=false,int32 RelicProfile=0,FName GuardFeedback=NAME_None);
+ // Optional lunar windup voices: Lunar.Whisper, Lunar.Crackle, Lunar.Howl, Lunar.Night.
+ void TryPlayLunarWindupAudio(const AMoonfallEnemy* Enemy);
  // Optional native sword-contact banks; missing special assets fall back to Hit.
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
  TMap<FName,TObjectPtr<USoundBase>> PlayerMeleeImpactSounds;
