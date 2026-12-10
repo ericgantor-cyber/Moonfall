@@ -142,9 +142,12 @@ inline FCameraFrame AdvanceCamera(float Offset,float CurrentDistance,float BaseD
 // Gameplay camera policy: user zoom is authoritative; context only adds
 // a small bounded framing margin. Never rotates the aim or moves the pawn.
 inline constexpr float DefaultDistance=450.f,MinDistance=250.f,MaxDistance=850.f;
-inline constexpr float DefaultFov=90.f;
+inline constexpr float DefaultFov=90.f,MinFov=60.f,MaxFov=120.f;
+constexpr int SafeFovMode(int Mode){return Mode<0?0:Mode>3?3:Mode;}
+constexpr int StepFovMode(int Mode,int Direction){return SafeFovMode(SafeFovMode(Mode)+(Direction<0?-1:Direction>0?1:0));}
+constexpr float FovStrength(int Mode){return Mode<=0?0.f:Mode==1?.5f:Mode==2?1.f:2.f;}
 inline float SafeFov(float Fov){
- return std::isfinite(Fov)?Clamp(Fov,70.f,105.f):DefaultFov;
+ return std::isfinite(Fov)?Clamp(Fov,MinFov,MaxFov):DefaultFov;
 }
 inline float StepFov(float Fov,int Direction){
  return SafeFov(SafeFov(Fov)+(Direction>0?5.f:Direction<0?-5.f:0.f));
@@ -175,21 +178,21 @@ inline float AdvanceShoulder(float Current,float Target,float Delta,bool Reduced
  return Clamp(float(To+(From-To)*std::exp(-8.0*T)),-75.f,75.f);
 }
 struct FFraming {float Distance,Fov;};
-inline FFraming Framing(float Zoom,float BaseFov,bool Sprint,bool Combat,bool Swimming,bool Finisher,bool Reduced,bool Modal){
+inline FFraming Framing(float Zoom,float BaseFov,bool Sprint,bool Combat,bool Swimming,bool Finisher,bool Reduced,bool Modal,int FovMode=2){
  const float Base=SafeZoom(Zoom);
  const float Fov=SafeFov(BaseFov);
  if(Reduced||Modal)return {Base,Fov};
  // Contexts are exclusive; no cumulative zoom or FOV bonuses.
  const float Extra=Finisher?32.f:Swimming?24.f:Combat?40.f:Sprint?28.f:0.f;
  const float Wide=Finisher?0.f:Swimming?2.f:Combat?3.f:Sprint?5.f:0.f;
- return {SafeZoom(Base+Extra),Clamp(Fov+Wide,70.f,105.f)};
+ return {SafeZoom(Base+Extra),SafeFov(Fov+Wide*FovStrength(SafeFovMode(FovMode)))};
 }
 inline float AdvanceFov(float Current,float Target,float Delta,bool Reduced){
- const float SafeTarget=std::isfinite(Target)?Clamp(Target,70.f,105.f):DefaultFov;
+ const float SafeTarget=SafeFov(Target);
  if(Reduced||!std::isfinite(Current))return SafeTarget;
- const float SafeCurrent=Clamp(Current,70.f,105.f);
+ const float SafeCurrent=SafeFov(Current);
  const double T=std::isfinite(Delta)?Clamp(Delta,0.f,.1f):0.f;
- return Clamp(float(SafeTarget+(SafeCurrent-SafeTarget)*std::exp(-5.0*T)),70.f,105.f);
+ return SafeFov(float(SafeTarget+(SafeCurrent-SafeTarget)*std::exp(-5.0*T)));
 }
 inline FCameraFrame AdaptiveCamera(float Offset,float Current,float Target,float Delta,bool Reduced,bool Modal){
  if(Reduced)return {0.f,SafeZoom(Target)};
