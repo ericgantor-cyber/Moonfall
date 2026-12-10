@@ -1186,7 +1186,7 @@ int32 AMoonfallUnrealGameMode::GetRegionalDanger(int32 Region) const
  static_assert(DungeonZoneCount==MoonfallLivingSimulation::RegionCount,"Region count mismatch");
  if(!bEnableLivingWorldPulse||!bEnableReactiveRegionalDanger||!bRegionalDangerReady||
     Region<0||Region>=DungeonZoneCount)return -1;
- return MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Region],RegionalBossVictories[Region]);
+ return MoonfallLivingSimulation::RegionalLunarDanger(Region,RegionalPressure[Region],RegionalBossVictories[Region]);
 }
 
 int32 AMoonfallUnrealGameMode::GetRegionalTradeStrain(int32 Region) const {
@@ -1438,7 +1438,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     // Use the existing recovery pulse and the verified campaign's treaties.
     // No bonus during storms, local fighting or unsafe regional conditions.
     if(RecordedGovernment!=0){
-     const int32 TradeDanger=MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Z],RegionalBossVictories[Z]);
+     const int32 TradeDanger=MoonfallLivingSimulation::RegionalLunarDanger(Z,RegionalPressure[Z],RegionalBossVictories[Z]);
      const auto TradeWeather=MoonfallLivingSimulation::WeatherFor(Z,MoonfallLivingSimulation::Phase(Now,360.f));
      RegionalTradeStrain[Z]=MoonfallLivingSimulation::RecoverConnectedTradeStrain(
         RegionalTradeStrain[Z],RecordedGovernment,Z,Hero->RegionalTreatyMask,
@@ -1471,7 +1471,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   EWeather Weather[RegionCount]{};
   for(int32 Z=0;Z<DungeonZoneCount;++Z){
    Network.Regions[Z]={RegionalCivicDevelopment[Z],RegionalCivicReserves[Z],RegionalCivicHouseholds[Z]};
-   Danger[Z]=bEnableReactiveRegionalDanger?RegionalDanger(RegionalPressure[Z],RegionalBossVictories[Z]):40;
+   Danger[Z]=bEnableReactiveRegionalDanger?RegionalLunarDanger(Z,RegionalPressure[Z],RegionalBossVictories[Z]):40;
    Weather[Z]=WeatherFor(Z,Phase(Now,360.f));
    Strain[Z]=bEnableReactiveRegionalDanger?FMath::Clamp(RegionalTradeStrain[Z],0,100):0;
   }
