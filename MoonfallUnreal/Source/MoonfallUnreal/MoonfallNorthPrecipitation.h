@@ -34,6 +34,29 @@ constexpr int ClimatePrecipitationBudget(int Province,int Quality) {
  const int Scaled=(Max*WeatherMotion[Province].DensityPercent+99)/100;
  return Scaled<1?1:Scaled;
 }
+// Slow deterministic weather fronts: a calm/build/peak/ease cycle.
+// Density never exceeds the selected graphics tier or regional budget.
+inline constexpr int WeatherFrontSteps=400;
+constexpr int WeatherFrontPercent(int Province,int Step){
+ if(!ValidZone(Province)||Step<0)return 0;
+ const int Phase=(Step%WeatherFrontSteps+Province*37)%WeatherFrontSteps;
+ const int Triangle=Phase<200?Phase:400-Phase;
+ return 35+Triangle*65/200;
+}
+constexpr int FrontPrecipitationBudget(int Province,int Quality,int Step){
+ const int Base=ClimatePrecipitationBudget(Province,Quality);
+ if(Base==0||Step<0)return 0;
+ return (Base*WeatherFrontPercent(Province,Step)+99)/100;
+}
+constexpr bool ValidWeatherFronts(){
+ for(int P=0;P<ZoneCount;++P)for(int Q=0;Q<4;++Q)
+  for(int T=0;T<WeatherFrontSteps;++T){
+   const int Count=FrontPrecipitationBudget(P,Q,T);
+   if(Count<1||Count>ClimatePrecipitationBudget(P,Q))return false;
+  }
+ return WeatherFrontPercent(-1,0)==0&&FrontPrecipitationBudget(0,3,-1)==0;
+}
+static_assert(ValidWeatherFronts(),"Weather fronts must respect regional quality budgets");
 struct FPrecipitationPoint {
  int Xcm, Ycm, Zcm;
  int HalfWidthCm, HalfDepthCm, HalfHeightCm;
