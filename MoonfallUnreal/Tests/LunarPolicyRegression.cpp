@@ -72,6 +72,18 @@ int main(){
    if(s==2)REQUIRE(staged.Damage==base.Damage);
    if(s==3)REQUIRE(staged.Damage>=base.Damage);
   }
+ // Verify every valid/invalid stage and all tag combinations.
+ for(int k=-1;k<=12;++k)for(int s=-1;s<=4;++s){
+  const float actual=StagedLunarRecovery(k,s);
+  const bool valid=k>=6&&k<=11&&s>=1&&s<=3;
+  if(valid){
+   REQUIRE(std::abs(actual-LunarSignatureRecovery(k)-(s==3?.15f:0.f))<=1e-6f);
+   REQUIRE(actual<=.81f);
+  }else REQUIRE(actual==0.f);
+ }
+ const int expectedStages[]={0,1,0,2,0,3,0,0};
+ for(int mask=0;mask<8;++mask)
+  REQUIRE(LunarStageFromTags(mask&1,mask&2,mask&4)==expectedStages[mask]);
  REQUIRE(LunarSignatureRecovery(-1)==0&&LunarSignatureRecovery(12)==0);
  REQUIRE(MoonfallRoadLandmarks::LunarSceneryBudget==216);
  std::cout<<"PASS: "<<poses<<" poses; "<<rewards<<" rewards; "<<rarity<<" rarity checks; "<<progression<<" guardian transitions; six unique audio keys\n";
