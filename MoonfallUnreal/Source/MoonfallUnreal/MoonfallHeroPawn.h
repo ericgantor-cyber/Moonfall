@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallJourneySavePolicy.h"
 #include "MoonfallOmniattack.h"
 #include "MoonfallCombatInputBuffer.h"
 #include "MoonfallFirstlightTutorial.h"
@@ -84,8 +85,7 @@ struct FMoonfallWardrobeLayerPolicy
   const int32* Highest = HighestLayer.Find(Group);
   return Highest && Priority == *Highest;
  }
-
-private:
+ private:
  TMap<FName, int32, TInlineSetAllocator<64>> HighestLayer;
 };
 
@@ -882,6 +882,10 @@ public:
  // A single permanent world checkpoint. Death never erases experience or items.
  UFUNCTION(BlueprintPure, Category="Moonfall|World") double GetCelestialClockSeconds() const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|World") bool TryWaitCelestialHours(int32 Hours);
+ const MoonfallJourney::FProgress& GetJourneyProgress() const {return JourneyProgress;}
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Journey") bool ClaimJourneyReward(int32 Milestone,int32 Choice);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Journey") int32 GetJourneyRewardCode(int32 Milestone,int32 Choice) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Journey") int32 GetJourneyAvailableMask() const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool SaveWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool LoadWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") void RespawnAtCheckpoint();
@@ -1208,6 +1212,11 @@ public:
  UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas|Chronicle") bool bAtlasChronicleFocus = false;
  // Quest log reuses Atlas input and modal safety. Tracking preferences are session-only.
  bool bQuestLogOpen = false;
+ bool bJourneyPageOpen=false;
+ int32 JourneyMenuSelection=0;
+ FString JourneyMenuFeedback;
+ void ToggleJourneyPage();
+ void ConfirmJourneySelection();
  bool bManualQuestTracking = false;
  MoonfallQuestJournal::FMask ManualQuestMask{};
  int32 QuestLogSelection = 0;
@@ -1383,6 +1392,7 @@ public:
  void OnSpellImpact(int32 School, bool bLeftHand, FVector ImpactPoint,
    float AppliedDamage, bool bCritical, bool bKillingBlow);
 private:
+ MoonfallJourney::FProgress JourneyProgress{};
  friend class AMoonfallMasteryOrb;
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
  bool CanUseCampaignElementMastery() const;
