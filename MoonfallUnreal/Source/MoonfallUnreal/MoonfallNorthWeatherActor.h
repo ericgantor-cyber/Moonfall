@@ -49,6 +49,11 @@ public:
  TArray<TObjectPtr<USoundBase>> RegionalAmbience;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
  float RegionalAmbienceVolume=0.25f;
+ // Optional non-looping wildlife and storm cue assets, indexed by EAmbientCue.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
+ bool bEnableAmbientEvents=false;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
+ TArray<TObjectPtr<USoundBase>> RegionalAmbientEvents;
 
  // Maximum range of this local preview. Effects stop outside range.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse",
@@ -76,6 +81,9 @@ private:
  TObjectPtr<UAudioComponent> AmbienceA;
  UPROPERTY(Transient)
  TObjectPtr<UAudioComponent> AmbienceB;
+ UPROPERTY(Transient)
+ TObjectPtr<UAudioComponent> AmbientEventAudio;
+ void AdvanceAmbientEvent();
  int32 ActiveAmbienceProvince=INDEX_NONE;
  bool bAmbienceUsesA=false;
  void RefreshRegionalAmbience();
