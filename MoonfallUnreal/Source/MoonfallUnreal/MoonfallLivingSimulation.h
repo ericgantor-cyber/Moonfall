@@ -693,6 +693,28 @@ constexpr int RegionalDanger(int Pressure,int DefeatedBosses){
  if(DefeatedBosses<0||DefeatedBosses>5)return -1;
  return (5-DefeatedBosses)*8+ClampPressure(Pressure);
 }
+// Lunar impact severity varies across the six campaign regions.
+// Each defeated guardian removes one fifth of the local residual corruption.
+constexpr int LunarCorruption(int Region,int DefeatedBosses){
+ if(Region<0||Region>=RegionCount||DefeatedBosses<0||DefeatedBosses>5)return -1;
+ constexpr int Severity[6]={10,5,15,10,5,20};
+ return Severity[Region]*(5-DefeatedBosses)/5;
+}
+constexpr int RegionalLunarDanger(int Region,int Pressure,int DefeatedBosses){
+ const int Base=RegionalDanger(Pressure,DefeatedBosses);
+ const int Corruption=LunarCorruption(Region,DefeatedBosses);
+ if(Base<0||Corruption<0)return -1;
+ return Base+Corruption>100?100:Base+Corruption;
+}
+static_assert(RegionCount==6,"Lunar severity must match campaign regions");
+static_assert(RegionalLunarDanger(5,0,0)==60);
+static_assert(RegionalLunarDanger(1,0,0)==45);
+static_assert(RegionalLunarDanger(5,60,0)==100);
+static_assert(RegionalLunarDanger(5,0,5)==0);
+static_assert(RegionalLunarDanger(5,20,5)==20);
+static_assert(RegionalLunarDanger(5,0,1)<RegionalLunarDanger(5,0,0));
+static_assert(RegionalLunarDanger(-1,0,0)==-1&&RegionalLunarDanger(6,0,0)==-1);
+static_assert(RegionalLunarDanger(0,0,6)==-1);
 constexpr const char* RegionalDangerName(int Danger){
  return Danger<0||Danger>100?"UNKNOWN":Danger>=65?"HIGH":Danger>=35?"WATCH":"CALM";
 }
@@ -1204,4 +1226,35 @@ static_assert(DeliveredSupplyPressure(std::numeric_limits<int>::min())==0);
 static_assert(RegionFromWorldX(0.f)==3,"World region mapping");
 static_assert(ActivityFor(ERole::Merchant,0,EWeather::Storm)==EActivity::Shelter,"Weather routines");
 static_assert(!MayEncounter(2,true,true,false,false),"Sanctuary is safe");
+// Cross-system regression contract: corruption must decay with progress,
+// preserve normal danger after liberation, and never exceed danger bounds.
+constexpr bool LunarDangerRegression(){
+ for(int Region=0;Region<RegionCount;++Region){
+  for(int Pressure=0;Pressure<=60;++Pressure){
+   for(int Victories=0;Victories<=5;++Victories){
+    const int Danger=RegionalLunarDanger(Region,Pressure,Victories);
+    if(Danger<RegionalDanger(Pressure,Victories)||Danger>100)return false;
+    if(Victories==5&&Danger!=RegionalDanger(Pressure,Victories))return false;
+    if(Victories<5&&RegionalLunarDanger(Region,Pressure,Victories+1)>Danger)return false;
+    if(Pressure<60&&RegionalLunarDanger(Region,Pressure+1,Victories)<Danger)return false;
+   }
+  }
+ }
+ return true;
+}
+static_assert(LunarDangerRegression(),"Lunar danger bounds, recovery and monotonicity");
+// A severe impact can push trade and resident activity across existing
+// safety thresholds without introducing extra event slots or NPC routines.
+static_assert(!CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,
+ RegionalLunarDanger(5,0,0),false));
+static_assert(CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,
+ RegionalLunarDanger(5,0,1),false));
+static_assert(ReactiveEncounter(EEvent::Merchant,EWeather::Clear,
+ RegionalLunarDanger(5,5,0),0)==EEvent::Patrol);
+static_assert(RegionalRoutine(ERole::Citizen,RegionalLunarDanger(5,5,0),true)
+ ==ERegionalRoutine::ReturnHome);
+static_assert(RegionalRoutine(ERole::Citizen,RegionalLunarDanger(5,5,5),true)
+ ==ERegionalRoutine::Normal);
+static_assert(ReactiveEncounter(EEvent::Monster,EWeather::Storm,
+ RegionalLunarDanger(5,0,5),5)==EEvent::Rescue);
 } // namespace MoonfallLivingSimulation
