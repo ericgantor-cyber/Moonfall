@@ -52,11 +52,15 @@ struct FProjection {
 // Read-only: HUD can forecast a level-up before a player confirms salvage.
 constexpr FProjection PreviewGain(int Gain, int PlayerLevel,
                                   int CurrentXP, int CurrentNextLevelXP) {
+ // Match the live progression ledger checks and reward clamp before
+ // projecting any advancement. A corrupted save must not promise rewards.
  if (PlayerLevel < 1 || PlayerLevel >= 100 || CurrentXP < 0
-     || CurrentNextLevelXP <= 0 || Gain <= 0 || Gain > 100000)
+     || CurrentXP > 1000000 || CurrentNextLevelXP != 100 + (PlayerLevel - 1) * 55
+     || Gain <= 0)
   return {0, PlayerLevel, 0, CurrentXP, CurrentNextLevelXP};
+ const int Granted = Gain > 100000 ? 100000 : Gain;
  int LevelAfter = PlayerLevel;
- int XPAfter = CurrentXP >= 1000000 - Gain ? 1000000 : CurrentXP + Gain;
+ int XPAfter = CurrentXP >= 1000000 - Granted ? 1000000 : CurrentXP + Granted;
  int Threshold = CurrentNextLevelXP;
  while (XPAfter >= Threshold && LevelAfter < 100) {
   XPAfter -= Threshold;
@@ -64,7 +68,7 @@ constexpr FProjection PreviewGain(int Gain, int PlayerLevel,
   Threshold = 100 + (LevelAfter - 1) * 55;
  }
  if (LevelAfter >= 100) XPAfter = 0;
- return {Gain, LevelAfter, LevelAfter - PlayerLevel,
+ return {Granted, LevelAfter, LevelAfter - PlayerLevel,
    XPAfter, LevelAfter >= 100 ? 0 : Threshold};
 }
 constexpr FProjection Preview(int SalvageCost, int PlayerLevel,
