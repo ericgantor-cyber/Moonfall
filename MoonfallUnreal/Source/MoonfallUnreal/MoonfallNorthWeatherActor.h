@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "TimerManager.h"
+#include "MoonfallNorthInteriorAudio.h"
 #include "MoonfallNorthWeatherActor.generated.h"
 class USceneComponent;
 class APawn;
@@ -58,6 +59,9 @@ public:
  // Optional local movement audio; nine non-looping cues indexed by surface.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
  bool bEnableFootsteps=false;
+ // Optional shelter filtering. Only explicitly tagged blocking roofs count.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
+ bool bEnableInteriorAudio=false;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
  TArray<TObjectPtr<USoundBase>> RegionalFootsteps;
 
@@ -97,6 +101,12 @@ private:
  int32 FootstepCarry=0;
  void ResetFootsteps();
  void AdvanceFootsteps();
+ MoonfallNorth::EInteriorAudio InteriorTarget=MoonfallNorth::EInteriorAudio::Outside;
+ MoonfallNorth::FInteriorAudio InteriorCurrent{100,20000};
+ void DetectInteriorAudio();
+ void AdvanceInteriorAcoustics();
+ void ResetInteriorAcoustics();
+ float AmbientVolume() const;
  int32 ActiveAmbienceProvince=INDEX_NONE;
  bool bAmbienceUsesA=false;
  void RefreshRegionalAmbience();
