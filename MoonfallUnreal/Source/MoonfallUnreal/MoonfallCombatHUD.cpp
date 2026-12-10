@@ -4590,6 +4590,19 @@ void AMoonfallCombatHUD::DrawHUD()
  const auto HudText=[this,HudScale](const FString& Label,const FLinearColor& Ink,float X,float Y,UFont* Font,float Size){
   this->DrawText(Label,Ink,X*HudScale,Y*HudScale,Font,Size*HudScale);
  };
+ // Measure using the same physical font scale as HudText. Keep warning text
+ // inside its logical panel even on narrow viewports and large HUD settings.
+ const auto HudFitScale=[this,HudScale](const FString& Label,float Preferred,float W,float H){
+  if(Label.IsEmpty()||W<=0.f||H<=0.f||HudScale<=0.f) return 0.f;
+  float TW=0.f,TH=0.f;
+  GetTextSize(Label,TW,TH,nullptr,Preferred*HudScale);
+  if(!FMath::IsFinite(TW)||!FMath::IsFinite(TH)||TW<=0.f||TH<=0.f) return 0.f;
+  return Preferred*FMath::Min(1.f,FMath::Min(W*HudScale/TW,H*HudScale/TH));
+ };
+ const auto HudFitText=[&HudText,&HudFitScale](const FString& Label,const FLinearColor& Ink,float X,float Y,float Preferred,float W,float H){
+  const float Size=HudFitScale(Label,Preferred,W,H);
+  if(Size>0.f) HudText(Label,Ink,X,Y,nullptr,Size);
+ };
  const auto HudLine=[this,HudScale](float X1,float Y1,float X2,float Y2,const FLinearColor& Ink,float Thickness){
   this->DrawLine(X1*HudScale,Y1*HudScale,X2*HudScale,Y2*HudScale,Ink,Thickness*HudScale);
  };
@@ -4901,14 +4914,14 @@ void AMoonfallCombatHUD::DrawHUD()
   const FString Heading=AquaticTarget->AquaticProfileId==5
       ? FString::Printf(TEXT("%s | PHASE %d"),P.Name,AquaticTarget->GetAquaticPhase())
       : FString(P.Name);
-  HudText(Heading,FLinearColor::White,X+8.f,Y+4.f,nullptr,0.85f);
-  HudText(FString::Printf(TEXT("%s  %.1fs"),Move.Name,MoonfallAquaticAlert::DisplaySeconds(Remaining)),Ink,X+8.f,Y+23.f,nullptr,0.82f);
+  HudFitText(Heading,FLinearColor::White,X+8.f,Y+4.f,0.85f,W-16.f,18.f);
+  HudFitText(FString::Printf(TEXT("%s  %.1fs"),Move.Name,MoonfallAquaticAlert::DisplaySeconds(Remaining)),Ink,X+8.f,Y+23.f,0.82f,W-16.f,17.f);
   const TCHAR* Geometry=Move.bRadial?TEXT("AREA"):TEXT("DIRECTIONAL");
-  HudText(Geometry,FLinearColor::White,X+8.f,Y+41.f,nullptr,0.76f);
+  HudFitText(Geometry,FLinearColor::White,X+8.f,Y+41.f,0.76f,W-(bAquaticRed||bAquaticBlue?48.f:16.f),15.f);
   // Red paired bars versus blue single bar: readable without color alone.
   if(bAquaticRed||bAquaticBlue) HudRect(Ink,X+W-32.f,Y+43.f,24.f,4.f);
   if(bAquaticRed) HudRect(Ink,X+W-32.f,Y+50.f,24.f,4.f);
-  HudText(AquaticAlert.InEnvelope?TEXT("IN RANGE / ARC"):TEXT("OUTSIDE RANGE / ARC"),Ink,X+8.f,Y+58.f,nullptr,0.70f);
+  HudFitText(AquaticAlert.InEnvelope?TEXT("IN RANGE / ARC"):TEXT("OUTSIDE RANGE / ARC"),Ink,X+8.f,Y+58.f,0.70f,W-16.f,MoonfallAquaticAlert::PanelHeight-60.f);
  }
  // Fixed high-contrast text, no flashing or extra world scan. Boss alerts take priority.
  if (MoonfallOmniattack::ValidAngle(NearbySwordTell)
@@ -4981,14 +4994,14 @@ void AMoonfallCombatHUD::DrawHUD()
   HudRect(BossFoil,X+Width+1.f,Y-2.f,1.f,20.f);
   HudRect(FLinearColor(0.19f,0.10f,0.16f),X,Y,Width,16.f);
   HudRect(Boss->BossPhase >= 3 ? FLinearColor(0.86f,0.18f,0.67f) : FLinearColor(0.84f,0.15f,0.22f),X,Y,Width*Percent,16.f);
-  HudText(FString::Printf(TEXT("%s  |  PHASE %d / %d  |  %.0f / %.0f HP"),
+  HudFitText(FString::Printf(TEXT("%s  |  PHASE %d / %d  |  %.0f / %.0f HP"),
     *BossTitle,Boss->BossPhase,PhaseCount,FMath::Max(0.f,Boss->Health),MaxHP),
-    FLinearColor::White,X,Y-29.f,nullptr,HudViewport.Width < 850.f ? 0.73f : 0.95f);
+    FLinearColor::White,X,Y-29.f,HudViewport.Width < 850.f ? 0.73f : 0.95f,Width,25.f);
   if (bDivine) {
    const bool bTransition=Boss->IsDivinePhaseTransition(WorldTime);
    const FString Form=UTF8_TO_TCHAR(MoonfallDivineAbilities::FormName(TransformationGod,Boss->BossPhase));
    const FString FormStatus=bTransition?FString(TEXT("ASCENDING | "))+Form:Form;
-   HudText(FormStatus,DivineInk,X,Y-48.f,nullptr,0.76f);
+   HudFitText(FormStatus,DivineInk,X,Y-48.f,0.76f,Width,18.f);
   } else if (bRegionalBoss) {
    HudText(FString::Printf(TEXT("REGIONAL BOSS  |  RANK %d / 5"),Boss->DungeonBossRank),
      FLinearColor(0.83f,0.87f,1.f),X,Y-48.f,nullptr,0.76f);
@@ -5048,8 +5061,20 @@ void AMoonfallCombatHUD::DrawHUD()
       : (bRedDodge || bBlueParry)
         ? FString::Printf(TEXT("%s  |  %.1fs"),*MoveName,Seconds)
         : FString::Printf(TEXT("%s  |  %.1fs  |  GUARD / PARRY / DODGE"),*MoveName,Seconds);
-   HudText(WarningText,CueColor,
-      X+6.f,Y+55.f,nullptr,FMath::Min(1.35f,0.72f * AlertScale));
+   const float Preferred=FMath::Min(1.35f,0.72f*AlertScale);
+   const float TextWidth=Width-12.f;
+   // Prefer two lines over crushing a long attack and its countdown into
+   // tiny text. The original countdown and defense classification stay intact.
+   if(HudFitScale(WarningText,Preferred,TextWidth,17.f)>=Preferred*0.85f){
+    HudFitText(WarningText,CueColor,X+6.f,Y+53.f,Preferred,TextWidth,19.f);
+   }else{
+    const FString ActionText=!DivineAction.IsEmpty()?DivineAction:
+        (bRedDodge||bBlueParry)?FString():FString(TEXT("GUARD / PARRY / DODGE"));
+    const FString Timing=ActionText.IsEmpty()?FString::Printf(TEXT("%.1fs"),Seconds):
+        FString::Printf(TEXT("%.1fs  |  %s"),Seconds,*ActionText);
+    HudFitText(MoveName,CueColor,X+6.f,Y+48.f,Preferred,TextWidth,12.f);
+    HudFitText(Timing,CueColor,X+6.f,Y+60.f,Preferred,TextWidth,12.f);
+   }
    if (bRegionalBoss && FMath::IsFinite(Boss->DungeonBossAttackWarningDuration)
        && Boss->DungeonBossAttackWarningDuration > 0.f) {
     const float WarningProgress = FMath::Clamp(
@@ -5065,8 +5090,8 @@ void AMoonfallCombatHUD::DrawHUD()
       &&WarningRemaining<=0.f&&Boss->IsDivinePhaseTransition(WorldTime)){
    const FText Recognition=Boss->GetDivinePhaseLoreForHero(Hero);
    if(!Recognition.IsEmpty())
-    HudText(Recognition.ToString(),FLinearColor(0.95f,0.91f,0.84f),
-        X+6.f,Y+55.f,nullptr,0.84f);
+    HudFitText(Recognition.ToString(),FLinearColor(0.95f,0.91f,0.84f),
+        X+6.f,Y+55.f,0.84f,Width-12.f,23.f);
   }
   if (bRegionalBoss && HudViewport.Height > 600.f)
    HudText(FString::Printf(TEXT("DUNGEONS CLEARED  %d / 30  |  ZONES  %d / 6"),
