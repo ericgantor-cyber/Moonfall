@@ -9,16 +9,34 @@ PROFILES = ((4, "Verdant brook audio", "Verdant", 350, 2200, 0.22),
             (5, "Skyshard waterfall audio", "Skyshard", 500, 3000, 0.28))
 
 
+# Optional obstruction response. Simple collision keeps the trace cost bounded.
+OCCLUSION = (
+    (4, 1800.0, 0.48, 0.35),
+    (5, 1200.0, 0.40, 0.45),
+)
+
+def occlusion_settings(zone):
+    for z, lowpass, gain, transition in OCCLUSION:
+        if zone == z:
+            return lowpass, gain, transition
+    raise ValueError("Unknown water audio zone")
+
+
 def validate():
     assert len(PROFILES) == len(STREAMS) == 2
     for (zone, _, _, inner, falloff, volume), stream in zip(PROFILES, STREAMS):
         assert zone == stream[0] and 0 < inner < falloff <= 3000
         assert 0 < volume <= 0.3
         assert all(math.isfinite(v) for v in stream[3][-1])
+    assert tuple(p[0] for p in OCCLUSION) == tuple(p[0] for p in PROFILES)
+    for zone, lowpass, gain, transition in OCCLUSION:
+        assert 800 <= lowpass <= 4000 and 0.25 <= gain <= 0.75
+        assert 0.1 <= transition <= 1.0
+        assert occlusion_settings(zone) == (lowpass,gain,transition)
     return True
 
 
-def run():
+def run(with_occlusion=True):
     import unreal
     if not validate():
         raise RuntimeError("Invalid water audio profiles.")
@@ -72,6 +90,19 @@ def run():
             "falloff_distance":float(falloff),
         }.items():
             attenuation.set_editor_property(key,value)
+        if with_occlusion:
+            lowpass,gain,transition = occlusion_settings(zone)
+            for key,value in {
+                "enable_occlusion":True,
+                "occlusion_trace_channel":unreal.CollisionChannel.ECC_VISIBILITY,
+                "use_complex_collision_for_occlusion":False,
+                "occlusion_low_pass_filter_frequency":lowpass,
+                "occlusion_volume_attenuation":gain,
+                "occlusion_interpolation_time":transition,
+            }.items():
+                attenuation.set_editor_property(key,value)
+        else:
+            attenuation.set_editor_property("enable_occlusion",False)
         prepared.append((label,position,sound,attenuation,volume))
     created=[]
     with unreal.ScopedEditorTransaction("Install spatial water audio"):
