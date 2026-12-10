@@ -3557,7 +3557,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertNotIn("bWorldMapOpen", action)
             self.assertLess(action.index("bInventoryOpen) return;"), action.index("CameraDistance ="))
             self.assertIn(f"MoonfallImpactFeedback::StepZoom(CameraDistance,{direction})", action)
-            self.assertIn('TEXT("ZoomDistance")', action)
+            self.assertLess(action.index("CameraDistance ="), action.index("QueueCameraPreferenceSave();"))
+        queue = self.hero_cpp.split("void AMoonfallHeroPawn::QueueCameraPreferenceSave()", 1)[1].split("\n}", 1)[0]
+        self.assertIn('TEXT("ZoomDistance")', queue)
+        self.assertIn("!IsLocallyControlled()||!GConfig", queue)
+        self.assertIn("CameraPreferencesFlushAt=FPlatformTime::Seconds()+1.0", queue)
+        self.assertNotIn("GConfig->Flush(", queue)
+        flush = self.hero_cpp.split("void AMoonfallHeroPawn::FlushCameraPreferences()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("!bCameraPreferencesDirty||!GConfig", flush)
+        self.assertIn("GConfig->Flush(false,GGameUserSettingsIni)", flush)
+        self.assertIn("bCameraPreferencesDirty=false", flush)
         tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split(
             "void AMoonfallHeroPawn::SetupPlayerInputComponent", 1)[0]
         self.assertIn("FMath::IsFinite(CameraBoom->TargetArmLength)", tick)
