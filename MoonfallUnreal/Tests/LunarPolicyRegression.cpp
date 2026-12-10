@@ -59,6 +59,19 @@ int main(){
   REQUIRE(got>=0);++rewards;
  }
  REQUIRE(NamedLunarBonus(-1).Health==0&&NamedLunarBonus(0).Damage==0&&NamedLunarBonus(4).Health==0);
+ // Exhaustive sequence/stage/eligibility cross-check of staged signatures.
+ for(int r=-1;r<=6;++r)for(int seq=-1;seq<=60;++seq)
+  for(int s=-1;s<=4;++s)for(int eligible=0;eligible<=1;++eligible){
+   const auto base=LunarSignature(r,seq,eligible);
+   const auto staged=StagedLunarSignature(r,seq,eligible,s);
+   if(s<1||s>3||base.Kind==0){REQUIRE(staged.Kind==0);continue;}
+   REQUIRE(staged.Kind==base.Kind&&LunarSignatureMatchesRegion(staged.Kind,r));
+   REQUIRE(staged.Windup>=base.Windup&&staged.Range==base.Range);
+   REQUIRE(staged.Damage>=1.f&&staged.Damage<=2.1f);
+   if(s==1)REQUIRE(staged.Damage<=base.Damage);
+   if(s==2)REQUIRE(staged.Damage==base.Damage);
+   if(s==3)REQUIRE(staged.Damage>=base.Damage);
+  }
  REQUIRE(LunarSignatureRecovery(-1)==0&&LunarSignatureRecovery(12)==0);
  REQUIRE(MoonfallRoadLandmarks::LunarSceneryBudget==216);
  std::cout<<"PASS: "<<poses<<" poses; "<<rewards<<" rewards; "<<rarity<<" rarity checks; "<<progression<<" guardian transitions; six unique audio keys\n";
