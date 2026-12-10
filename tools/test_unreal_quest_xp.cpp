@@ -56,7 +56,28 @@ int main() {
   assert(XP>=100&&XP<=258);
   if(L>1)assert(XP>=MoonfallQuestXP::DiscoveryReward(L-1));
  }
- assert(MoonfallQuestXP::Preview(10,1,std::numeric_limits<int>::max(),100).FinalLevel==100);
+ // The runtime rejects corrupt ledgers rather than projecting advancement.
+ const auto Corrupt=MoonfallQuestXP::Preview(10,1,std::numeric_limits<int>::max(),100);
+ assert(Corrupt.FinalLevel==1&&Corrupt.RewardXP==0);
+ for(int Level=1;Level<100;++Level){
+  const int Next=100+(Level-1)*55;
+  for(int XP:{0,Next-1,Next,1000000}){
+   assert(MoonfallQuestXP::PreviewGain(42,Level,XP,Next-1).RewardXP==0);
+   assert(MoonfallQuestXP::PreviewGain(42,Level,XP,Next+1).RewardXP==0);
+   assert(MoonfallQuestXP::PreviewGain(42,Level,1000001,Next).RewardXP==0);
+   for(int Gain:{1,100000,100001,std::numeric_limits<int>::max()}){
+    const auto P=MoonfallQuestXP::PreviewGain(Gain,Level,XP,Next);
+    const int Granted=Gain>100000?100000:Gain;
+    int L=Level,Remaining=XP+Granted>1000000?1000000:XP+Granted,Threshold=Next;
+    while(L<100&&Remaining>=Threshold){
+     Remaining-=Threshold;++L;Threshold=100+(L-1)*55;
+    }
+    if(L==100)Remaining=0;
+    assert(P.RewardXP==Granted&&P.FinalLevel==L&&P.RemainingXP==Remaining);
+    assert(P.LevelsGained==L-Level&&P.NextLevelXP==(L==100?0:Threshold));
+   }
+  }
+ }
  for (int level=1;level<100;++level) {
   for (int cost=1;cost<=30;++cost) {
    const int xp=Reward(cost,level);
