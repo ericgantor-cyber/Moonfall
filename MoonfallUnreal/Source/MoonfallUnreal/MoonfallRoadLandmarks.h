@@ -50,4 +50,21 @@ constexpr bool AllLandmarksSafe() {
 }
 static_assert(AllLandmarksSafe(),
  "World landmarks must stay in the clear spaces between dungeon chambers.");
+// Corruption formations stay alongside the existing landmark gaps, not on
+// the road or in dungeon chambers. Only stage transitions rebuild the batch.
+constexpr int LunarShardCount(int Stage){return Stage>=1&&Stage<=3?Stage:0;}
+constexpr float LunarShardX(int Index){return Index==0?0.f:Index==1?-38.f:38.f;}
+constexpr float LunarShardHeight(int Index){return Index==0?1.45f:Index==1?.85f:1.1f;}
+constexpr bool LunarFormationsSafe(){
+ for(const FPlacement& P:Placements){
+  // Max rotated shard half extent < 40; 38 offset + 40 fits within
+  // existing 135-unit landmark half-width.
+  if(!ClearDungeonFootprint(P.X)||P.Y+350.f>-4000.f||P.Y+350.f<-7000.f)return false;
+ }
+ return true;
+}
+static_assert(LunarFormationsSafe(),"Keep lunar growths in existing landmark gaps.");
+static_assert(LunarShardCount(0)==0&&LunarShardCount(1)==1&&LunarShardCount(2)==2&&LunarShardCount(3)==3);
+static_assert(LunarShardCount(-1)==0&&LunarShardCount(4)==0);
+static_assert(6*8*LunarShardCount(3)==144);
 } // namespace MoonfallRoadLandmarks
