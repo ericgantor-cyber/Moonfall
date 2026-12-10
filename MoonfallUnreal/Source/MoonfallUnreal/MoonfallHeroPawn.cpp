@@ -7217,7 +7217,7 @@ int32 AMoonfallHeroPawn::ForgeInventoryItemLevels(int32 InventoryIndex, int32 Ma
  for (int32 Step = 0; Step < Limit; ++Step) {
   // A synchronous crafting notification may destroy the hero, close the
   // inventory, or begin another transaction. Stop before touching the bag.
-  if (!IsValid(this) || IsActorBeingDestroyed() || !ForgeWorld.IsValid() || GetWorld()!=ForgeWorld.Get()
+  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !ForgeWorld.IsValid() || GetWorld()!=ForgeWorld.Get()
       || (bHadController&&!ForgeController.IsValid()) || GetController()!=ForgeController.Get()
       || CombatLifecycleEpoch!=ForgeEpoch || !HasAuthority() || !bWorldProgressInitialized
       || bWorldProgressSaveInProgress || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked
