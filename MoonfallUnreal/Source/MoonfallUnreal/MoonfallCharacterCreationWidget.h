@@ -4,6 +4,7 @@
 #include "Blueprint/UserWidget.h"
 #include "Components/Button.h"
 #include "MoonfallRaceLibrary.h"
+#include "MoonfallCreatorReview.h"
 #include "MoonfallCharacterCreationWidget.generated.h"
 
 class AMoonfallCharacterPreviewActor;
@@ -14,6 +15,7 @@ class USpringArmComponent;
 class UImage;
 class UScrollBox;
 class UTextBlock;
+class UEditableTextBox;
 class UTexture2D;
 class UVerticalBox;
 
@@ -60,6 +62,11 @@ public:
  // NativeConstruct also finds the current possessed hero automatically.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation|Gameplay")
  void BindHeroForConfirmation(AMoonfallHeroPawn* Hero);
+
+ // Present the creator in the full game viewport, not a floating panel.
+ // The owning game retains responsibility for input mode and pause state.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
+ bool ShowFullscreenCreator();
 
  // Request the existing character image/model for this race. Owning game
  // decides whether to provide an original Moonfall portrait or preview.
@@ -117,8 +124,114 @@ protected:
 
 private:
  void BuildLayout();
+ void RefreshCreatorPage(bool bResetScroll=false);
+ void SelectCreatorPage(int32 Page);
+ UFUNCTION() void HandlePreviousCreatorPage();
+ UFUNCTION() void HandleNextCreatorPage();
+ UFUNCTION() void HandleCreatorCategory(FName Id);
+ UPROPERTY(Transient) TArray<TObjectPtr<UButton>> CreatorCategoryButtons;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> RaceListHeading;
+ UPROPERTY(Transient) TObjectPtr<UVerticalBox> CreatorCategoryMenu;
+ UPROPERTY(Transient) TObjectPtr<UScrollBox> CreatorCategoryScroll;
+ int32 CreatorPage=0;
+ UPROPERTY(Transient) TArray<TObjectPtr<UVerticalBox>> CreatorPages;
+ UPROPERTY(Transient) TObjectPtr<UVerticalBox> CreatorPageNavigation;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> CreatorPageTitle;
+ UPROPERTY(Transient) TObjectPtr<UScrollBox> CreatorPageScroll;
  void RefreshSelection();
  void RefreshBoundCustomPhysique();
+ UFUNCTION() void HandleNextBodyPreview();
+ UFUNCTION() void HandleResetBodyPreview();
+ UFUNCTION() void HandleSculptChannel();
+ UFUNCTION() void HandleSculptLess();
+ UFUNCTION() void HandleSculptMore();
+ void ChangeBodySculpt(int32 Delta);
+ UFUNCTION() void HandleNextFaceFeature();
+ UFUNCTION() void HandleFaceLess();
+ UFUNCTION() void HandleFaceMore();
+ UFUNCTION() void HandleResetFace();
+ void ChangeFaceSculpt(int32 Delta);
+ void RefreshFaceStatus(bool bApply);
+ UFUNCTION() void HandleNextProportion();
+ UFUNCTION() void HandleProportionLess();
+ UFUNCTION() void HandleProportionMore();
+ UFUNCTION() void HandleResetProportions();
+ void ChangeProportion(int32 Delta);
+ void RefreshProportionStatus(bool bApply);
+ UFUNCTION() void HandleNextColorChannel();
+ UFUNCTION() void HandleNextColor();
+ UFUNCTION() void HandlePreviousColor();
+ UFUNCTION() void HandleResetColors();
+ void RefreshColorStatus(bool bApply);
+ UFUNCTION() void HandleNextAnatomyFeature();
+ UFUNCTION() void HandleAnatomyLess();
+ UFUNCTION() void HandleAnatomyMore();
+ UFUNCTION() void HandleResetAnatomy();
+ void ChangeAnatomy(int32 Delta);
+ void RefreshAnatomyStatus(bool bApply);
+ void RefreshIdentity();
+ UFUNCTION() void HandleSaveAppearanceDraft();
+ UFUNCTION() void HandleCommitPlayerShape();
+ UFUNCTION() void HandleCommitPlayerColors();
+ UFUNCTION() void HandleCommitPhysiqueBaseline();
+ UFUNCTION() void HandleNextHairStyle();
+ UFUNCTION() void HandleNextFacialHairStyle();
+ UFUNCTION() void HandleCommitHairStyles();
+ void RefreshHairStyles(bool bApply);
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> GarmentFitStatus;
+ UFUNCTION() void HandleNextMarkingChannel();
+ UFUNCTION() void HandleNextMarkingStyle();
+ UFUNCTION() void HandleCommitMarkings();
+ UFUNCTION() void HandleClearMarkings();
+ void RefreshMarkings(bool bApply);
+ int32 MarkingChannel=0,MarkingMask=0;
+ TArray<int32> MarkingChoices={0,0,0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> MarkingStatus;
+ void CycleHairStyle(int32 Group);
+ int32 HairChoices[2]={0,0};
+ bool bHairPreviewEdited=false;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> HairStyleStatus;
+ TArray<int32> BuildAppearanceDraft() const;
+ UFUNCTION() void HandleRestoreAppearanceDraft();
+ void RestoreAppearanceDraft();
+ void RestoreCommittedAppearance();
+ void LoadAppearanceValues(const TArray<int32>& D);
+ void RefreshRestoredAppearance();
+ UFUNCTION() void HandleRestoreCommittedAppearance();
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> AppearanceDraftStatus;
+ UFUNCTION() void HandleNextBackground();
+ UFUNCTION() void HandleSaveIdentity();
+ int32 IdentityBackground=0;
+ UPROPERTY(Transient) TObjectPtr<UEditableTextBox> GivenNameInput;
+ UPROPERTY(Transient) TObjectPtr<UEditableTextBox> SurnameInput;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> BackgroundLabel;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> IdentityStatus;
+ UPROPERTY(Transient) TObjectPtr<UVerticalBox> IdentityPanel;
+ UFUNCTION() void HandleChestChoice();
+ UFUNCTION() void HandleGroinChoice();
+ int32 AnatomyChoices[2]={0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> AnatomyChoiceStatus;
+ int32 AnatomyChannel=0;
+ int32 AnatomyValues[3]={0,0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> AnatomyStatus;
+ UPROPERTY(Transient) TObjectPtr<UVerticalBox> AnatomyPanel;
+ void ChangeColor(int32 Delta);
+ int32 ColorChannel=0;
+ int32 ColorChoices[3]={0,0,0};
+ int32 ColorMask=0;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> ColorStatus;
+ int32 ProportionChannel=0;
+ int32 ProportionValues[5]={0,0,0,0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> ProportionStatus;
+ int32 FaceChannel=0;
+ int32 FaceValues[6]={0,0,0,0,0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> FaceStatus;
+ int32 SculptChannel=0;
+ bool bCustomSculpt=false;
+ int32 SculptValues[4]={0,0,0,0};
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> SculptStatus;
+ int32 BodyPreviewPreset=0;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> BodyPreviewStatus;
  void RefreshRaceList();
  void AdvanceRace(bool bForward);
  void AdvanceFamily(bool bForward);
@@ -134,6 +247,24 @@ private:
  UFUNCTION() void HandleRaceChoice(FName RaceId);
  UFUNCTION() void HandleConfirmRace();
  UFUNCTION() void HandleResetPreview();
+ UFUNCTION() void HandleRotateLeft();
+ UFUNCTION() void HandleRotateRight();
+ UFUNCTION() void HandleZoomIn();
+ UFUNCTION() void HandleZoomOut();
+ UFUNCTION() void HandleCancelReview();
+ void RefreshReviewState();
+ MoonfallCreatorReview::FSnapshot CaptureReviewSnapshot() const;
+ FString BuildReviewSummary() const;
+ MoonfallCreatorReview::FSnapshot ReviewedSnapshot;
+ TWeakObjectPtr<AMoonfallHeroPawn> ReviewedHero;
+ UPROPERTY(Transient) TObjectPtr<UVerticalBox> ReviewPanel;
+ UPROPERTY(Transient) TObjectPtr<UVerticalBox> EditPanel;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> ReviewSummary;
+ bool bReviewPending=false;
+ FName ReviewedRace=NAME_None;
+ UPROPERTY(Transient) TObjectPtr<UButton> ConfirmButton;
+ UPROPERTY(Transient) TObjectPtr<UTextBlock> ConfirmLabel;
+ UPROPERTY(Transient) TObjectPtr<UButton> CancelReviewButton;
 
  UPROPERTY(Transient) TObjectPtr<UScrollBox> RaceList;
  UPROPERTY(Transient) TObjectPtr<UTextBlock> RaceTitle;

@@ -59,6 +59,15 @@ inline bool MayPlayExecutionImpactSound(float Now,float LastAny){
 inline bool ValidImpactAudio(float Volume,float Pitch){
  return std::isfinite(Volume)&&Volume>0.f&&std::isfinite(Pitch)&&Pitch>0.f;
 }
+// Master and lane gains never amplify the authored cue. Zero suppresses the
+// request before it consumes the shared cooldown. Invalid settings fail silent.
+constexpr float CombatGain(float Authored,float Master,float Lane){
+ if(!(Authored>0.f&&Authored<=3.402823466e+38f&&Master>0.f&&Master<=3.402823466e+38f&&Lane>0.f&&Lane<=3.402823466e+38f))return 0.f;
+ return (Authored>1.f?1.f:Authored)*(Master>1.f?1.f:Master)*(Lane>1.f?1.f:Lane);
+}
+static_assert(CombatGain(1.f,.5f,.5f)==.25f);
+static_assert(CombatGain(2.f,2.f,2.f)==1.f);
+static_assert(CombatGain(1.f,0.f,1.f)==0.f&&CombatGain(1.f,1.f,-1.f)==0.f);
 // A partial block is not an immunity/parry. Prefer guard break when
 // both occurred during one incoming hit. No extra parry/dodge cue here.
 enum class EGuardCue : unsigned char { None, Block, Break };
