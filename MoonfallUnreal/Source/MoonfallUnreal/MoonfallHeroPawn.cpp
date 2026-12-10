@@ -11955,7 +11955,8 @@ bool AMoonfallHeroPawn::FinalizeCustomCharacter(int32 NewRaceId,const FString& G
     UGameplayStatics::GetPlayerPawn(this,0)!=this||IsActorBeingDestroyed()||
     !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
     bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||
-    bEquipBestInProgress||bTalentAllocationInProgress||bRaceChosen||
+    bEquipBestInProgress||bTalentAllocationInProgress||bResolvingCombatAction||bRespawnInProgress||
+    (bRaceChosen&&NewRaceId!=RaceId)||
     NewRaceId<0||NewRaceId>11||!FMath::IsFinite(Health)||Health<=0.f)return false;
  const FString CleanGiven=Given.TrimStartAndEnd(),CleanSurname=Surname.TrimStartAndEnd();
  Error=TEXT("Enter a valid first name and background.");
@@ -11966,11 +11967,12 @@ bool AMoonfallHeroPawn::FinalizeCustomCharacter(int32 NewRaceId,const FString& G
  // Staging calls reuse the individual live-asset validation but perform no
  // saves or visual writes. Roll back every record on any failure.
  const int32 OldRace=RaceId,OldBackground=CustomPlayerBackground;
+ const bool bOldRaceChosen=bRaceChosen;
  const FString OldGiven=CustomPlayerGivenName,OldSurname=CustomPlayerSurname;
  const TArray<int32> OldDraft=CustomAppearanceDraft,OldShape=CustomCommittedShape,
   OldColors=CustomCommittedColors,OldBaseline=CustomPhysiqueBaseline,OldHair=CustomHairChoices,OldMarkings=CustomMarkings;
  const auto Rollback=[&](){
-  RaceId=OldRace;bRaceChosen=false;CustomPlayerBackground=OldBackground;
+  RaceId=OldRace;bRaceChosen=bOldRaceChosen;CustomPlayerBackground=OldBackground;
   CustomPlayerGivenName=OldGiven;CustomPlayerSurname=OldSurname;CustomAppearanceDraft=OldDraft;
   CustomCommittedShape=OldShape;CustomCommittedColors=OldColors;CustomPhysiqueBaseline=OldBaseline;
   CustomHairChoices=OldHair;CustomMarkings=OldMarkings;
@@ -11996,7 +11998,7 @@ bool AMoonfallHeroPawn::FinalizeCustomCharacter(int32 NewRaceId,const FString& G
  if((!OldMarkings.IsEmpty()||AnyNonzero(Markings,0,4))&&!StageCommitCustomMarkings(Markings,true)){Rollback();return false;}
  CustomPlayerGivenName=CleanGiven;CustomPlayerSurname=CleanSurname;CustomPlayerBackground=Background;
  CustomAppearanceDraft=Draft;RaceId=NewRaceId;bRaceChosen=true;
- Error=TEXT("Save failed. Previous character choices retained.");
+ Error=TEXT("Profile save failed. Previous character choices retained.");
  if(!SaveWorldProgress()){Rollback();return false;}
  RefreshPlayerPhysique();
  Error.Reset();return true;
