@@ -357,7 +357,8 @@ class CombatIntegrityTests(unittest.TestCase):
         self.assertIn("bHasCamera && FMath::IsFinite(CameraBoom->TargetArmLength)", camera)
         self.assertIn("if(bHasCamera)CameraBoom->TargetArmLength=CameraFrame.Distance;", camera)
         self.assertLess(camera.index("IsValid(CameraBoom)"), camera.index("CameraBoom->TargetArmLength"))
-        self.assertLess(camera.index("if (bReduceMotion ||"), camera.index("AdvanceCamera("))
+        self.assertLess(camera.index("if (bReduceMotion ||"), camera.index("AdaptiveCamera("))
+        self.assertIn("bReduceMotion,bCameraModal", camera)
         self.assertIn("ImpactCameraOffset = 0.f;", camera.split("if (bReduceMotion ||", 1)[1].split("}", 1)[0])
 
     def test_xp_and_speed_reject_corrupted_inputs(self):
