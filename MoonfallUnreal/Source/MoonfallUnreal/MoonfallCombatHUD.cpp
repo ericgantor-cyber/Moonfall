@@ -3006,7 +3006,9 @@ void AMoonfallCombatHUD::DrawHUD()
    const float BaseTitleScale=PanelWidth<550.f?.80f:1.05f;
    GetTextSize(NamedTitle,TitleW,TitleH,nullptr,BaseTitleScale*BagScale);
    const float TitleScale=TitleW>0.f?FMath::Min(BaseTitleScale,BaseTitleScale*(PanelWidth-90.f)*BagScale/TitleW):BaseTitleScale;
-   DrawText(NamedTitle,FLinearColor::White,Left+18.f,Top+17.f,nullptr,TitleScale);
+   if(SavedName.IsEmpty())DrawText(CharacterTitle, FLinearColor::White,
+       Left+18.f, Top + 17.f, nullptr, PanelWidth < 550.f ? 0.80f : 1.05f);
+   else DrawText(NamedTitle,FLinearColor::White,Left+18.f,Top+17.f,nullptr,TitleScale);
    if(!bProfessions&&Hero->bCharacterRepPageOpen){
     // Moral alignment is distinct from faction standing. Read-only summary
     // uses the existing reputation header; all tab and row hitboxes stay put.
