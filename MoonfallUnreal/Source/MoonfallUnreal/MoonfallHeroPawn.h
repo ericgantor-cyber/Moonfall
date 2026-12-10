@@ -889,6 +889,7 @@ public:
  void RecordLunarChampionDefeat(const AMoonfallEnemy* Boss);
  bool TryDeliverLunarChampionReward();
  bool TryAttuneLunarSanctuary(AMoonfallCheckpointShrine* Shrine);
+ bool TryAttuneNearbyLunarSanctuary();
  int32 GetLunarSanctuarySealMask() const {return LunarSanctuarySealMask;}
  int32 GetLunarChampionWonMask() const {return LunarChampionWonMask;}
  int32 GetLunarChampionPaidMask() const {return LunarChampionPaidMask;}
@@ -1430,6 +1431,7 @@ private:
  int32 LunarChampionPaidMask=0;
  int32 LunarSanctuarySealMask=0;
  float NextLunarChampionRewardAt=0.f;
+ float NextLunarAttunementAttemptAt=0.f;
  friend class AMoonfallMasteryOrb;
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
  bool CanUseCampaignElementMastery() const;
