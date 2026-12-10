@@ -14,6 +14,7 @@
 #include "CollisionShape.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallChampionLegacy.h"
 #include "MoonfallDivineCouncil.h"
 #include "MoonfallRegionalRecoveryPolicy.h"
 #include "MoonfallNpcDecisionPolicy.h"
@@ -1135,6 +1136,20 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
   if(const char* Line=MoonfallChronicle::ResidentAftermathLine(Hero->RecordedChronicleEnding,Role,
       static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))){
    Reaction=FText::FromString(Reaction.ToString()+TEXT(" ")+UTF8_TO_TCHAR(Line));
+   bMemorySpoken=true;
+  }
+ }
+ // Champion hunt guidance and historical reactions do not replace contracts.
+ if(!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines
+    &&Disposition!=TEXT("Hostile")&&!SettlementId.IsNone()&&SettlementId!=FName(TEXT("Firstlight"))
+    &&!ActorHasTag(FName(TEXT("MoonfallIslandPreview")))&&!AuthoredHomeLocation.ContainsNaN()
+    &&AuthoredHomeLocation.Y<=-1800.f&&Hero->IsCompanionPartyRestoreReady()){
+  const int Region=MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X);
+  const int Bit=MoonfallChampionLegacy::Bit(Region);
+  const bool bWon=Bit&&(Hero->GetLunarChampionWonMask()&Bit);
+  const bool bPaid=Bit&&(Hero->GetLunarChampionPaidMask()&Bit);
+  if(bWon||(Bit&&MoonfallChampionLegacy::HuntReady(Hero->Level,Hero->GetDefeatedDungeonBossCount(Region),Hero->GetLunarChampionWonMask(),Region))){
+   Reaction=FText::FromString(Reaction.ToString()+TEXT(" ")+UTF8_TO_TCHAR(MoonfallChampionLegacy::ResidentLine(Region,bWon,bPaid)));
    bMemorySpoken=true;
   }
  }
