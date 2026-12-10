@@ -15,6 +15,19 @@ constexpr bool ReconcileShrines(MoonfallJourney::FProgress& Out,int Count){
   Record(P,ETrack::Exploration,static_cast<std::uint64_t>(30+I));
  Out=P;return true;
 }
+// Reserve IDs 95..100 for first witnessed lunar surges in each mainland region.
+// Stable per region, not per storm or session; no save version changes.
+constexpr bool RecordLunarDiscovery(MoonfallJourney::FProgress& P,int Region){
+ return Region>=0&&Region<6&&MoonfallJourney::Record(P,MoonfallJourney::ETrack::Exploration,
+    static_cast<std::uint64_t>(95+Region));
+}
+constexpr bool LunarDiscoveryContract(){
+ MoonfallJourney::FProgress P{};
+ if(!ReconcileShrines(P,2)||!RecordLunarDiscovery(P,0)||RecordLunarDiscovery(P,0)||
+    RecordLunarDiscovery(P,-1)||RecordLunarDiscovery(P,6)||!RecordLunarDiscovery(P,5))return false;
+ return P.Counts[1]==4&&P.CompletionIds[1][2]==95&&P.CompletionIds[1][3]==100;
+}
+static_assert(LunarDiscoveryContract(),"Lunar discoveries are unique and separate from shrine IDs");
 // Recover authoritative lifetime progress for old or partially tracked saves.
 // Preserve existing IDs and claimed milestones; never grant items during load.
 constexpr bool ReconcileLifetime(MoonfallJourney::FProgress& Out,
