@@ -118,8 +118,21 @@ inline float RoadEncounterOffset(float worldX,float travelVelocityX) {
  if(RegionFromWorldX(worldX-preferred)==region)return -preferred;
  return 0.f;
 }
+// Residual Moonfall fragments cause one six-minute regional surge every
+// twelve weather phases. Only one region is affected; no new actors or saves.
+// This is a session weather cycle, not a persistent or offline event calendar.
+constexpr int LunarSurgeCycle=72;
+constexpr int LunarSurgeRegion(int phase) {
+ if(phase<0)return -1;
+ const int Step=phase%LunarSurgeCycle;
+ return Step%12==11?Step/12:-1;
+}
+constexpr bool LunarSurgeActive(int region,int phase){
+ return region>=0&&region<RegionCount&&LunarSurgeRegion(phase)==region;
+}
 constexpr EWeather WeatherFor(int region,int phase) {
  if(region<0||region>=6||phase<0)return EWeather::Clear;
+ if(LunarSurgeActive(region,phase))return EWeather::Storm;
  const int cycle=(phase%6+region*3)%6;
  if(region==4)return cycle<3?EWeather::Snow:(cycle==3?EWeather::Storm:EWeather::Fog);
  if(region==0||region==5)return cycle<2?EWeather::Ash:
@@ -1128,7 +1141,24 @@ constexpr bool MayEncounter(int region,bool sanctuary,bool nearRoad,bool inMenu,
  return region>=0&&region<6&&!sanctuary&&nearRoad&&!inMenu&&!eventAlive;
 }
 static_assert(ResidentWindowIndex(std::numeric_limits<int>::max(),1,80)==48,"Cursor arithmetic must not overflow");
-static_assert(WeatherFor(5,std::numeric_limits<int>::max())==WeatherFor(5,std::numeric_limits<int>::max()%6),"Weather cycle arithmetic must not overflow");
+static_assert(WeatherFor(5,std::numeric_limits<int>::max())==WeatherFor(5,std::numeric_limits<int>::max()%LunarSurgeCycle),"Weather cycle arithmetic must not overflow");
+constexpr bool ValidLunarSurgeSchedule(){
+ int Counts[RegionCount]{};
+ for(int P=0;P<LunarSurgeCycle;++P){
+  int Active=0;
+  for(int Z=0;Z<RegionCount;++Z)if(LunarSurgeActive(Z,P)){
+   ++Counts[Z];++Active;
+   if(WeatherFor(Z,P)!=EWeather::Storm)return false;
+  }
+  if(Active>1)return false;
+ }
+ for(int Count:Counts)if(Count!=1)return false;
+ return true;
+}
+static_assert(ValidLunarSurgeSchedule(),"One bounded surge per region per cycle");
+static_assert(!LunarSurgeActive(-1,11)&&!LunarSurgeActive(6,11)&&!LunarSurgeActive(0,-1));
+static_assert(LunarSurgeActive(0,11)&&LunarSurgeActive(5,71)&&LunarSurgeActive(0,83));
+static_assert(!LunarSurgeActive(0,10)&&!LunarSurgeActive(0,12));
 static_assert(EncounterFor(5,std::numeric_limits<int>::max())==EncounterFor(5,std::numeric_limits<int>::max()%5),"Encounter cycle arithmetic must not overflow");
 static_assert(ResidentWindowCount(0)==0,"Empty resident registry");
 static_assert(ResidentWindowCount(8)==8,"Small settlement pulse");
