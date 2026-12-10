@@ -5372,7 +5372,7 @@ void AMoonfallCombatHUD::DrawHUD()
      const auto Hint=MoonfallSanctuarySeal::RestorationHint(Region,Hero->GetLunarChampionWonMask(),
         Hero->GetLunarChampionPaidMask(),Hero->GetLunarSanctuarySealMask());
      if(Hint==ERestorationHint::RewardPending)
-      Context=TEXT("Lunar reward pending | Free bag space");
+      Context=Hero->HasBagRoom()?TEXT("Lunar reward pending | Delivered when safe"):TEXT("Lunar reward pending | Free bag space");
      else if(Hint==ERestorationHint::ShrineRiddle)
       Context=TEXT("Lunar relic awakened | Solve the waystation riddle");
      else if(Hint==ERestorationHint::BeaconOnline){
