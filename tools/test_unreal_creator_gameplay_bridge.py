@@ -71,7 +71,9 @@ confirmation=creator.split("void UMoonfallCharacterCreationWidget::HandleConfirm
 assert "Selection.Profile.bPlayableCandidate" in confirmation
 assert "ResolveHeroAncestryId(" in confirmation
 assert "if (!IsValid(Hero) || !Hero->IsPlayerControlled())" in confirmation
-assert "if (Hero->bRaceChosen)" in confirmation
+assert "if (Hero->bRaceChosen&&!Hero->UsesCustomPlayerSaveSlot())" in confirmation
+assert "if(bExistingProfile)SavedAncestryId=Hero->RaceId;" in confirmation
+assert confirmation.index("if(bExistingProfile)return;") < confirmation.index("OnGameplayAncestryConfirmed.Broadcast(")
 assert "Hero->FinalizeCustomCharacter(SavedAncestryId" in confirmation
 assert "Hero->ChooseRace(SavedAncestryId)" in confirmation
 assert "Hero->UsesCustomPlayerSaveSlot()&&(!Hero->HasCustomPlayerPhysique()" in confirmation
@@ -115,8 +117,13 @@ assert "Review and confirm to save the displayed lineage." in creator
 finalize=hero.split("bool AMoonfallHeroPawn::FinalizeCustomCharacter(",1)[1].split(
     "bool AMoonfallHeroPawn::ChooseRace(",1)[0]
 assert finalize.count("SaveWorldProgress()")==1
+assert 'TEXT("SAVE CHARACTER")' in creator
+for separate in ("Save Identity", "Save Appearance Draft", "Restore Saved Appearance Draft", "Apply Face & Proportions to Player", "Apply Colors to Player", "Apply Starting Physique to Player", "Apply Hair Styles", "Apply Markings to Player"):
+    assert f'TEXT("{separate}")' not in creator, separate
 assert "if(!SaveWorldProgress()){Rollback();return false;}" in finalize
-assert "RaceId=OldRace;bRaceChosen=false;" in finalize
+assert "RaceId=OldRace;bRaceChosen=bOldRaceChosen;" in finalize
+assert "(bRaceChosen&&NewRaceId!=RaceId)" in finalize
+assert "const bool bOldRaceChosen=bRaceChosen;" in finalize
 for record in ("CustomPlayerGivenName","CustomPlayerSurname","CustomAppearanceDraft",
                "CustomCommittedShape","CustomCommittedColors","CustomPhysiqueBaseline",
                "CustomHairChoices","CustomMarkings"):
