@@ -143,6 +143,12 @@ inline FCameraFrame AdvanceCamera(float Offset,float CurrentDistance,float BaseD
 // a small bounded framing margin. Never rotates the aim or moves the pawn.
 inline constexpr float DefaultDistance=450.f,MinDistance=250.f,MaxDistance=850.f;
 inline constexpr float DefaultFov=90.f;
+inline float SafeFov(float Fov){
+ return std::isfinite(Fov)?Clamp(Fov,70.f,105.f):DefaultFov;
+}
+inline float StepFov(float Fov,int Direction){
+ return SafeFov(SafeFov(Fov)+(Direction>0?5.f:Direction<0?-5.f:0.f));
+}
 inline float SafeZoom(float Distance){
  return std::isfinite(Distance)?Clamp(Distance,MinDistance,MaxDistance):DefaultDistance;
 }
@@ -152,7 +158,7 @@ inline float StepZoom(float Distance,int Direction){
 struct FFraming {float Distance,Fov;};
 inline FFraming Framing(float Zoom,float BaseFov,bool Sprint,bool Combat,bool Swimming,bool Finisher,bool Reduced,bool Modal){
  const float Base=SafeZoom(Zoom);
- const float Fov=std::isfinite(BaseFov)?Clamp(BaseFov,70.f,105.f):DefaultFov;
+ const float Fov=SafeFov(BaseFov);
  if(Reduced||Modal)return {Base,Fov};
  // Contexts are exclusive; no cumulative zoom or FOV bonuses.
  const float Extra=Finisher?32.f:Swimming?24.f:Combat?40.f:Sprint?28.f:0.f;
