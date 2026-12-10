@@ -1388,6 +1388,9 @@ void AMoonfallHeroPawn::BeginPlay() {
  FrameGenerationPreference = FMath::Clamp(SavedPreference, 0, 2);
  if (GConfig) GConfig->GetBool(TEXT("Moonfall.Accessibility"), TEXT("ReduceMotion"), bReduceMotion, GGameUserSettingsIni);
  if(IsLocallyControlled()&&GConfig)GConfig->GetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),CameraDistance,GGameUserSettingsIni);
+ if(IsLocallyControlled()&&GConfig)GConfig->GetFloat(TEXT("Moonfall.Camera"),TEXT("BaseFov"),CameraBaseFov,GGameUserSettingsIni);
+ CameraBaseFov=MoonfallImpactFeedback::SafeFov(CameraBaseFov);
+ if(IsValid(FollowCamera))FollowCamera->SetFieldOfView(CameraBaseFov);
  CameraDistance=MoonfallImpactFeedback::SafeZoom(CameraDistance);
  if(IsValid(CameraBoom))CameraBoom->TargetArmLength=CameraDistance;
  if (GConfig) GConfig->GetBool(TEXT("Moonfall.Gameplay"), TEXT("AutoLootEnabled"), bAutoLootEnabled, GGameUserSettingsIni);
@@ -2536,7 +2539,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  const bool bCameraSprint=bSprintHeld&&!bSprintExhausted&&!bGuarding&&!bWaterSwimming
      &&!CameraVelocity.ContainsNaN()&&CameraVelocity.SizeSquared2D()>FMath::Square(10.f)
      &&FMath::IsFinite(Stamina)&&Stamina>0.f;
- const auto CameraFraming=MoonfallImpactFeedback::Framing(CameraDistance,90.f,bCameraSprint,bCameraCombat,bWaterSwimming,bCameraFinisher,bReduceMotion,bCameraModal);
+ const auto CameraFraming=MoonfallImpactFeedback::Framing(CameraDistance,CameraBaseFov,bCameraSprint,bCameraCombat,bWaterSwimming,bCameraFinisher,bReduceMotion,bCameraModal);
  const float SafeDistance=CameraFraming.Distance;
  const bool bHasCamera=IsValid(CameraBoom);
  const float CurrentCameraDistance = bHasCamera && FMath::IsFinite(CameraBoom->TargetArmLength)
@@ -2548,7 +2551,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if(IsValid(FollowCamera)){
   // When the native sweep compresses the arm, avoid additional wide-angle distortion.
   const bool bObstructed=bHasCamera&&CameraBoom->IsCollisionFixApplied();
-  const float Fov=MoonfallImpactFeedback::AdvanceFov(FollowCamera->FieldOfView,bObstructed?90.f:CameraFraming.Fov,SafeCameraDelta,bReduceMotion);
+  const float Fov=MoonfallImpactFeedback::AdvanceFov(FollowCamera->FieldOfView,bObstructed?MoonfallImpactFeedback::SafeFov(CameraBaseFov):CameraFraming.Fov,SafeCameraDelta,bReduceMotion);
   if(!FMath::IsNearlyEqual(FollowCamera->FieldOfView,Fov,.001f)||!FMath::IsFinite(FollowCamera->FieldOfView))FollowCamera->SetFieldOfView(Fov);
  }
  // Mana regenerates during gameplay and while a menu is open.
@@ -3434,6 +3437,7 @@ bool AMoonfallHeroPawn::HitTestInventoryBagDropSurface() const
 void AMoonfallHeroPawn::QueueCameraPreferenceSave(){
  if(!IsLocallyControlled()||!GConfig)return;
  GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),MoonfallImpactFeedback::SafeZoom(CameraDistance),GGameUserSettingsIni);
+ GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("BaseFov"),MoonfallImpactFeedback::SafeFov(CameraBaseFov),GGameUserSettingsIni);
  bCameraPreferencesDirty=true;
  CameraPreferencesFlushAt=FPlatformTime::Seconds()+1.0;
 }
@@ -7832,6 +7836,10 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
   const float Next=MoonfallPerformance::StepFrameLimit(Current,Direction);
   if(!FMath::IsFinite(Next)||FMath::IsNearlyEqual(Current,Next))return;
   Settings->SetFrameRateLimit(Next);
+ } else if(OptionsSelection==9){
+  CameraBaseFov=MoonfallImpactFeedback::StepFov(CameraBaseFov,Direction);
+  QueueCameraPreferenceSave();
+  return; // Camera preferences do not reconfigure the renderer.
  }
  BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::GraphicsChanged,FPlatformTime::Seconds());
  PerformanceAudit.Reset();
