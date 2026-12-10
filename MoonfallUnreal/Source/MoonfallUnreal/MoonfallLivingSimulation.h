@@ -197,6 +197,28 @@ constexpr int RegionalDanger(int Pressure,int DefeatedBosses){
  if(DefeatedBosses<0||DefeatedBosses>5)return -1;
  return (5-DefeatedBosses)*8+ClampPressure(Pressure);
 }
+// Lunar impact severity varies across the six campaign regions.
+// Each defeated guardian removes one fifth of the local residual corruption.
+constexpr int LunarCorruption(int Region,int DefeatedBosses){
+ if(Region<0||Region>=RegionCount||DefeatedBosses<0||DefeatedBosses>5)return -1;
+ constexpr int Severity[6]={10,5,15,10,5,20};
+ return Severity[Region]*(5-DefeatedBosses)/5;
+}
+constexpr int RegionalLunarDanger(int Region,int Pressure,int DefeatedBosses){
+ const int Base=RegionalDanger(Pressure,DefeatedBosses);
+ const int Corruption=LunarCorruption(Region,DefeatedBosses);
+ if(Base<0||Corruption<0)return -1;
+ return Base+Corruption>100?100:Base+Corruption;
+}
+static_assert(RegionCount==6,"Lunar severity must match campaign regions");
+static_assert(RegionalLunarDanger(5,0,0)==60);
+static_assert(RegionalLunarDanger(1,0,0)==45);
+static_assert(RegionalLunarDanger(5,60,0)==100);
+static_assert(RegionalLunarDanger(5,0,5)==0);
+static_assert(RegionalLunarDanger(5,20,5)==20);
+static_assert(RegionalLunarDanger(5,0,1)<RegionalLunarDanger(5,0,0));
+static_assert(RegionalLunarDanger(-1,0,0)==-1&&RegionalLunarDanger(6,0,0)==-1);
+static_assert(RegionalLunarDanger(0,0,6)==-1);
 constexpr const char* RegionalDangerName(int Danger){
  return Danger<0||Danger>100?"UNKNOWN":Danger>=65?"HIGH":Danger>=35?"WATCH":"CALM";
 }
