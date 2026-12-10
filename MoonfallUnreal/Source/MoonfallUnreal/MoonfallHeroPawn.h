@@ -873,6 +873,19 @@ public:
  TObjectPtr<USoundAttenuation> EnemyImpactAttenuation=nullptr;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
  TObjectPtr<USoundConcurrency> EnemyImpactConcurrency=nullptr;
+ // Optional priority attenuation overrides share the existing concurrency budget.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
+ TObjectPtr<USoundAttenuation> ImportantImpactAttenuation=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
+ TObjectPtr<USoundAttenuation> ExecutionImpactAttenuation=nullptr;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float CombatImpactVolume=1.f;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float AmbientContactVolume=1.f;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float ImportantContactVolume=1.f;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float ExecutionContactVolume=1.f;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX")
  TMap<FName,TObjectPtr<UNiagaraSystem>> EnemyImpactEffects;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
