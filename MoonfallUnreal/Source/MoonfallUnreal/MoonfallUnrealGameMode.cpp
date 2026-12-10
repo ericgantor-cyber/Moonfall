@@ -1397,7 +1397,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const FVector HeroLocation=bHeroActive ? Hero->GetActorLocation() : FVector::ZeroVector;
  const bool bHeroReady=bHeroActive && !HeroLocation.ContainsNaN();
  const bool bCombatNearby=bHeroReady && Hero->IsRecentlyInCombatForAmbientAI();
- if(bHeroReady&&!bCombatNearby&&Hero->IsCompanionPartyRestoreReady())Hero->TryRecordLunarDiscovery();
+ if(bHeroReady&&!bCombatNearby&&Hero->IsCompanionPartyRestoreReady()){
+  if(!Hero->TryDeliverLunarChampionReward())Hero->TryRecordLunarDiscovery();
+ }
  // Six small ledgers on the existing world pulse; no actor scans or save fields.
  if(bEnableReactiveRegionalDanger){
   const bool bCampaignReady=bHeroReady&&Hero->IsCompanionPartyRestoreReady();
