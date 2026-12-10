@@ -14462,15 +14462,22 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
      else if(MouseX>=MenuLeft+Half+3.f&&MouseX<MenuLeft+MenuWidth-10.f)RequestCharacterSaveExit();
     } else {
      // Match all options rows and +/- button bounds to MoonfallCombatHUD.
-     const float RowGap = (MenuHeight - ((MenuWidth>=480.f&&MenuHeight>=460.f)?150.f:130.f)) / MoonfallPerformance::OptionCount;
-     const float RowHeight = FMath::Min(38.f, RowGap - 2.f);
+     const auto OptionRows=MoonfallPerformance::OptionLayout(MenuWidth,MenuHeight,OptionsSelection);
+     if(OptionRows.Paged&&MouseX>=MenuLeft+10.f&&MouseX<=MenuLeft+MenuWidth-10.f
+        &&MouseY>=MenuTop+MenuHeight-88.f&&MouseY<=MenuTop+MenuHeight-62.f){
+      OptionsSelection=MoonfallPerformance::OptionPage(OptionsSelection);
+      return;
+     }
+     if(OptionRows.Count<=0||OptionRows.Gap<=0.f)return;
+     const float RowGap=OptionRows.Gap;
+     const float RowHeight=OptionRows.Height;
      const float FirstRowY = MenuTop + 63.f;
      const int32 ClickedRow = FMath::FloorToInt((MouseY - FirstRowY) / RowGap);
      const float RowY = FirstRowY + ClickedRow * RowGap;
      if (MouseX >= MenuLeft + 10.f && MouseX <= MenuLeft + MenuWidth - 10.f
-         && ClickedRow >= 0 && ClickedRow < MoonfallPerformance::OptionCount
+         && ClickedRow >= 0 && ClickedRow < OptionRows.Count
          && MouseY >= RowY && MouseY <= RowY + RowHeight) {
-      OptionsSelection = ClickedRow;
+      OptionsSelection = OptionRows.First+ClickedRow;
       const float MinusX = MenuLeft + MenuWidth - 145.f;
       const float PlusX = MenuLeft + MenuWidth - 37.f;
       const float ButtonHeight = FMath::Min(26.f, RowHeight);
