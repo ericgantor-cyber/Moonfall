@@ -1,5 +1,5 @@
 #pragma once
-#include "MoonfallNorthZones.h"
+#include "MoonfallNorthContinentLayout.h"
 namespace MoonfallNorth {
 enum class EFootstepSurface:int { Stone, Leaves, Snow, Ash, Soil, Gravel, Masonry, Crystal, Obsidian, Count };
 inline constexpr EFootstepSurface ProvinceFootsteps[ZoneCount]={
@@ -10,6 +10,20 @@ inline constexpr EFootstepSurface ProvinceFootsteps[ZoneCount]={
 constexpr int FootstepSurface(int Zone,bool Road){
  return ValidZone(Zone)?static_cast<int>(Road?EFootstepSurface::Stone:ProvinceFootsteps[Zone]):-1;
 }
+constexpr bool OnFootstepRoad(int X,int Y){
+ if(X< -1000000||X>1000000||Y< -1000000||Y>1000000)return false;
+ for(int A=0;A<ZoneCount;++A)for(int B=A+1;B<ZoneCount;++B)if(Linked(A,B)){
+  const auto P=ContinentCenters[A],Q=ContinentCenters[B];
+  const double DX=Q.Xcm-P.Xcm,DY=Q.Ycm-P.Ycm;
+  const double Dot=(X-P.Xcm)*DX+(Y-P.Ycm)*DY;
+  const double L=DX*DX+DY*DY;
+  if(Dot<=0||Dot>=L)continue;
+  const double Cross=(X-P.Xcm)*DY-(Y-P.Ycm)*DX;
+  if(Cross*Cross<=RoadHalfWidthCm*RoadHalfWidthCm*L)return true;
+ }
+ return false;
+}
+static_assert(OnFootstepRoad(0,6500)&&!OnFootstepRoad(3000,6500));
 struct FFootstepResult { int Carry; bool Play; };
 constexpr FFootstepResult AdvanceFootstep(int Carry,int Distance,bool Grounded){
  // One cue maximum per 200 ms sample; discard discontinuities, not footsteps.
