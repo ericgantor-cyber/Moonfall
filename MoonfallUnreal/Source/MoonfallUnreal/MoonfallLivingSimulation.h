@@ -138,12 +138,13 @@ constexpr const char* WeatherName(EWeather w) {
  }return "CLEAR";
 }
 constexpr bool Severe(EWeather w){return w==EWeather::Storm||w==EWeather::Snow;}
+constexpr bool ValidWeather(EWeather w){return static_cast<int>(w)>=0&&static_cast<int>(w)<=static_cast<int>(EWeather::Ash);}
 // A nocturnal road hunter uses the existing monster slot, never an extra
 // spawn. Civilian events, weather rescues and liberated regions stay intact.
 struct FRoadMonsterProfile {float Health=35.f;float Damage=4.f;bool Nocturnal=false;bool LunarTouched=false;int LunarStage=0;};
 constexpr bool RoadNight(int Minute){return Minute>=0&&Minute<1440&&(Minute<360||Minute>=1200);}
 constexpr FRoadMonsterProfile RoadMonsterProfile(int Minute,EWeather Weather,int Danger,int Victories){
- if(!RoadNight(Minute)||Severe(Weather)||Danger<0||Danger>100||Victories<0||Victories>=5)return {};
+ if(!RoadNight(Minute)||!ValidWeather(Weather)||Severe(Weather)||Danger<0||Danger>100||Victories<0||Victories>=5)return {};
  return Danger>=65?FRoadMonsterProfile{45.f,5.f,true}:FRoadMonsterProfile{42.f,4.5f,true};
 }
 static_assert(!RoadMonsterProfile(360,EWeather::Clear,40,0).Nocturnal);
@@ -241,7 +242,7 @@ static_assert(LunarSurface(1).Emission<LunarSurface(2).Emission&&LunarSurface(2)
 static_assert(LunarSurface(3).Emission<=.35f&&LunarSurface(3).Tint<=1.f);
 // Optional one-shot environmental voices: night only, quiet roads only.
 constexpr int LunarAmbientGap(int Corruption,int Minute,EWeather Weather){
- if(!RoadNight(Minute)||Severe(Weather))return 0;
+ if(!RoadNight(Minute)||!ValidWeather(Weather)||Severe(Weather))return 0;
  const int Stage=LunarMutationStage(Corruption);
  return Stage==1?90:Stage==2?60:Stage==3?40:0;
 }
@@ -255,7 +256,7 @@ static_assert(LunarAmbientGap(-1,0,EWeather::Clear)==0);
 // Subtle, steady regional lighting: retain weather identity and brightness.
  // Severe weather owns its original tint. Invalid or liberated regions are neutral.
  constexpr float LunarWeatherTintWeight(int Corruption,EWeather Weather){
-  if(Severe(Weather))return 0.f;
+  if(!ValidWeather(Weather)||Severe(Weather))return 0.f;
   const int Stage=LunarMutationStage(Corruption);
   return Stage==1?.08f:Stage==2?.16f:Stage==3?.24f:0.f;
  }
@@ -271,7 +272,7 @@ static_assert(LunarAmbientGap(-1,0,EWeather::Clear)==0);
 // or a claim that a particular creature is present. Weather/escort instructions
 // retain priority over flavour text. Zero means no lunar report.
 constexpr int LunarRoadRumorStage(int Region,int Victories,int Danger,EWeather Weather,EEvent Event){
- if(Danger<0||Danger>100||Severe(Weather)||(Event!=EEvent::Patrol&&Event!=EEvent::Merchant))return 0;
+ if(Danger<0||Danger>100||!ValidWeather(Weather)||Severe(Weather)||(Event!=EEvent::Patrol&&Event!=EEvent::Merchant))return 0;
  const int Corruption=LunarCorruption(Region,Victories);
  if(Corruption<0)return 0;
  if(Corruption==0)return 4; // restored roads
@@ -290,8 +291,9 @@ static_assert(LunarRoadRumorStage(5,6,60,EWeather::Clear,EEvent::Patrol)==0);
 // Guardian victories reduce this bonus; weather and invalid world state
 // never grant a bonus. No additional actors, timers or save fields.
 constexpr FRoadMonsterProfile LunarRoadMonsterProfile(int Region,int Minute,EWeather Weather,int Danger,int Victories){
- auto Profile=RoadMonsterProfile(Minute,Weather,Danger,Victories);
  const int Corruption=LunarCorruption(Region,Victories);
+ if(Corruption<0||!ValidWeather(Weather))return {};
+ auto Profile=RoadMonsterProfile(Minute,Weather,Danger,Victories);
  if(Corruption<=0||Minute<0||Minute>=1440||Severe(Weather)||Danger<0||Danger>100)return Profile;
  Profile.Health+=Corruption*0.5f;
  Profile.Damage+=Corruption*0.05f;
@@ -320,12 +322,12 @@ constexpr FRoadMonsterProfile RoadEncounterMonsterProfile(int Region,int Minute,
  EWeather Weather,int Danger,int Victories,bool Conflict,bool LedgerReady){
  if(!LedgerReady||Conflict||Region<0||Region>=RegionCount||
     Minute<0||Minute>=1440||Danger<0||Danger>100||Victories<0||Victories>5||
-    static_cast<int>(Weather)<0||static_cast<int>(Weather)>static_cast<int>(EWeather::Ash))return {};
+    !ValidWeather(Weather))return {};
  return LunarRoadMonsterProfile(Region,Minute,Weather,Danger,Victories);
 }
 // Flavor clues describe local ecology, not the actual presence of an enemy.
 constexpr int LunarTrailClue(int Region,int Victories,int Minute,EWeather Weather,int Danger,EEvent Event){
- if(!RoadNight(Minute)||static_cast<int>(Weather)<0||static_cast<int>(Weather)>static_cast<int>(EWeather::Ash))return 0;
+ if(!RoadNight(Minute)||!ValidWeather(Weather))return 0;
  const int Stage=LunarRoadRumorStage(Region,Victories,Danger,Weather,Event);
  return Stage>=1&&Stage<=3?Stage:0;
 }
@@ -338,6 +340,12 @@ static_assert(LunarTrailClue(5,0,1200,EWeather::Fog,50,EEvent::Patrol)==3);
 static_assert(LunarTrailClue(5,0,720,EWeather::Fog,50,EEvent::Patrol)==0);
 static_assert(LunarTrailClue(5,5,1200,EWeather::Fog,50,EEvent::Patrol)==0);
 static_assert(LunarTrailClue(5,0,1200,EWeather::Storm,50,EEvent::Patrol)==0);
+static_assert(!ValidWeather(static_cast<EWeather>(-1))&&!ValidWeather(static_cast<EWeather>(6)));
+static_assert(LunarAmbientGap(20,0,static_cast<EWeather>(6))==0);
+static_assert(LunarWeatherTintWeight(20,static_cast<EWeather>(6))==0.f);
+static_assert(LunarRoadRumorStage(5,0,50,static_cast<EWeather>(6),EEvent::Merchant)==0);
+static_assert(!LunarRoadMonsterProfile(-1,0,EWeather::Clear,65,0).Nocturnal);
+static_assert(!LunarRoadMonsterProfile(5,0,static_cast<EWeather>(6),65,0).LunarTouched);
 // Rare named variants replace an existing ordinary lunar encounter, not a
 // new spawn. Rotate on the five-phase encounter cycle; no random rerolls on retries.
 constexpr bool NamedLunarHorror(int Region,int Phase,int Stage,bool Conflict){
