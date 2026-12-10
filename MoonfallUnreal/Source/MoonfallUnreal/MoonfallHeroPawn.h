@@ -1725,6 +1725,11 @@ private:
  TWeakObjectPtr<AMoonfallEnemy> DodgeExecutionTarget;
  float DodgeExecutionUntil = -1.f;
  float ImpactCameraOffset = 0.f;
+ // Coalesce wheel bursts into one settings write, including on teardown.
+ bool bCameraPreferencesDirty=false;
+ double CameraPreferencesFlushAt=0.0;
+ void QueueCameraPreferenceSave();
+ void FlushCameraPreferences();
  float LastOffensiveImpactAt = -100.f;
  // Prevent synchronous cosmetic callbacks from recursively resolving attacks.
  bool bResolvingCombatAction = false;
