@@ -325,7 +325,7 @@ constexpr FRoadMonsterProfile RoadEncounterMonsterProfile(int Region,int Minute,
 }
 // Flavor clues describe local ecology, not the actual presence of an enemy.
 constexpr int LunarTrailClue(int Region,int Victories,int Minute,EWeather Weather,int Danger,EEvent Event){
- if(!RoadNight(Minute))return 0;
+ if(!RoadNight(Minute)||static_cast<int>(Weather)<0||static_cast<int>(Weather)>static_cast<int>(EWeather::Ash))return 0;
  const int Stage=LunarRoadRumorStage(Region,Victories,Danger,Weather,Event);
  return Stage>=1&&Stage<=3?Stage:0;
 }
