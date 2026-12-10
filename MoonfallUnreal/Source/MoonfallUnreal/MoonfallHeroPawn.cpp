@@ -11755,6 +11755,13 @@ const FMoonfallRaceProfile& RaceProfile(int32 Id) {
  return MoonfallRaces[FMath::Clamp(Id, 0, 11)];
 }
 }
+FString AMoonfallHeroPawn::GetSavedCharacterName(bool bFullName) const{
+ // A finalized, restored custom identity is authoritative; never use actor
+ // labels, account names, unsaved creator inputs or an invented stock name.
+ if(!UsesCustomPlayerSaveSlot()||!bRaceChosen||CustomPlayerGivenName.IsEmpty()||
+    !ValidCustomPlayerIdentity(CustomPlayerGivenName,CustomPlayerSurname,CustomPlayerBackground))return FString();
+ return bFullName&&!CustomPlayerSurname.IsEmpty()?CustomPlayerGivenName+TEXT(" ")+CustomPlayerSurname:CustomPlayerGivenName;
+}
 bool AMoonfallHeroPawn::ValidCustomPlayerIdentity(const FString& Given,const FString& Surname,int32 Background){
  if(Background<0||Background>5)return false;
  if(Given.IsEmpty())return Surname.IsEmpty()&&Background==0;
@@ -12852,6 +12859,12 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
  const FTCHARToUTF8 Utf8(*Phrase);
  const std::string_view Words(Utf8.Get(),Utf8.Length());
  const bool bSceneRequest=IsSceneRequest(Words);
+ if(IsPlayerNameQuestion(Words)){
+  const FString Name=GetSavedCharacterName(true);
+  ResidentVoiceCaption=Name.IsEmpty()?TEXT("I do not know your name."):FString::Printf(TEXT("Your name is %s."),*Name);
+  if(!ResidentVoice->Speak(ResidentVoiceCaption)){StopResidentVoice();bResidentVoiceUnavailable=true;}
+  return; // Identity lookup does not modify quests, bonds or recall.
+ }
  const auto Requested=Topic(Words);
  const auto Kind=ResidentVoiceConversation.Resolve(Requested);
  const bool bFollowUp=Requested==ETopic::FollowUp;
@@ -12912,6 +12925,8 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
       UTF8_TO_TCHAR(Danger(DangerLevel)),*Weather,
       *Resident->GetCurrentActivity().Left(80),*Resident->SettlementId.ToString().Left(64));
   }
+  const FString CharacterName=GetSavedCharacterName(true);
+  if(!CharacterName.IsEmpty())Facts+=FString::Printf(TEXT(" The player character's in-world name is %s. Use that name naturally; do not invent personal history."),*CharacterName);
   auto LocalAI=MakeShared<FMoonfallLocalDialogueAI>();
   // Mute before rendering or scheduling local inference. The native fallback
   // uses Speak while waiting, so a rejected request never strands capture.
@@ -13019,7 +13034,10 @@ void AMoonfallHeroPawn::HandleResidentPhrase(const FString& Phrase){
    Reply=Resident->LastSpokenLine.IsEmpty()?Resident->Greeting.ToString():Resident->LastSpokenLine.ToString();
    if(Reply.IsEmpty())Reply=TEXT("Greetings, traveler.");
    if(Mood==EMoonfallNpcMood::Resentful||Mood==EMoonfallNpcMood::Wary)Reply=TEXT("Speak carefully, traveler.");
-   else if(Mood==EMoonfallNpcMood::Warm||Mood==EMoonfallNpcMood::Loyal)Reply=TEXT("It is good to see you again, friend.");
+   else if(Mood==EMoonfallNpcMood::Warm||Mood==EMoonfallNpcMood::Loyal){
+    const FString Name=GetSavedCharacterName(false);
+    Reply=Name.IsEmpty()?TEXT("It is good to see you again, friend."):FString::Printf(TEXT("It is good to see you again, %s."),*Name);
+   }
    break;
   case ETopic::News:
    Reply=Resident->LastAmbientNewsLine.IsEmpty()?TEXT("I have no news to share right now."):Resident->LastAmbientNewsLine.ToString();
