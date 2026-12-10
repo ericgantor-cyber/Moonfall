@@ -4390,9 +4390,17 @@ void AMoonfallHeroPawn::TryPlayLunarWindupAudio(const AMoonfallEnemy* Enemy)
  if(Point.ContainsNaN()||ViewerPoint.ContainsNaN()
      ||FVector::DistSquared(Point,ViewerPoint)>FMath::Square(1200.0)
      ||FMath::Abs(Point.Z-ViewerPoint.Z)>200.0)return;
+ const int Stage=MoonfallPackTactics::LunarStageFromTags(
+     Enemy->ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+     Enemy->ActorHasTag(FName(TEXT("MoonfallLunarClaimed"))),
+     Enemy->ActorHasTag(FName(TEXT("MoonfallLunarBroken"))));
+ if(!MoonfallPackTactics::ValidCommittedLunarStage(Stage)
+     ||Enemy->ActorHasTag(FName(TEXT("MoonfallRegionalConflict")))
+     ||Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+     ||Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))return;
  const bool bNight=Enemy->ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
- const bool bBroken=Enemy->ActorHasTag(FName(TEXT("MoonfallLunarBroken")));
- const bool bClaimed=Enemy->ActorHasTag(FName(TEXT("MoonfallLunarClaimed")));
+ const bool bBroken=Stage==3;
+ const bool bClaimed=Stage==2;
  const FName Key(bNight?TEXT("Lunar.Night"):bBroken?TEXT("Lunar.Howl"):
      bClaimed?TEXT("Lunar.Crackle"):TEXT("Lunar.Whisper"));
  const int Signature=Enemy->GetActiveLunarSignature(GetWorld()->GetTimeSeconds());
