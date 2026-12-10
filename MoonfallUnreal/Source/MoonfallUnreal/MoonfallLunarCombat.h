@@ -43,6 +43,23 @@ constexpr bool ValidLearnedArcana(){
   &&LearnedMultiplier(1,1,5,true,false)==1.f;
 }
 static_assert(ValidLearnedArcana(),"Lunar arcana must be earned and region bounded");
+// Ascension uses the same earned lore and mastery as lunar arcana, with
+// a broader three-region knowledge gate. No new cooldown or save state.
+constexpr bool AscensionLearned(const MoonfallJourney::FProgress& P,
+ std::uint32_t Defeated,int School,int Rank){
+ if(!LearnedSchool(P,Defeated,School,Rank))return false;
+ int Count=0;
+ for(int R=0;R<6;++R)if(KnowsRegion(P,Defeated,R))++Count;
+ return Count>=3;
+}
+constexpr float AscensionMultiplier(int Region,int TargetRegion,int Phase,bool Eligible,bool Learned){
+ return Eligible&&Learned&&Region==TargetRegion&&MoonfallLivingSimulation::LunarSurgeActive(Region,Phase)?1.08f:1.f;
+}
+static_assert(!AscensionLearned({},1u,0,4)&&AscensionLearned({},1u|32u|1024u,0,4));
+static_assert(!AscensionLearned({},1u|32u|1024u,0,3));
+static_assert(AscensionMultiplier(0,0,11,true,true)==1.08f);
+static_assert(AscensionMultiplier(0,1,11,true,true)==1.f&&AscensionMultiplier(0,0,12,true,true)==1.f);
+static_assert(AscensionMultiplier(0,0,11,false,true)==1.f&&AscensionMultiplier(0,0,11,true,false)==1.f);
 constexpr bool ValidResonance(){
  for(int R=0;R<6;++R)for(int S=0;S<6;++S){
   const int Phase=R*12+11;
