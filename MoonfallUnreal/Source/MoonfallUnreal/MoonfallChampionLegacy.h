@@ -25,7 +25,9 @@ constexpr bool HuntWindow(int Region,int Phase){
  return false;
 }
 constexpr bool HuntOpportunity(int Level,int Victories,int Won,int Region,int Phase,MoonfallLivingSimulation::EWeather Weather){
- return HuntReady(Level,Victories,Won,Region)&&HuntWindow(Region,Phase)&&!MoonfallLivingSimulation::Severe(Weather);
+ using MoonfallLivingSimulation::EWeather;
+ const bool SafeWeather=Weather==EWeather::Clear||Weather==EWeather::Fog||Weather==EWeather::Rain||Weather==EWeather::Ash;
+ return HuntReady(Level,Victories,Won,Region)&&HuntWindow(Region,Phase)&&SafeWeather;
 }
 constexpr const char* ResidentLine(int Region,bool Won,bool Paid){
  if(!Bit(Region))return "";
