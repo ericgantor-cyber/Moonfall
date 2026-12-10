@@ -10,6 +10,7 @@
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallLunarCombat.h"
 #include "MoonfallChampionLegacy.h"
+#include "MoonfallSanctuarySeal.h"
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallUnrealGameMode.h"
 #include "MoonfallChronicle.h"
@@ -1664,6 +1665,21 @@ void AMoonfallCombatHUD::DrawHUD()
        (Progress.Claimed&(1u<<(Selection/3)))?FString(TEXT("Milestone already claimed")):
        Remaining>0?FString::Printf(TEXT("%u more in your leading track"),Remaining):FString(TEXT("Reward unavailable"));
     DrawText(Hero->JourneyMenuFeedback.IsEmpty()?Hint:Hero->JourneyMenuFeedback,FLinearColor::White,Left+12,Top+174,nullptr,Scale*.68f);
+    if(Height>=330.f){
+     const int Seals=Hero->GetLunarSanctuarySealMask(),Paid=Hero->GetLunarChampionPaidMask();
+     DrawText(MoonfallSanctuarySeal::MysteryComplete(Seals,Paid)?TEXT("THE SIXFOLD COVENANT | REVEALED"):TEXT("THE SIXFOLD COVENANT | RECOVERED INSCRIPTIONS"),
+       FLinearColor(.85f,.72f,1.f),Left+12,Top+196,nullptr,Scale*.78f);
+     if(MoonfallSanctuarySeal::MysteryComplete(Seals,Paid)){
+      for(int I=0;I<3;++I)DrawText(UTF8_TO_TCHAR(MoonfallSanctuarySeal::Revelation(Seals,Paid,I)),
+       FLinearColor::White,Left+12,Top+215+I*15,nullptr,Scale*.68f);
+     }else if(Height>=390.f){
+      int Row=0;
+      for(int R=0;R<6;++R){
+       const char* Line=MoonfallSanctuarySeal::Inscription(R,Seals);
+       if(Line[0])DrawText(UTF8_TO_TCHAR(Line),FLinearColor::White,Left+12,Top+215+Row++*15,nullptr,Scale*.68f);
+      }
+     }
+    }
     const auto T=MoonfallJourneyUI::Toggle(Width,Height);
     DrawRect(FLinearColor(.20f,.30f,.40f),Left+T.X,Top+T.Y,T.W,T.H);
     DrawHoverFrame(Left+T.X,Top+T.Y,T.W,T.H);
