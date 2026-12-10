@@ -177,13 +177,13 @@ void AMoonfallCheckpointShrine::RefreshShrineDisplay(const AMoonfallHeroPawn* He
  // discovered shrines have been deactivated.
  const FString ShrineState = bCurrentRespawn ? TEXT("ACTIVE RESPAWN SHRINE")
      : bDiscovered ? TEXT("ACTIVE SHRINE") : TEXT("UNDISCOVERED SHRINE");
- FString Label=GetMapDisplayName()+TEXT("\n")+ShrineState;
+ FString LunarLabel;
  const int Region=MoonfallSanctuarySeal::Region(TCHAR_TO_UTF8(*ShrineId.ToString()));
  if(bDiscovered&&MoonfallChampionLegacy::RelicAwakened(Hero->GetLunarChampionWonMask(),Hero->GetLunarChampionPaidMask(),Region)){
-  Label+=TEXT("\n");
-  Label+=(Hero->GetLunarSanctuarySealMask()&MoonfallChampionLegacy::Bit(Region))?TEXT("LUNAR SEAL OPEN"):UTF8_TO_TCHAR(MoonfallSanctuarySeal::Clue(Region));
+  LunarLabel+=TEXT("\n");
+  LunarLabel+=(Hero->GetLunarSanctuarySealMask()&MoonfallChampionLegacy::Bit(Region))?TEXT("LUNAR SEAL OPEN"):UTF8_TO_TCHAR(MoonfallSanctuarySeal::Clue(Region));
  }
- ShrineLabel->SetText(FText::FromString(Label));
+ ShrineLabel->SetText(FText::FromString(GetMapDisplayName()+TEXT("\n")+ShrineState+LunarLabel));
  // High-contrast secondary cue. Permanent activation is independent from
  // which shrine currently owns the respawn checkpoint; text remains primary
  // so the state is still readable without color vision.
