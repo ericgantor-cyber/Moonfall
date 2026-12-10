@@ -1502,6 +1502,9 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   }
   if (Health <= 0.0f) {
+   if(IsConfirmedLunarChampionDefeat()){
+    if(auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));IsValid(Hero))Hero->RecordLunarChampionDefeat(this);
+   }
    // Record the actual resolved defeat before optional presentation callbacks.
    if(IsConfirmedDivineDefeat()){
     if(auto* Arena=Cast<AMoonfallArena>(GetOwner());IsValid(Arena)&&!Arena->IsActorBeingDestroyed())
@@ -3664,6 +3667,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
   }
  }
+}
+
+bool AMoonfallEnemy::IsConfirmedLunarChampionDefeat() const {
+ return bBoss&&bResolvingDamage&&HasAuthority()&&!IsActorBeingDestroyed()&&GetWorld()
+    &&FMath::IsFinite(Health)&&Health==0.f&&LunarChampionRegion>=0&&LunarChampionRegion<6
+    &&ActorHasTag(FName(TEXT("MoonfallLunarChampion")))
+    &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+    &&IsValid(GetOwner())&&GetOwner()==GetWorld()->GetAuthGameMode();
 }
 
 bool AMoonfallEnemy::IsConfirmedDivineDefeat() const
