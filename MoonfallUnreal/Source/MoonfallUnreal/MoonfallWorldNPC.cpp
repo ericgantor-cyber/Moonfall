@@ -1,4 +1,5 @@
 #include "MoonfallWorldNPC.h"
+#include "MoonfallResidentNames.h"
 #include "MoonfallActorRigComponent.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
@@ -96,6 +97,14 @@ void AMoonfallWorldNPC::RestoreRecordedResidentDeath(const AMoonfallHeroPawn* He
  SetActorEnableCollision(false);
  SetActorHiddenInGame(true);
  Destroy();
+}
+void AMoonfallWorldNPC::ApplyAuthoredFamilyName(){
+ if(bAmbientVisitor||ResidentId.IsNone())return;
+ const FTCHARToUTF8 Id(*ResidentId.ToString());
+ const auto* Record=MoonfallResidentNames::Find(Id.Get());
+ if(!Record)return;
+ FamilyName=FText::FromString(UTF8_TO_TCHAR(Record->Surname));
+ DisplayName=FText::FromString(UTF8_TO_TCHAR(Record->FullName));
 }
 void AMoonfallWorldNPC::BeginPlay() {
  Super::BeginPlay();
@@ -1215,6 +1224,12 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
       SocialRole==FName(TEXT("Scout"))?TEXT(" The roads are dangerous. I am staying near the settlement."):
       TEXT(" The province is on alert. I am staying close to home.");
   Reaction=FText::FromString(Reaction.ToString()+RegionalWarning);
+ }
+ // Address a familiar character by their saved fictional first name.
+ // Preserve authored quest/merchant lines, hostile reactions and all game state.
+ if(!bAmbientVisitor&&Disposition!=TEXT("Hostile")&&Disposition!=TEXT("Wary")&&Bond>=15){
+  const FString Name=Hero->GetSavedCharacterName(false);
+  if(!Name.IsEmpty())Reaction=FText::FromString(Name+TEXT(", ")+Reaction.ToString());
  }
  LastSpokenLine = Reaction;
  // The established dialogue callback stays authoritative. Optional mood

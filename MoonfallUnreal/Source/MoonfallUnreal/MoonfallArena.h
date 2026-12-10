@@ -4,6 +4,7 @@
 #include "TimerManager.h"
 #include "MoonfallDivineAbilities.h"
 #include "MoonfallArena.generated.h"
+class AMoonfallUnrealGameMode;
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
 class UTextRenderComponent;
@@ -28,6 +29,12 @@ public:
  UInstancedStaticMeshComponent* RegionalWaystationFloors;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|World|Waystations")
  UInstancedStaticMeshComponent* RegionalWaystationRuins;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|World|Waystations")
+ UInstancedStaticMeshComponent* RegionalCivicConstruction;
+ void UpdateCivicConstruction(const AMoonfallUnrealGameMode* Mode);
+ int32 AppliedCivicConstruction[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
+ int32 AppliedCivicMarket[18]{};
+ UPROPERTY(Transient) TArray<TObjectPtr<UTextRenderComponent>> CivicMarketSigns;
  UPROPERTY(Transient) TArray<TObjectPtr<UTextRenderComponent>> RegionalWaystationSigns;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|World|Waystations")
  bool bEnableRegionalWaystations = true;
@@ -49,6 +56,11 @@ public:
  int32 AppliedWaystationWelfare[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
  int32 AppliedWaystationOutpost[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
  int32 AppliedWaystationSupply[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
+ int32 AppliedWaystationCivic[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
+ int32 AppliedWaystationHouseholds[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
+ int32 AppliedWaystationBabies[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
+ int32 AppliedWaystationGeneration[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
+ int32 AppliedWaystationBusinesses[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
  void UpdateRegionWeather(float WorldTime,double CelestialTime=0.0);
  void UpdateCelestialGlobalLighting(double CelestialTime);
  // A unique movable directional light must also carry the MoonfallCelestial actor tag.
