@@ -24,6 +24,23 @@ class LivingWorldPolicyTests(unittest.TestCase):
         for role in ("Cook","Maid","Guest","Scholar","Tinker","Elder","QuestGiver","Farmer","Miner","Fisher","Healer"):
             self.assertIn("case DutyRole::"+role+":",policy)
 
+    def test_complete_lunar_policy_regressions(self):
+        compiler=shutil.which("g++") or shutil.which("clang++")
+        if not compiler:self.skipTest("C++17 compiler unavailable")
+        tests=SRC.parents[1]/"Tests"
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("LunarPolicyRegression","LunarRuntimePolicyRegression"):
+                with self.subTest(policy=name):
+                    source=tests/(name+".cpp")
+                    self.assertTrue(source.is_file())
+                    exe=Path(d)/name
+                    compiled=subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror",
+                        "-pedantic",str(source),"-o",str(exe)],capture_output=True,text=True,timeout=120)
+                    self.assertEqual(compiled.returncode,0,compiled.stdout+"\n"+compiled.stderr)
+                    result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=30)
+                    self.assertEqual(result.returncode,0,result.stdout+"\n"+result.stderr)
+                    self.assertIn("PASS",result.stdout)
+
     def test_compiled_six_region_rules(self):
         compiler=shutil.which("g++") or shutil.which("clang++")
         if not compiler:self.skipTest("C++17 compiler unavailable")
