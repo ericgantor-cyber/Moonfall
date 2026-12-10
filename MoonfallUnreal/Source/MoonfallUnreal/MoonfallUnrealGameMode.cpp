@@ -159,13 +159,24 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
   return FString::Printf(TEXT("ROAD EVENT: %s | APPROACH TO TALK"),
       *Visitor->DisplayName.ToString());
  }
- if (Active->ActorHasTag(FName(TEXT("MoonfallRegionalConflict"))))
-  return TEXT("REGIONAL CONFLICT | HOSTILE ROAD ENCOUNTER");
- if (Active->ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter"))))
-  return TEXT("ROAD EVENT: NIGHT HUNTER | DODGE OR LEAVE");
- if (Active->ActorHasTag(FName(TEXT("MoonfallAmbientEncounter"))))
-  return TEXT("ROAD EVENT: HOSTILE CREATURE | DODGE OR LEAVE");
- return FString();
+ const auto* Enemy=Cast<AMoonfallEnemy>(Active);
+ if(!IsValid(Enemy))return FString();
+ using EThreat=MoonfallRoadEncounter::EThreatHint;
+ const auto Threat=MoonfallRoadEncounter::ThreatHint(
+    FMath::IsFinite(Enemy->Health)&&Enemy->Health>0.f,
+    HeroLocation.Z-Enemy->GetActorLocation().Z,
+    Enemy->ActorHasTag(FName(TEXT("MoonfallRegionalConflict"))),
+    Enemy->ActorHasTag(FName(TEXT("MoonfallAmbientEncounter"))),
+    Enemy->ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+    Enemy->ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter"))));
+ switch(Threat){
+ case EThreat::Conflict:return TEXT("REGIONAL CONFLICT | HOSTILE ROAD ENCOUNTER");
+ case EThreat::LunarNight:return TEXT("ROAD EVENT: LUNAR NIGHT HUNTER");
+ case EThreat::Lunar:return TEXT("ROAD EVENT: LUNAR-TOUCHED CREATURE");
+ case EThreat::Night:return TEXT("ROAD EVENT: NIGHT HUNTER | DODGE OR LEAVE");
+ case EThreat::Creature:return TEXT("ROAD EVENT: HOSTILE CREATURE | DODGE OR LEAVE");
+ default:return FString();
+ }
 }
 
 void AMoonfallUnrealGameMode::RegisterLivingResident(AMoonfallWorldNPC* Resident) {
