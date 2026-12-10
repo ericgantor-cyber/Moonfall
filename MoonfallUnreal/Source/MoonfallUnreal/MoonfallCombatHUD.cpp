@@ -1638,7 +1638,7 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(TEXT("X"),FLinearColor::White,Left+Width-33,Top+16,nullptr,.9f);
     DrawText(FString::Printf(TEXT("Boss %u/12 | Sites %u/12 | Runes %u/12"),Progress.Counts[0],Progress.Counts[1],Progress.Counts[2]),FLinearColor::White,Left+12,Top+34,nullptr,Scale*.8f);
     const unsigned ReadyCount=((Available&1u)?1u:0u)+((Available&2u)?1u:0u)+((Available&4u)?1u:0u);
-    DrawText(FString::Printf(TEXT("%u ready | Champions %d/6 | Rewards %d/6"),ReadyCount,MoonfallChampionLegacy::Count(Hero->GetLunarChampionWonMask()),MoonfallChampionLegacy::Count(Hero->GetLunarChampionPaidMask())),FLinearColor::White,Left+12,Top+49,nullptr,Scale*.75f);
+    DrawText(FString::Printf(TEXT("%u ready | Champions %d/6 | Relics %d/6"),ReadyCount,MoonfallChampionLegacy::Count(Hero->GetLunarChampionWonMask()),MoonfallChampionLegacy::Count(Hero->GetLunarChampionPaidMask())),FLinearColor::White,Left+12,Top+49,nullptr,Scale*.75f);
     const TCHAR* Names[]={TEXT("Weapon"),TEXT("Chest"),TEXT("Trinket")};
     for(int I=0;I<9;++I){
      const auto R=MoonfallJourneyUI::Cell(Width,Height,I);
@@ -3928,6 +3928,14 @@ void AMoonfallCombatHUD::DrawHUD()
     if(MoonfallLunarCombat::LearnedSchool(Hero->GetJourneyProgress(),
        static_cast<uint32>(Hero->DefeatedDungeonBossMask),SelectedSpell,Hero->GetElementMasteryRank(SelectedSpell)))
      Detail+=TEXT(" | Lunar Arcana: +3% in favored regions.");
+    const FVector RelicLocation=Hero->GetActorLocation();
+    const int RelicRegion=RelicLocation.ContainsNaN()||RelicLocation.Y>-1800.f||Hero->IsNearStartingSanctuary()
+        ?-1:MoonfallLivingSimulation::RegionFromWorldX(RelicLocation.X);
+    if(SelectedSpell!=3&&MoonfallChampionLegacy::RelicAwakened(Hero->GetLunarChampionWonMask(),Hero->GetLunarChampionPaidMask(),RelicRegion)){
+     const bool bFavored=MoonfallChampionLegacy::RelicSchool(RelicRegion)==SelectedSpell;
+     Detail+=FString::Printf(TEXT(" | %s: %s+6%% vs lunar foes"),
+        UTF8_TO_TCHAR(MoonfallChampionLegacy::RelicName(RelicRegion)),bFavored?TEXT("+4% local; "):TEXT(""));
+    }
     BookFitText(Detail,FLinearColor(0.86f,0.87f,0.94f),
        Book.RowX,Book.DetailsY+23.f,Book.Width<500.f?0.60f:0.80f,Book.RowWidth,23.f);
    }
