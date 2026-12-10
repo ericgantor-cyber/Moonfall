@@ -7,6 +7,8 @@ No existing assets or maps are modified.
 PACKAGE = "/Game/MoonfallProduction/MaterialPreview"
 PROFILES = (
     ("SnowStone", (0.72, 0.80, 0.88), (0.085, 0.095, 0.11), 0.75, 0.88),
+    ("AutumnLeafSoil", (0.28, 0.075, 0.045), (0.16, 0.12, 0.045), 0.94, 0.91),
+    ("CoastalGraniteScrub", (0.24, 0.26, 0.24), (0.075, 0.115, 0.055), 0.88, 0.96),
     ("SoilStone", (0.095, 0.072, 0.042), (0.085, 0.095, 0.11), 0.94, 0.88),
     ("SandstoneBasalt", (0.38, 0.25, 0.15), (0.085, 0.095, 0.11), 0.82, 0.88),
 )

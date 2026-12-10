@@ -290,6 +290,18 @@ assert "if (!SaveWorldProgress()) {" in discover
 assert discover.index("if (!SaveWorldProgress())") < discover.index(
     "SecondsSinceLastWorldSave = 0.f;")
 assert "DiscoveredShrineIds.Add(Shrine->ShrineId)" in discover
+# Journey rewards must stage before mutation and publish only with a campaign save.
+assert discover.index("ReconcileShrines(NextJourney,DiscoveredShrineIds.Num()+1)") < discover.index(
+    "DiscoveredShrineIds.Add(Shrine->ShrineId)")
+assert "!bPreviewOnlyShrine&&!MoonfallJourneySave::ReconcileShrines" in discover
+assert discover.index("if (!bPreviewOnlyShrine) {") < discover.index(
+    "JourneyProgress=NextJourney;") < discover.index("if (!SaveWorldProgress()) {")
+rollback = discover.split("if (!SaveWorldProgress()) {", 1)[1].split("return false;", 1)[0]
+for required in ("JourneyProgress=PreviousJourney;", "DiscoveredShrineIds.Remove(Shrine->ShrineId);",
+                 "ActiveShrineId = PreviousShrineId;", "RespawnCheckpointLocation = PreviousCheckpoint;",
+                 "bHasRespawnCheckpointLocation = bPreviousCheckpointValid;"):
+    assert required in rollback, required
+
 assert "ActiveShrineId = Shrine->ShrineId" in discover
 assert "RespawnCheckpointLocation = NewRespawn" in discover
 assert "TeleportTo(RespawnCheckpointLocation" in respawn

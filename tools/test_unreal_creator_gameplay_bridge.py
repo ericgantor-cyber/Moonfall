@@ -71,12 +71,40 @@ confirmation=creator.split("void UMoonfallCharacterCreationWidget::HandleConfirm
 assert "Selection.Profile.bPlayableCandidate" in confirmation
 assert "ResolveHeroAncestryId(" in confirmation
 assert "if (!IsValid(Hero) || !Hero->IsPlayerControlled())" in confirmation
-assert "if (Hero->bRaceChosen)" in confirmation
-assert "if (!Hero->ChooseRace(SavedAncestryId))" in confirmation
+assert "if (Hero->bRaceChosen&&!Hero->UsesCustomPlayerSaveSlot())" in confirmation
+assert "if(bExistingProfile)SavedAncestryId=Hero->RaceId;" in confirmation
+assert confirmation.index("if(bExistingProfile)return;") < confirmation.index("OnGameplayAncestryConfirmed.Broadcast(")
+assert "Hero->FinalizeCustomCharacter(SavedAncestryId" in confirmation
+assert "Hero->ChooseRace(SavedAncestryId)" in confirmation
+assert "Hero->UsesCustomPlayerSaveSlot()&&(!Hero->HasCustomPlayerPhysique()" in confirmation
+assert "!IsValid(Hero->GetMesh()->GetSkeletalMeshAsset())" in confirmation
+pawn=(SRC/"MoonfallCustomPlayerPawn.cpp").read_text(encoding="utf-8")
+startup=pawn.split("bool AMoonfallCustomPlayerPawn::OpenNewCharacterCreator()",1)[1].split("void AMoonfallCustomPlayerPawn::HandleCreatorSaved",1)[0]
+for marker in ("bUsePilotTestSave||bRaceChosen","IsCompanionPartyRestoreReady()","GetNetMode()!=NM_Standalone",
+               "PrepareCustomCreatorStage(this)","Widget->ShowFullscreenCreator()","PC->SetPause(true)",
+               "OnGameplayAncestryConfirmed.AddDynamic","FInputModeUIOnly"):
+    assert marker in startup, marker
+assert startup.index("Widget->ShowFullscreenCreator()") < startup.index("PC->SetPause(true)")
+assert "CreatorStartupAttempts>=5" in pawn
+assert "NextCreatorStartupAttempt=Now+1.0;" in pawn
+preview_actor=(SRC/"MoonfallCharacterPreviewActor.cpp").read_text(encoding="utf-8")
+stage=preview_actor.split("bool AMoonfallCharacterPreviewActor::PrepareCustomCreatorStage(",1)[1]
+assert "&& !BindEmptyCustomPlayerBody(Hero)".replace("&& ","&&") in stage
+assert "SetSkeletalMesh(" not in stage
+assert "Capture->DetachFromComponent" in stage
+assert "Body->GetBounds().TransformBy(CharacterMesh->GetComponentTransform())" in stage
+assert "Capture->SetWorldLocationAndRotation" in preview_actor
+cleanup=pawn.split("void AMoonfallCustomPlayerPawn::CloseNewCharacterCreator()",1)[1]
+for marker in ("RemoveFromParent()","ActiveCreatorPreview->Destroy()","bCreatorOwnsPause","PC->SetPause(false)","FInputModeGameOnly"):
+    assert marker in cleanup, marker
+assert "const bool Custom=Hero->UsesCustomPlayerSaveSlot();" in confirmation
+assert "if(!Saved)" in confirmation
+assert "Current==ReviewedSnapshot" in confirmation
+assert "ReviewedHero.Get()!=Hero" in confirmation
 assert "Race not saved." in confirmation
 assert "OnGameplayAncestryConfirmed.Broadcast(SavedAncestryId);" in confirmation
 assert "OnRaceConfirmed.Broadcast(Selection.RaceId);" in confirmation
-assert confirmation.index("if (!Hero->ChooseRace(") < confirmation.index(
+assert confirmation.index("Hero->FinalizeCustomCharacter(") < confirmation.index("if(!Saved)") < confirmation.index(
     "OnGameplayAncestryConfirmed.Broadcast")
 assert confirmation.index("OnGameplayAncestryConfirmed.Broadcast") < confirmation.index(
     "OnRaceConfirmed.Broadcast")
@@ -85,7 +113,26 @@ assert "void BindHeroForConfirmation(AMoonfallHeroPawn* Hero);" in creator_h
 assert "FMoonfallGameplayAncestryConfirmed OnGameplayAncestryConfirmed;" in creator_h
 assert "TWeakObjectPtr<AMoonfallHeroPawn> ConfirmationHero;" in creator_h
 assert 'TEXT("GAMEPLAY ANCESTRY SAVED.' in creator
-assert "CONFIRM will save the displayed lineage." in creator
+assert "Review and confirm to save the displayed lineage." in creator
+finalize=hero.split("bool AMoonfallHeroPawn::FinalizeCustomCharacter(",1)[1].split(
+    "bool AMoonfallHeroPawn::ChooseRace(",1)[0]
+assert finalize.count("SaveWorldProgress()")==1
+assert 'TEXT("SAVE CHARACTER")' in creator
+for separate in ("Save Identity", "Save Appearance Draft", "Restore Saved Appearance Draft", "Apply Face & Proportions to Player", "Apply Colors to Player", "Apply Starting Physique to Player", "Apply Hair Styles", "Apply Markings to Player"):
+    assert f'TEXT("{separate}")' not in creator, separate
+assert "if(!SaveWorldProgress()){Rollback();return false;}" in finalize
+assert "RaceId=OldRace;bRaceChosen=bOldRaceChosen;" in finalize
+assert "(bRaceChosen&&NewRaceId!=RaceId)" in finalize
+assert "const bool bOldRaceChosen=bRaceChosen;" in finalize
+for record in ("CustomPlayerGivenName","CustomPlayerSurname","CustomAppearanceDraft",
+               "CustomCommittedShape","CustomCommittedColors","CustomPhysiqueBaseline",
+               "CustomHairChoices","CustomMarkings"):
+    assert record in finalize.split("const auto Rollback=",1)[1].split("};",1)[0], record
+assert finalize.index("if(!SaveWorldProgress())") < finalize.index("RefreshPlayerPhysique();")
+for method in ("CommitCustomPlayerShape","CommitCustomPlayerColors","CommitCustomPhysiqueBaseline",
+               "CommitCustomHair","CommitCustomMarkings"):
+    stage=hero.split("bool AMoonfallHeroPawn::Stage"+method+"(",1)[1].split("\n}\n",1)[0]
+    assert stage.index("if(bStageOnly)return true;") < stage.index("if(!SaveWorldProgress())"), method
 
 # The original save path has already-chosen protection and rollback on error.
 choose=hero.split("bool AMoonfallHeroPawn::ChooseRace(int32 NewRaceId)",1)[1].split(
@@ -95,6 +142,7 @@ for guard in ("bRaceChosen || NewRaceId < 0 || NewRaceId > 11",
               "bRaceChosen = false;"):
     assert guard in choose
 assert "OnRaceConfirmed.Broadcast(" not in choose
+assert "if(UsesCustomPlayerSaveSlot())return false;" in choose
 assert "SaveWorldProgress()" not in preview
 
 print("UE5 character creator: 30 stable world races, 15 explicit choices, all 12 save-backed ancestry lineages and rollback guards validated.")

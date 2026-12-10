@@ -55,6 +55,8 @@ assert respawn.index("bTalentWebOpen = false;") < respawn.index("LoadWorldProgre
 for segment in (defeat, respawn):
     assert "bQuestLogOpen = false;" in segment
     assert "QuestLogSelection = 0;" in segment
+    assert "bJourneyPageOpen=false;" in segment
+    assert "JourneyMenuFeedback.Reset();" in segment
 
 # Forced checkpoint recovery must clear modal ownership without invoking
 # a toggle that another open panel can block.
@@ -72,7 +74,7 @@ for state in ("bInventoryOpen=false", "bOptionsOpen=false", "bAtlasOpen=false",
 assert cleanup.index("bInventoryOpen=false") < cleanup.index("CloseInventorySearch()")
 assert cleanup.index("CloseResidentContext()") < cleanup.index("if(!IsValid(this)")
 assert "if (bInventoryOpen) ToggleInventory();" not in respawn
-assert respawn.index("if (!LoadWorldProgress())") < respawn.index(recovery_guard)
+assert respawn.index("if (bWorldProgressInitialized || !LoadWorldProgress())") < respawn.index(recovery_guard)
 loader = cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
 assert "if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())ReconcileMasteryOrbOverlaps();" in loader
 
@@ -99,7 +101,7 @@ assert hud.index("const auto DrawLiveMenuHitCue = [this, Hero]() {") < hud.index
 sections = (
     ("talents", " if (Hero->bTalentWebOpen) {", " // Native Canvas resident menu.", 2),
     ("NPC conversation", " // Native Canvas resident menu.", " if (Hero->bAtlasOpen) {", 2),
-    ("atlas and quest log", " if (Hero->bAtlasOpen) {", " if (Hero->bOptionsOpen) {", 4),
+    ("atlas and quest log", " if (Hero->bAtlasOpen) {", " if (Hero->bOptionsOpen) {", 5),
     ("options", " if (Hero->bOptionsOpen) {", " if (Hero->bInventoryOpen) {", 3),
     ("inventory, sheet, spellbook", " if (Hero->bInventoryOpen) {", " // Reuse a single world scan", 4),
 )
