@@ -11,6 +11,7 @@
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallLunarRuneReward.h"
+#include "MoonfallLunarEquipment.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallActorRigComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -10375,22 +10376,36 @@ bool AMoonfallHeroPawn::TryRecordLunarDiscovery() {
  const auto Previous=JourneyProgress;
  auto Candidate=Previous;
  if(!MoonfallJourneySave::RecordLunarDiscovery(Candidate,Region))return false;
- // The rune and unique Journey ID must commit together. A full rune stack
- // defers both; a failed save restores both, with a bounded retry.
+ // Commit the regional cache, rune and discovery together. Never auto-equip.
+ // Throttle failed attempts, including full bags, without consuming the cache.
  NextLunarDiscoveryAttemptAt=Now+60.f;
+ if(!HasAlignedInventoryInstances()||!HasBagRoom()||InventoryItemCodes.Num()>=10000||
+    NextInventoryInstanceId<=0||NextInventoryInstanceId>=MAX_int64)return false;
+ const auto Cache=MoonfallLunarEquipment::ForRegion(Region,MoonfallEquipmentLayout::ActiveSlotCount);
+ if(!Cache.Code)return false;
  const auto Reward=MoonfallLunarRune::ForRegion(Region);
  const auto PreviousBag=RuneLedger.Bag;
+ const int64 PreviousNextId=NextInventoryInstanceId;
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
  if(!RuneLedger.Bag.Grant(Reward))return false;
+ const int64 Id=AllocateInventoryInstanceId();
+ if(Id<=0){RuneLedger.Bag=PreviousBag;NextInventoryInstanceId=PreviousNextId;return false;}
+ const int32 AddedIndex=InventoryItemCodes.Add(Cache.Code);
+ BagInstanceIds.Add(Id);
  JourneyProgress=Candidate;
+ MarkEquipmentInventoryDirty();
  if(!SaveWorldProgress()){
   JourneyProgress=Previous;
   RuneLedger.Bag=PreviousBag;
+  InventoryItemCodes.RemoveAt(AddedIndex);
+  BagInstanceIds.RemoveAt(AddedIndex);
+  NextInventoryInstanceId=PreviousNextId;
+  MarkEquipmentInventoryDirty();
   return false;
  }
- const FString Message=FString::Printf(TEXT("Lunar discovery: %s rune"),UTF8_TO_TCHAR(MoonfallRuneSockets::Catalog[static_cast<int>(Reward)].Name));
- JourneyMenuFeedback=Message;
- RunePanelFeedback=Message;
+ ReconcileCraftedInventorySelection();
+ JourneyMenuFeedback=FString::Printf(TEXT("Recovered %s cache"),UTF8_TO_TCHAR(Cache.Name));
+ RunePanelFeedback=FString::Printf(TEXT("Lunar discovery: %s rune"),UTF8_TO_TCHAR(MoonfallRuneSockets::Catalog[static_cast<int>(Reward)].Name));
  return true;
 }
 
