@@ -905,6 +905,7 @@ public:
  int64 GetAuditTextureMemory() const { return AuditTextureMemory; }
  int64 GetAuditTexturePool() const { return AuditTexturePool; }
  const FString& GetBugReportStatus() const { return BugReportStatus; }
+ const FString& GetCharacterSaveStatus() const { return CharacterSaveStatus; }
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") bool bOptionsOpen = false;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") int32 OptionsSelection = 0;
  bool bCelestialWaitOpen=false;
@@ -1452,6 +1453,9 @@ private:
  int64 AuditTexturePool=-1;
  void RefreshGraphicsMemoryAudit();
  void ExportBugReport();
+ void RequestCharacterSave();
+ void RequestCharacterSaveExit();
+ FString CharacterSaveStatus;
  FString BugReportStatus;
  MoonfallDiagnostics::FBreadcrumbs BugBreadcrumbs;
  double LastBugReportAt=-1;
