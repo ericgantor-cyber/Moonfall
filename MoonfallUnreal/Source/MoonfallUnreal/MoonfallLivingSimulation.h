@@ -130,6 +130,10 @@ constexpr int LunarSurgeRegion(int phase) {
 constexpr bool LunarSurgeActive(int region,int phase){
  return region>=0&&region<RegionCount&&LunarSurgeRegion(phase)==region;
 }
+// Residual corruption remains for one weather phase after a surge.
+constexpr bool LunarAftershock(int Region,int Phase){
+ return Phase>0&&LunarSurgeActive(Region,Phase-1);
+}
 constexpr EWeather WeatherFor(int region,int phase) {
  if(region<0||region>=6||phase<0)return EWeather::Clear;
  if(LunarSurgeActive(region,phase))return EWeather::Storm;
@@ -611,6 +615,21 @@ constexpr FRoadMonsterProfile RoadMonsterProfile(int Minute,EWeather Weather,int
  if(!RoadNight(Minute)||Severe(Weather)||Danger<0||Danger>100||Victories<0||Victories>=5)return {};
  return Danger>=65?FRoadMonsterProfile{45.f,5.f,true}:FRoadMonsterProfile{42.f,4.5f,true};
 }
+// Upgrade only an already-approved monster encounter. No hostile spawns
+// during severe weather, and fully liberated regions retain their safety.
+struct FLunarHunterProfile {bool Active;float Health,Damage;int ResistanceSchool;};
+constexpr FLunarHunterProfile LunarHunter(int Region,int Phase,EWeather Weather,int Danger,int Victories){
+ if(!LunarAftershock(Region,Phase)||Severe(Weather)||Danger<0||Danger>100||Victories<0||Victories>=5)
+  return {false,0.f,0.f,-1};
+ const int School=Region==0?0:Region==1?5:Region==2?2:Region==3?4:Region==4?1:2;
+ return {true,Danger>=65?52.f:48.f,5.f,School};
+}
+static_assert(LunarHunter(0,12,EWeather::Clear,40,0).Active);
+static_assert(LunarHunter(5,72,EWeather::Clear,65,0).Health==52.f);
+static_assert(!LunarHunter(0,11,EWeather::Clear,40,0).Active);
+static_assert(!LunarHunter(0,12,EWeather::Storm,40,0).Active);
+static_assert(!LunarHunter(0,12,EWeather::Clear,40,5).Active);
+static_assert(!LunarHunter(5,0,EWeather::Clear,40,0).Active);
 static_assert(!RoadMonsterProfile(360,EWeather::Clear,40,0).Nocturnal);
 static_assert(RoadMonsterProfile(1200,EWeather::Clear,40,0).Health==42.f);
 static_assert(RoadMonsterProfile(0,EWeather::Fog,65,0).Damage==5.f);
