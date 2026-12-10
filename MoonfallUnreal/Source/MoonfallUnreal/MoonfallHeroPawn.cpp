@@ -1262,9 +1262,16 @@ AMoonfallHeroPawn::AMoonfallHeroPawn()
  CameraBoom->SetupAttachment(GetRootComponent());
  CameraBoom->TargetArmLength = CameraDistance;
  CameraBoom->bUsePawnControlRotation = true;
+ // Use the native swept camera probe; do not add rotation lag or a second trace.
+ CameraBoom->bDoCollisionTest = true;
+ CameraBoom->ProbeChannel = ECC_Camera;
+ CameraBoom->ProbeSize = 18.f;
+ CameraBoom->bEnableCameraRotationLag = false;
+ CameraBoom->bEnableCameraLag = false;
  FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
  FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
  FollowCamera->bUsePawnControlRotation = false;
+ FollowCamera->SetFieldOfView(90.f);
  bUseControllerRotationYaw = false;
  GetCharacterMovement()->bOrientRotationToMovement = true;
  GetCharacterMovement()->JumpZVelocity = 600.f;
@@ -1380,6 +1387,9 @@ void AMoonfallHeroPawn::BeginPlay() {
  if (GConfig) GConfig->GetInt(TEXT("Moonfall.Graphics"), TEXT("FrameGenerationPreference"), SavedPreference, GGameUserSettingsIni);
  FrameGenerationPreference = FMath::Clamp(SavedPreference, 0, 2);
  if (GConfig) GConfig->GetBool(TEXT("Moonfall.Accessibility"), TEXT("ReduceMotion"), bReduceMotion, GGameUserSettingsIni);
+ if(IsLocallyControlled()&&GConfig)GConfig->GetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),CameraDistance,GGameUserSettingsIni);
+ CameraDistance=MoonfallImpactFeedback::SafeZoom(CameraDistance);
+ if(IsValid(CameraBoom))CameraBoom->TargetArmLength=CameraDistance;
  if (GConfig) GConfig->GetBool(TEXT("Moonfall.Gameplay"), TEXT("AutoLootEnabled"), bAutoLootEnabled, GGameUserSettingsIni);
  // Keep the inventory-selected combat hand across relaunches without changing
  // the established world-save schema or risking a checkpoint migration.
@@ -2507,19 +2517,37 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if (!FMath::IsFinite(ImpactCameraOffset)) ImpactCameraOffset = 0.f;
  // Reduced Motion can also be set directly by a Blueprint. Never retain
  // a hidden impulse that could reappear if the setting is switched off.
- if (bReduceMotion || !FMath::IsFinite(Health) || Health <= 0.f) {
+ const bool bCameraModal=bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bQuestLogOpen
+     ||bResidentContextOpen||FocusedResident.IsValid()||bSpellBookOpen||bCharacterStatsOpen
+     ||bCharacterRacePageOpen||bCharacterRepPageOpen||bCharacterProfessionsPageOpen
+     ||bRespawnInProgress||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||GetWorld()->IsPaused()
+     ||!FMath::IsFinite(Health)||Health<=0.f;
+ if (bReduceMotion || bCameraModal) {
   ImpactCameraOffset = 0.f;
   LastOffensiveImpactAt = -100.f;
  }
  const float SafeCameraDelta = FMath::IsFinite(DeltaSeconds) ? FMath::Clamp(DeltaSeconds, 0.f, 0.1f) : 0.f;
- const float SafeDistance = FMath::IsFinite(CameraDistance) ? FMath::Clamp(CameraDistance, 250.f, 850.f) : 450.f;
+ const float CameraNow=GetWorld()->GetTimeSeconds();
+ const float CameraFinisherAge=CameraNow-NativeFinisherStartedAt;
+ const bool bCameraFinisher=FMath::IsFinite(CameraFinisherAge)&&CameraFinisherAge>=0.f&&CameraFinisherAge<NativeFinisherDuration;
+ const bool bCameraCombat=FMath::IsFinite(CameraNow)&&FMath::IsFinite(CombatRecoveryEndsAt)&&CameraNow<CombatRecoveryEndsAt;
+ const FVector CameraVelocity=GetVelocity();
+ const bool bCameraSprint=bSprintHeld&&!bSprintExhausted&&!bGuarding&&!bWaterSwimming
+     &&!CameraVelocity.ContainsNaN()&&CameraVelocity.SizeSquared2D()>FMath::Square(10.f)
+     &&FMath::IsFinite(Stamina)&&Stamina>0.f;
+ const auto CameraFraming=MoonfallImpactFeedback::Framing(CameraDistance,90.f,bCameraSprint,bCameraCombat,bWaterSwimming,bCameraFinisher,bReduceMotion,bCameraModal);
+ const float SafeDistance=CameraFraming.Distance;
  const bool bHasCamera=IsValid(CameraBoom);
  const float CurrentCameraDistance = bHasCamera && FMath::IsFinite(CameraBoom->TargetArmLength)
      ? FMath::Clamp(CameraBoom->TargetArmLength, 250.f, 874.f) : SafeDistance;
- const auto CameraFrame=MoonfallImpactFeedback::AdvanceCamera(
-     FMath::Clamp(ImpactCameraOffset, 0.f, 24.f),CurrentCameraDistance,SafeDistance,SafeCameraDelta);
+ const auto CameraFrame=MoonfallImpactFeedback::AdaptiveCamera(
+     FMath::Clamp(ImpactCameraOffset, 0.f, 24.f),CurrentCameraDistance,SafeDistance,SafeCameraDelta,bReduceMotion,bCameraModal);
  ImpactCameraOffset=CameraFrame.Offset;
  if(bHasCamera)CameraBoom->TargetArmLength=CameraFrame.Distance;
+ if(IsValid(FollowCamera)){
+  const float Fov=MoonfallImpactFeedback::AdvanceFov(FollowCamera->FieldOfView,CameraFraming.Fov,SafeCameraDelta,bReduceMotion);
+  if(!FMath::IsNearlyEqual(FollowCamera->FieldOfView,Fov,.001f)||!FMath::IsFinite(FollowCamera->FieldOfView))FollowCamera->SetFieldOfView(Fov);
+ }
  // Mana regenerates during gameplay and while a menu is open.
  const float SafeRecoveryDelta = FMath::IsFinite(DeltaSeconds) ? FMath::Clamp(DeltaSeconds, 0.f, 0.1f) : 0.f;
  const float MenuRecoveryBoost = (bOptionsOpen || bInventoryOpen || bAtlasOpen) && FMath::IsFinite(MenuRecoveryMultiplier)
@@ -3422,7 +3450,8 @@ void AMoonfallHeroPawn::ZoomCameraIn() {
  }
  if (Health <= 0.f || bOptionsOpen || bInventoryOpen) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed() || bResidentContextOpen || FocusedResident.IsValid()) return;
- CameraDistance = FMath::Clamp((FMath::IsFinite(CameraDistance) ? CameraDistance : 450.f) - 65.f, 250.f, 850.f);
+ CameraDistance=MoonfallImpactFeedback::StepZoom(CameraDistance,-1);
+ if(IsLocallyControlled()&&GConfig)GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),CameraDistance,GGameUserSettingsIni);
 }
 void AMoonfallHeroPawn::ZoomCameraOut() {
  if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
@@ -3448,7 +3477,8 @@ void AMoonfallHeroPawn::ZoomCameraOut() {
  }
  if (Health <= 0.f || bOptionsOpen || bInventoryOpen) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed() || bResidentContextOpen || FocusedResident.IsValid()) return;
- CameraDistance = FMath::Clamp((FMath::IsFinite(CameraDistance) ? CameraDistance : 450.f) + 65.f, 250.f, 850.f);
+ CameraDistance=MoonfallImpactFeedback::StepZoom(CameraDistance,1);
+ if(IsLocallyControlled()&&GConfig)GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),CameraDistance,GGameUserSettingsIni);
 }
 void AMoonfallHeroPawn::ControllerLeftShoulder()
 {
@@ -7397,6 +7427,7 @@ void AMoonfallHeroPawn::UpdateRecoverySnapshot(double Now) {
  if (Files.FileExists(*Temp)) Files.Delete(*Temp,false,true,true);
 }
 void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+ if(IsLocallyControlled()&&GConfig)GConfig->Flush(false,GGameUserSettingsIni);
  ClearResidentVoiceRecall();
  ++CombatLifecycleEpoch;
  ClearActiveSpellFX();
