@@ -128,7 +128,26 @@ int32 AMoonfallEnemy::GetActiveDefenseCue(float Now) const {
  return static_cast<int32>(Defense);
 }
 
+void AMoonfallEnemy::RefreshLunarHorrorPose(float Now,bool bReduceMotion)
+{
+ auto* Crest=LunarHorrorCrest.Get();
+ if(!IsValid(Crest)||GetNetMode()==NM_DedicatedServer)return;
+ FRotator Pose=FRotator::ZeroRotator;
+ if(!bReduceMotion&&FMath::IsFinite(Now)&&FMath::IsFinite(Health)&&Health>0.f
+    &&FMath::IsFinite(CurrentWindup)&&CurrentWindup>0.f
+    &&FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now&&HasCurrentCombatTarget()){
+  const float T=FMath::Clamp(1.f-(WindupEndsAt-Now)/CurrentWindup,0.f,1.f);
+  const float Weight=ActorHasTag(FName(TEXT("MoonfallLunarBroken")))?1.f:
+    ActorHasTag(FName(TEXT("MoonfallLunarClaimed")))?.65f:.35f;
+  // Smooth asymmetric tension in the crystal batch, not the enemy root.
+  const float Arc=4.f*T*(1.f-T);
+  const bool bNight=ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
+  Pose=FRotator((bNight?-8.f:6.f)*Arc*Weight,4.f*T*Weight,-7.f*Arc*Weight);
+ }
+ if(!Crest->GetRelativeRotation().Equals(Pose,.1f))Crest->SetRelativeRotation(Pose);
+}
 void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
+ RefreshLunarHorrorPose(Now,bReduceMotion);
  if (!IsValid(AttackTellMarker)) return;
  // Regional melee bosses share the visual cue; divine and guardian
  // footprint attacks retain their dedicated geometry presentation.
@@ -416,6 +435,7 @@ void AMoonfallEnemy::BeginPlay() {
    }
    AddInstanceComponent(Crest);
    Crest->RegisterComponent();
+   if(bLunarArt)LunarHorrorCrest=Crest;
   }
  }
  // Scale only at spawn to avoid mid-fight HP spikes as the player levels.
@@ -1785,6 +1805,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // presentation before any early exit that skips the normal visual pass.
  const auto ClearDivinePresentation = [this]()
  {
+  RefreshLunarHorrorPose(0.f,true);
   ClearDivineRecoveryPose();
   RefreshDivineOrnament(); // Null snapshot forces static presentation.
   RefreshDivineWings(false);
@@ -2334,6 +2355,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   LockedAttackDirection=FVector::ZeroVector;
   NextAttackAt=FMath::Max(FMath::IsFinite(NextAttackAt)?NextAttackAt:Now,
       (bBloodBound?ElementDebuffs.BloodBindUntil:ElementDebuffs.FreezeUntil)+0.25f);
+  RefreshLunarHorrorPose(Now,true);
   if(IsValid(AttackTellMarker)&&AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
   return;
