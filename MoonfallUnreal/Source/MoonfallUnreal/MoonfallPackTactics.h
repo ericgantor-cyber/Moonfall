@@ -125,6 +125,41 @@ constexpr FSpecializedStrike SpecializedStrike(int PersonalityKind,int Sequence,
  static_assert(LunarSignature(-1,4,true).Kind==0&&LunarSignature(6,4,true).Kind==0);
  static_assert(LunarSignature(0,0,true).Kind==0&&LunarSignature(0,-4,true).Kind==0);
  static_assert(LunarSignature(5,4,false).Kind==0);
+// Signature presentation uses the committed strike's identity. No collision
+// transform, animation-dependent damage, or new defensive cue.
+struct FLunarPose {float Pitch,Yaw,Roll;};
+constexpr FLunarPose LunarSignaturePose(int Kind,float Progress,float Weight,bool Reduced){
+ if(Reduced||!(Progress>=0.f&&Progress<=1.f)||!(Weight>=0.f&&Weight<=1.f))return {};
+ const float A=4.f*Progress*(1.f-Progress)*Weight;
+ switch(Kind){
+ case 6:return {-14.f*A,3.f*A,6.f*A};
+ case 7:return {10.f*A,-7.f*A,-5.f*A};
+ case 8:return {-6.f*A,5.f*A,13.f*A};
+ case 9:return {8.f*A,14.f*A,-8.f*A};
+ case 10:return {-12.f*A,4.f*A,2.f*A};
+ case 11:return {16.f*A,-3.f*A,9.f*A};
+ default:return {};
+ }
+}
+constexpr const char* LunarSignatureAudioKey(int Kind){
+ switch(Kind){
+ case 6:return "Lunar.Signature.AshVeil";
+ case 7:return "Lunar.Signature.Hushed";
+ case 8:return "Lunar.Signature.RibSaint";
+ case 9:return "Lunar.Signature.Moonsplit";
+ case 10:return "Lunar.Signature.Pale";
+ case 11:return "Lunar.Signature.Crown";
+ default:return "";
+ }
+}
+static_assert(LunarSignaturePose(6,.5f,1.f,false).Pitch==-14.f);
+static_assert(LunarSignaturePose(9,.5f,.5f,false).Yaw==7.f);
+static_assert(LunarSignaturePose(11,.5f,1.f,true).Pitch==0.f);
+static_assert(LunarSignaturePose(11,1.f,1.f,false).Pitch==0.f);
+static_assert(LunarSignaturePose(11,-1.f,1.f,false).Pitch==0.f);
+static_assert(LunarSignaturePose(11,.5f,2.f,false).Pitch==0.f);
+static_assert(LunarSignaturePose(0,.5f,1.f,false).Roll==0.f);
+static_assert(LunarSignatureAudioKey(6)[0]=='L'&&LunarSignatureAudioKey(11)[0]=='L'&&LunarSignatureAudioKey(12)[0]=='\0');
 // A support cast replaces a normal attack. Limited attempts and a single
 // successful reception per ally prevent mutual healing loops.
 inline constexpr int SupportAttempts=2;
