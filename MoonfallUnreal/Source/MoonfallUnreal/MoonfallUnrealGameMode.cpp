@@ -12,6 +12,7 @@
 #include "MoonfallEnemy.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallChampionLegacy.h"
+#include "MoonfallSanctuarySeal.h"
 #include "MoonfallRoadEncounterPolicy.h"
 #include "MoonfallSupplyEscortPolicy.h"
 #include "MoonfallLivingWorldSubsystem.h"
@@ -1434,6 +1435,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        bCombatNearby&&LocalRegion==Z);
    }
    if(bCampaignReady){
+    RegionalPressure[Z]=MoonfallSanctuarySeal::NetworkPressure(RegionalPressure[Z],Z,
+       MoonfallLivingSimulation::Phase(Now,360.f),Hero->GetLunarSanctuarySealMask(),
+       Hero->GetLunarChampionPaidMask(),bCombatNearby&&LocalRegion==Z);
     int32 Victories=0;
     for(int32 D=0;D<DungeonsPerZone;++D)if(Hero->HasDefeatedDungeonBoss(Z,D))++Victories;
     RegionalBossVictories[Z]=Victories;
