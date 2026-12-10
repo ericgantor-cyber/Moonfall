@@ -225,7 +225,7 @@ void AMoonfallNorthWeatherActor::RefreshRegionalAmbience(){
  if(Volume<=0.f){StopRegionalAmbience();return;}
  if(ActiveAmbienceProvince==ProvinceIndex){
   auto* Active=bAmbienceUsesA?AmbienceA.Get():AmbienceB.Get();
-  if(Active->IsPlaying()&&Active->Sound==RegionalAmbience[ProvinceIndex])return;
+  if(Active->IsPlaying()&&Active->Sound==RegionalAmbience[ProvinceIndex]){Active->SetVolumeMultiplier(Volume);return;}
  }
  auto* Next=bAmbienceUsesA?AmbienceB.Get():AmbienceA.Get();
  auto* Previous=bAmbienceUsesA?AmbienceA.Get():AmbienceB.Get();
