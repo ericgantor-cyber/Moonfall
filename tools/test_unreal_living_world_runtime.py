@@ -2049,6 +2049,13 @@ int main(){
         self.assertIn("MoonfallStrongholdTravel::Phase(Zone,PendingStrongholdTravelZone,Now,StrongholdTravelConfirmAt)",travel)
         self.assertIn("OverlapBlockingTestByChannel(Target",travel)
         self.assertIn("TeleportTo(Target,GetActorRotation(),false,false)",travel)
+        self.assertLess(travel.index("TGuardValue<bool> TravelGuard"),travel.index("PendingStrongholdTravelZone=Zone"))
+        self.assertIn("bStrongholdTravelInProgress||bRespawnInProgress",travel)
+        after=travel.split("const bool bArrived=TeleportTo",1)[1]
+        for token in ("TravelWorld.IsValid()", "GetWorld()==TravelWorld.Get()", "IsCombatLifecycleCurrent(TravelEpoch)", "Health>0.f", "!CanFinishTravel()", "ConsumeMovementInputVector()"):
+            self.assertIn(token,after)
+        self.assertLess(after.index("!CanFinishTravel()"),after.index("Reject(TEXT(\"LANDING BLOCKED\"))"))
+        self.assertLess(after.index("!CanFinishTravel()"),after.index("StopMovementImmediately()"))
         self.assertNotIn("RespawnCheckpointLocation=",travel)
         self.assertIn("CONFIRM TRAVEL [A]",hero)
         self.assertIn("GetStrongholdTravelLabel(Selected)",hud)
