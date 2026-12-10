@@ -1,4 +1,5 @@
 #pragma once
+#include "MoonfallLunarRuntimePolicy.h"
 // Lightweight six-region living-world policy. Pure engine-free C++17.
 #include <cmath>
 #include <limits>
@@ -244,7 +245,7 @@ static_assert(LunarSurface(3).Emission<=.35f&&LunarSurface(3).Tint<=1.f);
 constexpr int LunarAmbientGap(int Corruption,int Minute,EWeather Weather){
  if(!RoadNight(Minute)||!ValidWeather(Weather)||Severe(Weather))return 0;
  const int Stage=LunarMutationStage(Corruption);
- return Stage==1?90:Stage==2?60:Stage==3?40:0;
+ return MoonfallLunarRuntime::AmbientGapForStage(Stage);
 }
 static_assert(LunarAmbientGap(5,0,EWeather::Clear)==90);
 static_assert(LunarAmbientGap(12,1200,EWeather::Fog)==60);
