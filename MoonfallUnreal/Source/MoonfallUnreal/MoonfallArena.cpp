@@ -522,6 +522,15 @@ void AMoonfallArena::RefreshLunarFormations(const int32* RegionalVictories,int32
    RegionalLunarFormations->PreAllocateInstancesMemory(MoonfallRoadLandmarks::LunarSceneryBudget);
    for(int32 Zone=0;Zone<6;++Zone){
     const float CenterX=(float(Zone*5+2)-14.5f)*1350.f;
+    // Shallow, staggered crystal traces on the existing road surface.
+    // They share the stage-change rebuild and disappear on liberation.
+    for(int32 Trail=0;Trail<2;++Trail){
+     for(int32 Part=0;Part<MoonfallRoadLandmarks::LunarTrailParts(Stages[Zone]);++Part){
+      const auto Mark=MoonfallRoadLandmarks::LunarTrailMark(Trail,Part);
+      RegionalLunarFormations->AddInstance(FTransform(FRotator(0.f,Mark.Yaw,0.f),
+       FVector(CenterX+Mark.X,Mark.Y,2.f),FVector(Mark.Length,.045f,.035f)));
+     }
+    }
     int32 Site=0;
     for(const auto& P:MoonfallRoadLandmarks::Placements){
      for(int32 I=0;I<MoonfallRoadLandmarks::LunarShardCount(Stages[Zone]);++I){
