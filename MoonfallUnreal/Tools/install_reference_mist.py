@@ -9,7 +9,16 @@ PROFILES = (
     (1, "Autumn lake mist", (-2000, 0, 120), 8.0, 0.12, 0.18, (0.78, 0.74, 0.80)),
 )
 
-def run():
+EXPANDED_PROFILES = (
+    (0, "Coastal sea haze", (0,-3600,220), 12.0, 0.10, 0.13, (0.68,0.77,0.83)),
+    (1, "Autumn lake mist", (-3600,0,120), 8.0, 0.12, 0.18, (0.78,0.74,0.80)),
+)
+CASCADE_PROFILES = (
+    (4, "Verdant brook mist", (-4500,1450,-140), 3.0, 0.08, 0.10, (0.77,0.83,0.78)),
+    (5, "Skyshard waterfall mist", (-4700,470,-380), 4.0, 0.12, 0.16, (0.78,0.85,0.91)),
+)
+
+def run(with_cascades=False):
     import unreal
     world = unreal.EditorLevelLibrary.get_editor_world()
     if not world or world.get_path_name().split(".")[0] != MAP:
@@ -31,10 +40,19 @@ def run():
     scale = continent.get_actor_scale3d()
     if any(abs(v) > 0.01 for v in (rotation.pitch, rotation.yaw, rotation.roll)) or any(abs(v-1.0) > 0.001 for v in (scale.x, scale.y, scale.z)):
         raise RuntimeError("Use an unrotated unit-scale continent.")
+    expanded = (continent.get_editor_property("b_enable_reference_terrain")
+                and continent.get_editor_property("b_expand_reference_terrain"))
+    profiles = EXPANDED_PROFILES if expanded else PROFILES
+    if with_cascades:
+        if not expanded or not continent.get_editor_property("b_enable_all_province_terrain"):
+            raise RuntimeError("Enable all-province terrain for cascade mist.")
+        if not any(unreal.Name("MoonfallReferenceStreams") in a.get_editor_property("tags") for a in existing):
+            raise RuntimeError("Install streams before cascade mist.")
+        profiles += CASCADE_PROFILES
     created = []
     with unreal.ScopedEditorTransaction("Install regional reference mist"):
         try:
-            for zone, label, offset, size, radial, height, color in PROFILES:
+            for zone, label, offset, size, radial, height, color in profiles:
                 center = continent.get_province_center_world_location(zone)
                 position = unreal.Vector(center.x+offset[0], center.y+offset[1], center.z-100+offset[2])
                 actor = actors.spawn_actor_from_class(fog_cls, position, unreal.Rotator(0,0,0))
