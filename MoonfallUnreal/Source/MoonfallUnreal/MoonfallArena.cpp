@@ -489,22 +489,37 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
 }
 void AMoonfallArena::RefreshLunarFormations(const int32* RegionalVictories,int32 VictoryCount)
 {
- if(GetNetMode()==NM_DedicatedServer||!IsValid(RegionLandmarkDetails))return;
+ if(GetNetMode()==NM_DedicatedServer)return;
+ if(!IsValid(RegionLandmarkDetails)){
+  if(IsValid(RegionalLunarFormations)&&RegionalLunarFormations->GetInstanceCount()>0)
+   RegionalLunarFormations->ClearInstances();
+  for(int32& Stage:AppliedLunarFormationStages)Stage=-1;
+  return;
+ }
  int32 Stages[6]{};
  bool bChanged=false,bHasShards=false;
+ int32 ExpectedInstances=0;
  for(int32 Zone=0;Zone<6;++Zone){
   Stages[Zone]=bEnableRegionalLandmarks&&RegionalVictories&&Zone<VictoryCount?
     MoonfallLivingSimulation::LunarMutationStage(MoonfallLivingSimulation::LunarCorruption(Zone,RegionalVictories[Zone])):0;
   bChanged|=Stages[Zone]!=AppliedLunarFormationStages[Zone];
   bHasShards|=Stages[Zone]>0;
+  ExpectedInstances+=MoonfallLunarRuntime::SceneryStageCount(Stages[Zone]);
  }
- if(!bChanged&&(!bHasShards||IsValid(RegionalLunarFormations)))return;
+ if(!bChanged&&((!bHasShards&&!IsValid(RegionalLunarFormations))
+     ||(IsValid(RegionalLunarFormations)&&RegionalLunarFormations->IsRegistered()
+       &&RegionalLunarFormations->GetInstanceCount()==ExpectedInstances)))return;
+ if(IsValid(RegionalLunarFormations)&&!RegionalLunarFormations->IsRegistered()){
+  RegionalLunarFormations->DestroyComponent();
+  RegionalLunarFormations=nullptr;
+ }
  if(bHasShards&&!IsValid(RegionalLunarFormations)){
   UStaticMesh* Mesh=RegionLandmarkDetails->GetStaticMesh();
   if(!IsValid(Mesh))return;
   auto* Batch=NewObject<UInstancedStaticMeshComponent>(this);
   if(!IsValid(Batch))return;
   Batch->SetupAttachment(GetRootComponent());
+  Batch->SetMobility(EComponentMobility::Movable);
   Batch->SetStaticMesh(Mesh);
   Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   Batch->SetCollisionResponseToAllChannels(ECR_Ignore);
@@ -514,12 +529,16 @@ void AMoonfallArena::RefreshLunarFormations(const int32* RegionalVictories,int32
   Batch->SetCullDistances(4500,7000);
   AddInstanceComponent(Batch);
   Batch->RegisterComponent();
+  if(!Batch->IsRegistered()){
+   Batch->DestroyComponent();
+   return;
+  }
   RegionalLunarFormations=Batch;
  }
  if(IsValid(RegionalLunarFormations)){
   RegionalLunarFormations->ClearInstances();
   if(bHasShards){
-   RegionalLunarFormations->PreAllocateInstancesMemory(MoonfallRoadLandmarks::LunarSceneryBudget);
+   RegionalLunarFormations->PreAllocateInstancesMemory(ExpectedInstances);
    for(int32 Zone=0;Zone<6;++Zone){
     const float CenterX=(float(Zone*5+2)-14.5f)*1350.f;
     // Shallow, staggered crystal traces on the existing road surface.
@@ -559,6 +578,12 @@ void AMoonfallArena::RefreshLunarFormations(const int32* RegionalVictories,int32
     }
    }
   }
+ }
+ // Failed or partial batches must not be cached as successfully applied.
+ if(IsValid(RegionalLunarFormations)&&RegionalLunarFormations->GetInstanceCount()!=ExpectedInstances){
+  RegionalLunarFormations->ClearInstances();
+  for(int32& Stage:AppliedLunarFormationStages)Stage=-1;
+  return;
  }
  for(int32 Zone=0;Zone<6;++Zone)AppliedLunarFormationStages[Zone]=Stages[Zone];
 }
