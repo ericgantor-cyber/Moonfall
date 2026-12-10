@@ -54,4 +54,28 @@ int main(){
  }
  assert(IncursionCycle(-1,12)==-1&&IncursionCycle(6,12)==-1);
  assert(IncursionCycle(0,-1)==-1);
+ for(int R=0;R<6;++R){
+  const int P=R*12+12;
+  assert(MoonfallChampionLegacy::HuntOpportunity(10,2,0,R,P,EWeather::Clear));
+  assert(!MoonfallChampionLegacy::HuntOpportunity(10,2,0,R,P,static_cast<EWeather>(99)));
+  assert(!MoonfallChampionLegacy::HuntOpportunity(10,2,0,R,P,EWeather::Snow));
+  assert(!MoonfallChampionLegacy::HuntOpportunity(9,2,0,R,P,EWeather::Clear));
+  assert(!MoonfallChampionLegacy::HuntOpportunity(10,1,0,R,P,EWeather::Clear));
+  assert(!MoonfallChampionLegacy::HuntOpportunity(10,2,MoonfallChampionLegacy::Bit(R),R,P,EWeather::Clear));
+ }
+ // A failed decode must never overwrite a live journey profile.
+ MoonfallJourney::FProgress Live{};
+ assert(MoonfallJourneySave::RecordLunarDiscovery(Live,0));
+ MoonfallJourneySave::FWords Good{};
+ assert(MoonfallJourneySave::Encode(Live,Good));
+ for(int I=0;I<MoonfallJourneySave::WordCount;++I){
+  auto Bad=Good;Bad[I]=-1;
+  assert(!MoonfallJourneySave::Decode(MoonfallJourneySave::Version,Bad.data(),MoonfallJourneySave::WordCount,Live));
+  MoonfallJourneySave::FWords After{};
+  assert(MoonfallJourneySave::Encode(Live,After)&&After==Good);
+ }
+ assert(!MoonfallJourneySave::Decode(MoonfallJourneySave::Version,nullptr,MoonfallJourneySave::WordCount,Live));
+ assert(!MoonfallJourneySave::Decode(99,Good.data(),MoonfallJourneySave::WordCount,Live));
+ MoonfallJourneySave::FWords After{};
+ assert(MoonfallJourneySave::Encode(Live,After)&&After==Good);
 }
