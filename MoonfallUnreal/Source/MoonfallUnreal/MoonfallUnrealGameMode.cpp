@@ -1943,8 +1943,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    const auto NightProfile=MoonfallLivingSimulation::RoadMonsterProfile(
        MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),
        CurrentWeather,Danger,RegionalBossVictories[Region]);
-   const auto Lunar=MoonfallLivingSimulation::LunarHunter(Region,
-       MoonfallLivingSimulation::Phase(Now,360.f),CurrentWeather,Danger,RegionalBossVictories[Region]);
+   const auto Lunar=MoonfallSanctuarySeal::ProtectedHunter(Region,LunarPhase,CurrentWeather,Danger,
+       RegionalBossVictories[Region],Hero->GetLunarSanctuarySealMask(),Hero->GetLunarChampionPaidMask());
    const bool bChampion=bHunt;
    Enemy->bBoss=bChampion;
    Enemy->bElite=bIncursion;
@@ -2045,6 +2045,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     FString Story=Visitor->Greeting.ToString()+TEXT(" ")+RegionRumors[Region];
     if (MoonfallLivingSimulation::Severe(CurrentWeather))
      Story+=TEXT(" The weather has made travel dangerous.");
+    if(Event==MoonfallLivingSimulation::EEvent::Patrol
+       &&MoonfallSanctuarySeal::BeaconOnline(Region,Hero->GetLunarSanctuarySealMask(),Hero->GetLunarChampionPaidMask()))
+     Story+=TEXT(" The restored beacon keeps lunar corruption from spreading to the road beasts.");
     if(Danger>=65&&Event==MoonfallLivingSimulation::EEvent::Patrol)
      Story+=TEXT(" Recent fighting has put this province on alert.");
     else if(Danger>=0&&Danger<35&&RegionalBossVictories[Region]==DungeonsPerZone)
