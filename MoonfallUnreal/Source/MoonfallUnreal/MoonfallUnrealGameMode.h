@@ -46,6 +46,7 @@ public:
  bool bEnableReactiveRegionalDanger = true;
  UFUNCTION(BlueprintPure, Category="Moonfall|World")
  int32 GetRegionalDanger(int32 Region) const;
+ int32 GetRegionalLunarCorruption(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World")
  int32 GetRegionalTradeStrain(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
@@ -174,6 +175,9 @@ private:
  MoonfallLivingSimulation::FCivicFamilies CivicFamilies=MoonfallLivingSimulation::SeedCivicFamilies(MoonfallLivingSimulation::FCivicNetwork{});
  int32 LastCivicGrowthPhase=-1;
  int32 RegionalBossVictories[DungeonZoneCount]{};
+ // Transient snapshot of the restored profile; not a second save ledger.
+ int32 RegionalLunarSeals=0;
+ int32 RegionalLunarPaid=0;
  bool bRegionalDangerReady=false;
  FTimerHandle FollowerPulseTimer;
  void PulseFollower();
