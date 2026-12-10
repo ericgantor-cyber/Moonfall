@@ -212,8 +212,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertEqual(melee.count("ApplyConfirmedHitFeedback("), 1)
 
     def test_spell_impact_presentation_uses_committed_cast_and_captured_hit(self):
-        cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split(
-            "void AMoonfallHeroPawn::CastLeft()", 1)[0]
+        cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split("\n}", 1)[0]
         self.assertIn("void OnSpellImpact(int32 School, bool bLeftHand, FVector ImpactPoint,", self.hero_h)
         self.assertIn("float AppliedDamage, bool bCritical, bool bKillingBlow);", self.hero_h)
         capture = cast.index("ResolvedImpactDamage = ActualSpellDamage;")
@@ -4162,7 +4161,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('TEXT("POSTURE SHATTERED")', self.hud)
         self.assertIn('TEXT("SHATTERED")', self.hud)
         self.assertIn("Boss->Posture / FMath::Max(1.f, Boss->MaxPosture)", self.hud)
-        self.assertIn("PostureTarget->Posture /", self.hud)
+        self.assertRegex(self.hud, r"PostureTarget->Posture\s*/\s*FMath::Max\(1\.f,PostureTarget->MaxPosture\)")
+        posture_hud = self.hud.split("// Show only the nearest engaged non-boss posture target", 1)[1].split("GetTextSize(Label", 1)[0]
+        self.assertIn("FMath::IsFinite(PostureTarget->Posture)", posture_hud)
+        self.assertIn("FMath::IsFinite(PostureTarget->MaxPosture)", posture_hud)
+        self.assertNotIn('TEXT("LUNAR-TOUCHED")', posture_hud)
         self.assertIn("PostureDistanceSq = FMath::Square(1200.f)", self.hud)
         self.assertNotIn('TEXT("GUARD BROKEN")', self.hud)
 
@@ -5750,7 +5753,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertTrue(damage.split("OnEnemyDefeated(bLastHitWasShatter);", 1)[1].lstrip().startswith(guard))
         for callback, next_operation in (
             ("Hero->RegisterFinisherKill(", "const bool bSanctuaryPracticeReward"),
-            ("Hero->AwardExperience(MoonfallQuestXP::EnemyReward(", "Hero->AwardEnemyCoins("),
+            ("Hero->AwardExperience(MoonfallQuestXP::LunarEnemyReward(", "Hero->AwardEnemyCoins("),
+            ("Hero->AwardEnemyCoins(", "Hero->SpawnGroundEquipmentDrop("),
         ):
             section = damage.split(callback, 1)[1].split(next_operation, 1)[0]
             self.assertIn("!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()", section)
