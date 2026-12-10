@@ -72,7 +72,7 @@ for state in ("bInventoryOpen=false", "bOptionsOpen=false", "bAtlasOpen=false",
 assert cleanup.index("bInventoryOpen=false") < cleanup.index("CloseInventorySearch()")
 assert cleanup.index("CloseResidentContext()") < cleanup.index("if(!IsValid(this)")
 assert "if (bInventoryOpen) ToggleInventory();" not in respawn
-assert respawn.index("if (!LoadWorldProgress())") < respawn.index(recovery_guard)
+assert respawn.index("if (bWorldProgressInitialized || !LoadWorldProgress())") < respawn.index(recovery_guard)
 loader = cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
 assert "if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())ReconcileMasteryOrbOverlaps();" in loader
 
