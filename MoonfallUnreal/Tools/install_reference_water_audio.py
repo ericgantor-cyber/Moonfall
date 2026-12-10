@@ -47,6 +47,7 @@ def run():
     rotation, scale = continent.get_actor_rotation(), continent.get_actor_scale3d()
     if any(abs(v)>0.01 for v in (rotation.pitch,rotation.yaw,rotation.roll)) or any(abs(v-1)>0.001 for v in (scale.x,scale.y,scale.z)):
         raise RuntimeError("Use an unrotated unit-scale continent.")
+    stream_by_label = {a.get_actor_label():a for a in stream_actors if a.get_actor_label() in expected_labels}
     prepared = []
     for (zone,label,name,inner,falloff,volume),stream in zip(PROFILES,STREAMS):
         sound = unreal.EditorAssetLibrary.load_asset(PACKAGE+"/A_Reference_"+name)
@@ -54,7 +55,14 @@ def run():
             raise RuntimeError("Install looping reference ambience first: "+name)
         center = continent.get_province_center_world_location(zone)
         x,y,z = stream[3][-1]
-        position = unreal.Vector(center.x+x,center.y+y,center.z-100+z+100)
+        # Reject moved or stale stream actors rather than attaching sound to empty space.
+        points = stream[3]
+        for i,(a,b) in enumerate(zip(points,points[1:])):
+            actual = stream_by_label[f"{stream[1]} {i+1}"].get_actor_location()
+            expected = (center.x+(a[0]+b[0])/2, center.y+(a[1]+b[1])/2, center.z-100+(a[2]+b[2])/2)
+            if not all(math.isfinite(v) for v in (actual.x,actual.y,actual.z)) or math.dist((actual.x,actual.y,actual.z),expected)>10:
+                raise RuntimeError("Stream section moved or stale: "+stream[1])
+        position = unreal.Vector(center.x+x,center.y+y,center.z+z)
         attenuation = unreal.SoundAttenuationSettings()
         for key,value in {
             "attenuate":True,"spatialize":True,
@@ -81,11 +89,11 @@ def run():
                 audio.modify()
                 audio.set_editor_property("auto_activate",False)
                 audio.set_editor_property("can_play_multiple_instances",False)
-                audio.set_editor_property("sound",sound)
+                audio.set_sound(sound)
                 audio.set_editor_property("allow_spatialization",True)
                 audio.set_editor_property("override_attenuation",True)
                 audio.set_editor_property("attenuation_overrides",attenuation)
-                audio.set_editor_property("volume_multiplier",volume)
+                audio.set_volume_multiplier(volume)
                 audio.set_editor_property("auto_activate",True)
         except Exception:
             for actor in reversed(created):
