@@ -3035,7 +3035,10 @@ void AMoonfallCombatHUD::DrawHUD()
     if(Ascension.Path!=AscensionPath::Locked&&PanelWidth>=650.f){
      const TCHAR* Name=Ascension.Path==AscensionPath::Celestial?TEXT("Celestial"):Ascension.Path==AscensionPath::Abyssal?TEXT("Abyssal"):TEXT("Twilight");
      const float Wait=Hero->GetAscensionCooldownRemaining();
-     Summary=FString::Printf(TEXT("Morality: %s | %+d | Y / pad Y hold: %s %s"),TierLabel,Alignment,Name,
+     const bool bLunarKnown=MoonfallLunarCombat::AscensionLearned(Hero->GetJourneyProgress(),
+        static_cast<uint32>(Hero->DefeatedDungeonBossMask),Ascension.School,Hero->GetElementMasteryRank(Ascension.School));
+     const FString FormName=bLunarKnown?FString::Printf(TEXT("Lunar %s"),Name):FString(Name);
+     Summary=FString::Printf(TEXT("Morality: %s | %+d | Y / pad Y hold: %s %s"),TierLabel,Alignment,*FormName,
        Wait>0.f?*FString::Printf(TEXT("%.0fs"),FMath::CeilToFloat(Wait)):Hero->Mana>=MoonfallWorldPolicy::AscensionManaCost?TEXT("READY"):TEXT("LOW MANA"));
     }
     DrawText(Summary,AlignmentColor,Left+18.f,Top+57.f,nullptr,PanelWidth<440.f?0.65f:0.85f);
