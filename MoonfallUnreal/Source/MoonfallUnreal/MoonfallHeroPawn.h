@@ -898,6 +898,15 @@ public:
  // Optional native sword-contact banks; missing special assets fall back to Hit.
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
  TMap<FName,TObjectPtr<USoundBase>> PlayerMeleeImpactSounds;
+ // Optional Style.Outcome keys; fall back to the original melee contact bank.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|Audio")
+ TMap<FName,TObjectPtr<USoundBase>> WeaponSpecificImpactSounds;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio")
+ bool bEnableCombatSoundIdentity=false;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float WeaponContactVolume=1.f;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float SpellContactVolume=1.f;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX")
  TMap<FName,TObjectPtr<UNiagaraSystem>> PlayerMeleeImpactEffects;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Combat|VFX", meta=(ClampMin="0.15",ClampMax="2.0"))
