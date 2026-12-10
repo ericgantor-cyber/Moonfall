@@ -1804,7 +1804,14 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(FString(AtlasRegions[Zone]), Zone == Selected ? FLinearColor(1.f, 0.88f, 0.70f)
        : FLinearColor(0.75f, 0.73f, 0.66f),
        Left + 23.f, Y, nullptr, Scale * AtlasSideTextScale * 0.91f);
-   DrawText(FString::Printf(TEXT("DUNGEONS %d/5 | BOSSES %d/5"), Discovered, Defeated),
+   const int32 Lunar=MoonfallLivingSimulation::LunarCorruption(Zone,Defeated);
+   // Keep the existing progress line and expose corruption in wide rows only.
+   // Compact rows retain the original dungeon/boss counts.
+   const FString RegionProgress=AtlasSidebarWidth>=205.f&&Lunar>=0&&
+       IsValid(DangerMode)&&DangerMode->GetRegionalDanger(Zone)>=0
+       ?FString::Printf(TEXT("D %d/5 | B %d/5 | LUNAR +%d"),Discovered,Defeated,Lunar)
+       :FString::Printf(TEXT("DUNGEONS %d/5 | BOSSES %d/5"),Discovered,Defeated);
+   DrawText(RegionProgress,
        FLinearColor(0.72f, 0.79f, 0.76f), Left + 23.f, Y + 19.f,
        nullptr, Scale * AtlasSideTextScale * 0.73f);
    if (!bCompactAtlasRows) {
