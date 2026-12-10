@@ -1705,6 +1705,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    Enemy->AttackDamage=RoadProfile.Damage;
    if(RoadProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")));
    if(RoadProfile.LunarTouched)Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarTouchedRoadMonster")));
+   if(RoadProfile.LunarStage==2)Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarClaimed")));
+   if(RoadProfile.LunarStage==3)Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarBroken")));
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallAmbientEncounter")));
    if(SupplyEvent!=Event)Enemy->Tags.AddUnique(FName(TEXT("MoonfallRegionalConflict")));
    Enemy->FinishSpawning(SpawnTransform);
