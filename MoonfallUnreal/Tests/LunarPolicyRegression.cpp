@@ -84,6 +84,18 @@ int main(){
  const int expectedStages[]={0,1,0,2,0,3,0,0};
  for(int mask=0;mask<8;++mask)
   REQUIRE(LunarStageFromTags(mask&1,mask&2,mask&4)==expectedStages[mask]);
+ // Named personalities stay individual and never override explicit tuning.
+ for(int request=-1;request<=3;++request)for(int eligible=0;eligible<=1;++eligible)
+  for(int region=-1;region<=6;++region)for(int stage=0;stage<=4;++stage)
+   for(int night=0;night<=1;++night){
+    const int got=NamedLunarPersonality(request,eligible,region,stage,night);
+    if(request!=-1||!eligible||region<0||region>=6||!ValidCommittedLunarStage(stage))
+     REQUIRE(got==request);
+    else {
+     const int expected=region==1||region==2?3:region==4||(region==3&&night)?2:1;
+     REQUIRE(got==expected);
+    }
+   }
  REQUIRE(LunarSignatureRecovery(-1)==0&&LunarSignatureRecovery(12)==0);
  REQUIRE(MoonfallRoadLandmarks::LunarSceneryBudget==216);
  std::cout<<"PASS: "<<poses<<" poses; "<<rewards<<" rewards; "<<rarity<<" rarity checks; "<<progression<<" guardian transitions; six unique audio keys\n";
