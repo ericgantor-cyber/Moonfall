@@ -48,6 +48,36 @@ static_assert(Revelation(31,63,0)[0]=='\0'&&Revelation(63,63,2)[0]=='R');
 constexpr bool BeaconOnline(int Region,int Seals,int Paid){
  return Valid(Seals,Paid)&&(Seals&MoonfallChampionLegacy::Bit(Region));
 }
+// Beacons suppress residual impact, not ordinary combat pressure or weather.
+// A local beacon halves the corruption bonus; the complete network removes it.
+constexpr int ProtectedCorruption(int Region,int Victories,int Seals,int Paid){
+ const int Base=MoonfallLivingSimulation::LunarCorruption(Region,Victories);
+ if(Base<0)return -1;
+ if(MysteryComplete(Seals,Paid))return 0;
+ return BeaconOnline(Region,Seals,Paid)?(Base+1)/2:Base;
+}
+constexpr int ProtectedDanger(int Region,int Pressure,int Victories,int Seals,int Paid){
+ const int Base=MoonfallLivingSimulation::RegionalDanger(Pressure,Victories);
+ const int Residual=ProtectedCorruption(Region,Victories,Seals,Paid);
+ if(Base<0||Residual<0)return -1;
+ return Base+Residual>100?100:Base+Residual;
+}
+constexpr bool ProtectedDangerRegression(){
+ using namespace MoonfallLivingSimulation;
+ for(int R=0;R<RegionCount;++R)for(int V=0;V<=5;++V)for(int P=0;P<=60;++P){
+  const int Bit=1<<R;
+  const int Normal=RegionalDanger(P,V);
+  const int Local=ProtectedDanger(R,P,V,Bit,Bit);
+  const int Unsealed=RegionalLunarDanger(R,P,V);
+  if(Local<Normal||Local>Unsealed||ProtectedDanger(R,P,V,63,63)!=Normal)return false;
+  if(ProtectedDanger(R,P,V,Bit,0)!=Unsealed||ProtectedDanger(R,P,V,0,0)!=Unsealed)return false;
+ }
+ return true;
+}
+static_assert(ProtectedDangerRegression(),"Beacon recovery cannot suppress ordinary danger");
+static_assert(ProtectedCorruption(5,0,32,32)==10&&ProtectedCorruption(5,0,63,63)==0);
+static_assert(ProtectedCorruption(5,0,1,1)==20&&ProtectedCorruption(-1,0,63,63)==-1);
+static_assert(ProtectedDanger(5,15,0,32,32)==65&&ProtectedDanger(5,15,0,63,63)==55);
 constexpr bool IncomingSurge(int Region,int Phase){
  return Phase>=0&&MoonfallLivingSimulation::LunarSurgeActive(Region,(Phase%MoonfallLivingSimulation::LunarSurgeCycle+1)%MoonfallLivingSimulation::LunarSurgeCycle);
 }
