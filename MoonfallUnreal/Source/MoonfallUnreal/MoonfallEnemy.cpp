@@ -144,6 +144,7 @@ bool AMoonfallEnemy::HasNamedLunarIdentity() const
 int32 AMoonfallEnemy::GetActiveLunarSignature(float Now) const
 {
  if(!MoonfallPackTactics::LunarSignatureMatchesRegion(CommittedLunarSignature,LunarHorrorRegion)||!HasNamedLunarIdentity()
+     ||!MoonfallPackTactics::ValidCommittedLunarStage(CommittedLunarStage)
      ||bSupportCastCommitted||bCompanionAttackCommitted||IsActorBeingDestroyed()
      ||!FMath::IsFinite(Health)||Health<=0.f||!FMath::IsFinite(Now)
      ||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
@@ -559,12 +560,15 @@ void AMoonfallEnemy::BeginPlay() {
  if(GetClass()==AMoonfallEnemy::StaticClass()
     &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
     &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))){
-  const int Stage=ActorHasTag(FName(TEXT("MoonfallLunarBroken")))?3:
-    ActorHasTag(FName(TEXT("MoonfallLunarClaimed")))?2:1;
-  SpawnPersonalityRequest=MoonfallPackTactics::LunarPersonality(
-    RequestedPersonality,bPersonalityEligible,
-    MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X),Stage,
-    ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter"))));
+  const int Stage=MoonfallPackTactics::LunarStageFromTags(
+    ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+    ActorHasTag(FName(TEXT("MoonfallLunarClaimed"))),
+    ActorHasTag(FName(TEXT("MoonfallLunarBroken"))));
+  const bool bNight=ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
+  SpawnPersonalityRequest=HasNamedLunarIdentity()
+    ?MoonfallPackTactics::NamedLunarPersonality(RequestedPersonality,bPersonalityEligible,LunarHorrorRegion,Stage,bNight)
+    :MoonfallPackTactics::LunarPersonality(RequestedPersonality,bPersonalityEligible,
+      MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X),Stage,bNight);
  }
  TacticalPersonality=MoonfallPackTactics::SpawnPersonality(SpawnPersonalityRequest,
    bPersonalityEligible,ActorHasTag(FName(TEXT("DungeonScout"))),GetUniqueID());
@@ -1687,6 +1691,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    bComboSecondHitPending = false;
    bComboSecondHitActive = false;
    CommittedLunarSignature=0;
+   CommittedLunarStage=0;
    RefreshLunarHorrorPose(Now,true);
    LockedAttackDirection = FVector::ZeroVector;
    NextAttackAt = FMath::Max(
@@ -1697,6 +1702,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   if (Health <= 0.0f) {
    CommittedLunarSignature=0;
+   CommittedLunarStage=0;
    RefreshLunarHorrorPose(0.f,true);
    // Record the actual resolved defeat before optional presentation callbacks.
    if(IsConfirmedDivineDefeat()){
@@ -2616,11 +2622,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const int32 ResolvedLunarSignature=(HasNamedLunarIdentity()&&!bSupportCastCommitted
       &&!bCompanionAttackCommitted&&!bRangedCombatRole&&!bSanctuaryPractice
       &&MoonfallPackTactics::LunarSignatureMatchesRegion(CommittedLunarSignature,LunarHorrorRegion))?CommittedLunarSignature:0;
-  const int ResolvedLunarStage=ResolvedLunarSignature>0?MoonfallPackTactics::LunarStageFromTags(
-      ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
-      ActorHasTag(FName(TEXT("MoonfallLunarClaimed"))),
-      ActorHasTag(FName(TEXT("MoonfallLunarBroken")))):0;
+  const int ResolvedLunarStage=ResolvedLunarSignature>0?CommittedLunarStage:0;
   CommittedLunarSignature=0;
+  CommittedLunarStage=0;
   const int32 ResolvedSwordAngle = CommittedSwordAngle;
   CommittedSwordAngle = -1;
   WindupEndsAt = -1.f;
@@ -3596,6 +3600,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      if(!CanSupportCandidate()||SupportAttemptsUsed<0||SupportAttemptsUsed>=MoonfallPackTactics::SupportAttempts)continue;
      if(Candidate->GetActorLocation()!=Aim||GetActorLocation()!=CastOrigin)continue;
      CommittedLunarSignature=0;
+     CommittedLunarStage=0;
      LockedSupportTarget=Candidate;
      bSupportCastCommitted=true;
      ++SupportAttemptsUsed; // interruptions spend an attempt, preventing retry loops.
@@ -3780,6 +3785,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       LunarHorrorRegion,AttackSequence,
       HasNamedLunarIdentity()&&!bSanctuaryPractice&&!bRangedCombatRole,LunarStage);
    CommittedLunarSignature=0;
+   CommittedLunarStage=0;
    if (bSanctuaryPractice) {
     // Allow new players to read and react to the existing visual tell.
     CurrentWindup = MoonfallPracticeAI::ReadableWindup(CurrentWindup, AttackSequence);
@@ -3802,6 +3808,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // warning, so companion attacks cannot silently inherit signature stats.
    if(!bCompanionAttackCommitted&&LunarSignature.Kind>0){
     CommittedLunarSignature=LunarSignature.Kind;
+    CommittedLunarStage=LunarStage;
     CurrentWindup=FMath::Max(CurrentWindup,LunarSignature.Windup);
     CurrentAttackMultiplier=LunarSignature.Damage;
     CurrentAttackRangeMultiplier=LunarSignature.Range;
