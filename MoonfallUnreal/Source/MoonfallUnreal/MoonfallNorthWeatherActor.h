@@ -4,6 +4,8 @@
 #include "TimerManager.h"
 #include "MoonfallNorthWeatherActor.generated.h"
 class USceneComponent;
+class UAudioComponent;
+class USoundBase;
 class UPointLightComponent;
 class UTextRenderComponent;
 class UInstancedStaticMeshComponent;
@@ -40,6 +42,13 @@ public:
  // Hide debug labels without disabling environmental ambience.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
  bool bShowWeatherLabel=true;
+ // Optional authored looping ambience, one sound per province. Missing assets are silent.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
+ bool bEnableRegionalAmbience=false;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
+ TArray<TObjectPtr<USoundBase>> RegionalAmbience;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio", meta=(ClampMin="0.0",ClampMax="1.0"))
+ float RegionalAmbienceVolume=0.25f;
 
  // Maximum range of this local preview. Effects stop outside range.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse",
@@ -63,6 +72,14 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  TObjectPtr<UInstancedStaticMeshComponent> WeatherParticles;
 private:
+ UPROPERTY(Transient)
+ TObjectPtr<UAudioComponent> AmbienceA;
+ UPROPERTY(Transient)
+ TObjectPtr<UAudioComponent> AmbienceB;
+ int32 ActiveAmbienceProvince=INDEX_NONE;
+ bool bAmbienceUsesA=false;
+ void RefreshRegionalAmbience();
+ void StopRegionalAmbience();
  FTimerHandle WeatherTimer;
  FTimerHandle ProximityTimer;
  TWeakObjectPtr<AMoonfallNorthContinentActor> NorthernContinent;
