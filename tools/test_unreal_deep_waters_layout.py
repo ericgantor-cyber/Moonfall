@@ -54,7 +54,16 @@ class DeepWatersLayoutTests(unittest.TestCase):
         self.assertIn("static const TArray<FName> ProvinceTags", tags)
         self.assertIn("Volume->ActorHasTag(ProvinceTags[I])", tags)
         self.assertIn("if(Region>=0) return -1;", tags)
-        self.assertIn("ApplyMoonfallDamage(MaxHealth * MoonfallWaterRules::DrowningHealthFraction);\n  if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;", source)
+        drowning = source.split("ApplyMoonfallDamage(MaxHealth * MoonfallWaterRules::DrowningHealthFraction);", 1)[1].split("const float SchoolScanNow", 1)[0]
+        for token in ("!IsValid(this)", "IsActorBeingDestroyed()", "!DrowningWorld.IsValid()",
+                      "GetWorld()!=DrowningWorld.Get()", "!IsCombatLifecycleCurrent(DrowningEpoch)",
+                      "!FMath::IsFinite(Health)", "Health<=0.f", "GetActorLocation()!=BeforeDrowning", "return;"):
+            self.assertIn(token, drowning)
+        swim = source.split("OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);", 1)[1].split("// Resolve the dedicated preview", 1)[0]
+        for token in ("GetWorld()!=SwimWorld.Get()", "!IsCombatLifecycleCurrent(SwimEpoch)",
+                      "GetActorLocation()!=BeforeSwimEvent", "GetCharacterMovement()->IsSwimming()!=bWaterSwimming",
+                      "WaterVerticalIntent=0;", "return;"):
+            self.assertIn(token, swim)
 
     def test_mouse_fishing_interaction(self):
         root = Path(__file__).resolve().parents[1]
