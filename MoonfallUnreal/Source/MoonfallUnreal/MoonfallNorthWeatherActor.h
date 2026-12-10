@@ -34,6 +34,12 @@ public:
  // Optional replacement for pine mist particles in Wolfsong Timberlands.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
  bool bEnableAutumnLeaves=false;
+ // Slow local weather intensity cycle, using the existing particle budget.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
+ bool bEnableWeatherFronts=false;
+ // Hide debug labels without disabling environmental ambience.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse")
+ bool bShowWeatherLabel=true;
 
  // Maximum range of this local preview. Effects stop outside range.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse",
