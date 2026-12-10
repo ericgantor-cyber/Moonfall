@@ -2103,7 +2103,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    const FVector& Eye=WaterEyePosition;
    // Authored water physics volumes must use their upper boundary as the surface.
    bValidWaterSurface = Bounds.IsValid && !Eye.ContainsNaN()
-       && FMath::IsFinite(Bounds.Max.Z);
+       && !Bounds.Min.ContainsNaN() && !Bounds.Max.ContainsNaN()
+       && !GetActorLocation().ContainsNaN() && FMath::IsFinite(Bounds.Max.Z);
    if (bValidWaterSurface) {
     WaterEyeDepth = Bounds.Max.Z - Eye.Z;
     const FVector Center = Bounds.GetCenter();
@@ -2186,8 +2187,17 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    RefreshMoralityAdornments();
  }else if(bAscensionPoseApplied)RefreshMoralityAdornments();
  if (bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged) {
+  const TWeakObjectPtr<UWorld> SwimWorld=GetWorld();
+  const FVector BeforeSwimEvent=GetActorLocation();
+  const uint32 SwimEpoch=GetCombatLifecycleEpoch();
   OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);
-  if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;
+  if (!IsValid(this)||IsActorBeingDestroyed()||!SwimWorld.IsValid()||GetWorld()!=SwimWorld.Get()) return;
+  if(!IsCombatLifecycleCurrent(SwimEpoch)||!IsValid(GetCharacterMovement())
+      ||GetActorLocation()!=BeforeSwimEvent||!FMath::IsFinite(Health)||Health<=0.f
+      ||GetCharacterMovement()->IsSwimming()!=bWaterSwimming){
+   WaterVerticalIntent=0;
+   return;
+  }
  }
  // Resolve the dedicated preview once for both discovery and current input.
  if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;
@@ -2285,8 +2295,13 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   TGuardValue<bool> DrowningGuard(bApplyingDrowningDamage, true);
   TGuardValue<bool> NoBlockGuard(bIncomingDamageDodgeOnly, true);
   TGuardValue<bool> NoSourceGuard(bHasIncomingDamageSource, false);
+  const TWeakObjectPtr<UWorld> DrowningWorld=GetWorld();
+  const FVector BeforeDrowning=GetActorLocation();
+  const uint32 DrowningEpoch=GetCombatLifecycleEpoch();
   ApplyMoonfallDamage(MaxHealth * MoonfallWaterRules::DrowningHealthFraction);
-  if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()) return;
+  if (!IsValid(this)||IsActorBeingDestroyed()||!DrowningWorld.IsValid()||GetWorld()!=DrowningWorld.Get()
+      ||!IsCombatLifecycleCurrent(DrowningEpoch)||!FMath::IsFinite(Health)||Health<=0.f
+      ||GetActorLocation()!=BeforeDrowning) return;
  }
  if (bPersistentSaveWritesBlocked && GetWorld()) {
   const float SchoolScanNow = GetWorld()->GetTimeSeconds();
