@@ -42,6 +42,28 @@ constexpr bool VerifyLifetimeReconciliation(){
     MoonfallJourneySave::ReconcileLifetime(Restored,0x15u,0x11u,3)&&
     Restored.Counts[0]==2&&Restored.Counts[1]==3&&Restored.Counts[2]==3;
 }
+constexpr bool VerifyShrineReconciliation(){
+ using namespace MoonfallJourney;
+ FProgress P{};
+ if(!MoonfallJourneySave::ReconcileLifetime(P,3,0,0)||
+    !MoonfallJourneySave::ReconcileShrines(P,1)||P.Counts[1]!=3||
+    P.CompletionIds[1][2]!=31||Available(P)!=1)return false;
+ FProgress Claimed{};
+ if(!PrepareClaim(P,0,Claimed))return false;
+ if(!MoonfallJourneySave::ReconcileShrines(Claimed,1)||Claimed.Counts[1]!=3||
+    Available(Claimed)!=0)return false;
+ if(MoonfallJourneySave::ReconcileShrines(Claimed,-1)||
+    MoonfallJourneySave::ReconcileShrines(Claimed,65)||Claimed.Counts[1]!=3)return false;
+ if(!MoonfallJourneySave::ReconcileShrines(Claimed,64)||
+    Claimed.Counts[1]!=12||Claimed.Claimed!=1||Available(Claimed)!=6)return false;
+ MoonfallJourneySave::FWords Words{};
+ FProgress Restored{};
+ return MoonfallJourneySave::Encode(Claimed,Words)&&
+    MoonfallJourneySave::Decode(1,Words.data(),40,Restored)&&
+    MoonfallJourneySave::ReconcileShrines(Restored,64)&&
+    Restored.Counts[1]==12&&Restored.Claimed==1;
+}
+static_assert(VerifyShrineReconciliation(),"Shrines must be distinct from dungeon IDs and never reset claimed milestones");
 static_assert(VerifyLifetimeReconciliation(),"Lifetime reconciliation must be bounded, idempotent and preserve claims");
 static_assert(VerifyJourneySave(),"Journey saves must round-trip and reject corrupt records");
 }
