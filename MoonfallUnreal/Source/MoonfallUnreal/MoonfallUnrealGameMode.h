@@ -8,6 +8,7 @@ class AMoonfallWorldNPC;
 class AMoonfallHeroPawn;
 class AMoonfallEnemy;
 #include "MoonfallSkillMastery.h"
+#include "MoonfallLivingSimulation.h"
 #include "MoonfallUnrealGameMode.generated.h"
 
 UENUM(BlueprintType)
@@ -47,6 +48,34 @@ public:
  int32 GetRegionalDanger(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World")
  int32 GetRegionalTradeStrain(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetRegionalCivicDevelopment(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetRegionalCivicReserves(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetRegionalCivicHouseholdCapacity(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetRegionalCivicHouseholds(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ TArray<FString> GetRegionalFamilyNames(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ TArray<FString> GetRegionalCivicLineages(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetRegionalCivicGeneration(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetRegionalCivicBusinesses(int32 Region) const;
+ int32 GetCivicMarketLotKey(int32 Region,int32 Lot) const;
+ FString GetCivicMarketLotLabel(int32 Region,int32 Lot) const;
+ bool IsCivicMarketBroker(const AMoonfallWorldNPC* Resident,bool bRequireOpen=true) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ TArray<FString> GetRegionalCivicLivelihoods(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetRegionalCivicBabies(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ TArray<FString> GetRegionalCivicChildren(int32 Region) const;
+ bool CaptureCivicGrowth(TArray<int32>& Records,TArray<int32>& FamilyHomes,TArray<int32>& Children,TArray<int32>& Lineages,TArray<int32>& Property) const;
+ void RestoreCivicGrowth(const TArray<int32>& Records,const TArray<int32>& FamilyHomes,const TArray<int32>& Children,const TArray<int32>& Lineages,const TArray<int32>& Property,int32 Version,int64 SavedUtc,int64 NowUtc);
+ void MarkCivicGrowthInitialized(){bCivicGrowthInitialized=true;}
  // Default remains two layouts per timer pulse. Designers may tune startup
  // throughput without removing the elapsed-time or hard slot ceiling.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Dungeon|World", meta=(ClampMin="1", ClampMax="8"))
@@ -107,6 +136,7 @@ public:
  // Internal hit-time support; does not attack enemies or grant immunity.
  float ConsumeLocalCompanionCover(AMoonfallHeroPawn* Hero,float Damage,const FVector& Source);
  void ReportCompanionThreat(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,float Now);
+ void ResolveLunarIncursion(const AMoonfallEnemy* Enemy);
  AMoonfallWorldNPC* SelectCompanionCounterTarget(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,float Now,float Range) const;
  void ResolveCompanionCounterAttack(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,
       AMoonfallWorldNPC* Target,const FVector& Direction,float Damage,float Range);
@@ -136,6 +166,13 @@ private:
  int32 RegionalPressure[DungeonZoneCount]{};
  int32 RegionalTradeStrain[DungeonZoneCount]{};
  int32 LastTradeRecoveryPhase=-1;
+ // Fixed-size civic ledgers independent of pawn readiness; save via campaign checkpoint.
+ bool bCivicGrowthInitialized=false;
+ int32 RegionalCivicDevelopment[DungeonZoneCount]={20,20,20,20,20,20};
+ int32 RegionalCivicReserves[DungeonZoneCount]={50,50,50,50,50,50};
+ int32 RegionalCivicHouseholds[DungeonZoneCount]={4,4,4,4,4,4};
+ MoonfallLivingSimulation::FCivicFamilies CivicFamilies=MoonfallLivingSimulation::SeedCivicFamilies(MoonfallLivingSimulation::FCivicNetwork{});
+ int32 LastCivicGrowthPhase=-1;
  int32 RegionalBossVictories[DungeonZoneCount]{};
  bool bRegionalDangerReady=false;
  FTimerHandle FollowerPulseTimer;
@@ -196,6 +233,7 @@ private:
  void ProcessResidentCrimeReport(const AMoonfallHeroPawn* Hero);
  void ShareNearbyResidentRumor(TArrayView<const TWeakObjectPtr<AMoonfallWorldNPC>> Candidates);
  TWeakObjectPtr<AActor> ActiveAmbientEncounter;
+ TWeakObjectPtr<AMoonfallEnemy> ResolvedLunarIncursion;
  // World-pulse ownership prevents the sole active encounter despawning
  // during an open NPC conversation or an active nearby monster battle.
  float ActiveAmbientExpiresAt = -1.f;
@@ -211,6 +249,7 @@ private:
  int32 ActiveSupplyStalls=0;
  float NextAmbientEncounterAt = 120.f;
  int32 LastAmbientEventPhase = -1;
+ int32 LastLunarIncursionCycle[DungeonZoneCount]={-1,-1,-1,-1,-1,-1};
  // Transient placement failure memory. No save fields or additional timers.
  int32 LastFailedRoadRegion=INDEX_NONE;
  int32 LastFailedRoadPhase=INDEX_NONE;
