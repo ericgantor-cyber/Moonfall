@@ -10438,9 +10438,20 @@ bool AMoonfallHeroPawn::TryAttuneLunarSanctuary(AMoonfallCheckpointShrine* Shrin
  const int OldMask=LunarSanctuarySealMask;
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
  const auto Rune=MoonfallSanctuarySeal::Reward(R);
- if(!RuneLedger.Bag.Grant(Rune))return false;
+ if(!RuneLedger.Bag.Grant(Rune)){
+  JourneyMenuFeedback=RuneLedger.Bag.Valid()?TEXT("Rune stack full | Free space and revisit shrine"):
+      TEXT("Rune inventory unavailable | Seal not consumed");
+  RunePanelFeedback=JourneyMenuFeedback;
+  return false;
+ }
  LunarSanctuarySealMask|=MoonfallChampionLegacy::Bit(R);
- if(!SaveWorldProgress()){RuneLedger.Bag=OldBag;LunarSanctuarySealMask=OldMask;return false;}
+ if(!SaveWorldProgress()){
+  RuneLedger.Bag=OldBag;
+  LunarSanctuarySealMask=OldMask;
+  JourneyMenuFeedback=TEXT("Seal not saved | Revisit shrine to retry");
+  RunePanelFeedback=JourneyMenuFeedback;
+  return false;
+ }
  JourneyMenuFeedback=MoonfallSanctuarySeal::MysteryComplete(LunarSanctuarySealMask,LunarChampionPaidMask)
      ?TEXT("Six seals united | Moonfall mystery revealed"):TEXT("Lunar sanctuary seal solved");
  RunePanelFeedback=FString::Printf(TEXT("Sanctuary reward: %s"),UTF8_TO_TCHAR(MoonfallRuneSockets::Catalog[static_cast<int>(Rune)].Name));
