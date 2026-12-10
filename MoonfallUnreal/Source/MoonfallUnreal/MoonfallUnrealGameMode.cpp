@@ -1687,12 +1687,13 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   if (IsValid(Enemy)) {
    Enemy->bBoss=false;
    Enemy->bElite=false;
-   const auto NightProfile=MoonfallLivingSimulation::RoadMonsterProfile(
-       MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),
+   const auto RoadProfile=MoonfallLivingSimulation::LunarRoadMonsterProfile(
+       Region,MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),
        CurrentWeather,Danger,RegionalBossVictories[Region]);
-   Enemy->Health=NightProfile.Health;
-   Enemy->AttackDamage=NightProfile.Damage;
-   if(NightProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")));
+   Enemy->Health=RoadProfile.Health;
+   Enemy->AttackDamage=RoadProfile.Damage;
+   if(RoadProfile.Nocturnal)Enemy->Tags.AddUnique(FName(TEXT("MoonfallNocturnalRoadHunter")));
+   if(RoadProfile.LunarTouched)Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarTouchedRoadMonster")));
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallAmbientEncounter")));
    if(SupplyEvent!=Event)Enemy->Tags.AddUnique(FName(TEXT("MoonfallRegionalConflict")));
    Enemy->FinishSpawning(SpawnTransform);
