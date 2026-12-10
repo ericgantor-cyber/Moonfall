@@ -211,6 +211,17 @@ constexpr int LunarMutationStage(int Corruption){
 static_assert(LunarMutationStage(0)==0&&LunarMutationStage(1)==1&&LunarMutationStage(5)==1);
 static_assert(LunarMutationStage(6)==2&&LunarMutationStage(12)==2&&LunarMutationStage(13)==3);
 static_assert(LunarMutationStage(20)==3&&LunarMutationStage(21)==0&&LunarMutationStage(-1)==0);
+// Steady cosmetic strengths, never used for damage, defense or visibility gates.
+struct FLunarSurface {float Tint,Veins,Emission;};
+constexpr FLunarSurface LunarSurface(int Stage){
+ return Stage==1?FLunarSurface{.30f,.18f,.10f}:
+        Stage==2?FLunarSurface{.65f,.42f,.22f}:
+        Stage==3?FLunarSurface{.85f,.70f,.35f}:FLunarSurface{0.f,0.f,0.f};
+}
+static_assert(LunarSurface(0).Tint==0.f&&LunarSurface(-1).Veins==0.f&&LunarSurface(4).Emission==0.f);
+static_assert(LunarSurface(1).Veins<LunarSurface(2).Veins&&LunarSurface(2).Veins<LunarSurface(3).Veins);
+static_assert(LunarSurface(1).Emission<LunarSurface(2).Emission&&LunarSurface(2).Emission<LunarSurface(3).Emission);
+static_assert(LunarSurface(3).Emission<=.35f&&LunarSurface(3).Tint<=1.f);
 // Optional one-shot environmental voices: night only, quiet roads only.
 constexpr int LunarAmbientGap(int Corruption,int Minute,EWeather Weather){
  if(!RoadNight(Minute)||Severe(Weather))return 0;
