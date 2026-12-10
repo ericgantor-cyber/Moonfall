@@ -164,6 +164,11 @@ void AMoonfallNorthWeatherActor::CheckWeatherProximity() {
 void AMoonfallNorthWeatherActor::AdvanceWeatherPreview() {
  if(!bWeatherActive || !bEnableWeatherPreview ||
     !MoonfallNorth::ValidZone(ProvinceIndex)) return;
+ if(bFollowPlayerProvince){
+  const APawn* Player=UGameplayStatics::GetPlayerPawn(this,0);
+  if(!IsValid(Player)){CheckWeatherProximity();return;}
+  SetActorLocation(Player->GetActorLocation());
+ }
  ParticleStep=(ParticleStep+1)%MoonfallNorth::PrecipitationSteps;
  // Animate precipitation at 5Hz, but only update light/text every 2s.
  // Text creation and light color/intensity changes are not needed each step.
@@ -190,7 +195,7 @@ void AMoonfallNorthWeatherActor::RefreshWeatherPreview() {
  WeatherLight->SetVisibility(true);
  WeatherText->SetText(FText::FromString(UTF8_TO_TCHAR(Climate->Name)));
  WeatherText->SetTextRenderColor(Color);
- WeatherText->SetVisibility(true);
+ WeatherText->SetVisibility(bShowWeatherLabel);
  RefreshWeatherParticles();
 }
 void AMoonfallNorthWeatherActor::RefreshWeatherParticles() {
@@ -204,7 +209,12 @@ void AMoonfallNorthWeatherActor::RefreshWeatherParticles() {
  const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
  const int Quality=Settings?Settings->GetVisualEffectQuality():3;
  const bool bLeaves=bEnableAutumnLeaves&&ProvinceIndex==1;
- const int32 Count=bLeaves?MoonfallNorth::AutumnLeafBudget(Quality):MoonfallNorth::ClimatePrecipitationBudget(ProvinceIndex,Quality);
+ const int32 BaseCount=bLeaves?MoonfallNorth::AutumnLeafBudget(Quality):MoonfallNorth::ClimatePrecipitationBudget(ProvinceIndex,Quality);
+ // Quantize intensity changes to the existing two-second refresh cadence,
+ // so small fluctuations do not rebuild the instance array every 200ms.
+ const int FrontStep=(ParticleStep/10)*10;
+ const int32 Count=bEnableWeatherFronts?
+   (BaseCount*MoonfallNorth::WeatherFrontPercent(ProvinceIndex,FrontStep)+99)/100:BaseCount;
  if(Count==0){if(WeatherParticles->GetInstanceCount()>0)WeatherParticles->ClearInstances();return;}
  const bool bInitialBuild =
    WeatherParticles->GetInstanceCount()!=Count;
