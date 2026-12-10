@@ -275,7 +275,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
    for(int I=0;I<MoonfallNorth::ReferenceScenicCount(bDense);++I){
     const auto P=MoonfallNorth::ScenicAt(Zone,I,bDense);
     Group->AddInstance(FTransform(FRotator(0.f,static_cast<float>(I*47%360),0.f),
-      FVector(Center.Xcm+P.X,Center.Ycm+P.Y,P.Height*.5f+(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)?MoonfallNorth::TerrainHeight(Zone,P.X,P.Y,bExpandReferenceTerrain)+4:0)),
+      FVector(Center.Xcm+P.X,Center.Ycm+P.Y,P.Height*.5f+(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)?MoonfallNorth::TerrainMeshHeight(Zone,P.X,P.Y,bExpandReferenceTerrain)+4:0)),
       FVector(P.Radius*.70f/50.f,P.Radius*.70f/50.f,P.Height/100.f)));
     auto* Detail=Zone==1?AutumnCanopyPreview.Get():CoastalScrubPreview.Get();
     if(!IsValid(Detail)||!Detail->GetStaticMesh())continue;
@@ -286,7 +286,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
      const float Offset=Zone==1?0.f:(Layer==0?-P.Radius*.42f:P.Radius*.42f);
      const float Z=Zone==1?P.Height*(.72f+Layer*.17f):P.Height*.32f;
      Detail->AddInstance(FTransform(FRotator::ZeroRotator,
-      FVector(Center.Xcm+P.X+Offset,Center.Ycm+P.Y,Z+(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)?MoonfallNorth::TerrainHeight(Zone,P.X,P.Y,bExpandReferenceTerrain)+4:0)),
+      FVector(Center.Xcm+P.X+Offset,Center.Ycm+P.Y,Z+(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)?MoonfallNorth::TerrainMeshHeight(Zone,P.X,P.Y,bExpandReferenceTerrain)+4:0)),
       FVector(Width/50.f,Width/50.f,Zone==1?1.9f:.65f)));
     }
    }
@@ -300,7 +300,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
    const auto C=MoonfallNorth::ContinentCenters[Zone];
    for(int I=0;I<MoonfallNorth::RegionalScenicCount;++I){
     const auto P=MoonfallNorth::RegionalScenicAt(Zone,I);
-    const int H=MoonfallNorth::TerrainHeight(Zone,P.X,P.Y,true)+4;
+    const double H=MoonfallNorth::TerrainMeshHeight(Zone,P.X,P.Y,true)+4;
     Group->AddInstance(FTransform(FRotator(0.f,float((I*47+Zone*29)%360),0.f),
       FVector(C.Xcm+P.X,C.Ycm+P.Y,H+P.Height*.5f),
       FVector(P.Radius*.70f/50.f,P.Radius*.70f/50.f,P.Height/100.f)));
