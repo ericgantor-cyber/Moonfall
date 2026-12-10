@@ -9090,10 +9090,10 @@ bool AMoonfallHeroPawn::TryMouseFishingAction() {
 void AMoonfallHeroPawn::PickupNearestGroundLoot()
 {
 
- // A synchronous loot callback must not start another scan or change ordering.
- if(bLootPickupInProgress)return;
  // Do not pick up world items while a resident conversation owns input.
  if (Health <= 0.f || bOptionsOpen || bInventoryOpen || bAtlasOpen || !GetWorld() || bResidentContextOpen) return;
+ // A synchronous loot callback must not start another scan or change ordering.
+ if(bLootPickupInProgress)return;
  if (bTalentWebOpen) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bCharacterStatsOpen || FocusedResident.IsValid()) return;
