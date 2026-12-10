@@ -187,12 +187,22 @@ inline FFraming Framing(float Zoom,float BaseFov,bool Sprint,bool Combat,bool Sw
  const float Wide=Finisher?0.f:Swimming?2.f:Combat?3.f:Sprint?5.f:0.f;
  return {SafeZoom(Base+Extra),SafeFov(Fov+Wide*FovStrength(SafeFovMode(FovMode)))};
 }
+// Retain normal FOV briefly after leaving cover so alternating collision
+// results at doorframes cannot repeatedly widen and narrow the lens.
+inline constexpr float ObstructionHoldSeconds=.30f;
+inline float ObstructionHold(float Previous,bool Obstructed,float Delta){
+ if(Obstructed)return ObstructionHoldSeconds;
+ const float Hold=std::isfinite(Previous)?Clamp(Previous,0.f,ObstructionHoldSeconds):0.f;
+ const float T=std::isfinite(Delta)?Clamp(Delta,0.f,.1f):0.f;
+ return Clamp(Hold-T,0.f,ObstructionHoldSeconds);
+}
 inline float AdvanceFov(float Current,float Target,float Delta,bool Reduced){
  const float SafeTarget=SafeFov(Target);
  if(Reduced||!std::isfinite(Current))return SafeTarget;
  const float SafeCurrent=SafeFov(Current);
  const double T=std::isfinite(Delta)?Clamp(Delta,0.f,.1f):0.f;
- return SafeFov(float(SafeTarget+(SafeCurrent-SafeTarget)*std::exp(-5.0*T)));
+ const float Next=SafeFov(float(SafeTarget+(SafeCurrent-SafeTarget)*std::exp(-5.0*T)));
+ return T>0.0&&std::abs(Next-SafeTarget)<.01f?SafeTarget:Next;
 }
 inline FCameraFrame AdaptiveCamera(float Offset,float Current,float Target,float Delta,bool Reduced,bool Modal){
  if(Reduced)return {0.f,SafeZoom(Target)};
