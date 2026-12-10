@@ -170,8 +170,12 @@ namespace MoonfallFishing
                 const int Units=Stock[Slot]<Missing-P.Ready?Stock[Slot]:Missing-P.Ready;
                 const bool OnRoute=(RouteMask&(1u<<Slot))!=0;
                 const bool BestOnRoute=Best>=0&&(RouteMask&(1u<<Best))!=0;
-                if(Best<0|| (OnRoute!=BestOnRoute?OnRoute:
-                    Units>Contribution||(Units==Contribution&&Slot-1==Preferred))){
+                // Harvest the current region first if the optimal itinerary
+                // already includes it. Then follow shared material stops.
+                const bool Here=Slot-1==Preferred;
+                const bool BestHere=Best>=0&&Best-1==Preferred;
+                if(Best<0||(Here!=BestHere?Here:OnRoute!=BestOnRoute?OnRoute:
+                    Units>Contribution)){
                     Best=Slot;Contribution=Units;
                 }
             }
