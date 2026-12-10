@@ -1883,6 +1883,18 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(FString(AtlasRegions[Zone]), Zone == Selected ? FLinearColor(1.f, 0.88f, 0.70f)
        : FLinearColor(0.75f, 0.73f, 0.66f),
        Left + 23.f, Y, nullptr, Scale * AtlasSideTextScale * 0.91f);
+   // Expose residual corruption only for known regions and when the text
+   // fits without competing with the biome emblem or compact row layout.
+   const int32 Lunar=MoonfallLivingSimulation::LunarCorruption(Zone,Defeated);
+   const FString LunarProgress=FString::Printf(TEXT("D %d/5 | B %d/5 | LUNAR +%d"),Discovered,Defeated,Lunar);
+   const float ProgressScale=Scale*AtlasSideTextScale*0.73f;
+   float ProgressW=0.f,ProgressH=0.f;
+   const bool bShowLunar=(Discovered>0||Revealed>0)&&!bCompactAtlasRows
+       &&AtlasSidebarWidth>=205.f&&Lunar>=0&&IsValid(DangerMode)&&DangerMode->GetRegionalDanger(Zone)>=0;
+   if(bShowLunar)GetTextSize(LunarProgress,ProgressW,ProgressH,nullptr,ProgressScale);
+   if(bShowLunar&&ProgressW>0.f&&ProgressW<=AtlasSidebarWidth-62.f)
+    DrawText(LunarProgress,FLinearColor(0.72f,0.79f,0.76f),Left+23.f,Y+19.f,nullptr,ProgressScale);
+   else
    DrawText(FString::Printf(TEXT("DUNGEONS %d/5 | BOSSES %d/5"), Discovered, Defeated),
        FLinearColor(0.72f, 0.79f, 0.76f), Left + 23.f, Y + 19.f,
        nullptr, Scale * AtlasSideTextScale * 0.73f);
