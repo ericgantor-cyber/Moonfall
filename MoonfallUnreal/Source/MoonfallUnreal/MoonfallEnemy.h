@@ -312,6 +312,7 @@ private:
  TWeakObjectPtr<UInstancedStaticMeshComponent> LunarHorrorCrest;
  void RefreshLunarHorrorPose(float Now,bool bReduceMotion);
  int32 CommittedLunarSignature=0;
+ int32 CommittedLunarStage=0;
  // Weakly retain the current hero for crowded-world AI ticks; never own the pawn.
  TWeakObjectPtr<AMoonfallHeroPawn> CachedHero;
  uint32 CachedHeroCombatEpoch=0;
