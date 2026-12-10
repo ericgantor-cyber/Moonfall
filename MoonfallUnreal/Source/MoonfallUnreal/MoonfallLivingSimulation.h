@@ -142,17 +142,21 @@ constexpr bool Severe(EWeather w){return w==EWeather::Storm||w==EWeather::Snow;}
 constexpr bool ValidWeather(EWeather w){return static_cast<int>(w)>=0&&static_cast<int>(w)<=static_cast<int>(EWeather::Ash);}
 // A nocturnal road hunter uses the existing monster slot, never an extra
 // spawn. Civilian events, weather rescues and liberated regions stay intact.
-struct FRoadMonsterProfile {float Health=35.f;float Damage=4.f;bool Nocturnal=false;bool LunarTouched=false;int LunarStage=0;};
+struct FRoadMonsterProfile {float Health=35.f;float Damage=4.f;bool Nocturnal=false;bool LunarTouched=false;int LunarStage=0;float ChaseSpeed=180.f;float AttackCooldown=1.3f;};
 constexpr bool RoadNight(int Minute){return Minute>=0&&Minute<1440&&(Minute<360||Minute>=1200);}
 constexpr FRoadMonsterProfile RoadMonsterProfile(int Minute,EWeather Weather,int Danger,int Victories){
  if(!RoadNight(Minute)||!ValidWeather(Weather)||Severe(Weather)||Danger<0||Danger>100||Victories<0||Victories>=5)return {};
- return Danger>=65?FRoadMonsterProfile{45.f,5.f,true}:FRoadMonsterProfile{42.f,4.5f,true};
+ return Danger>=65?FRoadMonsterProfile{45.f,5.f,true,false,0,220.f,1.1f}:FRoadMonsterProfile{42.f,4.5f,true,false,0,205.f,1.2f};
 }
 static_assert(!RoadMonsterProfile(360,EWeather::Clear,40,0).Nocturnal);
 static_assert(RoadMonsterProfile(1200,EWeather::Clear,40,0).Health==42.f);
 static_assert(RoadMonsterProfile(0,EWeather::Fog,65,0).Damage==5.f);
 static_assert(!RoadMonsterProfile(0,EWeather::Storm,80,0).Nocturnal);
 static_assert(!RoadMonsterProfile(0,EWeather::Clear,40,5).Nocturnal);
+static_assert(RoadMonsterProfile(1200,EWeather::Clear,40,0).ChaseSpeed==205.f);
+static_assert(RoadMonsterProfile(0,EWeather::Fog,65,0).AttackCooldown==1.1f);
+static_assert(RoadMonsterProfile(360,EWeather::Clear,65,0).ChaseSpeed==180.f);
+static_assert(RoadMonsterProfile(0,EWeather::Storm,65,0).AttackCooldown==1.3f);
 
 constexpr EActivity ActivityFor(ERole role,int phase,EWeather weather) {
  const int shift=phase<0?0:phase%4;
@@ -337,6 +341,9 @@ static_assert(!RoadEncounterMonsterProfile(5,0,EWeather::Clear,65,0,true,true).N
 static_assert(!RoadEncounterMonsterProfile(5,0,EWeather::Clear,65,0,false,false).LunarTouched);
 static_assert(!RoadEncounterMonsterProfile(-1,0,EWeather::Clear,65,0,false,true).Nocturnal);
 static_assert(RoadEncounterMonsterProfile(5,0,EWeather::Clear,65,5,false,true).Health==35.f);
+static_assert(RoadEncounterMonsterProfile(5,0,EWeather::Clear,65,0,false,true).ChaseSpeed==220.f);
+static_assert(RoadEncounterMonsterProfile(5,0,EWeather::Clear,65,0,true,true).ChaseSpeed==180.f);
+static_assert(RoadEncounterMonsterProfile(5,0,EWeather::Clear,65,0,false,false).AttackCooldown==1.3f);
 static_assert(LunarTrailClue(5,0,1200,EWeather::Fog,50,EEvent::Patrol)==3);
 static_assert(LunarTrailClue(5,0,720,EWeather::Fog,50,EEvent::Patrol)==0);
 static_assert(LunarTrailClue(5,5,1200,EWeather::Fog,50,EEvent::Patrol)==0);
