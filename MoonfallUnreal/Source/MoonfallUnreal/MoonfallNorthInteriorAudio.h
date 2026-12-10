@@ -9,6 +9,30 @@ constexpr FInteriorAudio InteriorAudio(EInteriorAudio Type){
  default:return {100,20000};
  }
 }
+// One interior loop and a separate sparse cue lane; outside never selects assets.
+constexpr int InteriorLoopIndex(EInteriorAudio Type){
+ return Type==EInteriorAudio::Tavern?0:Type==EInteriorAudio::Dungeon?1:-1;
+}
+constexpr int InteriorCueIndex(EInteriorAudio Type,int Step){
+ if(Step<0||Step>=3600)return -1;
+ if(Type==EInteriorAudio::Tavern&&Step>=35&&(Step-35)%65==0)return ((Step-35)/65)%3;
+ if(Type==EInteriorAudio::Dungeon&&Step>=55&&(Step-55)%115==0)return 3+((Step-55)/115)%2;
+ return -1;
+}
+constexpr bool ValidInteriorCues(){
+ for(int T=0;T<3;++T){
+  int Prev=-1000,Count=0;
+  for(int S=0;S<3600;++S){
+   const int Cue=InteriorCueIndex(static_cast<EInteriorAudio>(T),S);
+   if(Cue<0)continue;
+   if(T==0||S-Prev<65||Cue>4)return false;
+   Prev=S;++Count;
+  }
+  if(T!=0&&Count<20)return false;
+ }
+ return InteriorLoopIndex(EInteriorAudio::Outside)==-1&&InteriorLoopIndex(EInteriorAudio::Tavern)==0&&InteriorLoopIndex(EInteriorAudio::Dungeon)==1;
+}
+static_assert(ValidInteriorCues(),"Interior cues must stay sparse and isolated");
 constexpr int ApproachAudio(int Value,int Target,int Step){
  if(Step<=0)return Value;
  return Value<Target?(Target-Value<=Step?Target:Value+Step):
