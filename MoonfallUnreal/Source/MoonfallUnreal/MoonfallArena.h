@@ -40,6 +40,9 @@ public:
  UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> SanctuaryMoonLights;
  // Six distinct roadside landmarks plus localized weather lighting.
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> RegionLandmarkDetails;
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> RegionalLunarFormations;
+ int32 AppliedLunarFormationStages[6]={-1,-1,-1,-1,-1,-1};
+ void RefreshLunarFormations(const int32* RegionalVictories,int32 VictoryCount);
  UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> RegionWeatherLights;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|World")
  bool bEnableRegionalLandmarks = true;
