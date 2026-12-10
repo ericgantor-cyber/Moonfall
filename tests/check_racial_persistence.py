@@ -185,7 +185,7 @@ class TestRacialPersistence(unittest.TestCase):
         self.assertIn("if (!SaveWorldProgress()) {", collect)
         self.assertIn("InventoryItemCodes.RemoveAt(AddedIndex);", collect)
 
-    def test_immediate_durable_writes_reset_the_two_second_autosave_clock(self):
+    def test_immediate_durable_writes_reset_the_two_minute_autosave_clock(self):
         collect = self.cpp.split("bool AMoonfallHeroPawn::CollectGroundEquipmentCode(", 1)[1].split(
             "void AMoonfallHeroPawn::SpawnGroundEquipmentDrop(", 1)[0]
         discover = self.cpp.split("bool AMoonfallHeroPawn::DiscoverShrine(", 1)[1].split(
@@ -202,7 +202,12 @@ class TestRacialPersistence(unittest.TestCase):
             self.assertLess(section.index("return false;", section.index("if (!SaveWorldProgress()) {")),
                             section.index("SecondsSinceLastWorldSave = 0.f;"))
         self.assertIn("if (SaveWorldProgress()) SecondsSinceLastWorldSave = 0.f;", tick)
-        self.assertIn("SecondsSinceLastWorldSave >= 2.f", tick)
+        self.assertIn("SecondsSinceLastWorldSave >= CharacterAutosaveIntervalSeconds", tick)
+        header = (ROOT / "MoonfallHeroPawn.h").read_text(encoding="utf-8")
+        self.assertIn("CharacterAutosaveIntervalSeconds = 120.f;", header)
+        self.assertIn("CharacterAutosaveRetrySeconds = 2.f;", header)
+        self.assertIn("SecondsSinceLastWorldSave, 0.f, CharacterAutosaveIntervalSeconds", tick)
+        self.assertIn("NextSafeCheckpointAt = SaveNow + CharacterAutosaveRetrySeconds", tick)
 
     def test_ground_loot_pickup_is_transactional_and_durable_on_death(self):
         ground = (ROOT / "MoonfallGroundLoot.cpp").read_text(encoding="utf-8")
@@ -613,23 +618,24 @@ class TestRacialPersistence(unittest.TestCase):
         self.assertIn("ActiveShrineId = Save->Version >= 7 ?", loader)
         self.assertIn("DiscoveredShrineIds = Save->Version >= 7 ?", loader)
         # A loaded save must immediately update shrines already spawned in the world.
-        # Respawns re-enter LoadWorldProgress, so previously active labels cannot stay stale.
+        # Initial disk restoration refreshes shrine labels; live respawns preserve the ledger.
         self.assertIn("TActorIterator<AMoonfallCheckpointShrine>", loader)
         self.assertIn("It->RefreshShrineDisplay(this);", loader)
         self.assertLess(loader.index("DiscoveredShrineIds = Save->Version >= 7 ?"),
                         loader.index("It->RefreshShrineDisplay(this);"))
         self.assertLess(loader.index("It->RefreshShrineDisplay(this);"),
                         loader.index("ResidentQuestStates.Reset();"))
-        self.assertIn("if (SecondsSinceLastWorldSave >= 2.f", self.cpp)
+        self.assertIn("if (SecondsSinceLastWorldSave >= CharacterAutosaveIntervalSeconds", self.cpp)
 
     def test_memory_only_respawn_replaces_blocked_checkpoint_after_safe_fallback(self):
         # With no loadable disk slot, a blocked in-memory shrine must not be
-        # saved again on the next two-second autosave after a safe rescue.
+        # saved again on the next two-minute autosave after a safe rescue.
         respawn = self.cpp.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1].split(
             "// One unified roster.", 1)[0]
         saver = self.cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split(
             "bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]
-        self.assertIn("if (!LoadWorldProgress()) {", respawn)
+        self.assertIn("if (bWorldProgressInitialized || !LoadWorldProgress()) {", respawn)
+        self.assertNotIn("SecondsSinceLastWorldSave = 0.f;", respawn)
         self.assertIn("bFoundSafeRespawn = RestoreSafeSpawnLocation();", respawn)
         fallback = respawn.split("bFoundSafeRespawn = RestoreSafeSpawnLocation();", 1)[1].split(
             "if (!bFoundSafeRespawn) {", 1)[0]
@@ -653,7 +659,7 @@ class TestRacialPersistence(unittest.TestCase):
     def test_failed_checkpoint_requires_collision_safe_location_before_revive(self):
         respawn = self.cpp.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1].split(
             "// One unified roster.", 1)[0]
-        self.assertIn("if (!LoadWorldProgress()) {", respawn)
+        self.assertIn("if (bWorldProgressInitialized || !LoadWorldProgress()) {", respawn)
         self.assertIn("bHasRespawnCheckpointLocation", respawn)
         self.assertIn("!RespawnCheckpointLocation.ContainsNaN()", respawn)
         self.assertIn("RespawnCheckpointLocation.SizeSquared() < 1.0e14f", respawn)
@@ -704,13 +710,13 @@ class TestRacialPersistence(unittest.TestCase):
 
     def test_not_a_new_run(self):
         self.assertIn('MoonfallPersistentWorldV1', self.cpp)
-        self.assertIn("if (SecondsSinceLastWorldSave >= 2.f && GetWorld()", self.cpp)
+        self.assertIn("if (SecondsSinceLastWorldSave >= CharacterAutosaveIntervalSeconds && GetWorld()", self.cpp)
         self.assertIn("if (DefeatElapsedSeconds >= 3.f) RespawnAtCheckpoint();", self.cpp)
         self.assertIn("if (Health <= 0.f || !GetWorld()", self.cpp)
         saver = self.cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split(
             "bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]
         # A saved shrine never moves with the hero; jumping should not stop
-        # a two-second progress save or a transactional ground-loot pickup.
+        # a two-minute progress save or a transactional ground-loot pickup.
         self.assertNotIn("GetCharacterMovement()->IsFalling()", saver)
         self.assertIn("Save->CheckpointLocation = RespawnCheckpointLocation;", saver)
         self.assertIn("GetActorLocation().ContainsNaN()", saver)
