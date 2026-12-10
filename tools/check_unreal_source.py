@@ -2987,6 +2987,24 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(writer.index("UGameplayStatics::SaveGameToSlot("), writer.index("if(bSaved)SecondsSinceLastWorldSave=0.f;"))
         self.assertIn("return bSaved;", writer)
 
+    def test_integrated_profile_journey_civic_save_is_one_transaction(self):
+        writer = self.hero_cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]
+        loader = self.hero_cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
+        durable = "UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0)"
+        self.assertEqual(writer.count(durable), 1)
+        for field in ("Save->CustomAppearanceDraft=CustomAppearanceDraft;", "MoonfallJourneySave::Encode(JourneyProgress,JourneyWords)", "CivicMode->CaptureCivicGrowth(Save->CivicGrowthRecords"):
+            self.assertLess(writer.index(field), writer.index(durable))
+        for marker in ("if(bSaved)SecondsSinceLastWorldSave=0.f;", "if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized();"):
+            self.assertLess(writer.index(durable), writer.index(marker))
+        mutation = loader.index("bWorldProgressLoadInProgress = true;")
+        for check in ("MoonfallJourneySave::Decode(", "MoonfallJourneySave::ReconcileLifetime(", "MoonfallJourneySave::ReconcileShrines(", "ValidCustomPlayerIdentity(Save->CustomPlayerGivenName", "ValidCivicRecordVersion("):
+            self.assertLess(loader.index(check), mutation)
+        for publish in ("JourneyProgress=LoadedJourney;", "CustomPlayerGivenName=Save->CustomPlayerGivenName;", "CivicMode->RestoreCivicGrowth("):
+            self.assertLess(mutation, loader.index(publish))
+        respawn = self.hero_cpp.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("if (bWorldProgressInitialized || !LoadWorldProgress())", respawn)
+        self.assertNotIn("JourneyProgress=", respawn)
+
     def test_world_load_refuses_reentry_and_invalid_context(self):
         load = self.hero_cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
         for guard in ("bEquipmentCraftInProgress", "bWorldProgressLoadInProgress", "bEquipBestInProgress", "!GetWorld()", "IsActorBeingDestroyed()", "!FMath::IsFinite(GetWorld()->GetTimeSeconds())", "GetActorRotation().ContainsNaN()"):
