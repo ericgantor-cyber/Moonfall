@@ -1272,6 +1272,11 @@ AMoonfallHeroPawn::AMoonfallHeroPawn()
  FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
  FollowCamera->bUsePawnControlRotation = false;
  FollowCamera->SetFieldOfView(90.f);
+ // Preserve vertical framing as the window widens; FOV is referenced to 16:9.
+ FollowCamera->AspectRatio=16.f/9.f;
+ FollowCamera->bConstrainAspectRatio=false;
+ FollowCamera->bOverrideAspectRatioAxisConstraint=true;
+ FollowCamera->AspectRatioAxisConstraint=AspectRatio_MaintainYFOV;
  bUseControllerRotationYaw = false;
  GetCharacterMovement()->bOrientRotationToMovement = true;
  GetCharacterMovement()->JumpZVelocity = 600.f;
@@ -1390,6 +1395,8 @@ void AMoonfallHeroPawn::BeginPlay() {
  if(IsLocallyControlled()&&GConfig)GConfig->GetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),CameraDistance,GGameUserSettingsIni);
  if(IsLocallyControlled()&&GConfig)GConfig->GetFloat(TEXT("Moonfall.Camera"),TEXT("BaseFov"),CameraBaseFov,GGameUserSettingsIni);
  CameraBaseFov=MoonfallImpactFeedback::SafeFov(CameraBaseFov);
+ if(IsLocallyControlled()&&GConfig)GConfig->GetInt(TEXT("Moonfall.Camera"),TEXT("FovMode"),CameraFovMode,GGameUserSettingsIni);
+ CameraFovMode=MoonfallImpactFeedback::SafeFovMode(CameraFovMode);
  if(IsLocallyControlled()&&GConfig)GConfig->GetInt(TEXT("Moonfall.Camera"),TEXT("Shoulder"),CameraShoulder,GGameUserSettingsIni);
  CameraShoulder=MoonfallImpactFeedback::SafeShoulder(CameraShoulder);
  if(IsValid(FollowCamera))FollowCamera->SetFieldOfView(CameraBaseFov);
@@ -2541,7 +2548,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  const bool bCameraSprint=bSprintHeld&&!bSprintExhausted&&!bGuarding&&!bWaterSwimming
      &&!CameraVelocity.ContainsNaN()&&CameraVelocity.SizeSquared2D()>FMath::Square(10.f)
      &&FMath::IsFinite(Stamina)&&Stamina>0.f;
- const auto CameraFraming=MoonfallImpactFeedback::Framing(CameraDistance,CameraBaseFov,bCameraSprint,bCameraCombat,bWaterSwimming,bCameraFinisher,bReduceMotion,bCameraModal);
+ const auto CameraFraming=MoonfallImpactFeedback::Framing(CameraDistance,CameraBaseFov,bCameraSprint,bCameraCombat,bWaterSwimming,bCameraFinisher,bReduceMotion,bCameraModal,CameraFovMode);
  const float SafeDistance=CameraFraming.Distance;
  const bool bHasCamera=IsValid(CameraBoom);
  const float CurrentCameraDistance = bHasCamera && FMath::IsFinite(CameraBoom->TargetArmLength)
@@ -3448,6 +3455,7 @@ void AMoonfallHeroPawn::QueueCameraPreferenceSave(){
  if(!IsLocallyControlled()||!GConfig)return;
  GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),MoonfallImpactFeedback::SafeZoom(CameraDistance),GGameUserSettingsIni);
  GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("BaseFov"),MoonfallImpactFeedback::SafeFov(CameraBaseFov),GGameUserSettingsIni);
+ GConfig->SetInt(TEXT("Moonfall.Camera"),TEXT("FovMode"),MoonfallImpactFeedback::SafeFovMode(CameraFovMode),GGameUserSettingsIni);
  GConfig->SetInt(TEXT("Moonfall.Camera"),TEXT("Shoulder"),MoonfallImpactFeedback::SafeShoulder(CameraShoulder),GGameUserSettingsIni);
  bCameraPreferencesDirty=true;
  CameraPreferencesFlushAt=FPlatformTime::Seconds()+1.0;
@@ -7853,6 +7861,10 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
   return; // Camera preferences do not reconfigure the renderer.
  } else if(OptionsSelection==10){
   CameraShoulder=MoonfallImpactFeedback::StepShoulder(CameraShoulder,Direction);
+  QueueCameraPreferenceSave();
+  return;
+ } else if(OptionsSelection==11){
+  CameraFovMode=MoonfallImpactFeedback::StepFovMode(CameraFovMode,Direction);
   QueueCameraPreferenceSave();
   return;
  }
