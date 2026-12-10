@@ -31,6 +31,24 @@ def road_distance(x, y, a, b):
     return math.hypot(x-ax-t*dx, y-ay-t*dy)
 
 
+def validate_catalog(source_dir=None):
+    # Catch drift between editor layout constants and the C++ road graph.
+    from pathlib import Path
+    import re
+    source = Path(source_dir) if source_dir else Path(__file__).resolve().parents[1]/"Source"/"MoonfallUnreal"
+    layout = (source/"MoonfallNorthContinentLayout.h").read_text(encoding="utf-8")
+    zones = (source/"MoonfallNorthZones.h").read_text(encoding="utf-8")
+    center_block = layout.split("ContinentCenters[ZoneCount] = {",1)[1].split("};",1)[0]
+    centers = tuple((int(x),int(y)) for x,y in re.findall(r"\{\s*(-?\d+)\s*,\s*(-?\d+)\s*\}",center_block))
+    zone_block = zones.split("Zones[ZoneCount] = {",1)[1].split("};",1)[0]
+    masks = re.findall(r'(?:\(1u<<\d+\)\|?)+',zone_block)
+    assert centers == CENTERS and len(masks) == len(CENTERS)
+    neighbors = [set(map(int,re.findall(r'1u<<(\d+)',mask))) for mask in masks]
+    assert all(i in neighbors[j] for i,ns in enumerate(neighbors) for j in ns)
+    assert tuple((i,j) for i,ns in enumerate(neighbors) for j in sorted(ns) if i<j) == LINKS
+    return True
+
+
 def validate():
     assert len(LINKS) == 13
     for zone, _, half_width, points in STREAMS:
