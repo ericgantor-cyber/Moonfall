@@ -2614,16 +2614,18 @@ void AMoonfallCombatHUD::DrawHUD()
     }
    }
   }
-  const FString SaveHelp=Hero->GetCharacterSaveStatus().IsEmpty()?HelpText:Hero->GetCharacterSaveStatus();
+  const bool bExitArmed=Hero->IsCharacterExitArmed();
+  const FString SaveHelp=bExitArmed?FString(TEXT("Confirm exit again; Esc/B cancels")):
+      Hero->GetCharacterSaveStatus().IsEmpty()?HelpText:Hero->GetCharacterSaveStatus();
   DrawText(SaveHelp,FLinearColor(0.74f,0.81f,0.91f),MenuLeft+15.f,
      MenuTop+MenuHeight-48.f,nullptr,bCompactOptions?0.60f:0.72f);
   const float Half=MenuWidth*0.5f,SaveY=MenuTop+MenuHeight-28.f;
   DrawRect(FLinearColor(.18f,.32f,.26f,.98f),MenuLeft+10.f,SaveY,Half-13.f,22.f);
   DrawHoverFrame(MenuLeft+10.f,SaveY,Half-13.f,22.f);
-  DrawText(TEXT("SAVE [F5]"),FLinearColor::White,MenuLeft+15.f,SaveY+3.f,nullptr,.65f);
-  DrawRect(FLinearColor(.30f,.22f,.25f,.98f),MenuLeft+Half+3.f,SaveY,Half-13.f,22.f);
+  DrawText(TEXT("SAVE [F5/X]"),FLinearColor::White,MenuLeft+15.f,SaveY+3.f,nullptr,.65f);
+  DrawRect(bExitArmed?FLinearColor(.52f,.27f,.15f,.98f):FLinearColor(.30f,.22f,.25f,.98f),MenuLeft+Half+3.f,SaveY,Half-13.f,22.f);
   DrawHoverFrame(MenuLeft+Half+3.f,SaveY,Half-13.f,22.f);
-  DrawText(TEXT("SAVE & EXIT [F2]"),FLinearColor::White,MenuLeft+Half+8.f,SaveY+3.f,nullptr,.60f);
+  DrawText(bExitArmed?TEXT("CONFIRM EXIT"):TEXT("EXIT [F2/Y]"),FLinearColor::White,MenuLeft+Half+8.f,SaveY+3.f,nullptr,.60f);
   DrawLiveMenuHitCue();
   return;
  }
