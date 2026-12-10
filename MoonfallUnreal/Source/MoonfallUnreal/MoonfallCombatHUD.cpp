@@ -5347,12 +5347,19 @@ void AMoonfallCombatHUD::DrawHUD()
     else if(Hero->IsCompanionPartyRestoreReady()&&!Hero->GetActorLocation().ContainsNaN()&&Hero->GetActorLocation().Y<=-1800.f){
      const int Region=MoonfallLivingSimulation::RegionFromWorldX(Hero->GetActorLocation().X);
      const int Bit=MoonfallChampionLegacy::Bit(Region);
-     if(Bit&&(Hero->GetLunarChampionWonMask()&Bit)&&!(Hero->GetLunarChampionPaidMask()&Bit))
+     using ERestorationHint=MoonfallSanctuarySeal::ERestorationHint;
+     const auto Hint=MoonfallSanctuarySeal::RestorationHint(Region,Hero->GetLunarChampionWonMask(),
+        Hero->GetLunarChampionPaidMask(),Hero->GetLunarSanctuarySealMask());
+     if(Hint==ERestorationHint::RewardPending)
       Context=TEXT("Lunar reward pending | Free bag space");
-     else if(MoonfallSanctuarySeal::BeaconOnline(Region,Hero->GetLunarSanctuarySealMask(),Hero->GetLunarChampionPaidMask())){
-      const int WarningPhase=MoonfallLivingSimulation::Phase(GetWorld()->GetTimeSeconds(),360.f);
-      if(MoonfallSanctuarySeal::IncomingSurge(Region,WarningPhase))
-       Context=TEXT("Lunar beacon: surge within six minutes");
+     else if(Hint==ERestorationHint::ShrineRiddle)
+      Context=TEXT("Lunar relic awakened | Solve the waystation riddle");
+     else if(Hint==ERestorationHint::BeaconOnline){
+      const float WarningTime=GetWorld()->GetTimeSeconds();
+      const int WarningPhase=MoonfallLivingSimulation::Phase(WarningTime,360.f);
+      const int Remaining=MoonfallSanctuarySeal::SurgeWarningSeconds(Region,WarningTime);
+      if(Remaining>0)
+       Context=FString::Printf(TEXT("Lunar beacon: surge in %d:%02d"),Remaining/60,Remaining%60);
       else if(MoonfallLivingSimulation::LunarSurgeActive(Region,WarningPhase))
        Context=TEXT("Lunar beacon: regional protection active");
      }
