@@ -124,7 +124,21 @@ int main(){
   }
  REQUIRE(profiles==98304&&clues==122880);
  REQUIRE(LunarSignatureRecovery(-1)==0&&LunarSignatureRecovery(12)==0);
- REQUIRE(MoonfallRoadLandmarks::LunarSceneryBudget==216);
+ // Verify stage cleanup and road shoulder positions, including bad indices.
+ for(int stage=-10;stage<=10;++stage){
+  const int count=MoonfallRoadLandmarks::LunarTrailParts(stage);
+  REQUIRE(count==(stage>=1&&stage<=3?stage+1:0));
+ }
+ for(int site=-2;site<=3;++site)for(int part=-2;part<=5;++part){
+  const auto mark=MoonfallRoadLandmarks::LunarTrailMark(site,part);
+  const bool valid=site>=0&&site<2&&part>=0&&part<4;
+  if(!valid){REQUIRE(mark.Length==0.f);continue;}
+  REQUIRE(mark.Length>0.f&&mark.Length<=.24f);
+  REQUIRE(std::abs(mark.Y+2500.f)>=280.f&&std::abs(mark.Y+2500.f)<=430.f);
+  REQUIRE(std::abs(mark.X)<=3000.f);
+ }
+ REQUIRE(MoonfallRoadLandmarks::LunarTrailBudget==48);
+ REQUIRE(MoonfallRoadLandmarks::LunarSceneryBudget==264);
  std::cout<<"PASS: "<<poses<<" poses; "<<rewards<<" rewards; "<<rarity<<" rarity checks; "<<progression<<" guardian transitions; six unique audio keys\n";
  return 0;
 }
