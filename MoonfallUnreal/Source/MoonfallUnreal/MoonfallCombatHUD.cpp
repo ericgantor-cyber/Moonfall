@@ -5135,8 +5135,7 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawRect(FLinearColor(0.12f,0.11f,0.19f),Screen.X,Screen.Y,80.f,5.f);
    DrawRect(bShattered ? FLinearColor(1.f,0.76f,0.24f) : FLinearColor(0.78f,0.47f,0.98f),
      Screen.X,Screen.Y,80.f*(bShattered?1.f:Ratio),5.f);
-   // Reuse the existing engaged target's single label. Defense and
-   // shattered feedback always win over cosmetic enemy identification.
+   // Keep posture labels reserved for actionable guard and shatter states.
    FString Label;
    FLinearColor LabelInk=FLinearColor::White;
    float LabelScale=.75f;
@@ -5145,8 +5144,7 @@ void AMoonfallCombatHUD::DrawHUD()
    }else if(MoonfallOmniattack::ValidAngle(ActiveSwordGuard)){
     Label=FString::Printf(TEXT("GUARD %s"),UTF8_TO_TCHAR(MoonfallOmniattack::GuardName(ActiveSwordGuard)));
     LabelInk=FLinearColor(0.76f,0.87f,1.f);LabelScale=.65f;
-   }else if(PostureTarget->ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))){
-    Label=TEXT("LUNAR-TOUCHED");LabelInk=FLinearColor(0.86f,0.74f,1.f);LabelScale=.70f;
+
    }
    if(!Label.IsEmpty()){
     float LabelWidth=0.f,LabelHeight=0.f;
