@@ -2365,7 +2365,7 @@ void AMoonfallCombatHUD::DrawHUD()
   const float MenuHeight = FMath::Min(550.f, FMath::Max(280.f, OptionsViewport.Height - 24.f));
   const float MenuLeft = OptionsViewport.Width * 0.5f - MenuWidth * 0.5f;
   const float MenuTop = OptionsViewport.Height * 0.5f - MenuHeight * 0.5f;
-  const float MenuRowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;
+  const float MenuRowGap = (MenuHeight - ((MenuWidth>=480.f&&MenuHeight>=460.f)?150.f:130.f)) / MoonfallPerformance::OptionCount;
   const float RowHeight = FMath::Min(38.f, MenuRowGap - 2.f);
   const float FirstRowY = MenuTop + 63.f;
   const bool bCompactOptions = MenuWidth < 420.f;
@@ -2520,7 +2520,7 @@ void AMoonfallCombatHUD::DrawHUD()
       : TEXT("VRAM unknown");
    const FString Audit=FString::Printf(TEXT("PC AUDIT | %llu GiB RAM | %d CPU threads | %s"),
        static_cast<unsigned long long>(RAMGiB), Threads,*VRAM);
-   DrawText(Audit,FLinearColor(0.68f,0.84f,0.91f),MenuLeft+15.f,MenuTop+MenuHeight-47.f,nullptr,0.65f);
+   DrawText(Audit,FLinearColor(0.68f,0.84f,0.91f),MenuLeft+15.f,MenuTop+MenuHeight-67.f,nullptr,0.65f);
    if (MenuHeight>=510.f) {
     const auto& Sample=Hero->GetPerformanceAudit();
     const bool bFreshSample=MoonfallPerformance::FreshSample(Hero->GetPerformanceSampleAge(FPlatformTime::Seconds()));
@@ -2544,7 +2544,7 @@ void AMoonfallCombatHUD::DrawHUD()
       ? FString::Printf(TEXT("%.0f FPS | 1%% low %.0f | %u hitches | %s"),
            Sample.AverageFPS,Sample.OnePercentLowFPS,Sample.Hitches,Hint)
       : TEXT("PC AUDIT | Play to collect frame timing");
-    DrawText(Timing,FLinearColor(0.68f,0.84f,0.91f),MenuLeft+15.f,MenuTop+MenuHeight-65.f,nullptr,0.65f);
+    DrawText(Timing,FLinearColor(0.68f,0.84f,0.91f),MenuLeft+15.f,MenuTop+MenuHeight-85.f,nullptr,0.65f);
     // Report the active RHI, not a guessed adapter from Windows enumeration.
     // Names are bounded for layout; absence of a renderer is explicitly unknown.
     if (MenuHeight>=540.f) {
@@ -2557,8 +2557,16 @@ void AMoonfallCombatHUD::DrawHUD()
     }
    }
   }
-  DrawText(HelpText, FLinearColor(0.74f,0.81f,0.91f), MenuLeft + 15.f,
-     MenuTop + MenuHeight - 28.f, nullptr, bCompactOptions ? 0.60f : 0.72f);
+  const FString SaveHelp=Hero->GetCharacterSaveStatus().IsEmpty()?HelpText:Hero->GetCharacterSaveStatus();
+  DrawText(SaveHelp,FLinearColor(0.74f,0.81f,0.91f),MenuLeft+15.f,
+     MenuTop+MenuHeight-48.f,nullptr,bCompactOptions?0.60f:0.72f);
+  const float Half=MenuWidth*0.5f,SaveY=MenuTop+MenuHeight-28.f;
+  DrawRect(FLinearColor(.18f,.32f,.26f,.98f),MenuLeft+10.f,SaveY,Half-13.f,22.f);
+  DrawHoverFrame(MenuLeft+10.f,SaveY,Half-13.f,22.f);
+  DrawText(TEXT("SAVE [F5]"),FLinearColor::White,MenuLeft+15.f,SaveY+3.f,nullptr,.65f);
+  DrawRect(FLinearColor(.30f,.22f,.25f,.98f),MenuLeft+Half+3.f,SaveY,Half-13.f,22.f);
+  DrawHoverFrame(MenuLeft+Half+3.f,SaveY,Half-13.f,22.f);
+  DrawText(TEXT("SAVE & EXIT [F2]"),FLinearColor::White,MenuLeft+Half+8.f,SaveY+3.f,nullptr,.60f);
   DrawLiveMenuHitCue();
   return;
  }

@@ -866,7 +866,7 @@ public:
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Dungeon")
  void OnDungeonZoneCharted(int32 Zone);
 
- // Shrine discovery controls respawn. Regular two-second saves keep progress
+ // Shrine discovery controls respawn. Regular two-minute saves keep progress
  // without moving the active checkpoint to every room crossed.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Shrines") FName ActiveShrineId = NAME_None;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Shrines") TArray<FName> DiscoveredShrineIds;
@@ -955,6 +955,7 @@ public:
  int64 GetAuditTextureMemory() const { return AuditTextureMemory; }
  int64 GetAuditTexturePool() const { return AuditTexturePool; }
  const FString& GetBugReportStatus() const { return BugReportStatus; }
+ const FString& GetCharacterSaveStatus() const { return CharacterSaveStatus; }
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") bool bOptionsOpen = false;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") int32 OptionsSelection = 0;
  bool bCelestialWaitOpen=false;
@@ -1519,6 +1520,9 @@ private:
  int64 AuditTexturePool=-1;
  void RefreshGraphicsMemoryAudit();
  void ExportBugReport();
+ void RequestCharacterSave();
+ void RequestCharacterSaveExit();
+ FString CharacterSaveStatus;
  FString BugReportStatus;
  MoonfallDiagnostics::FBreadcrumbs BugBreadcrumbs;
  double LastBugReportAt=-1;
@@ -1537,7 +1541,7 @@ private:
  double CelestialSavedPhase = 0.0;
  double CelestialSessionAnchor = 0.0;
  bool bCelestialWaitInProgress = false;
- // Mark the occupied XY cell; routine two-second autosave persists discovery.
+ // Mark the occupied XY cell; routine two-minute autosave persists discovery.
  void RevealAtlasAtWorldLocation();
  // Collision-aware teleport during load can fire shrine overlaps before all
  // progress has been restored. Never allow nested discovery saves in this phase.
@@ -1547,6 +1551,8 @@ private:
  // Protect an existing unsupported or unreadable slot from routine autosaves.
  // Cleared only after a supported save has been loaded successfully.
  bool bPersistentSaveWritesBlocked = false;
+ static constexpr float CharacterAutosaveIntervalSeconds = 120.f;
+ static constexpr float CharacterAutosaveRetrySeconds = 2.f;
  float SecondsSinceLastWorldSave = 0.f;
  float DefeatElapsedSeconds = 0.f;
  // Delay routine checkpoint overwrites after respawning into danger.
