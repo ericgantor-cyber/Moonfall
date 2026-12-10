@@ -1779,9 +1779,12 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     }
    if (AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0))) {
     if (!IsValid(Hero) || Hero->IsActorBeingDestroyed()) { BeginFinisherDefeat(1); return; }
+    UWorld* const RewardWorld=GetWorld();
     DefeatAnimationStyle = FMath::Max(1, Hero->RegisterFinisherKill(bLastHitWasShatter, bBoss, GetActorLocation(), this));
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
-        || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
+        || !IsValid(Hero) || Hero->IsActorBeingDestroyed()
+        || GetWorld()!=RewardWorld||Hero->GetWorld()!=RewardWorld
+        || UGameplayStatics::GetPlayerPawn(this,0)!=Hero) return;
     const bool bSanctuaryPracticeReward = ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
     if (bSanctuaryPracticeReward) {
      // Practice grants a small one-time-kill reward per actor, not a full
@@ -1791,12 +1794,14 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
      const bool bNamedLunarReward=HasNamedLunarIdentity();
      Hero->AwardExperience(MoonfallQuestXP::LunarEnemyReward(SpawnBalanceLevel,bElite,bBoss,bNamedLunarReward));
      if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
-         || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
+         || !IsValid(Hero) || Hero->IsActorBeingDestroyed()
+         || GetWorld()!=RewardWorld||Hero->GetWorld()!=RewardWorld
+         || UGameplayStatics::GetPlayerPawn(this,0)!=Hero) return;
      Hero->AwardEnemyCoins(SpawnBalanceLevel,bElite,bBoss);
      // Coin awards can notify Blueprint/UI listeners synchronously.
      if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
          || !IsValid(Hero) || Hero->IsActorBeingDestroyed()
-         || Hero->GetWorld()!=GetWorld()
+         || GetWorld()!=RewardWorld||Hero->GetWorld()!=RewardWorld
          || UGameplayStatics::GetPlayerPawn(this,0)!=Hero) return;
      Hero->SpawnGroundEquipmentDrop(bElite, bBoss, GetActorLocation());
     }
