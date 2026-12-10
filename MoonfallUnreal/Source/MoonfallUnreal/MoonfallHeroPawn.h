@@ -513,6 +513,8 @@ public:
  bool FinalizeCustomCharacter(int32 NewRaceId,const FString& Given,const FString& Surname,int32 Background,
     const TArray<int32>& Draft,const TArray<int32>& Hair,const TArray<int32>& Markings,FString& Error);
  UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
+ UFUNCTION(BlueprintPure, Category="Moonfall|Character|Identity")
+ FString GetSavedCharacterName(bool bFullName=true) const;
  FString GetCustomPlayerGivenName() const {return CustomPlayerGivenName;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Character Creation")
  FString GetCustomPlayerSurname() const {return CustomPlayerSurname;}
