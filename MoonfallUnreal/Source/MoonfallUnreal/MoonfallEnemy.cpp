@@ -1793,6 +1793,11 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
      if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
          || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
      Hero->AwardEnemyCoins(SpawnBalanceLevel,bElite,bBoss);
+     // Coin awards can notify Blueprint/UI listeners synchronously.
+     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
+         || !IsValid(Hero) || Hero->IsActorBeingDestroyed()
+         || Hero->GetWorld()!=GetWorld()
+         || UGameplayStatics::GetPlayerPawn(this,0)!=Hero) return;
      Hero->SpawnGroundEquipmentDrop(bElite, bBoss, GetActorLocation());
     }
    } else BeginFinisherDefeat(1);
