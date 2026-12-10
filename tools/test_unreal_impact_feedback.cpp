@@ -117,6 +117,36 @@ int main() {
   assert(Frame.Offset<0.001f&&std::abs(Frame.Distance-850.f)<0.1f);
  }
  const float Bad=std::numeric_limits<float>::quiet_NaN();
+ // Camera preferences and every combination of framing contexts.
+ for(float Zoom:{Bad,-100.f,250.f,450.f,849.f,850.f,10000.f})
+  for(float Fov:{Bad,50.f,70.f,90.f,105.f,150.f})
+   for(int Mask=0;Mask<64;++Mask){
+    const bool Reduced=Mask&16,Modal=Mask&32;
+    const auto Frame=I::Framing(Zoom,Fov,Mask&1,Mask&2,Mask&4,Mask&8,Reduced,Modal);
+    assert(std::isfinite(Frame.Distance)&&Frame.Distance>=I::SafeZoom(Zoom)&&Frame.Distance<=850.f);
+    assert(std::isfinite(Frame.Fov)&&Frame.Fov>=70.f&&Frame.Fov<=105.f);
+    if(Reduced||Modal){
+     assert(Frame.Distance==I::SafeZoom(Zoom));
+     assert(Frame.Fov==(std::isfinite(Fov)?I::Clamp(Fov,70.f,105.f):90.f));
+    }
+    const auto Next=I::AdaptiveCamera(24.f,874.f,Frame.Distance,.1f,Reduced,Modal);
+    assert(Next.Distance>=250.f&&Next.Distance<=874.f);
+    if(Reduced||Modal)assert(Next.Offset==0.f);
+    if(Reduced)assert(Next.Distance==Frame.Distance);
+   }
+ assert(I::StepZoom(Bad,1)==515.f&&I::StepZoom(250.f,-1)==250.f&&I::StepZoom(850.f,1)==850.f);
+ assert(I::Framing(450.f,90.f,true,false,false,false,false,false).Fov==95.f);
+ assert(I::Framing(450.f,90.f,true,true,false,false,false,false).Distance==490.f);
+ assert(I::Framing(450.f,90.f,true,true,true,true,false,false).Distance==482.f);
+ assert(I::AdvanceFov(Bad,95.f,.1f,false)==95.f);
+ assert(I::AdvanceFov(95.f,90.f,.1f,true)==90.f);
+ assert(I::AdvanceFov(90.f,95.f,Bad,false)==90.f);
+ const float FovReference=I::AdvanceFov(90.f,95.f,.1f,false);
+ for(int Steps:{3,6,12,24}){
+  float Fov=90.f;
+  for(int K=0;K<Steps;++K)Fov=I::AdvanceFov(Fov,95.f,.1f/Steps,false);
+  assert(std::abs(Fov-FovReference)<.001f);
+ }
  const auto InvalidCamera=I::AdvanceCamera(Bad,Bad,Bad,Bad);
  assert(InvalidCamera.Offset==0.f&&InvalidCamera.Distance==450.f);
  const auto Frozen=I::AdvanceCamera(12.f,500.f,450.f,-1.f);
