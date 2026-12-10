@@ -59,6 +59,7 @@ public:
  // Optional six-region champion history and delivered rewards. Older saves default to zero.
  UPROPERTY() int32 LunarChampionWonMask=0;
  UPROPERTY() int32 LunarChampionPaidMask=0;
+ UPROPERTY() int32 LunarSanctuarySealMask=0;
  // Optional clock record; absent legacy checkpoints start at noon.
  UPROPERTY() double CelestialClockSeconds = -1.0;
  // Optional campaign-only civic ledger; legacy checkpoints have no record.
