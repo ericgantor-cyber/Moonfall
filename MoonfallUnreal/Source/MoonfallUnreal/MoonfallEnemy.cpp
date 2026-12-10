@@ -2616,6 +2616,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const int32 ResolvedLunarSignature=(HasNamedLunarIdentity()&&!bSupportCastCommitted
       &&!bCompanionAttackCommitted&&!bRangedCombatRole&&!bSanctuaryPractice
       &&MoonfallPackTactics::LunarSignatureMatchesRegion(CommittedLunarSignature,LunarHorrorRegion))?CommittedLunarSignature:0;
+  const int ResolvedLunarStage=ResolvedLunarSignature>0?MoonfallPackTactics::LunarStageFromTags(
+      ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+      ActorHasTag(FName(TEXT("MoonfallLunarClaimed"))),
+      ActorHasTag(FName(TEXT("MoonfallLunarBroken")))):0;
   CommittedLunarSignature=0;
   const int32 ResolvedSwordAngle = CommittedSwordAngle;
   CommittedSwordAngle = -1;
@@ -2640,7 +2644,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       &&ActiveGuardianFootprint<0 ? BossSpecialMove : 0;
   const float AttackRecoveryAt = Now + FormRecovery
       + MoonfallBossPhase::RecoveryExtension(CurrentAttackMultiplier,bElite||bBoss,RegionalRecoveryMove)
-      + MoonfallPackTactics::LunarSignatureRecovery(ResolvedLunarSignature);
+      + MoonfallPackTactics::StagedLunarRecovery(ResolvedLunarSignature,ResolvedLunarStage);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
   // Resolve the committed support action instead of firing a projectile.
   if(bSupportCastCommitted){
@@ -3768,8 +3772,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    // Named lunar signatures replace a normal strike, including any ordinary
    // personality special on that sequence. They use the same hit resolution.
-   const int LunarStage=ActorHasTag(FName(TEXT("MoonfallLunarBroken")))?3:
-       ActorHasTag(FName(TEXT("MoonfallLunarClaimed")))?2:1;
+   const int LunarStage=MoonfallPackTactics::LunarStageFromTags(
+       ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))),
+       ActorHasTag(FName(TEXT("MoonfallLunarClaimed"))),
+       ActorHasTag(FName(TEXT("MoonfallLunarBroken"))));
    const auto LunarSignature=MoonfallPackTactics::StagedLunarSignature(
       LunarHorrorRegion,AttackSequence,
       HasNamedLunarIdentity()&&!bSanctuaryPractice&&!bRangedCombatRole,LunarStage);
