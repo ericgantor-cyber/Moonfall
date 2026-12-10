@@ -1,0 +1,75 @@
+#pragma once
+#include "MoonfallChampionLegacy.h"
+#include "MoonfallLunarRuneReward.h"
+#include <string_view>
+namespace MoonfallSanctuarySeal {
+inline constexpr std::string_view Ids[6]={"waystation_ashen","waystation_moonveil","waystation_hollows","waystation_foundry","waystation_frost","waystation_eclipse"};
+constexpr int Region(std::string_view Id){
+ for(int R=0;R<6;++R)if(Ids[R]==Id)return R;
+ return -1;
+}
+constexpr const char* Clue(int R){
+ return R==0?"Readied spell: what turns wood to ash?":R==1?"Readied spell: what grows from soil?":
+ R==2?"Readied spell: what dispels a magic ward?":R==3?"Readied spell: what splits the sky with thunder?":
+ R==4?"Readied spell: what freezes running water?":R==5?"Readied spell: what pierces a ward in eclipse?":"";
+}
+constexpr bool Valid(int Seals,int Paid){return Seals>=0&&Seals<=63&&Paid>=0&&Paid<=63&&(Seals&~Paid)==0;}
+constexpr bool Solve(int RegionId,int Spell,int Seals,int Won,int Paid){
+ return Valid(Seals,Paid)&&MoonfallChampionLegacy::RelicAwakened(Won,Paid,RegionId)
+  &&!(Seals&MoonfallChampionLegacy::Bit(RegionId))&&Spell==MoonfallChampionLegacy::RelicSchool(RegionId);
+}
+// The recovered inscriptions form a separate historical record, derived
+// entirely from saved seals. The existing Chronicle ending is untouched.
+constexpr const char* Inscription(int R,int Seals){
+ if(Seals<0||Seals>63||!(Seals&MoonfallChampionLegacy::Bit(R)))return "";
+ constexpr const char* Lines[6]={
+ "The six beacons were built to share the burden.",
+ "The living roots carried the warning.",
+ "The deep choir preserved the missing signal.",
+ "A false summons divided the shrine network.",
+ "The star charts predict a second fracture.",
+ "The divine names are witnesses, not a verdict."};
+ return Lines[R];
+}
+constexpr bool MysteryComplete(int Seals,int Paid){return Valid(Seals,Paid)&&Seals==63;}
+constexpr const char* Revelation(int Seals,int Paid,int Line){
+ if(!MysteryComplete(Seals,Paid)||Line<0||Line>=3)return "";
+ constexpr const char* Lines[3]={
+ "The six seals were a warning network.",
+ "A false summons broke its covenant.",
+ "Restore the warning before another Moonfall."};
+ return Lines[Line];
+}
+static_assert(Inscription(0,0)[0]==' '||Inscription(0,0)[0]=='\0');
+static_assert(Inscription(4,16)[0]=='T'&&Inscription(5,16)[0]=='\0');
+static_assert(MysteryComplete(63,63)&&!MysteryComplete(31,63)&&!MysteryComplete(63,31));
+static_assert(Revelation(31,63,0)[0]=='\0'&&Revelation(63,63,2)[0]=='R');
+// The restored beacons turn local lunar pressure into an advance warning.
+constexpr bool BeaconOnline(int Region,int Seals,int Paid){
+ return Valid(Seals,Paid)&&(Seals&MoonfallChampionLegacy::Bit(Region));
+}
+constexpr bool IncomingSurge(int Region,int Phase){
+ return Phase>=0&&MoonfallLivingSimulation::LunarSurgeActive(Region,(Phase%MoonfallLivingSimulation::LunarSurgeCycle+1)%MoonfallLivingSimulation::LunarSurgeCycle);
+}
+constexpr int NetworkPressure(int Pressure,int Region,int Phase,int Seals,int Paid,bool LocalCombat){
+ using namespace MoonfallLivingSimulation;
+ const int Base=ClampPressure(Pressure);
+ if(!Valid(Seals,Paid)||!MoonfallChampionLegacy::Bit(Region)||Phase<0)return Base;
+ const bool Surge=LunarSurgeActive(Region,Phase),After=LunarAftershock(Region,Phase);
+ if(BeaconOnline(Region,Seals,Paid)){
+  if(LocalCombat)return Base;
+  const int Relief=MysteryComplete(Seals,Paid)?2:1;
+  return ClampPressure(Base-Relief);
+ }
+ const int Floor=Surge?12:After?6:0;
+ return Base<Floor?Floor:Base;
+}
+static_assert(IncomingSurge(0,10)&&!IncomingSurge(0,11)&&IncomingSurge(5,70));
+static_assert(NetworkPressure(0,0,11,0,0,false)==12&&NetworkPressure(0,0,12,0,0,false)==6);
+static_assert(NetworkPressure(5,0,11,1,1,false)==4&&NetworkPressure(5,0,11,63,63,false)==3);
+static_assert(NetworkPressure(5,0,11,63,63,true)==5&&NetworkPressure(5,0,11,1,0,false)==5);
+constexpr auto Reward(int R){return MoonfallRuneSockets::AtQuality(MoonfallLunarRune::ForRegion(R),3);}
+static_assert(Region("waystation_frost")==4&&Region("sanctuary_firstlight")==-1);
+static_assert(Solve(0,0,0,1,1)&&!Solve(0,1,0,1,1)&&!Solve(0,0,1,1,1)&&!Solve(0,0,0,1,0));
+static_assert(!Valid(1,0)&&MoonfallRuneSockets::RuneQuality(Reward(4))==3);
+}
