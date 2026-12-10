@@ -5759,6 +5759,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             section = damage.split(callback, 1)[1].split(next_operation, 1)[0]
             self.assertIn("!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()", section)
             self.assertIn("!IsValid(Hero) || Hero->IsActorBeingDestroyed()", section)
+            self.assertIn("GetWorld()!=RewardWorld", section)
+            self.assertIn("Hero->GetWorld()!=RewardWorld", section)
+            self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)!=Hero", section)
 
     def test_enemy_damage_callbacks_stop_after_actor_teardown(self):
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(", 1)[1].split("\nvoid AMoonfallEnemy::", 1)[0]
