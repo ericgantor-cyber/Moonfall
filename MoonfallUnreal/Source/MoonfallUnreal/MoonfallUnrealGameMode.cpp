@@ -1906,7 +1906,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    Enemy->bBoss=bChampion;
    Enemy->Health=bChampion?Lunar.Health*2.f:Lunar.Active?Lunar.Health:NightProfile.Health;
    Enemy->AttackDamage=bChampion?7.f:Lunar.Active?Lunar.Damage:NightProfile.Damage;
-   if(bChampion)Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarChampion")));
+   if(bChampion){Enemy->LunarChampionRegion=Region;Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarChampion")));}
    if(Lunar.Active){
     Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarCorrupted")));
     switch(Lunar.ResistanceSchool){
