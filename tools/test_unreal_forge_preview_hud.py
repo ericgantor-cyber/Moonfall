@@ -37,10 +37,15 @@ class ForgeHUDPreview(unittest.TestCase):
         self.assertIn("InitialInstanceId <= 0", batch[:loop])
         self.assertIn("!HasAuthority()", batch[:loop])
         self.assertIn("!bWorldProgressInitialized", batch[:loop])
+        for identity in ("ForgeWorld=GetWorld()", "ForgeController=GetController()", "ForgeEpoch=CombatLifecycleEpoch"):
+            self.assertIn(identity, batch[:loop])
         body = batch[loop:]
         for guard in ("GetBagItemInstanceId(InventoryIndex) != InitialInstanceId",
                       "InventoryItemCodes[InventoryIndex] != InitialCode + Upgraded",
-                      "bMerchantSaleInProgress"):
+                      "bMerchantSaleInProgress", "!ForgeWorld.IsValid()", "GetWorld()!=ForgeWorld.Get()",
+                      "GetController()!=ForgeController.Get()", "bHadController&&!ForgeController.IsValid()",
+                      "CombatLifecycleEpoch!=ForgeEpoch", "!HasAuthority()", "!bWorldProgressInitialized",
+                      "bWorldProgressSaveInProgress"):
             self.assertLess(body.index(guard), body.index("if (!UpgradeInventoryItem(InventoryIndex))"))
 
     def test_respects_small_screens_and_keeps_existing_details(self):
