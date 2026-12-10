@@ -3497,6 +3497,7 @@ void AMoonfallHeroPawn::ControllerLootOrSalvage()
  if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  // One X press owns one action; keyboard F and Delete remain independent.
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
+ if(bOptionsOpen){if(!bCelestialWaitOpen)RequestCharacterSave();return;}
  if (bOptionsOpen || bTalentWebOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bAtlasOpen) { ToggleQuestLog(); return; }
  if (bCharacterStatsOpen && StepCustomPlayerCoverage()) return;
@@ -6385,6 +6386,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bCharacterProfessionsPageOpen = false;
   bSpellBookOpen = false;
   bOptionsOpen = false;
+  CharacterExitArmedAt=-1.0;CharacterSaveStatus.Reset();
   bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
   bAtlasOpen = false;
   bQuestLogOpen = false; bJourneyPageOpen=false; JourneyMenuSelection=0; JourneyMenuFeedback.Reset();
@@ -7256,6 +7258,7 @@ void AMoonfallHeroPawn::UpgradeSelectedInventoryItem()
 void AMoonfallHeroPawn::ConfirmCelestialWait(){
  if(!bOptionsOpen||!FMath::IsFinite(Health)||Health<=0.f)return;
  if(!bCelestialWaitOpen){
+  CharacterExitArmedAt=-1.0;CharacterSaveStatus.Reset();
   bCelestialWaitOpen=true;CelestialWaitHours=1;CelestialWaitStatus.Reset();return;
  }
  if(TryWaitCelestialHours(CelestialWaitHours)){
@@ -7305,6 +7308,7 @@ void AMoonfallHeroPawn::OpenOptions() {
  }
  if(!bOptionsOpen)ReleaseBackpackPointer();
  bOptionsOpen = !bOptionsOpen;
+ CharacterExitArmedAt=-1.0;CharacterSaveStatus.Reset();
  if(bOptionsOpen)NotifyGuardModalEntry(this);
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  if (bOptionsOpen) RefreshGraphicsMemoryAudit();
@@ -7390,10 +7394,16 @@ void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
  }
  Super::EndPlay(EndPlayReason);
 }
+bool AMoonfallHeroPawn::IsCharacterExitArmed() const{
+ const double Now=FPlatformTime::Seconds();
+ return bOptionsOpen&&!bCelestialWaitOpen&&FMath::IsFinite(Health)&&Health>0.f&&
+    FMath::IsFinite(Now)&&CharacterExitArmedAt>=0.0&&Now>=CharacterExitArmedAt&&Now-CharacterExitArmedAt<=30.0;
+}
 void AMoonfallHeroPawn::RequestCharacterSave(){
  if(!bOptionsOpen||bCelestialWaitOpen||!GetWorld()||!IsLocallyControlled()||
     GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this||
     bMerchantSaleInProgress||bTalentAllocationInProgress||bResolvingCombatAction||bRespawnInProgress)return;
+ CharacterExitArmedAt=-1.0;
  CharacterSaveStatus=SaveWorldProgress()?TEXT("Character saved"):TEXT("Save failed - progress kept in memory");
 }
 void AMoonfallHeroPawn::RequestCharacterSaveExit(){
@@ -7401,7 +7411,13 @@ void AMoonfallHeroPawn::RequestCharacterSaveExit(){
     GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this||
     bMerchantSaleInProgress||bTalentAllocationInProgress||bResolvingCombatAction||bRespawnInProgress)return;
  APlayerController* PC=Cast<APlayerController>(Controller);
- if(!IsValid(PC))return;
+ if(!IsValid(PC)||!FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed())return;
+ const double Now=FPlatformTime::Seconds();
+ if(!FMath::IsFinite(Now)||Now<0.0){CharacterExitArmedAt=-1.0;return;}
+ if(!IsCharacterExitArmed()){
+  CharacterExitArmedAt=Now;CharacterSaveStatus.Reset();return;
+ }
+ CharacterExitArmedAt=-1.0;
  if(!SaveWorldProgress()){CharacterSaveStatus=TEXT("Save failed - exit cancelled");return;}
  CharacterSaveStatus=TEXT("Character saved");
  UKismetSystemLibrary::QuitGame(this,PC,EQuitPreference::Quit,false);
@@ -11627,6 +11643,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  CloseResidentContext();
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Health<=0.f)return;
  bInventoryOpen=false;bOptionsOpen=false;bAtlasOpen=false;
+ CharacterExitArmedAt=-1.0;CharacterSaveStatus.Reset();
  bTalentWebOpen = false;bTalentRespecArmed=false;
  bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
  bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
@@ -12256,6 +12273,7 @@ float AMoonfallHeroPawn::GetRacePowerDurationRemaining() const {
 }
 void AMoonfallHeroPawn::ControllerMoralityPowerPressed(){
  ControllerMoralityPressedAt=-1.0;
+ if(bOptionsOpen){if(!bCelestialWaitOpen)RequestCharacterSaveExit();return;}
  if(MoonfallMasterMenu::ValidPage(GetMasterMenuPage())){ToggleMasterMenuFocus();return;}
  if(IsActorBeingDestroyed()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f)return;
  if(bOptionsOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid())return;
