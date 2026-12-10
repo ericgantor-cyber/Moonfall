@@ -6084,12 +6084,30 @@ void AMoonfallHeroPawn::Dodge()
   }
   return;
  }
+ if(GetWorld()->IsPaused()||bRespawnInProgress||bCelestialWaitInProgress)return;
  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);
+ const TWeakObjectPtr<UWorld> DodgeWorld=GetWorld();
+ const TWeakObjectPtr<AController> DodgeController=GetController();
+ const bool bHadDodgeController=GetController()!=nullptr;
+ const uint32 DodgeEpoch=GetCombatLifecycleEpoch();
  DodgeBuffer.Clear();
  BufferedDodgeDirection = FVector::ZeroVector;
  SwordBuffer.Clear(); // Dodge always wins over a pending attack.
  CancelExecutionPresentation();
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Health<=0.f)return;
+ // Finisher cancellation can invoke Blueprint callbacks. Revalidate the
+ // original action context and current tuning before spending stamina.
+ if(!DodgeWorld.IsValid()||GetWorld()!=DodgeWorld.Get()
+     ||(bHadDodgeController&&!DodgeController.IsValid())||GetController()!=DodgeController.Get()
+     ||!IsCombatLifecycleCurrent(DodgeEpoch)||GetWorld()->IsPaused()||IsFinisherPresentationBlocked()
+     ||bCelestialWaitInProgress||bWorldProgressSaveInProgress||bEquipmentCraftInProgress||bTalentAllocationInProgress
+     ||bWaterSwimming||!IsValid(GetCharacterMovement())||GetCharacterMovement()->IsSwimming()
+     ||GetWorld()->GetTimeSeconds()!=Now||!FMath::IsFinite(NextDodgeAt)||Now<NextDodgeAt
+     ||!FMath::IsFinite(DamageImmunityUntil)||Now<DamageImmunityUntil
+     ||!FMath::IsFinite(Stamina)||!FMath::IsFinite(MaxStamina)||MaxStamina<=0.f
+     ||!FMath::IsFinite(DodgeStaminaCost)||DodgeStaminaCost<0.f||Stamina<DodgeStaminaCost
+     ||!FMath::IsFinite(DodgeCooldown)||DodgeCooldown<=0.f
+     ||!FMath::IsFinite(DodgeLaunchSpeed)||DodgeLaunchSpeed<=0.f)return;
  Stamina = FMath::Clamp(Stamina - DodgeStaminaCost, 0.f, MaxStamina);
  StaminaRegenStartsAt = FMath::Max(FMath::IsFinite(StaminaRegenStartsAt) ? StaminaRegenStartsAt : Now, Now + 0.8f);
  if (GetCharacterMovement()) GetCharacterMovement()->MaxWalkSpeed = NormalWalkSpeed;
