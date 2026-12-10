@@ -1186,7 +1186,12 @@ int32 AMoonfallUnrealGameMode::GetRegionalDanger(int32 Region) const
  static_assert(DungeonZoneCount==MoonfallLivingSimulation::RegionCount,"Region count mismatch");
  if(!bEnableLivingWorldPulse||!bEnableReactiveRegionalDanger||!bRegionalDangerReady||
     Region<0||Region>=DungeonZoneCount)return -1;
- return MoonfallLivingSimulation::RegionalLunarDanger(Region,RegionalPressure[Region],RegionalBossVictories[Region]);
+ return MoonfallSanctuarySeal::ProtectedDanger(Region,RegionalPressure[Region],RegionalBossVictories[Region],RegionalLunarSeals,RegionalLunarPaid);
+}
+
+int32 AMoonfallUnrealGameMode::GetRegionalLunarCorruption(int32 Region) const {
+ if(GetRegionalDanger(Region)<0)return -1;
+ return MoonfallSanctuarySeal::ProtectedCorruption(Region,RegionalBossVictories[Region],RegionalLunarSeals,RegionalLunarPaid);
 }
 
 int32 AMoonfallUnrealGameMode::GetRegionalTradeStrain(int32 Region) const {
@@ -1418,6 +1423,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // Six small ledgers on the existing world pulse; no actor scans or save fields.
  if(bEnableReactiveRegionalDanger){
   const bool bCampaignReady=bHeroReady&&Hero->IsCompanionPartyRestoreReady();
+  if(bCampaignReady){
+   const int32 Seals=Hero->GetLunarSanctuarySealMask(),Paid=Hero->GetLunarChampionPaidMask();
+   const bool bValid=MoonfallSanctuarySeal::Valid(Seals,Paid);
+   RegionalLunarSeals=bValid?Seals:0;
+   RegionalLunarPaid=bValid?Paid:0;
+  }
   const int32 LocalRegion=bCampaignReady&&HeroLocation.Y<=-1800.f&&!Hero->IsNearStartingSanctuary()
       ?MoonfallLivingSimulation::RegionFromWorldX(HeroLocation.X):-1;
   const int32 RecordedGovernment=bCampaignReady&&MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,
@@ -1438,7 +1449,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     // Use the existing recovery pulse and the verified campaign's treaties.
     // No bonus during storms, local fighting or unsafe regional conditions.
     if(RecordedGovernment!=0){
-     const int32 TradeDanger=MoonfallLivingSimulation::RegionalLunarDanger(Z,RegionalPressure[Z],RegionalBossVictories[Z]);
+     const int32 TradeDanger=MoonfallSanctuarySeal::ProtectedDanger(Z,RegionalPressure[Z],RegionalBossVictories[Z],RegionalLunarSeals,RegionalLunarPaid);
      const auto TradeWeather=MoonfallLivingSimulation::WeatherFor(Z,MoonfallLivingSimulation::Phase(Now,360.f));
      RegionalTradeStrain[Z]=MoonfallLivingSimulation::RecoverConnectedTradeStrain(
         RegionalTradeStrain[Z],RecordedGovernment,Z,Hero->RegionalTreatyMask,
@@ -1455,8 +1466,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    }
    if(bCampaignReady){
     RegionalPressure[Z]=MoonfallSanctuarySeal::NetworkPressure(RegionalPressure[Z],Z,
-       MoonfallLivingSimulation::Phase(Now,360.f),Hero->GetLunarSanctuarySealMask(),
-       Hero->GetLunarChampionPaidMask(),bCombatNearby&&LocalRegion==Z);
+       MoonfallLivingSimulation::Phase(Now,360.f),RegionalLunarSeals,
+       RegionalLunarPaid,bCombatNearby&&LocalRegion==Z);
    }
   }
   bRegionalDangerReady=bCampaignReady;
@@ -1471,7 +1482,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   EWeather Weather[RegionCount]{};
   for(int32 Z=0;Z<DungeonZoneCount;++Z){
    Network.Regions[Z]={RegionalCivicDevelopment[Z],RegionalCivicReserves[Z],RegionalCivicHouseholds[Z]};
-   Danger[Z]=bEnableReactiveRegionalDanger?RegionalLunarDanger(Z,RegionalPressure[Z],RegionalBossVictories[Z]):40;
+   Danger[Z]=bEnableReactiveRegionalDanger?MoonfallSanctuarySeal::ProtectedDanger(Z,RegionalPressure[Z],RegionalBossVictories[Z],RegionalLunarSeals,RegionalLunarPaid):40;
    Weather[Z]=WeatherFor(Z,Phase(Now,360.f));
    Strain[Z]=bEnableReactiveRegionalDanger?FMath::Clamp(RegionalTradeStrain[Z],0,100):0;
   }
