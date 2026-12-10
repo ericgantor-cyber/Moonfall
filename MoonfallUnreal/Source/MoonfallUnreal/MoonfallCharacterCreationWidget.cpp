@@ -102,6 +102,15 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  bReviewPending=false;ReviewedRace=NAME_None;ReviewedHero.Reset();
  ConfirmationHero = IsValid(Hero) && Hero->IsPlayerControlled()
    ? Hero : nullptr;
+ if(ConfirmationHero.IsValid()&&Hero->UsesCustomPlayerSaveSlot()&&Hero->bRaceChosen){
+  // Choose a compatible display profile without changing the saved ancestry.
+  for(const FName Id:UMoonfallRaceLibrary::GetRaceIds()){
+   int32 SavedId=-1;
+   if(UMoonfallRaceLibrary::ResolveHeroAncestryId(Id,SavedId)&&SavedId==Hero->RaceId){
+    CurrentRaceId=Id;break;
+   }
+  }
+ }
  BodyPreviewPreset=0;
  bCustomSculpt=false;
  for(int32& Value:FaceValues)Value=0;
@@ -623,6 +632,7 @@ void UMoonfallCharacterCreationWidget::RefreshSelection()
 
 void UMoonfallCharacterCreationWidget::SelectRace(FName RaceId)
 {
+ if(const AMoonfallHeroPawn* Hero=ConfirmationHero.Get();IsValid(Hero)&&Hero->UsesCustomPlayerSaveSlot()&&Hero->bRaceChosen)return;
  FMoonfallRaceSelectionState Next;
  if (!UMoonfallRaceLibrary::BuildPlayableRaceSelectionState(
       RaceId, CurrentFamily, BaseVitality, BasePower, BaseSpeed, Next)
@@ -634,6 +644,7 @@ void UMoonfallCharacterCreationWidget::SelectRace(FName RaceId)
 
 void UMoonfallCharacterCreationWidget::AdvanceRace(bool bForward)
 {
+ if(const AMoonfallHeroPawn* Hero=ConfirmationHero.Get();IsValid(Hero)&&Hero->UsesCustomPlayerSaveSlot()&&Hero->bRaceChosen)return;
  FMoonfallRaceSelectionState Next;
  if (!UMoonfallRaceLibrary::StepPlayableRaceSelectionState(
       CurrentRaceId, CurrentFamily, bForward,
@@ -645,6 +656,7 @@ void UMoonfallCharacterCreationWidget::AdvanceRace(bool bForward)
 
 void UMoonfallCharacterCreationWidget::AdvanceFamily(bool bForward)
 {
+ if(const AMoonfallHeroPawn* Hero=ConfirmationHero.Get();IsValid(Hero)&&Hero->UsesCustomPlayerSaveSlot()&&Hero->bRaceChosen)return;
  FMoonfallRaceSelectionState Next;
  if (!UMoonfallRaceLibrary::StepPlayableRaceFamilySelectionState(
       CurrentRaceId, CurrentFamily, bForward,
@@ -1210,8 +1222,10 @@ MoonfallCreatorReview::FSnapshot UMoonfallCharacterCreationWidget::CaptureReview
 }
 FString UMoonfallCharacterCreationWidget::BuildReviewSummary() const{
  using namespace MoonfallCreatorReview;
- FString Result=FString::Printf(TEXT("ANCESTRY: %s\nPermanent after confirmation.\n"),*Selection.Profile.DisplayName.ToString());
  AMoonfallHeroPawn* Hero=ConfirmationHero.Get();
+ const bool bLocked=IsValid(Hero)&&Hero->UsesCustomPlayerSaveSlot()&&Hero->bRaceChosen;
+ FString Result=bLocked?FString::Printf(TEXT("SAVED ANCESTRY: %s\nAncestry remains unchanged.\n"),*Hero->GetRaceName()):
+  FString::Printf(TEXT("ANCESTRY: %s\nPermanent after confirmation.\n"),*Selection.Profile.DisplayName.ToString());
  if(!IsValid(Hero)||!Hero->UsesCustomPlayerSaveSlot()||!Hero->HasCustomPlayerPhysique())return Result+TEXT("\nOriginal hero appearance is preserved.");
  const FSnapshot S=CaptureReviewSnapshot();
  const bool IdentitySaved=!Hero->GetCustomPlayerGivenName().IsEmpty();
@@ -1237,7 +1251,6 @@ FString UMoonfallCharacterCreationWidget::BuildReviewSummary() const{
   *Compare(Shape,Hero->GetCustomCommittedShape()),*Compare(Colors,Hero->GetCustomCommittedColors()),
   *Compare(Baseline,Hero->GetCustomPhysiqueBaseline()),*Compare(S.Hair,Hero->GetCustomHairChoices()),
   *Compare(S.Markings,Hero->GetCustomMarkings()));
- if(Hero->bRaceChosen)Result=FString::Printf(TEXT("SAVED ANCESTRY: %s\nAncestry remains unchanged.\n"),*Hero->GetRaceName())+Result.Mid(Result.Find(TEXT("\nIDENTITY")));
  Result+=TEXT("Adult anatomy: preview only; not applied to player.\n");
  Result+=Hero->GetCustomGarmentFitSummary();
  Result+=TEXT("\n\n");Result+=Hero->GetCustomCreatorAssetSummary();
