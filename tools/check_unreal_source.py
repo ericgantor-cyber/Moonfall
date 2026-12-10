@@ -2982,6 +2982,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             for guard in ("!bOptionsOpen", "bCelestialWaitOpen", "!IsLocallyControlled()", "GetNetMode()!=NM_Standalone", "bRespawnInProgress"):
                 self.assertLess(section.index(guard), section.index("SaveWorldProgress()"))
         self.assertIn('if(!SaveWorldProgress()){CharacterSaveStatus=TEXT("Save failed - exit cancelled");return;}', quit_action)
+        self.assertLess(quit_action.index("if(!IsCharacterExitArmed())"), quit_action.index("if(!SaveWorldProgress())"))
+        arm = quit_action.split("if(!IsCharacterExitArmed()){",1)[1].split("}",1)[0]
+        self.assertIn("CharacterExitArmedAt=Now;", arm)
+        self.assertIn("return;", arm)
+        self.assertNotIn("QuitGame", arm)
+        self.assertIn("Now-CharacterExitArmedAt<=30.0", self.hero_cpp)
+        self.assertIn("if(bOptionsOpen){if(!bCelestialWaitOpen)RequestCharacterSave();return;}", self.hero_cpp)
+        self.assertIn("if(bOptionsOpen){if(!bCelestialWaitOpen)RequestCharacterSaveExit();return;}", self.hero_cpp)
+        self.assertIn('TEXT("CONFIRM EXIT")', self.hud)
+        self.assertIn('TEXT("SAVE [F5/X]")', self.hud)
         self.assertLess(quit_action.index("if(!SaveWorldProgress())"), quit_action.index("UKismetSystemLibrary::QuitGame("))
         writer = self.hero_cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]
         self.assertLess(writer.index("UGameplayStatics::SaveGameToSlot("), writer.index("if(bSaved)SecondsSinceLastWorldSave=0.f;"))
