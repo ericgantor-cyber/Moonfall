@@ -1213,7 +1213,6 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      UGameplayStatics::GetPlayerPawn(this,0));
  if (LivingArena.IsValid()){
   const double CelestialNow=IsValid(Hero)?Hero->GetCelestialClockSeconds():Now;
-  LivingArena->UpdateRegionWeather(Now,CelestialNow);
   LivingArena->UpdateCelestialGlobalLighting(CelestialNow);
  }
  // Even if the player dies, disconnects, or has no valid pawn this pulse,
@@ -1265,6 +1264,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   }
   bRegionalDangerReady=bCampaignReady;
  }else bRegionalDangerReady=false;
+ // Apply regional atmosphere after the verified progression ledger refresh.
+ if(LivingArena.IsValid()){
+  const double CelestialNow=IsValid(Hero)?Hero->GetCelestialClockSeconds():Now;
+  LivingArena->UpdateRegionWeather(Now,CelestialNow,
+     bRegionalDangerReady?RegionalBossVictories:nullptr,bRegionalDangerReady?DungeonZoneCount:0);
+ }
  // Retire old ambient actors on the existing four-second pulse, not via
  // a fixed SetLifeSpan that could destroy a conversation or active fight.
  if (AActor* Active=ActiveAmbientEncounter.Get()) {
