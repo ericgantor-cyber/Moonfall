@@ -16,5 +16,32 @@ constexpr bool VerifyJourneySave(){
  if(MoonfallJourneySave::Decode(1,Words.data(),40,Restored)||Restored.Claimed!=1)return false;
  return MoonfallJourneySave::Decode(0,nullptr,0,Restored)&&Restored.Claimed==0&&Restored.Counts[1]==0;
 }
+constexpr bool VerifyLifetimeReconciliation(){
+ using namespace MoonfallJourney;
+ FProgress P{};
+ if(!MoonfallJourneySave::ReconcileLifetime(P,0x3fffffffu,0x3fffffffu,1000000000))return false;
+ if(P.Counts[0]!=12||P.Counts[1]!=12||P.Counts[2]!=12||Available(P)!=7)return false;
+ FProgress Claimed{};
+ if(!PrepareClaim(P,1,Claimed))return false;
+ if(!MoonfallJourneySave::ReconcileLifetime(Claimed,0x3fffffffu,0x3fffffffu,1000000000))return false;
+ if(Claimed.Claimed!=2||Available(Claimed)!=5||Claimed.Counts[2]!=12)return false;
+ FProgress Partial{};
+ if(!Record(Partial,ETrack::Exploration,5)||!Record(Partial,ETrack::Crafting,2))return false;
+ if(!MoonfallJourneySave::ReconcileLifetime(Partial,0x15u,0x11u,3))return false;
+ if(Partial.Counts[0]!=2||Partial.Counts[1]!=3||Partial.Counts[2]!=3||
+    Partial.CompletionIds[1][0]!=5||Partial.CompletionIds[2][0]!=2)return false;
+ if(!MoonfallJourneySave::ReconcileLifetime(Partial,0x15u,0x11u,3)||
+    Partial.Counts[1]!=3||Partial.Counts[2]!=3)return false;
+ if(MoonfallJourneySave::ReconcileLifetime(Partial,1u<<30,0,0)||
+    MoonfallJourneySave::ReconcileLifetime(Partial,1,2,0)||
+    MoonfallJourneySave::ReconcileLifetime(Partial,1,0,-1))return false;
+ MoonfallJourneySave::FWords Words{};
+ FProgress Restored{};
+ return MoonfallJourneySave::Encode(Partial,Words)&&
+    MoonfallJourneySave::Decode(1,Words.data(),40,Restored)&&
+    MoonfallJourneySave::ReconcileLifetime(Restored,0x15u,0x11u,3)&&
+    Restored.Counts[0]==2&&Restored.Counts[1]==3&&Restored.Counts[2]==3;
+}
+static_assert(VerifyLifetimeReconciliation(),"Lifetime reconciliation must be bounded, idempotent and preserve claims");
 static_assert(VerifyJourneySave(),"Journey saves must round-trip and reject corrupt records");
 }
