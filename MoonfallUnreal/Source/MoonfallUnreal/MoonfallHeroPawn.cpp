@@ -4345,17 +4345,23 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
      bHasMix?EnemyImpactAttenuation.Get():nullptr,bHasMix?EnemyImpactConcurrency.Get():nullptr);
 }
 
+bool AMoonfallHeroPawn::IsRoadPresentationBlocked() const
+{
+ return IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
+     ||!FMath::IsFinite(Health)||Health<=0.f||bRespawnInProgress||bWorldProgressLoadInProgress
+     ||bWaterSwimming||bCelestialWaitOpen||bCelestialWaitInProgress
+     ||bInventoryOpen||bOptionsOpen||bAtlasOpen||bCharacterStatsOpen
+     ||bSpellBookOpen||bResidentContextOpen||bTalentWebOpen
+     ||bCharacterRacePageOpen||bCharacterRepPageOpen||bCharacterProfessionsPageOpen
+     ||bQuestLogOpen||FocusedResident.IsValid()||IsRecentlyInCombatForAmbientAI();
+}
+
 void AMoonfallHeroPawn::TryPlayLunarAmbientAudio(int32 Stage,int32 GapSeconds)
 {
- if(Stage<1||Stage>3||GapSeconds<40||GapSeconds>90
-     ||bPublishingEnemyContactFeedback||IsActorBeingDestroyed()||!GetWorld()
-     ||GetWorld()->IsPaused()||GetNetMode()==NM_DedicatedServer||!IsLocallyControlled()
-     ||!FMath::IsFinite(Health)||Health<=0.f||bRespawnInProgress||bWorldProgressLoadInProgress
-     ||IsRecentlyInCombatForAmbientAI())return;
+ if(bPublishingEnemyContactFeedback||IsRoadPresentationBlocked()
+     ||GetNetMode()==NM_DedicatedServer||!IsLocallyControlled())return;
  const float Now=GetWorld()->GetTimeSeconds();
- if(!FMath::IsFinite(Now)||Now<0.f)return;
- if(FMath::IsFinite(LastLunarAmbientAttemptAt)&&Now>=LastLunarAmbientAttemptAt
-     &&Now-LastLunarAmbientAttemptAt<float(GapSeconds))return;
+ if(!MoonfallLunarRuntime::AmbientAttemptReady(Stage,GapSeconds,Now,LastLunarAmbientAttemptAt))return;
  const FVector Origin=GetActorLocation();
  if(Origin.ContainsNaN())return;
  LastLunarAmbientAttemptAt=Now;
@@ -4367,7 +4373,7 @@ void AMoonfallHeroPawn::TryPlayLunarAmbientAudio(int32 Stage,int32 GapSeconds)
  // A quiet environmental accent, never a substitute for a combat cue.
  const FVector Point=Origin+FVector(0.f,320.f,20.f);
  TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
- TryPlayCombatImpactSound(Sound->Get(),Point,false,Now,.12f+.04f*Stage,1.f);
+ TryPlayCombatImpactSound(Sound->Get(),Point,false,Now,MoonfallLunarRuntime::AmbientGain(Stage),1.f);
 }
 
 void AMoonfallHeroPawn::TryPlayLunarWindupAudio(const AMoonfallEnemy* Enemy)
