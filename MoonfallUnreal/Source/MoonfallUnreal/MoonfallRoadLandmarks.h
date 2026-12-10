@@ -67,4 +67,21 @@ static_assert(LunarFormationsSafe(),"Keep lunar growths in existing landmark gap
 static_assert(LunarShardCount(0)==0&&LunarShardCount(1)==1&&LunarShardCount(2)==2&&LunarShardCount(3)==3);
 static_assert(LunarShardCount(-1)==0&&LunarShardCount(4)==0);
 static_assert(6*8*LunarShardCount(3)==144);
+// Sparse silhouettes in alternating landmark gaps: one trunk and one
+// branch at stage two; a second branch at stage three. No physical trees.
+constexpr int LunarGroveParts(int Stage,int Site){
+ return Site>=0&&Site<8&&Site%2==0&&Stage>=2&&Stage<=3?Stage:0;
+}
+constexpr bool LunarGrovesSafe(){
+ for(int I=0;I<8;I+=2){
+  const auto& P=Placements[I];
+  if(!ClearDungeonFootprint(P.X)||P.Y+500.f>-4100.f||P.Y+500.f<-6900.f)return false;
+ }
+ return true;
+}
+inline constexpr int LunarSceneryBudget=6*8*3+6*4*3;
+static_assert(LunarGrovesSafe());
+static_assert(LunarGroveParts(1,0)==0&&LunarGroveParts(2,0)==2&&LunarGroveParts(3,0)==3);
+static_assert(LunarGroveParts(3,1)==0&&LunarGroveParts(3,-1)==0&&LunarGroveParts(3,8)==0);
+static_assert(LunarGroveParts(4,0)==0&&LunarSceneryBudget==216);
 } // namespace MoonfallRoadLandmarks
