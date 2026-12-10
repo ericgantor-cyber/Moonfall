@@ -1715,9 +1715,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   if (IsValid(Enemy)) {
    Enemy->bBoss=false;
    Enemy->bElite=false;
-   const auto RoadProfile=MoonfallLivingSimulation::LunarRoadMonsterProfile(
+   const auto RoadProfile=MoonfallLivingSimulation::RoadEncounterMonsterProfile(
        Region,MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),
-       CurrentWeather,Danger,RegionalBossVictories[Region]);
+       CurrentWeather,Danger,RegionalBossVictories[Region],SupplyEvent!=Event,bRegionalDangerReady);
    Enemy->Health=RoadProfile.Health;
    Enemy->AttackDamage=RoadProfile.Damage;
    if(RoadProfile.LunarTouched&&MoonfallLivingSimulation::NamedLunarHorror(
@@ -1828,6 +1828,15 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       Story+=TEXT(" The old folk call the worst of them Moon-Broken.");
     }else if(LunarRumor==4)
      Story+=TEXT(" The moon's curse has receded here, though ordinary dangers remain.");
+    const int TrailClue=MoonfallLivingSimulation::LunarTrailClue(
+        Region,RegionalBossVictories[Region],
+        MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds()),CurrentWeather,Danger,Event);
+    if(TrailClue==1)
+     Story+=TEXT(" After dark, look for faint crystal dust on the old road.");
+    else if(TrailClue==2)
+     Story+=TEXT(" The night patrols sometimes find crooked tracks and shattered crystal.");
+    else if(TrailClue==3)
+     Story+=TEXT(" Some nights the tracks end suddenly, as though the ground swallowed their maker.");
     if(Danger>=65&&Event==MoonfallLivingSimulation::EEvent::Patrol)
      Story+=TEXT(" Recent fighting has put this province on alert.");
     else if(Danger>=0&&Danger<35&&RegionalBossVictories[Region]==DungeonsPerZone)
