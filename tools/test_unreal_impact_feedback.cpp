@@ -135,6 +135,13 @@ int main() {
     if(Reduced)assert(Next.Distance==Frame.Distance);
    }
  assert(I::StepZoom(Bad,1)==515.f&&I::StepZoom(250.f,-1)==250.f&&I::StepZoom(850.f,1)==850.f);
+ assert(I::StepFov(Bad,1)==95.f&&I::StepFov(70.f,-1)==70.f&&I::StepFov(105.f,1)==105.f);
+ for(int F=0;F<=180;++F){
+  const float Base=I::SafeFov(float(F));
+  assert(I::StepFov(float(F),-1)<=Base&&I::StepFov(float(F),1)>=Base);
+  assert(I::Framing(450.f,Base,true,true,true,true,true,false).Fov==Base);
+  assert(I::Framing(450.f,Base,true,true,true,true,false,true).Fov==Base);
+ }
  assert(I::Framing(450.f,90.f,true,false,false,false,false,false).Fov==95.f);
  assert(I::Framing(450.f,90.f,true,true,false,false,false,false).Distance==490.f);
  assert(I::Framing(450.f,90.f,true,true,true,true,false,false).Distance==482.f);
