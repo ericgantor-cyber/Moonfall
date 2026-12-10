@@ -1617,7 +1617,6 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     ||!Hero->GetActorLocation().Equals(HeroLocation,50.f))return;
  // Event cooldowns and region eligibility are deterministic. We spawn at
  // most one short-lived ambient actor, never inside the starting sanctuary.
- if (Now<NextAmbientEncounterAt) return;
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(HeroLocation.X);
  const bool bSafeZone=Hero->IsNearStartingSanctuary() ||
      HeroLocation.Y > -1800.f;
@@ -1630,6 +1629,17 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      Hero->bCharacterRacePageOpen || Hero->bCharacterRepPageOpen ||
      Hero->bCharacterProfessionsPageOpen || Hero->bQuestLogOpen ||
      Hero->FocusedResident.IsValid() || bCombatNearby;
+ // Sparse, optional atmosphere uses the same quiet-road eligibility.
+ // Independent of the encounter spawn cooldown; no added world timer.
+ if(bRegionalDangerReady&&Region>=0&&Region<DungeonZoneCount&&!bSafeZone
+     &&bNearRoad&&!bModal&&!ActiveAmbientEncounter.IsValid()){
+  const int Corruption=MoonfallLivingSimulation::LunarCorruption(Region,RegionalBossVictories[Region]);
+  const auto Weather=MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f));
+  const int Minute=MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds());
+  const int Gap=MoonfallLivingSimulation::LunarAmbientGap(Corruption,Minute,Weather);
+  if(Gap>0)Hero->TryPlayLunarAmbientAudio(MoonfallLivingSimulation::LunarMutationStage(Corruption),Gap);
+ }
+ if (Now<NextAmbientEncounterAt) return;
  if (!MoonfallLivingSimulation::MayEncounter(Region,bSafeZone,bNearRoad,
      bModal,ActiveAmbientEncounter.IsValid())) return;
  const int Phase=MoonfallLivingSimulation::Phase(Now,150.f);
