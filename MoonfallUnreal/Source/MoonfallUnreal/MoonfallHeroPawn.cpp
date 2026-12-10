@@ -10390,15 +10390,17 @@ bool AMoonfallHeroPawn::TryDeliverLunarChampionReward(){
  if(!CanUseCampaignElementMastery()||!FMath::IsFinite(Health)||Health<=0.f
     ||bRespawnInProgress||bWorldProgressSaveInProgress||bMerchantSaleInProgress
     ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
-    ||bResolvingCombatAction||!HasAlignedInventoryInstances())return false;
+    ||bResolvingCombatAction||GetWorld()->IsPaused()||IsRecentlyInCombatForAmbientAI()
+    ||!HasAlignedInventoryInstances())return false;
  const int Region=MoonfallChampionLegacy::Pending(LunarChampionWonMask,LunarChampionPaidMask);
  if(Region<0)return false;
  const float Now=GetWorld()->GetTimeSeconds();
- if(!FMath::IsFinite(Now)||Now<NextLunarChampionRewardAt)return false;
- NextLunarChampionRewardAt=Now+60.f;
+ if(!FMath::IsFinite(Now)||Now<0.f||Now<NextLunarChampionRewardAt)return false;
  const int Code=MoonfallChampionLegacy::Reward(Region,MoonfallEquipmentLayout::ActiveSlotCount);
  if(!Code||!HasBagRoom()||InventoryItemCodes.Num()>=10000||
     NextInventoryInstanceId<=0||NextInventoryInstanceId>=MAX_int64)return false;
+ // Full bags do not consume the retry window. Throttle actual transaction failures.
+ NextLunarChampionRewardAt=Now+60.f;
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
  const int64 OldNext=NextInventoryInstanceId;
  const int OldPaid=LunarChampionPaidMask;
@@ -10413,6 +10415,8 @@ bool AMoonfallHeroPawn::TryDeliverLunarChampionReward(){
   InventoryItemCodes.RemoveAt(Added);BagInstanceIds.RemoveAt(Added);
   NextInventoryInstanceId=OldNext;MarkEquipmentInventoryDirty();return false;
  }
+ // The next safe world pulse may deliver the next distinct pending reward.
+ NextLunarChampionRewardAt=Now;
  ReconcileCraftedInventorySelection();
  JourneyMenuFeedback=FString::Printf(TEXT("Awakened %s | Legendary reward"),UTF8_TO_TCHAR(MoonfallChampionLegacy::RelicName(Region)));
  return true;
