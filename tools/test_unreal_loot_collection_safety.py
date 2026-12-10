@@ -121,6 +121,23 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertIn("!Loot->IsReachableFrom(this)",pickup)
         self.assertLess(pickup.index("PrioritizeQuality(bAutoLootDispatch,Room,NearbyLoot.Num())"),
                         pickup.index("NearbyLoot.RemoveAll("))
+    def test_pickup_scan_reentry_and_lifecycle(self):
+        header = SOURCE.with_name("MoonfallHeroPawn.h").read_text(encoding="utf-8")
+        hero = SOURCE.with_name("MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        pickup = hero.split("void AMoonfallHeroPawn::PickupNearestGroundLoot()",1)[1].split(
+            "void AMoonfallHeroPawn::SetAutoLootEnabled",1)[0]
+        self.assertIn("bool bLootPickupInProgress = false;",header)
+        guard = pickup.index("TGuardValue<bool> PickupGuard(bLootPickupInProgress,true)")
+        self.assertLess(pickup.index("if(bLootPickupInProgress)return;"),guard)
+        epoch = pickup.index("const uint32 PickupEpoch=GetCombatLifecycleEpoch();")
+        self.assertLess(guard,epoch)
+        for marker, action in (("for (const auto& Candidate : ChestCandidates)", "Chest->TryClaim"),
+                               ("for (const FPickupCandidate& Candidate : NearbyLoot)", "Loot->TryCollect")):
+            loop = pickup[pickup.index(marker):]
+            self.assertLess(loop.index("!IsCombatLifecycleCurrent(PickupEpoch)"),loop.index(action))
+        self.assertLess(epoch,pickup.index("GetOverlappingActors"))
+        self.assertLess(epoch,pickup.index("TActorIterator<AMoonfallGroundLoot>"))
+
     def test_confirmed_pickup_feedback_follows_save(self):
         hero = (SOURCE.parent / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
         body = hero.split("bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(", 1)[1].split(
