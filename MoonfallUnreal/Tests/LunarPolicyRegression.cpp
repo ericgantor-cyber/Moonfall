@@ -26,6 +26,12 @@ int main(){
   }
   REQUIRE(prev==0);
   for(int s=1;s<=3;s++){
+   const auto bonus=NamedLunarBonus(s);
+   REQUIRE(bonus.Health>0&&bonus.Health<=8&&bonus.Damage>0&&bonus.Damage<=.75f);
+   if(s>1){
+    REQUIRE(bonus.Health>NamedLunarBonus(s-1).Health);
+    REQUIRE(bonus.Damage>NamedLunarBonus(s-1).Damage);
+   }
    int count=0,period=s==1?8:s==2?5:3;
    for(int p=0;p<period*5;p+=5){
     count+=NamedLunarHorror(r,p,s,false);
@@ -52,6 +58,7 @@ int main(){
   REQUIRE(got==base+((n&&!e&&!b)?(base+2)/4:0));
   REQUIRE(got>=0);++rewards;
  }
+ REQUIRE(NamedLunarBonus(-1).Health==0&&NamedLunarBonus(0).Damage==0&&NamedLunarBonus(4).Health==0);
  REQUIRE(LunarSignatureRecovery(-1)==0&&LunarSignatureRecovery(12)==0);
  REQUIRE(MoonfallRoadLandmarks::LunarSceneryBudget==216);
  std::cout<<"PASS: "<<poses<<" poses; "<<rewards<<" rewards; "<<rarity<<" rarity checks; "<<progression<<" guardian transitions; six unique audio keys\n";
