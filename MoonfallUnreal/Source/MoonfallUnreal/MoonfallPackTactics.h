@@ -101,6 +101,30 @@ constexpr FSpecializedStrike SpecializedStrike(int PersonalityKind,int Sequence,
        :PersonalityKind==3?FSpecializedStrike{3,0.80f,1.05f,1.15f}
        :FSpecializedStrike{0,0.f,0.f,0.f};
 }
+// Named lunar strikes replace an existing melee commitment. No extra hit,
+ // new defense rule, or hidden reduction of the standard warning.
+ constexpr FSpecializedStrike LunarSignature(int Region,int Sequence,bool Eligible){
+  if(!Eligible||Region<0||Region>=6||Sequence<=0)return {0,0.f,0.f,0.f};
+  const int Cadence=Region==0||Region==3||Region==5?4:3;
+  if(Sequence%Cadence!=0)return {0,0.f,0.f,0.f};
+  switch(Region){
+   case 0:return {6,1.25f,1.95f,1.05f}; // Ash-veil crush
+   case 1:return {7,0.95f,1.10f,1.45f}; // Hushed reach
+   case 2:return {8,1.15f,1.35f,1.30f}; // Rib fracture
+   case 3:return {9,1.40f,1.65f,1.45f}; // Moonsplit sweep
+   case 4:return {10,1.05f,1.20f,1.60f}; // Pale lunge
+   case 5:return {11,1.55f,2.f,1.25f}; // Crown crush
+   default:return {0,0.f,0.f,0.f};
+  }
+ }
+ static_assert(LunarSignature(0,4,true).Kind==6&&LunarSignature(0,3,true).Kind==0);
+ static_assert(LunarSignature(1,3,true).Kind==7&&LunarSignature(1,3,true).Range==1.45f);
+ static_assert(LunarSignature(2,3,true).Kind==8&&LunarSignature(3,4,true).Kind==9);
+ static_assert(LunarSignature(4,3,true).Kind==10&&LunarSignature(5,4,true).Kind==11);
+ static_assert(LunarSignature(5,4,true).Windup==1.55f&&LunarSignature(5,4,true).Damage==2.f);
+ static_assert(LunarSignature(-1,4,true).Kind==0&&LunarSignature(6,4,true).Kind==0);
+ static_assert(LunarSignature(0,0,true).Kind==0&&LunarSignature(0,-4,true).Kind==0);
+ static_assert(LunarSignature(5,4,false).Kind==0);
 // A support cast replaces a normal attack. Limited attempts and a single
 // successful reception per ally prevent mutual healing loops.
 inline constexpr int SupportAttempts=2;
