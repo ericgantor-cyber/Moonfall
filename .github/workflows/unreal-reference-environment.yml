@@ -27,6 +27,9 @@ jobs:
       - name: Validate deterministic regional ambience generation
         run: |
           python3 -c 'import sys; sys.path.insert(0,"MoonfallUnreal/Tools"); import create_reference_ambience as a; assert a.validate()'
+      - name: Validate spatial water audio emitter budget
+        run: |
+          python3 -c 'import sys; sys.path.insert(0,"MoonfallUnreal/Tools"); import install_reference_water_audio as a; assert a.validate()'
       - name: Compile scenery placement and palette assertions
         run: |
           cd MoonfallUnreal/Source/MoonfallUnreal
