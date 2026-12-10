@@ -11,7 +11,7 @@ namespace MoonfallVoiceDialogue
  constexpr bool HitButton(float X,float Y){
   return X>=ButtonLeft&&X<=ButtonLeft+ButtonWidth&&Y>=ButtonTop&&Y<=ButtonTop+ButtonHeight;
  }
- enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell, Identity, Place, Mood, Thanks, Repeat, FollowUp, Recall, Forget, Help, SaveRecall };
+ enum class ETopic { Unknown, Greeting, News, Work, Trust, Quest, Farewell, Identity, Place, Mood, Thanks, Repeat, FollowUp, Recall, Forget, Help, SaveRecall, Pronouns, PersonalIdentity, Relationship };
  // Styles guide fictional speech only; never grant authority or change stats.
  constexpr const char* ResidentStyle(std::string_view Role){
   if(Role=="Guard")return "Direct, vigilant, restrained; prioritize safety.";
@@ -61,6 +61,9 @@ namespace MoonfallVoiceDialogue
   char Buffer[512]{};
   const auto S=NormalizePhrase(Text,Buffer);
   if(S.empty())return ETopic::Unknown;
+  if(S=="what are your pronouns"||S=="which pronouns do you use"||S=="how should i address you")return ETopic::Pronouns;
+  if(S=="what is your gender"||S=="what is your sexual orientation"||S=="how do you identify"||S=="are you gay"||S=="are you transgender"||S=="are you queer"||S=="are you bisexual"||S=="are you nonbinary"||S=="are you asexual"||S=="are you a lesbian")return ETopic::PersonalIdentity;
+  if(S=="are you married"||S=="do you have a partner"||S=="who is your partner"||S=="do you have a husband"||S=="do you have a wife"||S=="are you in a relationship")return ETopic::Relationship;
   if(S=="who are you"||S=="who am i talking to"||S=="introduce yourself"||S=="what should i call you"||S=="may i know your name"||S=="what is your name")return ETopic::Identity;
   if(S=="how are you"||S=="how are you doing"||S=="are you okay"||S=="are you all right"||S=="how do you feel today"||S=="how have you been"||S=="how is your day")return ETopic::Mood;
   if(S=="where do you live"||S=="where are you from"||S=="where is your home"||S=="where do you call home")return ETopic::Place;
