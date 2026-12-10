@@ -1,0 +1,59 @@
+// Standalone C++17 regression. From repo root:
+// c++ -std=c++17 -Wall -Wextra -Werror -pedantic MoonfallUnreal/Tests/LunarPolicyRegression.cpp -o lunar-policy-test
+// ./lunar-policy-test
+#include "../Source/MoonfallUnreal/MoonfallLivingSimulation.h"
+#include "../Source/MoonfallUnreal/MoonfallPackTactics.h"
+#include "../Source/MoonfallUnreal/MoonfallQuestXP.h"
+#include "../Source/MoonfallUnreal/MoonfallRoadLandmarks.h"
+#include <cmath>
+#include <limits>
+#include <set>
+#include <string>
+#include <iostream>
+#define REQUIRE(x) do { if(!(x)){std::cerr<<"FAIL line "<<__LINE__<<": "<<#x<<'\n';return 1;} } while(false)
+int main(){
+ using namespace MoonfallLivingSimulation;
+ using namespace MoonfallPackTactics;
+ using namespace MoonfallQuestXP;
+ int poses=0,rewards=0,rarity=0,progression=0;
+ std::set<std::string> keys;
+ for(int r=0;r<6;r++){
+  int prev=LunarCorruption(r,0);
+  for(int v=1;v<=5;v++){
+   int c=LunarCorruption(r,v);
+   REQUIRE(c>=0&&c<prev&&LunarMutationStage(c)<=LunarMutationStage(prev));
+   prev=c;++progression;
+  }
+  REQUIRE(prev==0);
+  for(int s=1;s<=3;s++){
+   int count=0,period=s==1?8:s==2?5:3;
+   for(int p=0;p<period*5;p+=5){
+    count+=NamedLunarHorror(r,p,s,false);
+    REQUIRE(!NamedLunarHorror(r,p,s,true));++rarity;
+   }
+   REQUIRE(count==1);
+  }
+ }
+ for(int k=6;k<=11;k++){
+  REQUIRE(LunarSignatureRecovery(k)>0&&LunarSignatureRecovery(k)<=.65f);
+  REQUIRE(keys.insert(LunarSignatureAudioKey(k)).second);
+  for(int t=0;t<=100;t++){
+   const float x=t/100.f;
+   const auto p=LunarSignaturePose(k,x,1,false),q=LunarSignaturePose(k,x,1,true);
+   REQUIRE(std::abs(p.Pitch)<=16&&std::abs(p.Yaw)<=14&&std::abs(p.Roll)<=13);
+   REQUIRE(q.Pitch==0&&q.Yaw==0&&q.Roll==0);
+   if(t==0||t==100)REQUIRE(p.Pitch==0&&p.Yaw==0&&p.Roll==0);
+   ++poses;
+  }
+  REQUIRE(LunarSignaturePose(k,std::numeric_limits<float>::quiet_NaN(),1,false).Pitch==0);
+ }
+ for(int l=-1;l<=101;l++)for(int e=0;e<=1;e++)for(int b=0;b<=1;b++)for(int n=0;n<=1;n++){
+  const int base=EnemyReward(l,e,b),got=LunarEnemyReward(l,e,b,n);
+  REQUIRE(got==base+((n&&!e&&!b)?(base+2)/4:0));
+  REQUIRE(got>=0);++rewards;
+ }
+ REQUIRE(LunarSignatureRecovery(-1)==0&&LunarSignatureRecovery(12)==0);
+ REQUIRE(MoonfallRoadLandmarks::LunarSceneryBudget==216);
+ std::cout<<"PASS: "<<poses<<" poses; "<<rewards<<" rewards; "<<rarity<<" rarity checks; "<<progression<<" guardian transitions; six unique audio keys\n";
+ return 0;
+}
