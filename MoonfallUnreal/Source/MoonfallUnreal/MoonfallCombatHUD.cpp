@@ -5229,7 +5229,7 @@ void AMoonfallCombatHUD::DrawHUD()
       && Screen.Y >= 0.f && Screen.Y + 18.f < Canvas->SizeY) {
    if(PostureTarget->ActorHasTag(FName(TEXT("MoonfallLunarCorrupted")))
        &&Screen.Y>=18.f&&Screen.X+120.f<Canvas->SizeX)
-    DrawText(TEXT("LUNAR HUNTER"),FLinearColor(0.78f,0.65f,1.f),
+    DrawText(PostureTarget->ActorHasTag(FName(TEXT("MoonfallLunarIncursion")))?TEXT("RIFT GUARDIAN"):TEXT("LUNAR HUNTER"),FLinearColor(0.78f,0.65f,1.f),
       Screen.X,Screen.Y-16.f,nullptr,0.65f);
    const bool bShattered = PostureTarget->PostureBrokenUntil > WorldTime;
    int32 ActiveSwordGuard=-1;
