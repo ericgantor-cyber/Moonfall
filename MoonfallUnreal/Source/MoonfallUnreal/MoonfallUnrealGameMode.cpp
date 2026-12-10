@@ -1898,8 +1898,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        CurrentWeather,Danger,RegionalBossVictories[Region]);
    const auto Lunar=MoonfallLivingSimulation::LunarHunter(Region,
        MoonfallLivingSimulation::Phase(Now,360.f),CurrentWeather,Danger,RegionalBossVictories[Region]);
-   Enemy->Health=Lunar.Active?Lunar.Health:NightProfile.Health;
-   Enemy->AttackDamage=Lunar.Active?Lunar.Damage:NightProfile.Damage;
+   Enemy->Health=NightProfile.Health;
+   Enemy->AttackDamage=NightProfile.Damage;
+   if(Lunar.Active){Enemy->Health=Lunar.Health;Enemy->AttackDamage=Lunar.Damage;}
    if(Lunar.Active){
     Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarCorrupted")));
     switch(Lunar.ResistanceSchool){
