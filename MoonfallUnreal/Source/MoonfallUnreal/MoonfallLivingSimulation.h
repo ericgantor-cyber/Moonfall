@@ -140,7 +140,7 @@ constexpr const char* WeatherName(EWeather w) {
 constexpr bool Severe(EWeather w){return w==EWeather::Storm||w==EWeather::Snow;}
 // A nocturnal road hunter uses the existing monster slot, never an extra
 // spawn. Civilian events, weather rescues and liberated regions stay intact.
-struct FRoadMonsterProfile {float Health=35.f;float Damage=4.f;bool Nocturnal=false;};
+struct FRoadMonsterProfile {float Health=35.f;float Damage=4.f;bool Nocturnal=false;bool LunarTouched=false;};
 constexpr bool RoadNight(int Minute){return Minute>=0&&Minute<1440&&(Minute<360||Minute>=1200);}
 constexpr FRoadMonsterProfile RoadMonsterProfile(int Minute,EWeather Weather,int Danger,int Victories){
  if(!RoadNight(Minute)||Severe(Weather)||Danger<0||Danger>100||Victories<0||Victories>=5)return {};
@@ -204,6 +204,28 @@ constexpr int LunarCorruption(int Region,int DefeatedBosses){
  constexpr int Severity[6]={10,5,15,10,5,20};
  return Severity[Region]*(5-DefeatedBosses)/5;
 }
+// Existing road monsters absorb residual regional corruption, day or night.
+// Guardian victories reduce this bonus; weather and invalid world state
+// never grant a bonus. No additional actors, timers or save fields.
+constexpr FRoadMonsterProfile LunarRoadMonsterProfile(int Region,int Minute,EWeather Weather,int Danger,int Victories){
+ auto Profile=RoadMonsterProfile(Minute,Weather,Danger,Victories);
+ const int Corruption=LunarCorruption(Region,Victories);
+ if(Corruption<=0||Minute<0||Minute>=1440||Severe(Weather)||Danger<0||Danger>100)return Profile;
+ Profile.Health+=Corruption*0.5f;
+ Profile.Damage+=Corruption*0.05f;
+ Profile.LunarTouched=true;
+ return Profile;
+}
+static_assert(LunarRoadMonsterProfile(5,720,EWeather::Clear,60,0).Health==45.f);
+static_assert(LunarRoadMonsterProfile(5,720,EWeather::Clear,60,0).Damage==5.f);
+static_assert(LunarRoadMonsterProfile(5,0,EWeather::Clear,65,0).Health==55.f);
+static_assert(LunarRoadMonsterProfile(5,0,EWeather::Clear,65,0).Nocturnal);
+static_assert(LunarRoadMonsterProfile(5,720,EWeather::Clear,40,2).Health==41.f);
+static_assert(!LunarRoadMonsterProfile(5,720,EWeather::Clear,0,5).LunarTouched);
+static_assert(!LunarRoadMonsterProfile(5,720,EWeather::Storm,80,0).LunarTouched);
+static_assert(!LunarRoadMonsterProfile(-1,720,EWeather::Clear,60,0).LunarTouched);
+static_assert(!LunarRoadMonsterProfile(5,-1,EWeather::Clear,60,0).LunarTouched);
+static_assert(!LunarRoadMonsterProfile(5,720,EWeather::Clear,-1,0).LunarTouched);
 constexpr int RegionalLunarDanger(int Region,int Pressure,int DefeatedBosses){
  const int Base=RegionalDanger(Pressure,DefeatedBosses);
  const int Corruption=LunarCorruption(Region,DefeatedBosses);
