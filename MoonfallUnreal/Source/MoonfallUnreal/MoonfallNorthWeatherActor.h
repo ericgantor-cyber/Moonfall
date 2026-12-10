@@ -63,6 +63,14 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
  bool bEnableInteriorAudio=false;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
+ bool bEnableInteriorSoundscapes=false;
+ // Tavern crowd/fire, dungeon room tone; assets must loop.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
+ TArray<TObjectPtr<USoundBase>> InteriorLoops;
+ // Tavern crockery/chatter/hearth, dungeon drip/echo; assets must not loop.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
+ TArray<TObjectPtr<USoundBase>> InteriorCues;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Northern Expanse|Audio")
  TArray<TObjectPtr<USoundBase>> RegionalFootsteps;
 
  // Maximum range of this local preview. Effects stop outside range.
@@ -106,6 +114,14 @@ private:
  void DetectInteriorAudio();
  void AdvanceInteriorAcoustics();
  void ResetInteriorAcoustics();
+ UPROPERTY(Transient)
+ TObjectPtr<UAudioComponent> InteriorLoopAudio;
+ UPROPERTY(Transient)
+ TObjectPtr<UAudioComponent> InteriorCueAudio;
+ int32 InteriorEventStep=0;
+ MoonfallNorth::EInteriorAudio PlayingInterior=MoonfallNorth::EInteriorAudio::Outside;
+ void AdvanceInteriorSoundscape();
+ void StopInteriorSoundscape();
  float AmbientVolume() const;
  int32 ActiveAmbienceProvince=INDEX_NONE;
  bool bAmbienceUsesA=false;
