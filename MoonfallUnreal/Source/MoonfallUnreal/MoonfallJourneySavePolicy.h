@@ -5,6 +5,22 @@ namespace MoonfallJourneySave {
 constexpr int Version=1;
 constexpr int WordCount=40;
 using FWords=std::array<std::int64_t,WordCount>;
+// Recover authoritative lifetime progress for old or partially tracked saves.
+// Preserve existing IDs and claimed milestones; never grant items during load.
+constexpr bool ReconcileLifetime(MoonfallJourney::FProgress& Out,
+ std::uint32_t Discovered,std::uint32_t Defeated,std::int64_t Crafts) {
+ using namespace MoonfallJourney;
+ constexpr std::uint32_t Mask=(1u<<30)-1u;
+ if(!Valid(Out)||(Discovered&~Mask)||(Defeated&~Discovered)||Crafts<0)return false;
+ FProgress P=Out;
+ for(unsigned I=0;I<30;++I){
+  if(Discovered&(1u<<I))Record(P,ETrack::Exploration,I+1);
+  if(Defeated&(1u<<I))Record(P,ETrack::Hunts,I+1);
+ }
+ for(unsigned I=1;I<=Thresholds[2]&&static_cast<std::int64_t>(I)<=Crafts;++I)
+  Record(P,ETrack::Crafting,I);
+ Out=P;return true;
+}
 constexpr bool Encode(const MoonfallJourney::FProgress& P,FWords& Out) {
  if(!MoonfallJourney::Valid(P))return false;
  FWords W{};
