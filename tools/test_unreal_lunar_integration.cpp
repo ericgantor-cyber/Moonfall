@@ -24,6 +24,21 @@ int main(){
   }
   assert(Opportunities>0);
  }
+ // Test both ends of every warning window, including a full cycle wrap.
+ for(int Cycle=0;Cycle<2;++Cycle)for(int R=0;R<6;++R){
+  const float Start=static_cast<float>((Cycle*72+R*12+10)*360);
+  assert(SurgeWarningSeconds(R,Start-1.f)==-1);
+  assert(SurgeWarningSeconds(R,Start)==360);
+  assert(SurgeWarningSeconds(R,Start+120.f)==240);
+  assert(SurgeWarningSeconds(R,Start+359.5f)==1);
+  assert(SurgeWarningSeconds(R,Start+360.f)==-1);
+  assert(SurgeWarningSeconds((R+1)%6,Start)==-1);
+ }
+ assert(SurgeWarningSeconds(0,std::numeric_limits<float>::infinity())==-1);
+ assert(SurgeWarningSeconds(0,std::numeric_limits<float>::quiet_NaN())==-1);
+ assert(SurgeWarningSeconds(0,-1.f)==-1);
+ assert(SurgeWarningSeconds(-1,3600.f)==-1);
+ assert(SurgeWarningSeconds(6,3600.f)==-1);
  assert(MysteryComplete(63,63));
  assert(!MysteryComplete(62,63));
  // Exhaust every six-region saved mask combination, including impossible ownership.
