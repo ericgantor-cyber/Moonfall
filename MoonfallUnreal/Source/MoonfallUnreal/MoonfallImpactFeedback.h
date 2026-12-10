@@ -155,6 +155,25 @@ inline float SafeZoom(float Distance){
 inline float StepZoom(float Distance,int Direction){
  return SafeZoom(SafeZoom(Distance)+(Direction>0?65.f:Direction<0?-65.f:0.f));
 }
+// Optional shoulder composition. Center remains the default; signed
+// offsets are camera-local and never rotate or translate the character.
+constexpr int SafeShoulder(int Side){return Side<-1?-1:Side>1?1:Side;}
+constexpr int StepShoulder(int Side,int Direction){
+ return SafeShoulder(SafeShoulder(Side)+(Direction<0?-1:Direction>0?1:0));
+}
+inline float ShoulderOffset(int Side,float Zoom,bool Combat,bool Swimming,bool Finisher,bool Reduced,bool Modal){
+ if(Modal)return 0.f;
+ const float Scale=Clamp(SafeZoom(Zoom)/450.f,.55f,1.25f);
+ const float Width=Reduced?44.f:Swimming?30.f:Finisher?36.f:Combat?58.f:44.f;
+ return float(SafeShoulder(Side))*Width*Scale;
+}
+inline float AdvanceShoulder(float Current,float Target,float Delta,bool Reduced){
+ const float To=std::isfinite(Target)?Clamp(Target,-75.f,75.f):0.f;
+ if(Reduced||!std::isfinite(Current))return To;
+ const float From=Clamp(Current,-75.f,75.f);
+ const double T=std::isfinite(Delta)?Clamp(Delta,0.f,.1f):0.f;
+ return Clamp(float(To+(From-To)*std::exp(-8.0*T)),-75.f,75.f);
+}
 struct FFraming {float Distance,Fov;};
 inline FFraming Framing(float Zoom,float BaseFov,bool Sprint,bool Combat,bool Swimming,bool Finisher,bool Reduced,bool Modal){
  const float Base=SafeZoom(Zoom);
