@@ -2,6 +2,9 @@
 #include "MoonfallNorthWeatherPreview.h"
 #include "MoonfallNorthPrecipitation.h"
 #include "MoonfallNorthAmbientEvents.h"
+#include "MoonfallNorthFootstepPolicy.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "MoonfallNorthWeatherRange.h"
 #include "MoonfallNorthContinentActor.h"
 #include "MoonfallNorthContinentLayout.h"
@@ -25,7 +28,8 @@ AMoonfallNorthWeatherActor::AMoonfallNorthWeatherActor() {
  AmbienceA=CreateDefaultSubobject<UAudioComponent>(TEXT("RegionalAmbienceA"));
  AmbienceB=CreateDefaultSubobject<UAudioComponent>(TEXT("RegionalAmbienceB"));
  AmbientEventAudio=CreateDefaultSubobject<UAudioComponent>(TEXT("RegionalAmbientEvent"));
- for(auto* Audio:{AmbienceA.Get(),AmbienceB.Get(),AmbientEventAudio.Get()}){
+ FootstepAudio=CreateDefaultSubobject<UAudioComponent>(TEXT("RegionalFootsteps"));
+ for(auto* Audio:{AmbienceA.Get(),AmbienceB.Get(),AmbientEventAudio.Get(),FootstepAudio.Get()}){
   Audio->SetupAttachment(GetRootComponent());
   Audio->SetAutoActivate(false);
   Audio->bAllowSpatialization=false;
@@ -100,6 +104,7 @@ void AMoonfallNorthWeatherActor::SetWeatherProvinceIndex(int32 NewProvinceIndex)
 }
 void AMoonfallNorthWeatherActor::DeactivateWeatherPreview() {
  StopRegionalAmbience();
+ ResetFootsteps();
  if(IsValid(AmbientEventAudio))AmbientEventAudio->Stop();
  if(IsValid(WeatherLight)) WeatherLight->SetVisibility(false);
  if(IsValid(WeatherText)) WeatherText->SetVisibility(false);
@@ -185,6 +190,7 @@ void AMoonfallNorthWeatherActor::AdvanceWeatherPreview() {
  }
  ParticleStep=(ParticleStep+1)%MoonfallNorth::PrecipitationSteps;
  AdvanceAmbientEvent();
+ AdvanceFootsteps();
  // Animate precipitation at 5Hz, but only update light/text every 2s.
  // Text creation and light color/intensity changes are not needed each step.
  if(ParticleStep%10==0) {
@@ -257,6 +263,47 @@ void AMoonfallNorthWeatherActor::AdvanceAmbientEvent(){
  AmbientEventAudio->SetSound(Sound);
  AmbientEventAudio->SetVolumeMultiplier(Volume*.65f);
  AmbientEventAudio->Play();
+}
+void AMoonfallNorthWeatherActor::ResetFootsteps(){
+ LastFootstepPawn.Reset();
+ FootstepCarry=0;
+ if(IsValid(FootstepAudio))FootstepAudio->Stop();
+}
+void AMoonfallNorthWeatherActor::AdvanceFootsteps(){
+ if(!bEnableFootsteps||!bEnableRegionalAmbience||!bFollowPlayerProvince||!bWeatherActive||!IsValid(FootstepAudio)){
+  ResetFootsteps();return;
+ }
+ const float Volume=FMath::IsFinite(RegionalAmbienceVolume)?FMath::Clamp(RegionalAmbienceVolume,0.f,1.f):0.f;
+ auto* Player=Cast<ACharacter>(UGameplayStatics::GetPlayerPawn(this,0));
+ auto* Continent=NorthernContinent.Get();
+ if(Volume<=0.f||!IsValid(Player)||!IsValid(Continent)||!IsValid(Player->GetCharacterMovement())){
+  ResetFootsteps();return;
+ }
+ const FVector Current=Player->GetActorLocation();
+ const auto Local=Continent->GetActorTransform().InverseTransformPosition(Current);
+ if(Current.ContainsNaN()||Local.ContainsNaN()||FMath::Abs(Local.X)>1000000.0||FMath::Abs(Local.Y)>1000000.0){
+  ResetFootsteps();return;
+ }
+ if(LastFootstepPawn.Get()!=Player){
+  ResetFootsteps();LastFootstepPawn=Player;LastFootstepLocation=Current;return;
+ }
+ const double Distance=FVector::Dist2D(Current,LastFootstepLocation);
+ const double Vertical=FMath::Abs(Current.Z-LastFootstepLocation.Z);
+ LastFootstepLocation=Current;
+ const auto* Move=Player->GetCharacterMovement();
+ const bool Grounded=Move->IsMovingOnGround()&&Move->Velocity.SizeSquared2D()>100.f&&Vertical<120.0;
+ const auto Result=MoonfallNorth::AdvanceFootstep(FootstepCarry,
+   FMath::IsFinite(Distance)&&Distance<=240.0?FMath::RoundToInt(Distance):241,Grounded);
+ FootstepCarry=Result.Carry;
+ if(!Result.Play||FootstepAudio->IsPlaying())return;
+ const int Surface=MoonfallNorth::FootstepSurface(ProvinceIndex,
+   MoonfallNorth::OnFootstepRoad(FMath::RoundToInt(Local.X),FMath::RoundToInt(Local.Y)));
+ if(!RegionalFootsteps.IsValidIndex(Surface))return;
+ auto* Sound=RegionalFootsteps[Surface].Get();
+ if(!IsValid(Sound)||Sound->IsLooping()||!FMath::IsFinite(Sound->GetDuration())||Sound->GetDuration()<=0.f||Sound->GetDuration()>0.8f)return;
+ FootstepAudio->SetSound(Sound);
+ FootstepAudio->SetVolumeMultiplier(Volume*.8f);
+ FootstepAudio->Play();
 }
 void AMoonfallNorthWeatherActor::RefreshWeatherParticles() {
  if(!IsValid(WeatherParticles)) return;
