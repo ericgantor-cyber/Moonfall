@@ -393,9 +393,9 @@ public:
   const auto P=Progress(Track,Actions,Found);
   switch(NextRequirement(Track,Actions,Found)){
    case NextRankNeed::Mastered:return TEXT("Rank 10 mastered");
-   case NextRankNeed::Training:return FString::Printf(TEXT("R%d: %d training left"),P.Rank+1,P.Remaining);
+   case NextRankNeed::Training:return FString::Printf(TEXT("R%d: %d actions left"),P.Rank+1,P.Remaining);
    case NextRankNeed::Folio:return FString::Printf(TEXT("R%d: find folio"),P.Rank+1);
-   case NextRankNeed::Both:return FString::Printf(TEXT("R%d: %d training + folio"),P.Rank+1,P.Remaining);
+   case NextRankNeed::Both:return FString::Printf(TEXT("R%d: %d actions + folio"),P.Rank+1,P.Remaining);
    default:return FString();
   }
  }
