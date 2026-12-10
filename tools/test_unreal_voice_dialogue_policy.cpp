@@ -116,6 +116,18 @@ int main(){
   assert(LiveMomentState(M,100,200,false)==ELiveMoment::Cancel);
   assert(LiveMomentState(M,100,99,true)==ELiveMoment::Cancel);
  }
+ for(int Slot=0;Slot<4;++Slot)for(int Stage=0;Stage<=4;++Stage)for(int M=3;M<=6;++M)for(int Trust=-1;Trust<=101;++Trust){
+  const int NeedStage=M==3?1:M==4?2:M==5?(Slot==3?3:2):3;
+  const int NeedTrust=M==3?20:M==4?30:M==5?45:60;
+  const bool Expected=Stage>=NeedStage&&Trust>=NeedTrust&&Trust<=100;
+  assert(CanRequestAffection(Slot,Stage,M,Trust,true,180.0*180.0)==Expected);
+  assert(!CanRequestAffection(Slot,Stage,M,Trust,false,0));
+  assert(!CanRequestAffection(Slot,Stage,M,Trust,true,180.0*180.0+1));
+  assert(std::string_view(AffectionReply(Slot,M)).size()>0);
+ }
+ assert(!CanRequestAffection(-1,4,3,100,true,0));
+ assert(!CanRequestAffection(0,4,7,100,true,0));
+ assert(!CanRequestAffection(0,4,3,100,true,std::numeric_limits<double>::quiet_NaN()));
  assert(LiveMomentState(-1,100,200,true)==ELiveMoment::Cancel);
  assert(LiveMomentState(0,100,std::numeric_limits<double>::quiet_NaN(),true)==ELiveMoment::Cancel);
  assert(CourtshipSlot("Alden")==-1&&CourtshipSlot("Geargrin")==0);

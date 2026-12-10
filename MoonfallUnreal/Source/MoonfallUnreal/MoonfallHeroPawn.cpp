@@ -13091,8 +13091,13 @@ FString AMoonfallHeroPawn::GetCourtshipRowLabel(int32 Row) const {
   if(Row<0||Row>=CourtshipSlots)return FString();
   return FString::Printf(TEXT("%s | %s | %s | %d/3"),UTF8_TO_TCHAR(CourtshipId(Row)),UTF8_TO_TCHAR(CourtshipLabel(PartnerStage(CourtshipPackedStages,Row))),(CourtshipAgreementMask&(1<<Row))?TEXT("Open agreed"):TEXT("No agreement"),MomentCount(SharedMoments(CourtshipSharedMoments,Row)));
  }
+ if(LiveCourtshipMoment!=INDEX_NONE)return Row==0?TEXT("Cancel shared activity"):FString();
+ if(CourtshipPage==3){
+  if(Row==4)return TEXT("Back");
+  if(Row<0||Row>=4)return FString();
+  return FString::Printf(TEXT("Ask to %s"),UTF8_TO_TCHAR(MomentLabel(Row+3)));
+ }
  if(CourtshipPage==2){
-  if(LiveCourtshipMoment!=INDEX_NONE)return Row==0?TEXT("Cancel shared activity"):FString();
   if(Row==3)return TEXT("Back");
   if(Row<0||Row>=3)return FString();
   const bool bDone=(SharedMoments(CourtshipSharedMoments,GetFocusedCourtshipSlot())&(1<<Row))!=0;
@@ -13109,6 +13114,7 @@ FString AMoonfallHeroPawn::GetCourtshipRowLabel(int32 Row) const {
  if(Row==3)return TEXT("Back");
  if(Row==4)return TEXT("Relationship overview");
  if(Row==5)return TEXT("Shared moments");
+ if(Row==6)return TEXT("Affection");
  return FString();
 }
 void AMoonfallHeroPawn::CancelLiveCourtshipMoment(){
@@ -13127,11 +13133,12 @@ void AMoonfallHeroPawn::TickLiveCourtshipMoment(){
  auto* R=LiveCourtshipResident.Get();
  const double Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.0;
  const int32 Slot=GetFocusedCourtshipSlot(),Moment=LiveCourtshipMoment;
- const bool bSafe=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&bResidentCourtshipMenu&&CourtshipPage==2
+ const bool bSafe=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&bResidentCourtshipMenu&&(IsAffection(Moment)?CourtshipPage==3:CourtshipPage==2)
     &&IsValid(R)&&R==FocusedResident.Get()&&!R->IsActorBeingDestroyed()&&CanOpenCourtship()
     &&FMath::IsFinite(Health)&&Health>0.f&&!bRespawnInProgress&&!bWorldProgressLoadInProgress
     &&!bWorldProgressSaveInProgress&&!IsRecentlyInCombatForAmbientAI()
-    &&CanShareMoment(CourtshipPackedStages,CourtshipSharedMoments,Slot,Moment,R->GetBondWithHero(this),R->GetSocialDisposition(this)!=TEXT("Hostile"));
+    &&(IsAffection(Moment)?CanRequestAffection(Slot,GetFocusedCourtshipStage(),Moment,R->GetBondWithHero(this),R->GetSocialDisposition(this)!=TEXT("Hostile"),FVector::DistSquared(GetActorLocation(),R->GetActorLocation())):
+       CanShareMoment(CourtshipPackedStages,CourtshipSharedMoments,Slot,Moment,R->GetBondWithHero(this),R->GetSocialDisposition(this)!=TEXT("Hostile")));
  const auto State=LiveMomentState(Moment,LiveCourtshipStartedAt,Now,bSafe);
  if(State==ELiveMoment::Cancel){CancelLiveCourtshipMoment();return;}
  if(State==ELiveMoment::Wait&&Now<NextLiveCourtshipCheckAt)return;
@@ -13150,6 +13157,12 @@ void AMoonfallHeroPawn::TickLiveCourtshipMoment(){
  const FName Cue(UTF8_TO_TCHAR(MomentCue(Moment)));
  LiveCourtshipMoment=INDEX_NONE;LiveCourtshipStartedAt=-1.0;NextLiveCourtshipCheckAt=-1.0;LiveCourtshipResident.Reset();
  ResidentContextSelection=0;
+ if(IsAffection(Moment)){
+  LastCourtshipAdvanceAt[Slot]=Now;
+  ResidentFeedbackMessage=UTF8_TO_TCHAR(AffectionReply(Slot,Moment));ResidentFeedbackUntil=Now+8.0;
+  if(IsValid(R)&&!R->IsActorBeingDestroyed()&&IsValid(this)&&!IsActorBeingDestroyed())R->OnRelationshipMomentEnded(this,Cue,true);
+  return;
+ }
  const int32 Old=CourtshipSharedMoments;
  CourtshipSharedMoments=RecordMoment(Old,Slot,Moment);
  const bool bSaved=SaveWorldProgress();
@@ -13174,6 +13187,20 @@ bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
   if(Choice==CourtshipSlots){CourtshipPage=0;ResidentContextSelection=4;return true;}
   return Choice>=0&&Choice<CourtshipSlots?Feedback(TEXT("Visit this resident to discuss your relationship. The overview is read-only."),true):false;
  }
+ if(CourtshipPage==3){
+  if(Choice==4){CourtshipPage=0;ResidentContextSelection=6;return true;}
+  if(Choice<0||Choice>=4)return false;
+  const int32 Moment=Choice+3;
+  if(!CanRequestAffection(Slot,Stage,Moment,R->GetBondWithHero(this),R->GetSocialDisposition(this)!=TEXT("Hostile"),FVector::DistSquared(GetActorLocation(),R->GetActorLocation())))
+   return Feedback(TEXT("Not right now. Let us respect each other and take our time."),false);
+  const double Now=GetWorld()->GetTimeSeconds();
+  if(LiveMomentState(Moment,Now,Now,true)!=ELiveMoment::Wait||(LastCourtshipAdvanceAt[Slot]>=0.0&&Now-LastCourtshipAdvanceAt[Slot]<10.0))return Feedback(TEXT("Let us take our time."),false);
+  LiveCourtshipMoment=Moment;LiveCourtshipStartedAt=Now;NextLiveCourtshipCheckAt=Now;
+  LiveCourtshipResident=R;ResidentContextSelection=0;
+  Feedback(TEXT("Yes, I would like that. You can cancel at any time."),true);ResidentFeedbackUntil=Now+MomentDuration(Moment);
+  R->OnRelationshipMomentStarted(this,FName(UTF8_TO_TCHAR(MomentCue(Moment))));
+  return true;
+ }
  if(CourtshipPage==2){
   if(Choice==3){CourtshipPage=0;ResidentContextSelection=5;return true;}
   if(Choice<0||Choice>=3)return false;
@@ -13196,7 +13223,7 @@ bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
   Choice=PendingCourtshipAction;PendingCourtshipAction=INDEX_NONE;ResidentContextSelection=0;
  }else{
   if(Choice==3){bResidentCourtshipMenu=false;CourtshipPage=0;ResidentContextSelection=0;return true;}
-  if(Choice==4||Choice==5){CourtshipPage=Choice==4?1:2;ResidentContextSelection=0;return true;}
+  if(Choice>=4&&Choice<=6){CourtshipPage=Choice-3;ResidentContextSelection=0;return true;}
   if(Choice==1&&Stage==0)return Feedback(TEXT("We are not in a relationship."),false);
   if(Choice==1||Choice==2||(Choice==0&&Stage==3)){PendingCourtshipAction=Choice;ResidentContextSelection=1;return true;}
  }
@@ -13235,7 +13262,7 @@ bool AMoonfallHeroPawn::ChooseCourtshipAction(int32 Choice){
  return Feedback(Choice==2?(bWasAgreed?TEXT("I have withdrawn my open relationship agreement."):TEXT("I agree that we may have other consenting partners.")):Choice==1?TEXT("We have agreed to part ways."):Next==1?TEXT("I would like to get to know you better."):Next==2?TEXT("I enjoyed sharing that moment."):Next==3?TEXT("Yes, let us be partners."):TEXT("Yes, I would love to marry you."),true);
 }
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
- if(bResidentCourtshipMenu)return LiveCourtshipMoment!=INDEX_NONE?1:CourtshipPage==1?5:CourtshipPage==2?4:PendingCourtshipAction!=INDEX_NONE?2:6;
+ if(bResidentCourtshipMenu)return LiveCourtshipMoment!=INDEX_NONE?1:CourtshipPage==1||CourtshipPage==3?5:CourtshipPage==2?4:PendingCourtshipAction!=INDEX_NONE?2:7;
  return GetResidentBaseRowCount()+(CanOpenCourtship()?1:0);
 }
 int32 AMoonfallHeroPawn::GetResidentBaseRowCount() const {
