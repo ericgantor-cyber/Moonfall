@@ -19,6 +19,30 @@ constexpr int Reward(int Region,int ActiveSlots){
  const int Code=EncodeFullItem(Slots[Region],1+Region%3,5,10);
  return CanOperateFull(Code,ActiveSlots,EInventoryOperation::Equip)?Code:0;
 }
+// Legacy powers belong to the character after reward delivery, not to
+// a generic item code which could also be obtained from ordinary loot.
+constexpr bool RelicAwakened(int Won,int Paid,int Region){
+ return Valid(Won,Paid)&&Bit(Region)&&(Paid&Bit(Region));
+}
+constexpr int RelicSchool(int Region){
+ return Region==0?0:Region==1?5:Region==2?2:Region==3?4:Region==4?1:Region==5?2:-1;
+}
+constexpr float RelicDamage(int Won,int Paid,int Region,int TargetRegion,int School,bool Eligible,bool Corrupted){
+ if(!Eligible||Region!=TargetRegion||!RelicAwakened(Won,Paid,Region)||School<0||School>=6||School==3)return 1.f;
+ // One regional bonus, never a cumulative multiplier across the six relics.
+ return Corrupted?1.06f:School==RelicSchool(Region)?1.04f:1.f;
+}
+constexpr const char* RelicName(int Region){
+ return Region==0?"Cinderheart":Region==1?"Moonveil Seed":Region==2?"Hollow Star":
+ Region==3?"Eclipse Core":Region==4?"Frostmoon Shard":Region==5?"Umbral Seal":"";
+}
+static_assert(RelicDamage(1,1,0,0,0,true,false)==1.04f);
+static_assert(RelicDamage(63,63,0,0,2,true,true)==1.06f);
+static_assert(RelicDamage(1,0,0,0,0,true,true)==1.f);
+static_assert(RelicDamage(1,2,0,0,0,true,true)==1.f);
+static_assert(RelicDamage(63,63,0,1,0,true,true)==1.f);
+static_assert(RelicDamage(63,63,0,0,3,true,true)==1.f);
+static_assert(RelicDamage(63,63,0,0,0,false,true)==1.f);
 static_assert(Valid(63,63)&&!Valid(1,2)&&!Valid(64,0));
 static_assert(Pending(5,1)==2&&Pending(63,63)==-1&&Count(63)==6);
 static_assert(Reward(0,9)!=0&&Reward(5,9)!=0&&Reward(-1,9)==0);
