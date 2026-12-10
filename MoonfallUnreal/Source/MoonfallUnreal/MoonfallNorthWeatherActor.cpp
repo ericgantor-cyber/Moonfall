@@ -25,7 +25,7 @@ AMoonfallNorthWeatherActor::AMoonfallNorthWeatherActor() {
  AmbienceB=CreateDefaultSubobject<UAudioComponent>(TEXT("RegionalAmbienceB"));
  for(auto* Audio:{AmbienceA.Get(),AmbienceB.Get()}){
   Audio->SetupAttachment(GetRootComponent());
-  Audio->bAutoActivate=false;
+  Audio->SetAutoActivate(false);
   Audio->bAllowSpatialization=false;
  }
  WeatherLight=CreateDefaultSubobject<UPointLightComponent>(TEXT("ClimateAccent"));
@@ -218,19 +218,19 @@ void AMoonfallNorthWeatherActor::RefreshRegionalAmbience(){
  if(!bWeatherRuntimeInitialized||!bWeatherActive||!bEnableWeatherPreview||
     !bEnableRegionalAmbience||!RegionalAmbience.IsValidIndex(ProvinceIndex)||
     !IsValid(AmbienceA)||!IsValid(AmbienceB)||!IsValid(RegionalAmbience[ProvinceIndex])){
-  if(ActiveAmbienceProvince!=INDEX_NONE)StopRegionalAmbience();
+  if(ActiveAmbienceProvince!=INDEX_NONE||(IsValid(AmbienceA)&&AmbienceA->IsPlaying())||(IsValid(AmbienceB)&&AmbienceB->IsPlaying()))StopRegionalAmbience();
   return;
  }
  const float Volume=FMath::IsFinite(RegionalAmbienceVolume)?FMath::Clamp(RegionalAmbienceVolume,0.f,1.f):0.f;
- if(Volume<=0.f){StopRegionalAmbience();return;}
+ if(Volume<=0.f){if(ActiveAmbienceProvince!=INDEX_NONE)StopRegionalAmbience();return;}
  if(ActiveAmbienceProvince==ProvinceIndex){
   auto* Active=bAmbienceUsesA?AmbienceA.Get():AmbienceB.Get();
-  if(Active->IsPlaying()&&Active->Sound==RegionalAmbience[ProvinceIndex]){Active->SetVolumeMultiplier(Volume);return;}
+  if(Active->IsPlaying()&&Active->GetSound()==RegionalAmbience[ProvinceIndex].Get()){Active->SetVolumeMultiplier(Volume);return;}
  }
  auto* Next=bAmbienceUsesA?AmbienceB.Get():AmbienceA.Get();
  auto* Previous=bAmbienceUsesA?AmbienceA.Get():AmbienceB.Get();
  Next->Stop();
- Next->SetSound(RegionalAmbience[ProvinceIndex]);
+ Next->SetSound(RegionalAmbience[ProvinceIndex].Get());
  Next->SetVolumeMultiplier(Volume);
  Next->FadeIn(0.8f,1.f);
  if(Previous->IsPlaying())Previous->FadeOut(0.8f,0.f);
