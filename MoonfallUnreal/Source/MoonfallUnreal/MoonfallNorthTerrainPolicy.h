@@ -47,6 +47,27 @@ constexpr int TerrainHeight(int Zone,int X,int Y,bool Expanded=false){
  const int Limit=Expanded?MinTerrain(Cap,LandformCeiling(Zone,X,Y)):Cap;
  return MaxTerrain(0,MinTerrain(Limit,Clearance/4));
 }
+// Match the actual two-triangle mesh rather than sampling the analytic
+// surface between vertices. Use for scenery grounding on coarse terrain.
+constexpr double TerrainMeshHeight(int Zone,int X,int Y,bool Expanded=false){
+ const int E=ReferenceExtent(Expanded),S=Expanded?ExpandedTerrainStep:TerrainStep;
+ if(!ValidZone(Zone)||X< -E||X>E||Y< -E||Y>E)return 0;
+ const int X0=MinTerrain((X+E)/S, TerrainSide-2)*S-E;
+ const int Y0=MinTerrain((Y+E)/S, TerrainSide-2)*S-E;
+ const double U=double(X-X0)/S,V=double(Y-Y0)/S;
+ const int A=TerrainHeight(Zone,X0,Y0,Expanded),B=TerrainHeight(Zone,X0+S,Y0,Expanded);
+ const int C=TerrainHeight(Zone,X0,Y0+S,Expanded),D=TerrainHeight(Zone,X0+S,Y0+S,Expanded);
+ return U+V<=1?A+(B-A)*U+(C-A)*V:D+(C-D)*(1-U)+(B-D)*(1-V);
+}
+constexpr bool ValidTerrainMeshSampling(){
+ for(int Z=0;Z<ZoneCount;++Z){
+  for(int X=-3000;X<=3000;X+=200)for(int Y=-3000;Y<=3000;Y+=200)
+   if(TerrainMeshHeight(Z,X,Y,true)!=TerrainHeight(Z,X,Y,true))return false;
+  if(TerrainMeshHeight(Z,3001,0,true)!=0)return false;
+ }
+ return TerrainMeshHeight(-1,0,0,true)==0;
+}
+static_assert(ValidTerrainMeshSampling(),"Scenery height must match mesh vertices and boundaries");
 constexpr bool ValidTerrain(bool Expanded=false){
  const int Extent=ReferenceExtent(Expanded),Step=Expanded?ExpandedTerrainStep:TerrainStep;
  for(int Z=0;Z<ZoneCount;++Z){
