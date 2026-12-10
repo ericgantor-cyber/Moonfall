@@ -5747,6 +5747,18 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn(caster, section)
             self.assertIn(target, section)
 
+    def test_lunar_audio_respects_mutation_identity_and_commitment_lifecycle(self):
+        audio = self.hero_cpp.split("void AMoonfallHeroPawn::TryPlayLunarWindupAudio(", 1)[1].split("\n}", 1)[0]
+        for token in ("LunarStageFromTags(", "ValidCommittedLunarStage(Stage)",
+                      "MoonfallRegionalConflict", "MoonfallSanctuaryPractice", "MoonfallAquaticPreview"):
+            self.assertIn(token, audio)
+        self.assertLess(audio.index("ValidCommittedLunarStage(Stage)"), audio.index("EnemyImpactSounds.Find("))
+        after = self.enemy_cpp.split("Hero->TryPlayLunarWindupAudio(this);", 1)[1].split("if (ActiveGuardianFootprint >= 0)", 1)[0]
+        for token in ("!IsValid(this)", "!IsValid(Hero)", "GetWorld()!=AudioWorld",
+                      "Hero->GetWorld()!=AudioWorld", "!HasCurrentCombatTarget()",
+                      "!FMath::IsFinite(Health)", "WindupEndsAt<=Now", "return;"):
+            self.assertIn(token, after)
+
     def test_defeat_rewards_revalidate_actors_after_callbacks(self):
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(", 1)[1].split("\nvoid AMoonfallEnemy::", 1)[0]
         guard = "if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;"
