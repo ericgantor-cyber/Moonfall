@@ -1,5 +1,6 @@
 #pragma once
 #include "MoonfallGearAdvisorPolicy.h"
+#include "MoonfallLivingSimulation.h"
 namespace MoonfallChampionLegacy {
 constexpr bool Valid(int Won,int Paid){return Won>=0&&Won<=63&&Paid>=0&&Paid<=63&&(Paid&~Won)==0;}
 constexpr int Bit(int Region){return Region>=0&&Region<6?1<<Region:0;}
@@ -12,6 +13,46 @@ constexpr int Count(int Mask){
  if(Mask<0||Mask>63)return 0;
  int N=0;for(int R=0;R<6;++R)if(Mask&Bit(R))++N;return N;
 }
+// The hunt remains available even after all five local dungeons are cleared.
+constexpr bool HuntReady(int Level,int Victories,int Won,int Region){
+ return Level>=10&&Level<=100&&Victories>=2&&Victories<=5&&Won>=0&&Won<=63&&Bit(Region)&&!(Won&Bit(Region));
+}
+// Five phases after the surge, allowing the first safe weather in every region.
+constexpr bool HuntWindow(int Region,int Phase){
+ if(Phase<1||!Bit(Region))return false;
+ for(int I=1;I<=5&&I<=Phase;++I)
+  if(MoonfallLivingSimulation::LunarSurgeActive(Region,Phase-I))return true;
+ return false;
+}
+constexpr bool HuntOpportunity(int Level,int Victories,int Won,int Region,int Phase,MoonfallLivingSimulation::EWeather Weather){
+ return HuntReady(Level,Victories,Won,Region)&&HuntWindow(Region,Phase)&&!MoonfallLivingSimulation::Severe(Weather);
+}
+constexpr const char* ResidentLine(int Region,bool Won,bool Paid){
+ if(!Bit(Region))return "";
+ if(Paid)return "The relic has awakened. The moon remembers your victory.";
+ if(Won)return "The lunar champion has fallen. Its legacy is yours to recover.";
+ constexpr const char* Lines[6]={
+ "After the lunar storm, watch the ashen road for the Moon Warden.",
+ "When the lunar storm clears, the Ravager stalks the forest road.",
+ "The Hollow Star Revenant follows the echoes left by lunar storms.",
+ "When the lunar weather clears, seek the Iron Eclipse Sentinel on the road.",
+ "Wait for the snow to lift after the lunar storm; the Frostmoon Colossus may emerge.",
+ "The Eclipse Harbinger walks the road after the lunar storm."};
+ return Lines[Region];
+}
+constexpr bool AllRegionsHaveHuntWeather(){
+ for(int R=0;R<6;++R){
+  bool Found=false;
+  for(int I=1;I<=5;++I){
+   const int P=R*12+11+I;
+   if(HuntOpportunity(10,5,0,R,P,MoonfallLivingSimulation::WeatherFor(R,P)))Found=true;
+  }
+  if(!Found)return false;
+ }
+ return true;
+}
+static_assert(AllRegionsHaveHuntWeather(),"Every region must have a safe hunt window");
+static_assert(HuntReady(10,5,0,4)&&!HuntReady(10,5,16,4)&&!HuntReady(9,5,0,4));
 constexpr int Reward(int Region,int ActiveSlots){
  using namespace MoonfallEquipmentLayout;
  if(!Bit(Region)||!ValidFullActiveCount(ActiveSlots))return 0;
