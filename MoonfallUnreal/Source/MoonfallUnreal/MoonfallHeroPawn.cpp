@@ -10437,7 +10437,8 @@ bool AMoonfallHeroPawn::TryAttuneLunarSanctuary(AMoonfallCheckpointShrine* Shrin
  if(!RuneLedger.Bag.Grant(Rune))return false;
  LunarSanctuarySealMask|=MoonfallChampionLegacy::Bit(R);
  if(!SaveWorldProgress()){RuneLedger.Bag=OldBag;LunarSanctuarySealMask=OldMask;return false;}
- JourneyMenuFeedback=TEXT("Lunar sanctuary seal solved");
+ JourneyMenuFeedback=MoonfallSanctuarySeal::MysteryComplete(LunarSanctuarySealMask,LunarChampionPaidMask)
+     ?TEXT("Six seals united | Moonfall mystery revealed"):TEXT("Lunar sanctuary seal solved");
  RunePanelFeedback=FString::Printf(TEXT("Sanctuary reward: %s"),UTF8_TO_TCHAR(MoonfallRuneSockets::Catalog[static_cast<int>(Rune)].Name));
  return true;
 }
