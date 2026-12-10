@@ -38,6 +38,7 @@
 #include "MoonfallPhysiqueRules.h"
 #include "Animation/Skeleton.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundConcurrency.h"
@@ -2666,6 +2667,8 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("GraphicsQuality"), IE_Pressed, this, &AMoonfallHeroPawn::CycleGraphicsQuality);
  Input->BindAction(TEXT("DisplayMode"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleDisplayMode);
  Input->BindAction(TEXT("BugReport"), IE_Pressed, this, &AMoonfallHeroPawn::ExportBugReport);
+ Input->BindAction(TEXT("CharacterSave"), IE_Pressed, this, &AMoonfallHeroPawn::RequestCharacterSave);
+ Input->BindAction(TEXT("CharacterSaveExit"), IE_Pressed, this, &AMoonfallHeroPawn::RequestCharacterSaveExit);
  Input->BindAction(TEXT("Options"), IE_Pressed, this, &AMoonfallHeroPawn::OpenOptions);
  Input->BindAction(TEXT("MasterMenuFocus"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleMasterMenuFocus);
  Input->BindAction(TEXT("MasterMenuPrevious"), IE_Pressed, this, &AMoonfallHeroPawn::PreviousMasterMenuPage);
@@ -7312,6 +7315,22 @@ void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
  }
  Super::EndPlay(EndPlayReason);
 }
+void AMoonfallHeroPawn::RequestCharacterSave(){
+ if(!bOptionsOpen||bCelestialWaitOpen||!GetWorld()||!IsLocallyControlled()||
+    GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this||
+    bMerchantSaleInProgress||bTalentAllocationInProgress||bResolvingCombatAction||bRespawnInProgress)return;
+ CharacterSaveStatus=SaveWorldProgress()?TEXT("Character saved"):TEXT("Save failed - progress kept in memory");
+}
+void AMoonfallHeroPawn::RequestCharacterSaveExit(){
+ if(!bOptionsOpen||bCelestialWaitOpen||!GetWorld()||!IsLocallyControlled()||
+    GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this||
+    bMerchantSaleInProgress||bTalentAllocationInProgress||bResolvingCombatAction||bRespawnInProgress)return;
+ APlayerController* PC=Cast<APlayerController>(Controller);
+ if(!IsValid(PC))return;
+ if(!SaveWorldProgress()){CharacterSaveStatus=TEXT("Save failed - exit cancelled");return;}
+ CharacterSaveStatus=TEXT("Character saved");
+ UKismetSystemLibrary::QuitGame(this,PC,EQuitPreference::Quit,false);
+}
 void AMoonfallHeroPawn::ExportBugReport() {
  // Explicit local action only. No raw logs, saves, account data or network.
  if (!bOptionsOpen || !IsLocallyControlled() || !GetWorld() || IsActorBeingDestroyed()
@@ -10534,7 +10553,9 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   Save->LeftSageTechnique=SavedTechnique(SageTechniques[0],LeftSpell);
   Save->RightSageTechnique=SavedTechnique(SageTechniques[1],RightSpell);
  }
- return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
+ const bool bSaved=UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
+ if(bSaved)SecondsSinceLastWorldSave=0.f;
+ return bSaved;
 }
 bool AMoonfallHeroPawn::LoadWorldProgress() {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bResolvingCombatAction) return false;
@@ -13417,9 +13438,13 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     } else if (MouseX>=MenuLeft+MenuWidth-150.f && MouseX<=MenuLeft+MenuWidth-10.f
         && MouseY>=MenuTop+42.f && MouseY<=MenuTop+60.f) {
      ExportBugReport();
+    } else if(MouseY>=MenuTop+MenuHeight-28.f&&MouseY<MenuTop+MenuHeight-6.f){
+     const float Half=MenuWidth*0.5f;
+     if(MouseX>=MenuLeft+10.f&&MouseX<MenuLeft+Half-3.f)RequestCharacterSave();
+     else if(MouseX>=MenuLeft+Half+3.f&&MouseX<MenuLeft+MenuWidth-10.f)RequestCharacterSaveExit();
     } else {
      // Match all options rows and +/- button bounds to MoonfallCombatHUD.
-     const float RowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;
+     const float RowGap = (MenuHeight - ((MenuWidth>=480.f&&MenuHeight>=460.f)?150.f:130.f)) / MoonfallPerformance::OptionCount;
      const float RowHeight = FMath::Min(38.f, RowGap - 2.f);
      const float FirstRowY = MenuTop + 63.f;
      const int32 ClickedRow = FMath::FloorToInt((MouseY - FirstRowY) / RowGap);
