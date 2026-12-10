@@ -23,7 +23,7 @@ PROFILES = (
 
 
 def samples(index, rate=RATE, seconds=SECONDS):
-    if not 0 <= index < len(PROFILES) or rate < 1000 or seconds < 2:
+    if not 0 <= index < len(PROFILES) or not 1000 <= rate <= 48000 or not 2 <= seconds <= 30:
         raise ValueError("Invalid audio profile")
     _, wind, water, tone = PROFILES[index]
     n = rate*seconds
@@ -38,7 +38,7 @@ def samples(index, rate=RATE, seconds=SECONDS):
         t = i/n
         gust = 0.65+0.35*math.sin(2*math.pi*(3*t+index/9))
         ripple = 0.7+0.3*math.sin(2*math.pi*13*t)
-        harmonic = math.sin(2*math.pi*(SECONDS*55+index*16)*t)
+        harmonic = math.sin(2*math.pi*(seconds*55+index*16)*t)
         val = wind*gust*slow*1.4+water*ripple*noise[i]*0.15+tone*harmonic*0.035
         # Short raised-cosine edge taper guarantees a click-free join.
         fade = min(1.0,i/(rate*0.08),(n-1-i)/(rate*0.08))
@@ -58,16 +58,26 @@ def validate():
 def run(directory):
     target=Path(directory)
     target.mkdir(parents=True,exist_ok=True)
-    for i,(name,*_) in enumerate(PROFILES):
-        path=target/("A_Reference_"+name+".wav")
+    paths=[target/("A_Reference_"+name+".wav") for name,*_ in PROFILES]
+    for path in paths:
         if path.exists():
             raise FileExistsError(str(path))
-        data=list(samples(i))
-        with wave.open(str(path),"wb") as output:
-            output.setnchannels(1)
-            output.setsampwidth(2)
-            output.setframerate(RATE)
-            output.writeframes(struct.pack("<"+"h"*len(data),*data))
+    created=[]
+    try:
+        for i,path in enumerate(paths):
+            data=list(samples(i))
+            # Exclusive creation prevents clobbering files after preflight.
+            with path.open("xb") as raw:
+                created.append(path)
+                with wave.open(raw,"wb") as output:
+                    output.setnchannels(1)
+                    output.setsampwidth(2)
+                    output.setframerate(RATE)
+                    output.writeframes(struct.pack("<"+"h"*len(data),*data))
+    except Exception:
+        for path in reversed(created):
+            path.unlink(missing_ok=True)
+        raise
     return target
 
 
