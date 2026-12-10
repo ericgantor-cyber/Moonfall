@@ -3896,8 +3896,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Optional horror voice on real melee commitment; never drives the clock.
    if(!bBoss&&!bElite&&!bRangedCombatRole&&!bSanctuaryPractice
        &&!bCompanionAttackCommitted&&bCanSeeHero
-       &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster"))))
+       &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))){
+    UWorld* const AudioWorld=GetWorld();
+    if(!IsValid(Hero)||!HasCurrentCombatTarget())return;
     Hero->TryPlayLunarWindupAudio(this);
+    if(!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)
+        ||GetWorld()!=AudioWorld||Hero->GetWorld()!=AudioWorld
+        ||!HasCurrentCombatTarget()||!FMath::IsFinite(Health)||Health<=0.f
+        ||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now)return;
+   }
    if (ActiveGuardianFootprint >= 0) {
     OnDungeonBossAttackTelegraphed(FName(TEXT("Guardian")),
       FName(UTF8_TO_TCHAR(MoonfallGuardianFootprint::Name(
