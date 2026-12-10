@@ -211,6 +211,19 @@ constexpr int LunarMutationStage(int Corruption){
 static_assert(LunarMutationStage(0)==0&&LunarMutationStage(1)==1&&LunarMutationStage(5)==1);
 static_assert(LunarMutationStage(6)==2&&LunarMutationStage(12)==2&&LunarMutationStage(13)==3);
 static_assert(LunarMutationStage(20)==3&&LunarMutationStage(21)==0&&LunarMutationStage(-1)==0);
+// Optional one-shot environmental voices: night only, quiet roads only.
+constexpr int LunarAmbientGap(int Corruption,int Minute,EWeather Weather){
+ if(!RoadNight(Minute)||Severe(Weather))return 0;
+ const int Stage=LunarMutationStage(Corruption);
+ return Stage==1?90:Stage==2?60:Stage==3?40:0;
+}
+static_assert(LunarAmbientGap(5,0,EWeather::Clear)==90);
+static_assert(LunarAmbientGap(12,1200,EWeather::Fog)==60);
+static_assert(LunarAmbientGap(20,359,EWeather::Rain)==40);
+static_assert(LunarAmbientGap(20,360,EWeather::Clear)==0);
+static_assert(LunarAmbientGap(20,0,EWeather::Storm)==0);
+static_assert(LunarAmbientGap(0,0,EWeather::Clear)==0);
+static_assert(LunarAmbientGap(-1,0,EWeather::Clear)==0);
 // Subtle, steady regional lighting: retain weather identity and brightness.
  // Severe weather owns its original tint. Invalid or liberated regions are neutral.
  constexpr float LunarWeatherTintWeight(int Corruption,EWeather Weather){
