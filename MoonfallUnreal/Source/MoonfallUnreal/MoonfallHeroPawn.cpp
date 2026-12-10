@@ -4344,6 +4344,35 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
      bHasMix?EnemyImpactAttenuation.Get():nullptr,bHasMix?EnemyImpactConcurrency.Get():nullptr);
 }
 
+void AMoonfallHeroPawn::TryPlayLunarWindupAudio(const AMoonfallEnemy* Enemy)
+{
+ if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->GetWorld()!=GetWorld()
+     ||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f||Enemy->bBoss||Enemy->bElite
+     ||!Enemy->ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
+     ||!Enemy->ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))
+     ||!Enemy->HasCurrentCombatTarget()||bPublishingEnemyContactFeedback
+     ||IsActorBeingDestroyed()||!GetWorld()||GetWorld()->IsPaused()
+     ||GetNetMode()==NM_DedicatedServer||!IsLocallyControlled()
+     ||!FMath::IsFinite(Health)||Health<=0.f||bRespawnInProgress||bWorldProgressLoadInProgress)return;
+ const FVector Point=Enemy->GetActorLocation(),ViewerPoint=GetActorLocation();
+ if(Point.ContainsNaN()||ViewerPoint.ContainsNaN()
+     ||FVector::DistSquared(Point,ViewerPoint)>FMath::Square(1200.0)
+     ||FMath::Abs(Point.Z-ViewerPoint.Z)>200.0)return;
+ const bool bNight=Enemy->ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
+ const bool bBroken=Enemy->ActorHasTag(FName(TEXT("MoonfallLunarBroken")));
+ const bool bClaimed=Enemy->ActorHasTag(FName(TEXT("MoonfallLunarClaimed")));
+ const FName Key(bNight?TEXT("Lunar.Night"):bBroken?TEXT("Lunar.Howl"):
+     bClaimed?TEXT("Lunar.Crackle"):TEXT("Lunar.Whisper"));
+ const auto* Sound=EnemyImpactSounds.Find(Key);
+ if(!Sound||!IsValid(Sound->Get()))Sound=EnemyImpactSounds.Find(FName(TEXT("Lunar.Whisper")));
+ if(!Sound||!IsValid(Sound->Get()))return;
+ // Optional, low-priority one-shot, shared attenuation and concurrency.
+ // Missing assets stay silent; no impact or defense cue is substituted.
+ TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
+ TryPlayCombatImpactSound(Sound->Get(),Point,false,GetWorld()->GetTimeSeconds(),
+     bBroken?.45f:.30f,bNight?.85f:1.f);
+}
+
 void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact,int32 RelicProfile,FName GuardFeedback)
 {
  // All enemy audio and Niagara share this local viewer, never per-attacker pools.
