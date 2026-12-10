@@ -1785,6 +1785,24 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     FString Story=Visitor->Greeting.ToString()+TEXT(" ")+RegionRumors[Region];
     if (MoonfallLivingSimulation::Severe(CurrentWeather))
      Story+=TEXT(" The weather has made travel dangerous.");
+    // These are local accounts, not a guarantee that a monster is nearby.
+    const int LunarRumor=MoonfallLivingSimulation::LunarRoadRumorStage(
+        Region,RegionalBossVictories[Region],Danger,CurrentWeather,Event);
+    if(LunarRumor==1)
+     Story+=TEXT(" They say a few creatures still carry pale scars from the fallen moon.");
+    else if(LunarRumor==2||LunarRumor==3){
+     static const TCHAR* const LunarRumors[6]={
+      TEXT(" Travelers speak of things with crystal splinters pushing through the ash."),
+      TEXT(" Some swear they hear whispers from creatures twisted beneath the old trees."),
+      TEXT(" Scouts tell of crooked ribs and clicking sounds in the hollow roads."),
+      TEXT(" The watch speaks of creatures scraping jagged growths against the ruined iron."),
+      TEXT(" Travelers describe pale crystalline shapes moving through the frozen passes."),
+      TEXT(" The patrols tell of broken crowns and creatures that no longer look alive.")};
+     Story+=LunarRumors[Region];
+     if(LunarRumor==3)
+      Story+=TEXT(" The old folk call the worst of them Moon-Broken.");
+    }else if(LunarRumor==4)
+     Story+=TEXT(" The moon's curse has receded here, though ordinary dangers remain.");
     if(Danger>=65&&Event==MoonfallLivingSimulation::EEvent::Patrol)
      Story+=TEXT(" Recent fighting has put this province on alert.");
     else if(Danger>=0&&Danger<35&&RegionalBossVictories[Region]==DungeonsPerZone)
