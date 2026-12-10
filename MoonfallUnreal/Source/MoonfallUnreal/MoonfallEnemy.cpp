@@ -128,6 +128,16 @@ int32 AMoonfallEnemy::GetActiveDefenseCue(float Now) const {
  return static_cast<int32>(Defense);
 }
 
+int32 AMoonfallEnemy::GetActiveLunarSignature(float Now) const
+{
+ if(CommittedLunarSignature<6||CommittedLunarSignature>11||bBoss||bElite
+     ||bSupportCastCommitted||bCompanionAttackCommitted||IsActorBeingDestroyed()
+     ||!FMath::IsFinite(Health)||Health<=0.f||!FMath::IsFinite(Now)
+     ||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
+     ||!FMath::IsFinite(CurrentWindup)||CurrentWindup<=0.f
+     ||!HasCurrentCombatTarget())return 0;
+ return CommittedLunarSignature;
+}
 void AMoonfallEnemy::RefreshLunarHorrorPose(float Now,bool bReduceMotion)
 {
  auto* Crest=LunarHorrorCrest.Get();
@@ -143,6 +153,11 @@ void AMoonfallEnemy::RefreshLunarHorrorPose(float Now,bool bReduceMotion)
   const float Arc=4.f*T*(1.f-T);
   const bool bNight=ActorHasTag(FName(TEXT("MoonfallNocturnalRoadHunter")));
   Pose=FRotator((bNight?-8.f:6.f)*Arc*Weight,4.f*T*Weight,-7.f*Arc*Weight);
+  const int Kind=GetActiveLunarSignature(Now);
+  if(Kind>0){
+   const auto Accent=MoonfallPackTactics::LunarSignaturePose(Kind,T,Weight,false);
+   Pose=FRotator(Accent.Pitch,Accent.Yaw,Accent.Roll);
+  }
  }
  if(!Crest->GetRelativeRotation().Equals(Pose,.1f))Crest->SetRelativeRotation(Pose);
 }
@@ -3734,6 +3749,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       &&ActorHasTag(FName(TEXT("MoonfallAmbientEncounter")))
       &&ActorHasTag(FName(TEXT("MoonfallLunarTouchedRoadMonster")))
       &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))));
+   CommittedLunarSignature=LunarSignature.Kind;
    if(LunarSignature.Kind>0){
     CurrentWindup=FMath::Max(CurrentWindup,LunarSignature.Windup);
     CurrentAttackMultiplier=LunarSignature.Damage;
