@@ -88,6 +88,9 @@ public:
  // Dungeon encounter level captured on first entry. Zero preserves ordinary world scaling.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Encounter")
  int32 EncounterLevelOverride = 0;
+ // Spawn identity, not a boss ID or a permanent kill record.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Lunar")
+ FText LunarHorrorTitle;
  // Only used by explicitly tagged aquatic preview encounters.
  UPROPERTY(EditInstanceOnly, Category="Combat|Aquatic", meta=(ClampMin="0",ClampMax="5"))
  int32 AquaticProfileId = 0;
