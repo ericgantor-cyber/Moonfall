@@ -181,7 +181,9 @@ void AMoonfallCheckpointShrine::RefreshShrineDisplay(const AMoonfallHeroPawn* He
  const int Region=MoonfallSanctuarySeal::Region(TCHAR_TO_UTF8(*ShrineId.ToString()));
  if(bDiscovered&&MoonfallChampionLegacy::RelicAwakened(Hero->GetLunarChampionWonMask(),Hero->GetLunarChampionPaidMask(),Region)){
   Label+=TEXT("\n");
-  Label+=(Hero->GetLunarSanctuarySealMask()&MoonfallChampionLegacy::Bit(Region))?TEXT("LUNAR SEAL OPEN"):UTF8_TO_TCHAR(MoonfallSanctuarySeal::Clue(Region));
+  const bool bOpened=(Hero->GetLunarSanctuarySealMask()&MoonfallChampionLegacy::Bit(Region))!=0;
+  Label+=bOpened?TEXT("LUNAR SEAL OPEN"):UTF8_TO_TCHAR(MoonfallSanctuarySeal::Clue(Region));
+  if(bOpened){Label+=TEXT("\n");Label+=UTF8_TO_TCHAR(MoonfallSanctuarySeal::Inscription(Region,Hero->GetLunarSanctuarySealMask()));}
  }
  ShrineLabel->SetText(FText::FromString(Label));
  // High-contrast secondary cue. Permanent activation is independent from
