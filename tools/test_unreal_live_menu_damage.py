@@ -55,6 +55,8 @@ assert respawn.index("bTalentWebOpen = false;") < respawn.index("LoadWorldProgre
 for segment in (defeat, respawn):
     assert "bQuestLogOpen = false;" in segment
     assert "QuestLogSelection = 0;" in segment
+    assert "bJourneyPageOpen=false;" in segment
+    assert "JourneyMenuFeedback.Reset();" in segment
 
 # Forced checkpoint recovery must clear modal ownership without invoking
 # a toggle that another open panel can block.
@@ -99,7 +101,7 @@ assert hud.index("const auto DrawLiveMenuHitCue = [this, Hero]() {") < hud.index
 sections = (
     ("talents", " if (Hero->bTalentWebOpen) {", " // Native Canvas resident menu.", 2),
     ("NPC conversation", " // Native Canvas resident menu.", " if (Hero->bAtlasOpen) {", 2),
-    ("atlas and quest log", " if (Hero->bAtlasOpen) {", " if (Hero->bOptionsOpen) {", 4),
+    ("atlas and quest log", " if (Hero->bAtlasOpen) {", " if (Hero->bOptionsOpen) {", 5),
     ("options", " if (Hero->bOptionsOpen) {", " if (Hero->bInventoryOpen) {", 3),
     ("inventory, sheet, spellbook", " if (Hero->bInventoryOpen) {", " // Reuse a single world scan", 4),
 )
