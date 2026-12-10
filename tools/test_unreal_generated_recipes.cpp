@@ -215,6 +215,18 @@ int main(){
    assert(All.Count==10&&All.Ready==320&&All.ExtraStops==9);
    const auto PreferredStop=MoonfallFishing::PlanFishingItinerary(SupplyBanks,0,511u,5,3,0u);
    assert(PreferredStop.Count==1&&PreferredStop.Provinces[0]==3);
+   // If the optimal route includes the current bank, collect locally
+   // before leaving, even when that bank has less ready stock.
+   MoonfallFishing::FSchoolStock LocalBanks[10]{};
+   for(int I=0;I<MoonfallFishing::SchoolCount;++I){
+    LocalBanks[4].Used[I]=4;LocalBanks[4].RecoverAt[I]=50;
+   }
+   LocalBanks[4].Used[0]=2;
+   const auto LocalFirst=MoonfallFishing::PlanFishingItinerary(LocalBanks,0,1u<<3,34,3,1u);
+   assert(LocalFirst.Count==2&&LocalFirst.Ready==34&&LocalFirst.ExtraStops==1);
+   assert(LocalFirst.Provinces[0]==3&&LocalFirst.Units[0]==2&&LocalFirst.Provinces[1]==-1);
+   const auto NoExtraLocal=MoonfallFishing::PlanFishingItinerary(LocalBanks,0,1u<<3,32,3,1u);
+   assert(NoExtraLocal.Count==1&&NoExtraLocal.Provinces[0]==-1&&NoExtraLocal.ExtraStops==0);
    // Independent exhaustive objective check over four discovered banks.
    for(unsigned Pattern=0;Pattern<256;++Pattern){
     MoonfallFishing::FSchoolStock Banks[10]{};
