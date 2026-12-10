@@ -38,6 +38,11 @@ constexpr int ApproachAudio(int Value,int Target,int Step){
  return Value<Target?(Target-Value<=Step?Target:Value+Step):
         Value>Target?(Value-Target<=Step?Target:Value-Step):Value;
 }
+// Combat ambience retreats quickly, and recovers more gradually.
+constexpr int CombatDuck(int Current,bool Combat){
+ return ApproachAudio(Current,Combat?45:100,Combat?25:10);
+}
+static_assert(CombatDuck(100,true)==75&&CombatDuck(50,true)==45&&CombatDuck(45,false)==55);
 constexpr FInteriorAudio AdvanceInteriorAudio(FInteriorAudio Current,EInteriorAudio Type){
  const auto Target=InteriorAudio(Type);
  return {ApproachAudio(Current.GainPercent,Target.GainPercent,15),
