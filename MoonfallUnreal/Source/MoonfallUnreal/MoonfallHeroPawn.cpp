@@ -4344,6 +4344,31 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
      bHasMix?EnemyImpactAttenuation.Get():nullptr,bHasMix?EnemyImpactConcurrency.Get():nullptr);
 }
 
+void AMoonfallHeroPawn::TryPlayLunarAmbientAudio(int32 Stage,int32 GapSeconds)
+{
+ if(Stage<1||Stage>3||GapSeconds<40||GapSeconds>90
+     ||bPublishingEnemyContactFeedback||IsActorBeingDestroyed()||!GetWorld()
+     ||GetWorld()->IsPaused()||GetNetMode()==NM_DedicatedServer||!IsLocallyControlled()
+     ||!FMath::IsFinite(Health)||Health<=0.f||bRespawnInProgress||bWorldProgressLoadInProgress
+     ||IsRecentlyInCombatForAmbientAI())return;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.f)return;
+ if(FMath::IsFinite(LastLunarAmbientAttemptAt)&&Now>=LastLunarAmbientAttemptAt
+     &&Now-LastLunarAmbientAttemptAt<float(GapSeconds))return;
+ const FVector Origin=GetActorLocation();
+ if(Origin.ContainsNaN())return;
+ LastLunarAmbientAttemptAt=Now;
+ const FName Key(Stage==3?TEXT("Lunar.Ambient.MoonBroken"):
+     Stage==2?TEXT("Lunar.Ambient.Claimed"):TEXT("Lunar.Ambient.Touched"));
+ const auto* Sound=EnemyImpactSounds.Find(Key);
+ if(!Sound||!IsValid(Sound->Get()))Sound=EnemyImpactSounds.Find(FName(TEXT("Lunar.Ambient.Touched")));
+ if(!Sound||!IsValid(Sound->Get()))return;
+ // A quiet environmental accent, never a substitute for a combat cue.
+ const FVector Point=Origin+FVector(0.f,320.f,20.f);
+ TGuardValue<bool> FeedbackGuard(bPublishingEnemyContactFeedback,true);
+ TryPlayCombatImpactSound(Sound->Get(),Point,false,Now,.12f+.04f*Stage,1.f);
+}
+
 void AMoonfallHeroPawn::TryPlayLunarWindupAudio(const AMoonfallEnemy* Enemy)
 {
  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->GetWorld()!=GetWorld()
