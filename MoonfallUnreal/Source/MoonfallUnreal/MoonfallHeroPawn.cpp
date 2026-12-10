@@ -2568,7 +2568,9 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if(IsValid(FollowCamera)){
   // When the native sweep compresses the arm, avoid additional wide-angle distortion.
   const bool bObstructed=bHasCamera&&CameraBoom->IsCollisionFixApplied();
-  const float Fov=MoonfallImpactFeedback::AdvanceFov(FollowCamera->FieldOfView,bObstructed?MoonfallImpactFeedback::SafeFov(CameraBaseFov):CameraFraming.Fov,SafeCameraDelta,bReduceMotion);
+  CameraObstructionHold=bCameraModal||bReduceMotion?0.f:MoonfallImpactFeedback::ObstructionHold(CameraObstructionHold,bObstructed,SafeCameraDelta);
+  const bool bSuppressDynamic=bObstructed||CameraObstructionHold>0.f;
+  const float Fov=MoonfallImpactFeedback::AdvanceFov(FollowCamera->FieldOfView,bSuppressDynamic?MoonfallImpactFeedback::SafeFov(CameraBaseFov):CameraFraming.Fov,SafeCameraDelta,bReduceMotion);
   if(!FMath::IsNearlyEqual(FollowCamera->FieldOfView,Fov,.001f)||!FMath::IsFinite(FollowCamera->FieldOfView))FollowCamera->SetFieldOfView(Fov);
  }
  // Mana regenerates during gameplay and while a menu is open.
