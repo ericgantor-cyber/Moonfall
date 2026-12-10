@@ -11,6 +11,7 @@
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallChampionLegacy.h"
 #include "MoonfallRoadEncounterPolicy.h"
 #include "MoonfallSupplyEscortPolicy.h"
 #include "MoonfallLivingWorldSubsystem.h"
@@ -1885,7 +1886,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     PlannedEvent==MoonfallLivingSimulation::EEvent::Dispute);
  const auto Market=MoonfallLivingSimulation::MarketSupply(Region,Regime,Danger,
     Regime?Hero->RegionalTreatyMask:0,GetRegionalTradeStrain(Region));
- const auto Event=MoonfallLivingSimulation::ReliefEncounter(SecurityEvent,CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
+ const auto CivilEvent=MoonfallLivingSimulation::ReliefEncounter(SecurityEvent,CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
+ const bool bHunt=Hero->IsCompanionPartyRestoreReady()&&Danger>=0&&
+     MoonfallChampionLegacy::HuntOpportunity(Hero->Level,RegionalBossVictories[Region],
+       Hero->GetLunarChampionWonMask(),Region,MoonfallLivingSimulation::Phase(Now,360.f),CurrentWeather)
+     &&(CivilEvent==MoonfallLivingSimulation::EEvent::Patrol||CivilEvent==MoonfallLivingSimulation::EEvent::Monster);
+ const auto Event=bHunt?MoonfallLivingSimulation::EEvent::Monster:CivilEvent;
  const bool bReliefCaravan=Event==MoonfallLivingSimulation::EEvent::Merchant
     &&MoonfallLivingSimulation::NeedsReliefCargo(CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
  const auto Territory=MoonfallLivingSimulation::TerritoryControl(Regime,Region,Security,Hero->RegionalTreatyMask,
@@ -1904,14 +1910,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        CurrentWeather,Danger,RegionalBossVictories[Region]);
    const auto Lunar=MoonfallLivingSimulation::LunarHunter(Region,
        MoonfallLivingSimulation::Phase(Now,360.f),CurrentWeather,Danger,RegionalBossVictories[Region]);
-   const bool bChampion=MoonfallLivingSimulation::LunarChampion(Lunar.Active,Phase,Hero->Level,RegionalBossVictories[Region]);
+   const bool bChampion=bHunt;
    Enemy->bBoss=bChampion;
-   Enemy->Health=bChampion?Lunar.Health*2.f:Lunar.Active?Lunar.Health:NightProfile.Health;
+   Enemy->Health=bChampion?(Danger>=65?104.f:96.f):Lunar.Active?Lunar.Health:NightProfile.Health;
    Enemy->AttackDamage=bChampion?7.f:Lunar.Active?Lunar.Damage:NightProfile.Damage;
    if(bChampion){Enemy->LunarChampionRegion=Region;Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarChampion")));}
-   if(Lunar.Active){
+   if(Lunar.Active||bChampion){
     Enemy->Tags.AddUnique(FName(TEXT("MoonfallLunarCorrupted")));
-    switch(Lunar.ResistanceSchool){
+    switch(bChampion?MoonfallChampionLegacy::RelicSchool(Region):Lunar.ResistanceSchool){
      case 0:Enemy->FlameResistanceBps=1000;break;
      case 1:Enemy->FrostResistanceBps=1000;break;
      case 2:Enemy->ArcaneResistanceBps=1000;break;
