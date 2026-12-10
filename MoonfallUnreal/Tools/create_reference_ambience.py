@@ -52,6 +52,25 @@ def validate():
         assert len(data)==4000 and data[0]==data[-1]==0
         assert max(abs(x) for x in data)<=21300 and any(data)
         assert data==list(samples(i,rate=2000,seconds=2))
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        target=Path(tmp)
+        existing=target/("A_Reference_"+PROFILES[-1][0]+".wav")
+        existing.write_bytes(b"keep")
+        try:
+            run(target)
+        except FileExistsError:
+            pass
+        else:
+            raise AssertionError("Existing audio was not protected")
+        assert list(target.iterdir())==[existing] and existing.read_bytes()==b"keep"
+    for rate,seconds in ((999,2),(48001,2),(2000,31)):
+        try:
+            next(samples(0,rate,seconds))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Invalid synthesis bounds accepted")
     return True
 
 
