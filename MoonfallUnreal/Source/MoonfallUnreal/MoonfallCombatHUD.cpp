@@ -5023,7 +5023,10 @@ void AMoonfallCombatHUD::DrawHUD()
   const bool bDom=TransformationGod==MoonfallDivineAbilities::God::Dom;
   const bool bDivine = bZ || bNyra || bMorvella || bDom;
   const int32 PhaseCount=MoonfallDivineAbilities::FormCount(TransformationGod);
-  const FString BossTitle = bDivine
+  const bool bLunarChampion=Boss->ActorHasTag(FName(TEXT("MoonfallLunarChampion")));
+  const FString BossTitle = bLunarChampion
+    ? FString(UTF8_TO_TCHAR(MoonfallLivingSimulation::LunarChampionName(MoonfallLivingSimulation::RegionFromWorldX(Boss->GetActorLocation().X))))
+    : bDivine
     ? (!Boss->DivineBossTitle.IsEmpty() ? Boss->DivineBossTitle.ToString()
       : FString(bZ ? TEXT("Z, Void Reaper") : bNyra ? TEXT("Nyra, Eclipse Queen")  : bDom ? TEXT("Dom the Hell King") : TEXT("Morvella")))
     : bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
@@ -5034,7 +5037,7 @@ void AMoonfallCombatHUD::DrawHUD()
   HudRect(FLinearColor(0.07f,0.04f,0.10f,0.94f),
     X-6.f,Y-40.f,Width+12.f,120.f);
   // Gothic boss-bar frame stays outside the actual health fill and labels.
-  const FLinearColor BossFoil = bDivine ? DivineInk : FLinearColor(0.75f,0.45f,0.35f,0.90f);
+  const FLinearColor BossFoil = bLunarChampion?FLinearColor(0.68f,0.48f,0.96f):bDivine ? DivineInk : FLinearColor(0.75f,0.45f,0.35f,0.90f);
   // Use a fixed side rail only if it fits; never cover the health/warning text.
   // A missing approved portrait falls back to a symbolic sigil, not another god.
   if(bDivine && X>=114.f && HudViewport.Height>=420.f){
