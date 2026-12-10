@@ -2479,8 +2479,9 @@ void AMoonfallCombatHUD::DrawHUD()
   const float MenuHeight = FMath::Min(550.f, FMath::Max(280.f, OptionsViewport.Height - 24.f));
   const float MenuLeft = OptionsViewport.Width * 0.5f - MenuWidth * 0.5f;
   const float MenuTop = OptionsViewport.Height * 0.5f - MenuHeight * 0.5f;
-  const float MenuRowGap = (MenuHeight - ((MenuWidth>=480.f&&MenuHeight>=460.f)?150.f:130.f)) / MoonfallPerformance::OptionCount;
-  const float RowHeight = FMath::Min(38.f, MenuRowGap - 2.f);
+  const auto OptionRows=MoonfallPerformance::OptionLayout(MenuWidth,MenuHeight,Hero->OptionsSelection);
+  const float MenuRowGap=OptionRows.Gap;
+  const float RowHeight=OptionRows.Height;
   const float FirstRowY = MenuTop + 63.f;
   const bool bCompactOptions = MenuWidth < 420.f;
   DrawRect(FLinearColor(0.04f,0.03f,0.11f,0.94f), MenuLeft, MenuTop, MenuWidth, MenuHeight);
@@ -2563,8 +2564,9 @@ void AMoonfallCombatHUD::DrawHUD()
       && PC->GetMousePosition(OptionsCursorX, OptionsCursorY);
    OptionsCursorX=OptionsViewport.ToLogical(OptionsCursorX);
    OptionsCursorY=OptionsViewport.ToLogical(OptionsCursorY);
-   for (int32 i = 0; i < MoonfallPerformance::OptionCount; ++i) {
-    const float Y = FirstRowY + i * MenuRowGap;
+   for (int32 Row=0; Row<OptionRows.Count; ++Row) {
+    const int32 i=OptionRows.First+Row;
+    const float Y = FirstRowY + Row * MenuRowGap;
     const bool bSelected = Hero->OptionsSelection == i;
     const bool bHoveredRow = bOptionsCursorVisible
       && OptionsCursorX >= MenuLeft + 10.f && OptionsCursorX <= MenuLeft + MenuWidth - 10.f
@@ -2599,6 +2601,12 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(Values[i], FLinearColor(0.75f,0.90f,1.f), MinusX + 31.f, Y + 3.f,
       nullptr, (bCompactOptions ? 0.57f : 0.72f)*OptionTextFit);
    }
+  }
+  if(OptionRows.Paged){
+   const float PageY=MenuTop+MenuHeight-88.f;
+   DrawRect(FLinearColor(.18f,.29f,.37f,.98f),MenuLeft+10.f,PageY,MenuWidth-20.f,26.f);
+   DrawHoverFrame(MenuLeft+10.f,PageY,MenuWidth-20.f,26.f);
+   DrawText(OptionRows.First==0?TEXT("NEXT PAGE  1/2 >"):TEXT("< PREVIOUS PAGE  2/2"),FLinearColor::White,MenuLeft+17.f,PageY+4.f,nullptr,.75f);
   }
   // Show concise, setting-specific help without covering the rows on small screens.
   const FString SettingHelp[] = {
