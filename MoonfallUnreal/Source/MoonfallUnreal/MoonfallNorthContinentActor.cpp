@@ -68,6 +68,18 @@ AMoonfallNorthContinentActor::AMoonfallNorthContinentActor() {
   for(UInstancedStaticMeshComponent* Overlay : BiomeSurfaceOverlays)
    if(IsValid(Overlay)) Overlay->SetStaticMesh(Cube.Object);
  }
+ for(int Zone=2;Zone<MoonfallNorth::ZoneCount;++Zone){
+  auto* Group=CreateDefaultSubobject<UInstancedStaticMeshComponent>(
+   FName(*FString::Printf(TEXT("RegionalScenery_%d"),Zone)));
+  Group->SetupAttachment(GetRootComponent());
+  Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Group->SetGenerateOverlapEvents(false);
+  Group->SetCanEverAffectNavigation(false);
+  const bool Rounded=MoonfallNorth::RegionalScenicProfiles[Zone-2].bRounded;
+  if(Rounded&&Sphere.Succeeded())Group->SetStaticMesh(Sphere.Object);
+  else if(Cube.Succeeded())Group->SetStaticMesh(Cube.Object);
+  RegionalSceneryPreview.Add(Group);
+ }
  ProvincePads->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
  ProvinceRoads->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
  ProvincePads->SetCollisionResponseToAllChannels(ECR_Block);
@@ -108,6 +120,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
  if(IsValid(CoastalScrubPreview))CoastalScrubPreview->ClearInstances();
  if(IsValid(CoastalReliefPreview))CoastalReliefPreview->ClearInstances();
  if(IsValid(WoodlandReliefPreview))WoodlandReliefPreview->ClearInstances();
+ for(UInstancedStaticMeshComponent* Group:RegionalSceneryPreview)if(IsValid(Group))Group->ClearInstances();
  ProvinceRoads->ClearInstances();
  ProvinceLandmarks->ClearInstances();
  for(UInstancedStaticMeshComponent* Overlay : BiomeSurfaceOverlays)
@@ -276,6 +289,21 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
       FVector(Center.Xcm+P.X+Offset,Center.Ycm+P.Y,Z+(bEnableReferenceTerrain&&IsValid(ReferenceTerrain)?MoonfallNorth::TerrainHeight(Zone,P.X,P.Y,bExpandReferenceTerrain)+4:0)),
       FVector(Width/50.f,Width/50.f,Zone==1?1.9f:.65f)));
     }
+   }
+  }
+ }
+ if(bEnableReferenceScenery&&bAllTerrain){
+  for(int Zone=2;Zone<MoonfallNorth::ZoneCount;++Zone){
+   if(!RegionalSceneryPreview.IsValidIndex(Zone-2))continue;
+   auto* Group=RegionalSceneryPreview[Zone-2].Get();
+   if(!IsValid(Group)||!Group->GetStaticMesh())continue;
+   const auto C=MoonfallNorth::ContinentCenters[Zone];
+   for(int I=0;I<MoonfallNorth::RegionalScenicCount;++I){
+    const auto P=MoonfallNorth::RegionalScenicAt(Zone,I);
+    const int H=MoonfallNorth::TerrainHeight(Zone,P.X,P.Y,true)+4;
+    Group->AddInstance(FTransform(FRotator(0.f,float((I*47+Zone*29)%360),0.f),
+      FVector(C.Xcm+P.X,C.Ycm+P.Y,H+P.Height*.5f),
+      FVector(P.Radius*.70f/50.f,P.Radius*.70f/50.f,P.Height/100.f)));
    }
   }
  }
