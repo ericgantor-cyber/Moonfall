@@ -2527,6 +2527,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   LastOffensiveImpactAt = -100.f;
  }
  const float SafeCameraDelta = FMath::IsFinite(DeltaSeconds) ? FMath::Clamp(DeltaSeconds, 0.f, 0.1f) : 0.f;
+ if(bCameraPreferencesDirty&&FPlatformTime::Seconds()>=CameraPreferencesFlushAt)FlushCameraPreferences();
  const float CameraNow=GetWorld()->GetTimeSeconds();
  const float CameraFinisherAge=CameraNow-NativeFinisherStartedAt;
  const bool bCameraFinisher=FMath::IsFinite(CameraFinisherAge)&&CameraFinisherAge>=0.f&&CameraFinisherAge<NativeFinisherDuration;
@@ -2545,7 +2546,9 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  ImpactCameraOffset=CameraFrame.Offset;
  if(bHasCamera)CameraBoom->TargetArmLength=CameraFrame.Distance;
  if(IsValid(FollowCamera)){
-  const float Fov=MoonfallImpactFeedback::AdvanceFov(FollowCamera->FieldOfView,CameraFraming.Fov,SafeCameraDelta,bReduceMotion);
+  // When the native sweep compresses the arm, avoid additional wide-angle distortion.
+  const bool bObstructed=bHasCamera&&CameraBoom->IsCollisionFixApplied();
+  const float Fov=MoonfallImpactFeedback::AdvanceFov(FollowCamera->FieldOfView,bObstructed?90.f:CameraFraming.Fov,SafeCameraDelta,bReduceMotion);
   if(!FMath::IsNearlyEqual(FollowCamera->FieldOfView,Fov,.001f)||!FMath::IsFinite(FollowCamera->FieldOfView))FollowCamera->SetFieldOfView(Fov);
  }
  // Mana regenerates during gameplay and while a menu is open.
@@ -3428,6 +3431,17 @@ bool AMoonfallHeroPawn::HitTestInventoryBagDropSurface() const
      &&MouseY>=FirstY&&MouseY<FirstY+Rows*Spacing;
 }
 
+void AMoonfallHeroPawn::QueueCameraPreferenceSave(){
+ if(!IsLocallyControlled()||!GConfig)return;
+ GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),MoonfallImpactFeedback::SafeZoom(CameraDistance),GGameUserSettingsIni);
+ bCameraPreferencesDirty=true;
+ CameraPreferencesFlushAt=FPlatformTime::Seconds()+1.0;
+}
+void AMoonfallHeroPawn::FlushCameraPreferences(){
+ if(!bCameraPreferencesDirty||!GConfig)return;
+ GConfig->Flush(false,GGameUserSettingsIni);
+ bCameraPreferencesDirty=false;
+}
 void AMoonfallHeroPawn::ZoomCameraIn() {
  if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen()){StepRunePanelChoice(-1);return;}
@@ -3451,7 +3465,7 @@ void AMoonfallHeroPawn::ZoomCameraIn() {
  if (Health <= 0.f || bOptionsOpen || bInventoryOpen) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed() || bResidentContextOpen || FocusedResident.IsValid()) return;
  CameraDistance = MoonfallImpactFeedback::StepZoom(CameraDistance,-1);
- if(IsLocallyControlled()&&GConfig)GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),CameraDistance,GGameUserSettingsIni);
+ QueueCameraPreferenceSave();
 }
 void AMoonfallHeroPawn::ZoomCameraOut() {
  if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
@@ -3478,7 +3492,7 @@ void AMoonfallHeroPawn::ZoomCameraOut() {
  if (Health <= 0.f || bOptionsOpen || bInventoryOpen) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed() || bResidentContextOpen || FocusedResident.IsValid()) return;
  CameraDistance = MoonfallImpactFeedback::StepZoom(CameraDistance,1);
- if(IsLocallyControlled()&&GConfig)GConfig->SetFloat(TEXT("Moonfall.Camera"),TEXT("ZoomDistance"),CameraDistance,GGameUserSettingsIni);
+ QueueCameraPreferenceSave();
 }
 void AMoonfallHeroPawn::ControllerLeftShoulder()
 {
@@ -7427,7 +7441,7 @@ void AMoonfallHeroPawn::UpdateRecoverySnapshot(double Now) {
  if (Files.FileExists(*Temp)) Files.Delete(*Temp,false,true,true);
 }
 void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
- if(IsLocallyControlled()&&GConfig)GConfig->Flush(false,GGameUserSettingsIni);
+ FlushCameraPreferences();
  ClearResidentVoiceRecall();
  ++CombatLifecycleEpoch;
  ClearActiveSpellFX();
