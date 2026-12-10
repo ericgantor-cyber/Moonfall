@@ -1623,12 +1623,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const bool bNearRoad=FMath::Abs(HeroLocation.Y+2500.f)<260.f;
  // New encounters wait until gameplay is active, including stats/Spell Book,
  // and never surprise the player while fighting an existing enemy.
- const bool bModal=Hero->bInventoryOpen || Hero->bOptionsOpen ||
-     Hero->bAtlasOpen || Hero->bCharacterStatsOpen ||
-     Hero->bSpellBookOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen ||
-     Hero->bCharacterRacePageOpen || Hero->bCharacterRepPageOpen ||
-     Hero->bCharacterProfessionsPageOpen || Hero->bQuestLogOpen ||
-     Hero->FocusedResident.IsValid() || bCombatNearby;
+ const bool bModal=Hero->IsRoadPresentationBlocked()||bCombatNearby;
  // Sparse, optional atmosphere uses the same quiet-road eligibility.
  // Independent of the encounter spawn cooldown; no added world timer.
  if(bRegionalDangerReady&&Region>=0&&Region<DungeonZoneCount&&!bSafeZone
@@ -1639,6 +1634,11 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   const int Gap=MoonfallLivingSimulation::LunarAmbientGap(Corruption,Minute,Weather);
   if(Gap>0)Hero->TryPlayLunarAmbientAudio(MoonfallLivingSimulation::LunarMutationStage(Corruption),Gap);
  }
+ // Audio presentation must not continue into spawning on a stale player.
+ if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World
+    ||!IsValid(Hero)||Hero->GetWorld()!=World||Hero->IsRoadPresentationBlocked()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero
+    ||!Hero->GetActorLocation().Equals(HeroLocation,50.f))return;
  if (Now<NextAmbientEncounterAt) return;
  if (!MoonfallLivingSimulation::MayEncounter(Region,bSafeZone,bNearRoad,
      bModal,ActiveAmbientEncounter.IsValid())) return;
