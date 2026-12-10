@@ -3773,13 +3773,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const auto LunarSignature=MoonfallPackTactics::StagedLunarSignature(
       LunarHorrorRegion,AttackSequence,
       HasNamedLunarIdentity()&&!bSanctuaryPractice&&!bRangedCombatRole,LunarStage);
-   CommittedLunarSignature=LunarSignature.Kind;
-   if(LunarSignature.Kind>0){
-    CurrentWindup=FMath::Max(CurrentWindup,LunarSignature.Windup);
-    CurrentAttackMultiplier=LunarSignature.Damage;
-    CurrentAttackRangeMultiplier=LunarSignature.Range;
-    bComboSecondHitPending=false;
-   }
+   CommittedLunarSignature=0;
    if (bSanctuaryPractice) {
     // Allow new players to read and react to the existing visual tell.
     CurrentWindup = MoonfallPracticeAI::ReadableWindup(CurrentWindup, AttackSequence);
@@ -3796,6 +3790,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       bComboSecondHitPending=false;
      }
     }
+   }
+   // Companion counter-target selection uses the ordinary strike range.
+   // Only a player-facing commitment receives the signature's damage and
+   // warning, so companion attacks cannot silently inherit signature stats.
+   if(!bCompanionAttackCommitted&&LunarSignature.Kind>0){
+    CommittedLunarSignature=LunarSignature.Kind;
+    CurrentWindup=FMath::Max(CurrentWindup,LunarSignature.Windup);
+    CurrentAttackMultiplier=LunarSignature.Damage;
+    CurrentAttackRangeMultiplier=LunarSignature.Range;
+    bComboSecondHitPending=false;
    }
    // Only the actual basic attack consumes its bag entry or learned response.
    // Authored specials, divine signatures and ranged/guardian overrides do not.
