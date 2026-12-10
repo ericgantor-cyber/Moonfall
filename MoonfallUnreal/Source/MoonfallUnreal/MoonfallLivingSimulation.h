@@ -211,6 +211,25 @@ constexpr int LunarMutationStage(int Corruption){
 static_assert(LunarMutationStage(0)==0&&LunarMutationStage(1)==1&&LunarMutationStage(5)==1);
 static_assert(LunarMutationStage(6)==2&&LunarMutationStage(12)==2&&LunarMutationStage(13)==3);
 static_assert(LunarMutationStage(20)==3&&LunarMutationStage(21)==0&&LunarMutationStage(-1)==0);
+// Roadside folklore reflects verified guardian progression, never a new quest
+// or a claim that a particular creature is present. Weather/escort instructions
+// retain priority over flavour text. Zero means no lunar report.
+constexpr int LunarRoadRumorStage(int Region,int Victories,int Danger,EWeather Weather,EEvent Event){
+ if(Danger<0||Danger>100||Severe(Weather)||(Event!=EEvent::Patrol&&Event!=EEvent::Merchant))return 0;
+ const int Corruption=LunarCorruption(Region,Victories);
+ if(Corruption<0)return 0;
+ if(Corruption==0)return 4; // restored roads
+ return LunarMutationStage(Corruption);
+}
+static_assert(LunarRoadRumorStage(5,0,60,EWeather::Clear,EEvent::Patrol)==3);
+static_assert(LunarRoadRumorStage(5,2,40,EWeather::Fog,EEvent::Merchant)==2);
+static_assert(LunarRoadRumorStage(5,4,20,EWeather::Clear,EEvent::Patrol)==1);
+static_assert(LunarRoadRumorStage(5,5,20,EWeather::Clear,EEvent::Merchant)==4);
+static_assert(LunarRoadRumorStage(5,0,60,EWeather::Storm,EEvent::Patrol)==0);
+static_assert(LunarRoadRumorStage(5,0,60,EWeather::Clear,EEvent::Rescue)==0);
+static_assert(LunarRoadRumorStage(5,0,-1,EWeather::Clear,EEvent::Patrol)==0);
+static_assert(LunarRoadRumorStage(-1,0,60,EWeather::Clear,EEvent::Patrol)==0);
+static_assert(LunarRoadRumorStage(5,6,60,EWeather::Clear,EEvent::Patrol)==0);
 // Existing road monsters absorb residual regional corruption, day or night.
 // Guardian victories reduce this bonus; weather and invalid world state
 // never grant a bonus. No additional actors, timers or save fields.
