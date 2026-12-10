@@ -45,6 +45,7 @@
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundConcurrency.h"
 #include "MoonfallAttackOutcome.h"
+#include "MoonfallCombatSoundIdentity.h"
 #include "Misc/DateTime.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
@@ -4350,6 +4351,10 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
 {
  // All native sword, spell, enemy and execution contacts share the budget.
  if(!IsValid(Sound)||Point.ContainsNaN()||!MoonfallAttackOutcome::ValidImpactAudio(Volume,Pitch))return;
+ if(!GetWorld()||GetWorld()->IsPaused()||GetNetMode()==NM_DedicatedServer||IsActorBeingDestroyed())return;
+ const float Lane=bExecution?ExecutionContactVolume:bImportant?ImportantContactVolume:AmbientContactVolume;
+ Volume=MoonfallAttackOutcome::CombatGain(Volume,CombatImpactVolume,Lane);
+ if(Volume<=0.f)return;
  const bool bHasMix=IsValid(EnemyImpactAttenuation.Get())&&IsValid(EnemyImpactConcurrency.Get());
  // Older finisher assets remain audible without newly configured banks.
  if(!bExecution&&!bHasMix)return;
@@ -4359,8 +4364,13 @@ void AMoonfallHeroPawn::TryPlayCombatImpactSound(USoundBase* Sound,const FVector
   LastImportantEnemyImpactSoundAt=-100.f;
  LastEnemyImpactSoundAt=Now;
  if(bImportant)LastImportantEnemyImpactSoundAt=Now;
+ USoundAttenuation* Attenuation=bHasMix?EnemyImpactAttenuation.Get():nullptr;
+ if(bHasMix){
+  if(bExecution&&IsValid(ExecutionImpactAttenuation.Get()))Attenuation=ExecutionImpactAttenuation.Get();
+  else if(bImportant&&IsValid(ImportantImpactAttenuation.Get()))Attenuation=ImportantImpactAttenuation.Get();
+ }
  UGameplayStatics::PlaySoundAtLocation(this,Sound,Point,FMath::Clamp(Volume,0.f,1.f),FMath::Clamp(Pitch,.5f,2.f),0.f,
-     bHasMix?EnemyImpactAttenuation.Get():nullptr,bHasMix?EnemyImpactConcurrency.Get():nullptr);
+     Attenuation,bHasMix?EnemyImpactConcurrency.Get():nullptr);
 }
 
 void AMoonfallHeroPawn::TryPlayEnemyContactFeedback(FName Outcome,const FVector& Point,bool bRelicContact,int32 RelicProfile,FName GuardFeedback)
@@ -4449,7 +4459,19 @@ void AMoonfallHeroPawn::TryPlayPlayerMeleeFeedback(int32 Angle,const FVector& Po
  const FName Fallback(TEXT("Hit"));
  const auto* Sound=PlayerMeleeImpactSounds.Find(Key);
  if(!Sound||!IsValid(Sound->Get()))Sound=PlayerMeleeImpactSounds.Find(Fallback);
- if(Sound)TryPlayCombatImpactSound(Sound->Get(),Point,true,FeedbackWorld->GetTimeSeconds());
+ const auto Profile=MoonfallCombatSound::Weapon(static_cast<int>(GetEquippedWeaponMoveset()));
+ bool bSpecific=false;
+ if(bEnableCombatSoundIdentity&&Profile.Name[0]){
+  const FString Style=UTF8_TO_TCHAR(Profile.Name);
+  const FName Exact(*(Style+TEXT(".")+Key.ToString()));
+  const FName Generic(*(Style+TEXT(".Hit")));
+  const auto* Variant=WeaponSpecificImpactSounds.Find(Exact);
+  if(!Variant||!IsValid(Variant->Get()))Variant=WeaponSpecificImpactSounds.Find(Generic);
+  if(Variant&&IsValid(Variant->Get())){Sound=Variant;bSpecific=true;}
+ }
+ const float Gain=MoonfallAttackOutcome::CombatGain(1.f,WeaponContactVolume,bEnableCombatSoundIdentity?Profile.Gain:1.f);
+ if(Sound)TryPlayCombatImpactSound(Sound->Get(),Point,true,FeedbackWorld->GetTimeSeconds(),Gain,
+     bEnableCombatSoundIdentity&&!bSpecific?Profile.Pitch:1.f);
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!IsValid(FeedbackWorld)
      ||FeedbackWorld->IsPaused()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
      ||bReduceMotion||!bEnableAuthoredSpellVFX||FeedbackEpoch!=SpellFXEpoch
@@ -4478,7 +4500,11 @@ bool AMoonfallHeroPawn::TryPlayPlayerSpellFeedback(int32 School,const FVector& P
  const FName Fallback(*(Prefix+(School==3?TEXT(".Heal"):TEXT(".Hit"))));
  const auto* Sound=PlayerSpellContactSounds.Find(Key);
  if(!Sound||!IsValid(Sound->Get()))Sound=PlayerSpellContactSounds.Find(Fallback);
- if(Sound)TryPlayCombatImpactSound(Sound->Get(),Point,true,FeedbackWorld->GetTimeSeconds());
+ const bool bAuthoredExact=PlayerSpellContactSounds.Contains(Key)&&Sound&&IsValid(Sound->Get())&&Sound==PlayerSpellContactSounds.Find(Key);
+ const auto Profile=MoonfallCombatSound::School(School);
+ const float Gain=MoonfallAttackOutcome::CombatGain(1.f,SpellContactVolume,bEnableCombatSoundIdentity?Profile.Gain:1.f);
+ if(Sound)TryPlayCombatImpactSound(Sound->Get(),Point,true,FeedbackWorld->GetTimeSeconds(),Gain,
+     bEnableCombatSoundIdentity&&!bAuthoredExact?Profile.Pitch:1.f);
  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FeedbackWorld||!IsValid(FeedbackWorld)
      ||FeedbackWorld->IsPaused()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
      ||bReduceMotion||!bEnableAuthoredSpellVFX||FeedbackEpoch!=SpellFXEpoch
