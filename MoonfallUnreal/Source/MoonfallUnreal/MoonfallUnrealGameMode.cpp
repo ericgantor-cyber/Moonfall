@@ -1720,6 +1720,11 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        CurrentWeather,Danger,RegionalBossVictories[Region],SupplyEvent!=Event,bRegionalDangerReady);
    Enemy->Health=RoadProfile.Health;
    Enemy->AttackDamage=RoadProfile.Damage;
+   // Only nocturnal ecological encounters change native pursuit and recovery.
+   if(RoadProfile.Nocturnal){
+    Enemy->ChaseSpeed=RoadProfile.ChaseSpeed;
+    Enemy->AttackCooldown=RoadProfile.AttackCooldown;
+   }
    if(RoadProfile.LunarTouched&&MoonfallLivingSimulation::NamedLunarHorror(
        Region,Phase,RoadProfile.LunarStage,SupplyEvent!=Event)){
     Enemy->LunarHorrorTitle=FText::FromString(UTF8_TO_TCHAR(MoonfallLivingSimulation::LunarHorrorName(Region)));
