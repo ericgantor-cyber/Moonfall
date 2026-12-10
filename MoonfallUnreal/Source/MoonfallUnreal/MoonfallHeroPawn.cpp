@@ -10426,7 +10426,10 @@ bool AMoonfallHeroPawn::TryAttuneLunarSanctuary(AMoonfallCheckpointShrine* Shrin
     ||!IsValid(Shrine)||!Shrine->HasAuthority()||Shrine->IsActorBeingDestroyed()||Shrine->GetWorld()!=GetWorld()
     ||!HasDiscoveredShrine(Shrine->ShrineId)||bRespawnInProgress||bWorldProgressSaveInProgress
     ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
-    ||bResolvingCombatAction||IsRecentlyInCombatForAmbientAI())return false;
+    ||bResolvingCombatAction||IsRecentlyInCombatForAmbientAI()||bInventoryOpen||bSpellBookOpen
+    ||bOptionsOpen||bAtlasOpen||bTalentWebOpen||bQuestLogOpen||bResidentContextOpen)return false;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.f||Now<NextLunarAttunementAttemptAt)return false;
  const int R=MoonfallSanctuarySeal::Region(TCHAR_TO_UTF8(*Shrine->ShrineId.ToString()));
  if(!MoonfallSanctuarySeal::Solve(R,LeftSpell,LunarSanctuarySealMask,LunarChampionWonMask,LunarChampionPaidMask))return false;
  const FVector P=Shrine->GetActorLocation(),H=GetActorLocation();
@@ -10442,12 +10445,14 @@ bool AMoonfallHeroPawn::TryAttuneLunarSanctuary(AMoonfallCheckpointShrine* Shrin
   JourneyMenuFeedback=RuneLedger.Bag.Valid()?TEXT("Rune stack full | Free space and revisit shrine"):
       TEXT("Rune inventory unavailable | Seal not consumed");
   RunePanelFeedback=JourneyMenuFeedback;
+  NextLunarAttunementAttemptAt=Now+8.f;
   return false;
  }
  LunarSanctuarySealMask|=MoonfallChampionLegacy::Bit(R);
  if(!SaveWorldProgress()){
   RuneLedger.Bag=OldBag;
   LunarSanctuarySealMask=OldMask;
+  NextLunarAttunementAttemptAt=Now+8.f;
   JourneyMenuFeedback=TEXT("Seal not saved | Revisit shrine to retry");
   RunePanelFeedback=JourneyMenuFeedback;
   return false;
@@ -10456,6 +10461,28 @@ bool AMoonfallHeroPawn::TryAttuneLunarSanctuary(AMoonfallCheckpointShrine* Shrin
      ?TEXT("Six seals united | Moonfall mystery revealed"):TEXT("Lunar sanctuary seal solved");
  RunePanelFeedback=FString::Printf(TEXT("Sanctuary reward: %s"),UTF8_TO_TCHAR(MoonfallRuneSockets::Catalog[static_cast<int>(Rune)].Name));
  return true;
+}
+bool AMoonfallHeroPawn::TryAttuneNearbyLunarSanctuary(){
+ if(!CanUseCampaignElementMastery()||GetWorld()->IsPaused()||!FMath::IsFinite(Health)||Health<=0.f
+    ||bInventoryOpen||bSpellBookOpen||bOptionsOpen||bAtlasOpen||bTalentWebOpen||bQuestLogOpen
+    ||bResidentContextOpen||IsRecentlyInCombatForAmbientAI()||!IsValid(GetCapsuleComponent()))return false;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.f||Now<NextLunarAttunementAttemptAt)return false;
+ // Skip overlap enumeration entirely unless the current spell can solve an earned seal.
+ bool bEligible=false;
+ for(int R=0;R<6&&!bEligible;++R)
+  bEligible=MoonfallSanctuarySeal::Solve(R,LeftSpell,LunarSanctuarySealMask,LunarChampionWonMask,LunarChampionPaidMask);
+ if(!bEligible)return false;
+ TArray<AActor*> Nearby;
+ GetCapsuleComponent()->GetOverlappingActors(Nearby,AMoonfallCheckpointShrine::StaticClass());
+ for(AActor* Actor:Nearby){
+  auto* Shrine=Cast<AMoonfallCheckpointShrine>(Actor);
+  if(!IsValid(Shrine)||!TryAttuneLunarSanctuary(Shrine))continue;
+  if(IsValid(this)&&!IsActorBeingDestroyed()&&IsValid(Shrine)&&!Shrine->IsActorBeingDestroyed())
+   Shrine->RefreshShrineDisplay(this);
+  return true;
+ }
+ return false;
 }
 bool AMoonfallHeroPawn::TryRecordLunarDiscovery() {
  if(!HasAuthority()||!IsPlayerControlled()||!GetWorld()||IsActorBeingDestroyed()
