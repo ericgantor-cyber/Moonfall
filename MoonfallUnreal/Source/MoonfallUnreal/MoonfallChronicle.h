@@ -38,7 +38,7 @@ inline constexpr const char* RegionNames[ActCount] = {
 };
 inline constexpr FBeat Acts[ActCount][BeatsPerAct] = {
   { // Act 1: Ashen Wilds
-   {"act1_ch1", "Ash Oath", "The Shattered Sanctuary shelters travelers who remember the moon before it broke. Their maps mark six roads, but no one agrees what struck the sky. A damaged vow is all that remains."},
+   {"act1_ch1", "Ash Oath", "The Shattered Sanctuary shelters survivors of the Moonfall, the night the moon broke and its fragments struck the world. Their maps mark six roads, each scarred by the catastrophe. No one agrees who struck the sky; the Moon Sage teaches that the broken oath is the first clue."},
    {"act1_ch2", "Emberfall Crypt", "Below the embers, burial tablets name the first guardians who refused to abandon their people. The oldest tablet is cracked exactly where a witness should have signed."},
    {"act1_ch3", "Cinderwatch Bastion", "Cinderwatch once kept warning fires across the wilds. Its abandoned signal mirrors still point toward a night when every watchtower saw a different moon."},
    {"act1_ch4", "Ashen Reliquary", "The reliquary's empty cradle suggests someone removed the flame-seal before the catastrophe. Ash-stained notes ask whether protecting a secret can become a betrayal."},
@@ -47,7 +47,7 @@ inline constexpr FBeat Acts[ActCount][BeatsPerAct] = {
    {"act1_ch7", "Ember Testament", "With the five wardens silenced, the Ashen Wilds offers its fragment of the broken oath. It is evidence, not absolution: the other roads must be heard."}
   },
   { // Act 2: Moonveil Forest
-   {"act2_ch1", "The Whispering Bough", "Moonveil elders say the forest kept its own record when royal archives burned. Every root remembers a name, but the living must learn to listen without forcing an answer."},
+   {"act2_ch1", "The Whispering Bough", "Moonveil elders say fallen lunar fragments awakened the forest when the Moonfall burned the royal archives. Every root remembers a name, but the living must learn to listen without forcing an answer."},
    {"act2_ch2", "Briarshade Grotto", "Briarshade's underground pools reflect branches that are no longer there. One reflection follows the same crack that crossed the moon on the final peaceful night."},
    {"act2_ch3", "Moonpetal Ruins", "A garden of stone petals marks where envoys once exchanged safe passage. The missing sixth inscription suggests the pact was already fraying before the sky fell."},
    {"act2_ch4", "Weepingroot Sanctum", "Weepingroot preserved witnesses in woven bark rather than paper. Their accounts disagree about the culprit but agree that the warning was ignored."},
@@ -56,7 +56,7 @@ inline constexpr FBeat Acts[ActCount][BeatsPerAct] = {
    {"act2_ch7", "The Living Covenant", "When Moonveil's guardians fall, the forest releases a living memory of the covenant. Its truth can travel with the wanderer, but cannot yet settle the dispute."}
   },
   { // Act 3: Hollow Depths
-   {"act3_ch1", "The Buried Chorus", "The Hollows were not always a prison. Miners built a city beneath the roots, then sealed its doors when strange echoes began answering questions no one had asked."},
+   {"act3_ch1", "The Buried Chorus", "The Hollows were not always a prison. The Moonfall opened fractures that carried lunar resonance into the deep roads. Miners built a city beneath the roots, then sealed its doors when strange echoes began answering questions no one had asked."},
    {"act3_ch2", "Blackwater Ossuary", "Names scratched onto blackwater stones belong to people who vanished from every surface census. Their disappearances connect the sky's fracture to the deep roads."},
    {"act3_ch3", "Echoing Chasm", "Voices cross the chasm in patterns that sound like a warning repeated too late. The echoes are real, but they do not claim to know who made the first breach."},
    {"act3_ch4", "Buried Choir", "In the Buried Choir, seven silent chambers surround an eighth without a door. The missing room implies someone deliberately removed the final note."},
@@ -65,7 +65,7 @@ inline constexpr FBeat Acts[ActCount][BeatsPerAct] = {
    {"act3_ch7", "The Eighth Note", "With the Hollows cleared, the underground choir falls quiet long enough to hear a new pattern. Five notes answer five regions; a sixth remains incomplete."}
   },
   { // Act 4: Iron Foundry
-   {"act4_ch1", "The Foundry's Debt", "Iron Foundry engineers promised that their machines would keep every city supplied. After the moon broke, the same machines began repairing weapons no one had ordered."},
+   {"act4_ch1", "The Foundry's Debt", "Iron Foundry engineers promised that their machines would keep every city supplied. After the Moonfall, lunar fragments powered the same machines, which began repairing weapons no one had ordered."},
    {"act4_ch2", "Rustglass Foundry", "Rustglass vats hold metal that reflects memories instead of faces. A worker's etched warning identifies a command that survived its original creator."},
    {"act4_ch3", "Brassfang Works", "Brassfang's gears still turn around an absent master key. The design was copied from a seal brought from the ashlands before anyone understood its purpose."},
    {"act4_ch4", "Broken Crucible", "The crucible shattered while forging a crown-shaped circuit. Its shards bear six symbols, but the diagram leaves no place for a seventh hand."},
@@ -74,7 +74,7 @@ inline constexpr FBeat Acts[ActCount][BeatsPerAct] = {
    {"act4_ch7", "The Unmade Key", "With the Foundry cores quiet, an unfinished key can finally be understood. It may open a path to the truth, but the wanderer must decide which witness to trust."}
   },
   { // Act 5: Frostbound Reach
-   {"act5_ch1", "A Promise in Ice", "Frostbound elders kept the last clear star charts beneath glacial stone. Their descendants guard them from anyone who promises a quick answer to the moon's ruin."},
+   {"act5_ch1", "A Promise in Ice", "Frostbound elders kept the last clear pre-Moonfall star charts beneath glacial stone. Ancient dragons remember the sky those charts describe. Their descendants guard them from anyone who promises a quick answer to the moon's ruin."},
    {"act5_ch2", "Shiverpeak Cairn", "A mountain cairn holds the instruments of a cartographer who mapped light as though it were a road. His final route ends in an unmarked sky."},
    {"act5_ch3", "Winterglass Tomb", "Winterglass preserves a treaty signed by travelers from every region. Frost crept across the ink on the day the signatories ceased speaking."},
    {"act5_ch4", "Frostmourn Hollows", "The hollows' ice remembers a battle never recorded in the histories. Its echoes warn that victory over a guardian is not the same as saving a land."},
@@ -83,13 +83,13 @@ inline constexpr FBeat Acts[ActCount][BeatsPerAct] = {
    {"act5_ch7", "The Last Clear Night", "When the frost wardens are defeated, the old star chart becomes readable. Its final coordinate points beyond the six roads toward an eclipse no one can yet prevent."}
   },
   { // Act 6: Eclipse Wastes
-   {"act6_ch1", "At the Dark Horizon", "The Eclipse Wastes are where the six regional stories begin to disagree most sharply. Here the sky refuses a single shape, and every prophecy has an author."},
+   {"act6_ch1", "At the Dark Horizon", "The Eclipse Wastes hold the deepest scars of the Moonfall and the most contradictory accounts of the divine conflict that preceded it. Here the sky refuses a single shape, and every prophecy has an author."},
    {"act6_ch2", "Umbral Scar", "The scar marks the place where ground and shadow stopped obeying the same horizon. A surviving inscription asks who benefits when the world fears the dark."},
    {"act6_ch3", "Nightfall Reliquary", "In Nightfall's vaults, histories have been rewritten and sealed again. The corrections suggest that more than one faction attempted to claim the moon's fall."},
-   {"act6_ch4", "Duskspire Ruins", "Duskspire's ruined observatory follows two divine trajectories through the fractured sky. The names Z and Nyra appear as gods in old warnings, not mortal companions."},
+   {"act6_ch4", "Duskspire Ruins", "Duskspire's ruined observatory follows two divine trajectories through the fractured sky. The names Z and Nyra appear as gods in old warnings, not mortal companions. A separate testimony names Dom the Hell King as a keeper of secrets, not proof of guilt."},
    {"act6_ch5", "Black Sun Sanctuary", "The Black Sun sanctuary guarded the final witness to an ancient bargain. What remains is testimony, not permission to rewrite any of the gods' identities."},
    {"act6_ch6", "Eclipse Throne", "At the Eclipse Throne, the six threads of evidence converge on a chamber still waiting for its true scene and encounter. Clearing its guardian opens the last written record."},
-   {"act6_ch7", "The Unwritten Dawn", "With the six roads explored and the Eclipse Wastes quiet, the chronicle ends at a choice still unwritten. The gods remain themselves; the next confrontation deserves its own authored quest."}
+   {"act6_ch7", "The Unwritten Dawn", "With the six roads explored, the recovered seals reveal a warning: another Moonfall may follow the first. The gods remain themselves, and the people must decide how to face the uncertain sky. The next confrontation remains unwritten."}
   }
 };
 constexpr int PopCount5(std::uint32_t Bits) {

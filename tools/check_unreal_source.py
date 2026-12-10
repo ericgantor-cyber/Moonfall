@@ -270,7 +270,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const float SafeImpulse = FMath::IsFinite(ImpactCameraOffset)", damage)
         self.assertIn("FMath::Clamp(SafeImpulse + FMath::Min(DamageTaken * 0.5f, 18.f), 0.f, 24.f)", damage)
         respawn = hero.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1].split(
-            "if (!LoadWorldProgress())", 1)[0]
+            "if (bWorldProgressInitialized || !LoadWorldProgress())", 1)[0]
         self.assertIn("ImpactCameraOffset = 0.f;", respawn)
         self.assertIn("LastOffensiveImpactAt = -100.f;", respawn)
 
@@ -1912,7 +1912,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_options_mouse_selects_all_visible_settings_rows(self):
         mouse = self.hero_cpp.split("void AMoonfallHeroPawn::ResidentContextMouseClick()", 1)[1].split("\n}", 1)[0]
         options = mouse.split("if (bOptionsOpen)", 1)[1].split("if (bInventoryOpen)", 1)[0]
-        self.assertIn("const float RowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;", options)
+        self.assertIn("const float RowGap = (MenuHeight - ((MenuWidth>=480.f&&MenuHeight>=460.f)?150.f:130.f)) / MoonfallPerformance::OptionCount;", options)
         self.assertIn("const float RowHeight = FMath::Min(38.f, RowGap - 2.f);", options)
         self.assertIn("const float FirstRowY = MenuTop + 63.f;", options)
         self.assertIn("const int32 ClickedRow = FMath::FloorToInt((MouseY - FirstRowY) / RowGap);", options)
@@ -1923,7 +1923,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("if (MouseX >= MinusX && MouseX <= MinusX + 25.f) AdjustOption(-1);", options)
         self.assertIn("else if (MouseX >= PlusX && MouseX <= PlusX + 25.f) AdjustOption(1);", options)
         self.assertLess(options.index("OptionsSelection = ClickedRow;"), options.index("AdjustOption(-1)"))
-        self.assertIn("const float MenuRowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;", self.hud)
+        self.assertIn("const float MenuRowGap = (MenuHeight - ((MenuWidth>=480.f&&MenuHeight>=460.f)?150.f:130.f)) / MoonfallPerformance::OptionCount;", self.hud)
         self.assertIn("const float RowHeight = FMath::Min(38.f, MenuRowGap - 2.f);", self.hud)
         self.assertIn("const float FirstRowY = MenuTop + 63.f;", self.hud)
         self.assertIn("const float MinusX = MenuLeft + MenuWidth - 145.f;", self.hud)
@@ -2967,13 +2967,70 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1]
         autosave = tick.split("// Keep one save slot forever;", 1)[1].split("// Give players unlimited time", 1)[0]
         self.assertLess(autosave.index("!FMath::IsFinite(SecondsSinceLastWorldSave)"), autosave.index("SecondsSinceLastWorldSave += SafeTimerDelta;"))
-        self.assertLess(autosave.index("FMath::Clamp(SecondsSinceLastWorldSave, 0.f, 2.f)"), autosave.index("if (SecondsSinceLastWorldSave >= 2.f"))
+        self.assertLess(autosave.index("FMath::Clamp(SecondsSinceLastWorldSave, 0.f, CharacterAutosaveIntervalSeconds)"), autosave.index("if (SecondsSinceLastWorldSave >= CharacterAutosaveIntervalSeconds"))
         for guard in ("bWorldProgressInitialized", "!bWorldProgressLoadInProgress", "!bPersistentSaveWritesBlocked", "FMath::IsFinite(GetWorld()->GetTimeSeconds())", "SaveNow >= NextSafeCheckpointAt"):
             self.assertLess(autosave.index(guard), autosave.index("if (SaveWorldProgress())"))
         self.assertLess(autosave.index("!FMath::IsFinite(NextSafeCheckpointAt)"), autosave.index("SaveNow >= NextSafeCheckpointAt"))
         self.assertIn("if (SaveWorldProgress()) SecondsSinceLastWorldSave = 0.f;", autosave)
-        self.assertIn("else NextSafeCheckpointAt = SaveNow + 2.f;", autosave)
+        self.assertIn("else NextSafeCheckpointAt = SaveNow + CharacterAutosaveRetrySeconds;", autosave)
         self.assertEqual(autosave.count("SaveWorldProgress()"), 1)
+
+    def test_character_save_exit_requires_durable_success(self):
+        save = self.hero_cpp.split("void AMoonfallHeroPawn::RequestCharacterSave(){", 1)[1].split("void AMoonfallHeroPawn::RequestCharacterSaveExit(){", 1)[0]
+        quit_action = self.hero_cpp.split("void AMoonfallHeroPawn::RequestCharacterSaveExit(){", 1)[1].split("void AMoonfallHeroPawn::ExportBugReport()", 1)[0]
+        for section in (save, quit_action):
+            for guard in ("!bOptionsOpen", "bCelestialWaitOpen", "!IsLocallyControlled()", "GetNetMode()!=NM_Standalone", "bRespawnInProgress"):
+                self.assertLess(section.index(guard), section.index("SaveWorldProgress()"))
+        self.assertIn('if(!SaveWorldProgress()){CharacterSaveStatus=TEXT("Save failed - exit cancelled");return;}', quit_action)
+        self.assertLess(quit_action.index("if(!IsCharacterExitArmed())"), quit_action.index("if(!SaveWorldProgress())"))
+        arm = quit_action.split("if(!IsCharacterExitArmed()){",1)[1].split("}",1)[0]
+        self.assertIn("CharacterExitArmedAt=Now;", arm)
+        self.assertIn("return;", arm)
+        self.assertNotIn("QuitGame", arm)
+        self.assertIn("Now-CharacterExitArmedAt<=30.0", self.hero_cpp)
+        self.assertIn("if(bOptionsOpen){if(!bCelestialWaitOpen)RequestCharacterSave();return;}", self.hero_cpp)
+        self.assertIn("if(bOptionsOpen){if(!bCelestialWaitOpen)RequestCharacterSaveExit();return;}", self.hero_cpp)
+        self.assertIn('TEXT("CONFIRM EXIT")', self.hud)
+        self.assertIn('TEXT("SAVE [F5/X]")', self.hud)
+        self.assertLess(quit_action.index("if(!SaveWorldProgress())"), quit_action.index("UKismetSystemLibrary::QuitGame("))
+        writer = self.hero_cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]
+        self.assertLess(writer.index("UGameplayStatics::SaveGameToSlot("), writer.index("if(bSaved)SecondsSinceLastWorldSave=0.f;"))
+        self.assertIn("return bSaved;", writer)
+
+    def test_saved_character_name_connects_ui_and_dialogue(self):
+        getter = self.hero_cpp.split("FString AMoonfallHeroPawn::GetSavedCharacterName(bool bFullName) const{",1)[1].split("bool AMoonfallHeroPawn::ValidCustomPlayerIdentity",1)[0]
+        for guard in ("!UsesCustomPlayerSaveSlot()", "!bRaceChosen", "CustomPlayerGivenName.IsEmpty()", "!ValidCustomPlayerIdentity"):
+            self.assertIn(guard,getter)
+        self.assertIn('CustomPlayerGivenName+TEXT(" ")+CustomPlayerSurname',getter)
+        self.assertNotIn("SaveWorldProgress",getter)
+        self.assertIn("GetSavedCharacterName(true)",self.hud)
+        self.assertIn("GetSavedCharacterName(false)",self.hero_cpp)
+        phrase=self.hero_cpp.split("void AMoonfallHeroPawn::HandleResidentPhrase(",1)[1].split("void AMoonfallHeroPawn::CloseResidentContext()",1)[0]
+        self.assertLess(phrase.index("if(IsPlayerNameQuestion(Words))"),phrase.index("const auto Requested=Topic(Words)"))
+        self.assertIn("The player character's in-world name is %s.",phrase)
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text(encoding="utf-8")
+        self.assertIn("GetSavedCharacterName(false)",npc)
+        self.assertIn('Disposition!=TEXT("Hostile")&&Disposition!=TEXT("Wary")&&Bond>=15',npc)
+        policy=(ROOT/"MoonfallVoiceDialoguePolicy.h").read_text(encoding="utf-8")
+        self.assertIn('S=="what is my name"',policy)
+
+    def test_integrated_profile_journey_civic_save_is_one_transaction(self):
+        writer = self.hero_cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]
+        loader = self.hero_cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
+        durable = "UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0)"
+        self.assertEqual(writer.count(durable), 1)
+        for field in ("Save->CustomAppearanceDraft=CustomAppearanceDraft;", "MoonfallJourneySave::Encode(JourneyProgress,JourneyWords)", "CivicMode->CaptureCivicGrowth(Save->CivicGrowthRecords"):
+            self.assertLess(writer.index(field), writer.index(durable))
+        for marker in ("if(bSaved)SecondsSinceLastWorldSave=0.f;", "if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized();"):
+            self.assertLess(writer.index(durable), writer.index(marker))
+        mutation = loader.index("bWorldProgressLoadInProgress = true;")
+        for check in ("MoonfallJourneySave::Decode(", "MoonfallJourneySave::ReconcileLifetime(", "MoonfallJourneySave::ReconcileShrines(", "ValidCustomPlayerIdentity(Save->CustomPlayerGivenName", "ValidCivicRecordVersion("):
+            self.assertLess(loader.index(check), mutation)
+        for publish in ("JourneyProgress=LoadedJourney;", "CustomPlayerGivenName=Save->CustomPlayerGivenName;", "CivicMode->RestoreCivicGrowth("):
+            self.assertLess(mutation, loader.index(publish))
+        respawn = self.hero_cpp.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("if (bWorldProgressInitialized || !LoadWorldProgress())", respawn)
+        self.assertNotIn("JourneyProgress=", respawn)
 
     def test_world_load_refuses_reentry_and_invalid_context(self):
         load = self.hero_cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
@@ -7882,7 +7939,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("OnRaceConfirmed.Broadcast(Selection.RaceId);", code)
         self.assertIn("OnRacePreviewRequested(Next.RaceId);", code)
         self.assertIn("bRaceChanged = Selection.RaceId != Next.RaceId", code)
-        self.assertIn('TEXT("CONTINUE")', code)
+        self.assertIn('TEXT("REVIEW ANCESTRY")', code)
+        self.assertIn('TEXT("SAVE PERMANENT ANCESTRY")', code)
+        self.assertIn('TEXT("SAVE CHARACTER")', code)
+        self.assertIn("if(bExistingProfile)SavedAncestryId=Hero->RaceId;", code)
+        self.assertIn("if(bExistingProfile)return;", code)
         self.assertIn("EKeys::Enter", code)
         self.assertIn("EKeys::Gamepad_FaceButton_Bottom", code)
         # Keep the prior Selection intact until refresh compares it to the new race.
@@ -7932,7 +7993,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("InitialPreviewRotation = PreviewRotationPivot->GetRelativeRotation();", code)
         self.assertIn("InitialPreviewArmLength = PreviewZoomArm->TargetArmLength;", code)
         self.assertIn("PreviewRotationPivot->AddLocalRotation(FRotator(0.f, DeltaYaw, 0.f));", code)
-        self.assertIn("FMath::Clamp(Distance - ZoomSteps * 40.f, 125.f, 650.f)", code)
+        self.assertIn("FMath::Clamp(Distance - ZoomSteps * 40.f, 125.f, FMath::Max(650.f,InitialPreviewArmLength))", code)
+        self.assertIn("ZoomSteps = FMath::Clamp(ZoomSteps, -1.f, 1.f);", code)
+        self.assertIn("if (!FMath::IsFinite(Distance))", code)
         self.assertIn("PreviewRotationPivot->SetRelativeRotation(InitialPreviewRotation);", code)
         self.assertIn("PreviewZoomArm->TargetArmLength = InitialPreviewArmLength;", code)
         self.assertIn("OnPreviewRotateRequested(DeltaYaw);", code)
@@ -8001,9 +8064,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn("RefreshBoundCustomPhysique();", section, method)
         refresh = code.split("void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()", 1)[1].split(
             "void UMoonfallCharacterCreationWidget::BindPreviewRig(", 1)[0]
-        self.assertIn("if(!BoundPreviewActor.IsValid())return;", refresh)
-        self.assertIn("if(!BoundPreviewActor->RefreshCustomPlayerPhysique(ConfirmationHero.Get()))", refresh)
-        self.assertIn("BoundPreviewActor->RefreshPreview();", refresh)
+        # Both custom sculpt and preset paths require a valid isolated preview.
+        self.assertIn("BoundPreviewActor.IsValid()&&(bCustomSculpt?", refresh)
+        self.assertIn("BoundPreviewActor->PreviewBodySculpt(ConfirmationHero.Get()", refresh)
+        self.assertIn("BoundPreviewActor->PreviewPhysiquePreset(ConfirmationHero.Get()", refresh)
+        self.assertIn("if(BoundPreviewActor.IsValid())BoundPreviewActor->RefreshPreview();", refresh)
         actor = (ROOT / "MoonfallCharacterPreviewActor.cpp").read_text(encoding="utf-8")
         custom = actor.split("bool AMoonfallCharacterPreviewActor::RefreshCustomPlayerPhysique(", 1)[1]
         self.assertIn("Hero->ApplyPlayerPhysiqueToPreview(CharacterMesh)", custom)
@@ -8027,6 +8092,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_preview_asset_swap_clears_stale_brush_and_preserves_preconstruct_bind(self):
         code = (ROOT / "MoonfallCharacterCreationWidget.cpp").read_text(encoding="utf-8")
         self.assertIn("PreviewImage->SetDesiredSizeOverride(FVector2D(480.f, 600.f));", code)
+        self.assertIn("SetAnchorsInViewport(FAnchors(0.f,0.f,1.f,1.f));", code)
+        self.assertIn("SetDesiredSizeInViewport(FVector2D::ZeroVector);", code)
+        self.assertIn("PreviewScale->SetStretch(EStretch::ScaleToFit);", code)
+        self.assertIn("PreviewWidth.Value=0.50f;", code)
+        self.assertIn('ConfirmButton=RowButton(FooterActions,TEXT("REVIEW ANCESTRY"));', code)
         build = code.split("void UMoonfallCharacterCreationWidget::BuildLayout()", 1)[1].split(
             "bool UMoonfallCharacterCreationWidget::InitializeSelection(", 1)[0]
         self.assertIn("if (PreviewTarget)", build)
@@ -9694,7 +9764,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for reset in ("SwordBuffer.Clear();", "DodgeBuffer.Clear();",
                       "BufferedDodgeDirection = FVector::ZeroVector;"):
             self.assertLess(respawn.index(reset), respawn.index("LoadWorldProgress()"))
-        fallback = respawn.split("if (!LoadWorldProgress())", 1)[1]
+        fallback = respawn.split("if (bWorldProgressInitialized || !LoadWorldProgress())", 1)[1]
         for callback in ("TeleportTo(RespawnCheckpointLocation", "RestoreSafeSpawnLocation()",
                          "OnHealthChanged(Health, MaxHealth);"):
             self.assertLess(fallback.index("TGuardValue<bool> FallbackRestoreGuard"),
