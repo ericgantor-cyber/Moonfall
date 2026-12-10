@@ -79,9 +79,35 @@ constexpr bool LunarGrovesSafe(){
  }
  return true;
 }
-inline constexpr int LunarSceneryBudget=6*8*3+6*4*3;
+// Short, irregular fragments along the road shoulders, away from the
+// central travel lane. They indicate historical corruption, not a live enemy.
+constexpr int LunarTrailParts(int Stage){return Stage>=1&&Stage<=3?Stage+1:0;}
+struct FTrailMark {float X,Y,Yaw,Length;};
+constexpr FTrailMark LunarTrailMark(int Site,int Part){
+ if(Site<0||Site>=2||Part<0||Part>=4)return {};
+ const float X=(Site==0?-1900.f:1900.f)+Part*44.f;
+ const float Y=-2500.f+(Site==0?-1.f:1.f)*(320.f+(Part%2)*25.f);
+ return {X,Y,(Part%2==0?25.f:-18.f),Part==0?.24f:.13f};
+}
+constexpr bool LunarTrailSafe(){
+ for(int S=0;S<2;++S)for(int I=0;I<4;++I){
+  const auto P=LunarTrailMark(S,I);
+  // At most 20 units half extent: remain on the 450-unit road half-width,
+  // outside the central 260-unit encounter strip.
+  if(Abs(P.Y+2500.f)<280.f||Abs(P.Y+2500.f)>430.f||
+     Abs(P.X)>3000.f||P.Length<=0.f||P.Length>.24f)return false;
+ }
+ return true;
+}
+inline constexpr int LunarTrailBudget=6*2*4;
+inline constexpr int LunarSceneryBudget=6*8*3+6*4*3+LunarTrailBudget;
+static_assert(LunarTrailSafe());
+static_assert(LunarTrailParts(0)==0&&LunarTrailParts(1)==2&&LunarTrailParts(2)==3&&LunarTrailParts(3)==4);
+static_assert(LunarTrailParts(-1)==0&&LunarTrailParts(4)==0);
+static_assert(LunarTrailMark(-1,0).Length==0.f&&LunarTrailMark(0,4).Length==0.f);
+
 static_assert(LunarGrovesSafe());
 static_assert(LunarGroveParts(1,0)==0&&LunarGroveParts(2,0)==2&&LunarGroveParts(3,0)==3);
 static_assert(LunarGroveParts(3,1)==0&&LunarGroveParts(3,-1)==0&&LunarGroveParts(3,8)==0);
-static_assert(LunarGroveParts(4,0)==0&&LunarSceneryBudget==216);
+static_assert(LunarGroveParts(4,0)==0&&LunarSceneryBudget==264);
 } // namespace MoonfallRoadLandmarks
