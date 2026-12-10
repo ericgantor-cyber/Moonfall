@@ -519,9 +519,10 @@ void AMoonfallArena::RefreshLunarFormations(const int32* RegionalVictories,int32
  if(IsValid(RegionalLunarFormations)){
   RegionalLunarFormations->ClearInstances();
   if(bHasShards){
-   RegionalLunarFormations->PreAllocateInstancesMemory(144);
+   RegionalLunarFormations->PreAllocateInstancesMemory(MoonfallRoadLandmarks::LunarSceneryBudget);
    for(int32 Zone=0;Zone<6;++Zone){
     const float CenterX=(float(Zone*5+2)-14.5f)*1350.f;
+    int32 Site=0;
     for(const auto& P:MoonfallRoadLandmarks::Placements){
      for(int32 I=0;I<MoonfallRoadLandmarks::LunarShardCount(Stages[Zone]);++I){
       const float H=MoonfallRoadLandmarks::LunarShardHeight(I);
@@ -529,6 +530,22 @@ void AMoonfallArena::RefreshLunarFormations(const int32* RegionalVictories,int32
       RegionalLunarFormations->AddInstance(FTransform(FRotator(Lean,45.f,0.f),
        FVector(CenterX+P.X+MoonfallRoadLandmarks::LunarShardX(I),P.Y+350.f,H*45.f),
        FVector(.22f,.22f,H)));
+     }
+     const int Parts=MoonfallRoadLandmarks::LunarGroveParts(Stages[Zone],Site++);
+     if(Parts>0){
+      // Bare, leaning trunk and broken branches. Region-specific height
+      // and alternating lean create variation without random rebuilds.
+      const float H=Zone==1?2.1f:Zone==4?1.9f:1.65f;
+      const float Lean=Zone%2==0?8.f:-8.f;
+      const FVector Base(CenterX+P.X,P.Y+500.f,0.f);
+      RegionalLunarFormations->AddInstance(FTransform(FRotator(Lean,0.f,0.f),
+        Base+FVector(0.f,0.f,H*48.f),FVector(.18f,.18f,H)));
+      for(int32 B=1;B<Parts;++B){
+       const float Side=B==1?1.f:-1.f;
+       RegionalLunarFormations->AddInstance(FTransform(FRotator(Side*43.f,0.f,0.f),
+         Base+FVector(Side*29.f,0.f,H*(B==1?73.f:60.f)),
+         FVector(.10f,.10f,.85f)));
+      }
      }
     }
    }
