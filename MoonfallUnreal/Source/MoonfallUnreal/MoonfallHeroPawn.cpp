@@ -13,6 +13,7 @@
 #include "MoonfallLunarRuneReward.h"
 #include "MoonfallLunarEquipment.h"
 #include "MoonfallLunarCombat.h"
+#include "MoonfallChampionLegacy.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallActorRigComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -10374,6 +10375,44 @@ bool AMoonfallHeroPawn::TryWaitCelestialHours(int32 Hours) {
  return true;
 }
 
+void AMoonfallHeroPawn::RecordLunarChampionDefeat(const AMoonfallEnemy* Boss){
+ if(!CanUseCampaignElementMastery()||!IsValid(Boss)||Boss->GetWorld()!=GetWorld()
+    ||!Boss->IsConfirmedLunarChampionDefeat()||!FMath::IsFinite(Health)||Health<=0.f
+    ||!MoonfallChampionLegacy::Valid(LunarChampionWonMask,LunarChampionPaidMask))return;
+ // Ordinary reward saves and the next safe pulse persist the earned bit.
+ LunarChampionWonMask|=MoonfallChampionLegacy::Bit(Boss->LunarChampionRegion);
+}
+bool AMoonfallHeroPawn::TryDeliverLunarChampionReward(){
+ if(!CanUseCampaignElementMastery()||!FMath::IsFinite(Health)||Health<=0.f
+    ||bRespawnInProgress||bWorldProgressSaveInProgress||bMerchantSaleInProgress
+    ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||bResolvingCombatAction||!HasAlignedInventoryInstances())return false;
+ const int Region=MoonfallChampionLegacy::Pending(LunarChampionWonMask,LunarChampionPaidMask);
+ if(Region<0)return false;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<NextLunarChampionRewardAt)return false;
+ NextLunarChampionRewardAt=Now+60.f;
+ const int Code=MoonfallChampionLegacy::Reward(Region,MoonfallEquipmentLayout::ActiveSlotCount);
+ if(!Code||!HasBagRoom()||InventoryItemCodes.Num()>=10000||
+    NextInventoryInstanceId<=0||NextInventoryInstanceId>=MAX_int64)return false;
+ TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
+ const int64 OldNext=NextInventoryInstanceId;
+ const int OldPaid=LunarChampionPaidMask;
+ const int64 Id=AllocateInventoryInstanceId();
+ if(Id<=0){NextInventoryInstanceId=OldNext;return false;}
+ const int Added=InventoryItemCodes.Add(Code);
+ BagInstanceIds.Add(Id);
+ LunarChampionPaidMask|=MoonfallChampionLegacy::Bit(Region);
+ MarkEquipmentInventoryDirty();
+ if(!SaveWorldProgress()){
+  LunarChampionPaidMask=OldPaid;
+  InventoryItemCodes.RemoveAt(Added);BagInstanceIds.RemoveAt(Added);
+  NextInventoryInstanceId=OldNext;MarkEquipmentInventoryDirty();return false;
+ }
+ ReconcileCraftedInventorySelection();
+ JourneyMenuFeedback=TEXT("Lunar Champion legendary reward received");
+ return true;
+}
 bool AMoonfallHeroPawn::TryRecordLunarDiscovery() {
  if(!HasAuthority()||!IsPlayerControlled()||!GetWorld()||IsActorBeingDestroyed()
     ||!FMath::IsFinite(Health)||Health<=0.f||!bWorldProgressInitialized
@@ -10616,6 +10655,9 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  if (!Save) return false;
  MoonfallJourneySave::FWords JourneyWords{};
  if(!MoonfallJourneySave::Encode(JourneyProgress,JourneyWords))return false;
+ if(!MoonfallChampionLegacy::Valid(LunarChampionWonMask,LunarChampionPaidMask))return false;
+ Save->LunarChampionWonMask=LunarChampionWonMask;
+ Save->LunarChampionPaidMask=LunarChampionPaidMask;
  Save->JourneyRewardVersion=MoonfallJourneySave::Version;
  for(const auto Word:JourneyWords)Save->JourneyRewardWords.Add(static_cast<int64>(Word));
  if(!MoonfallLivingSimulation::ValidCelestialSave(CelestialSavedPhase)||CelestialSavedPhase<0.0||
@@ -10846,6 +10888,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  if(!ValidCustomPlayerIdentity(Save->CustomPlayerGivenName,Save->CustomPlayerSurname,Save->CustomPlayerBackground)
     ||(!UsesCustomPlayerSaveSlot()&&(!Save->CustomPlayerGivenName.IsEmpty()||!Save->CustomPlayerSurname.IsEmpty()||Save->CustomPlayerBackground!=0))){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ if(!MoonfallChampionLegacy::Valid(Save->LunarChampionWonMask,Save->LunarChampionPaidMask)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  MoonfallJourney::FProgress LoadedJourney{};
@@ -11324,6 +11369,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  bPersistentSaveWritesBlocked = false;
  JourneyProgress=LoadedJourney;
+ LunarChampionWonMask=Save->LunarChampionWonMask;
+ LunarChampionPaidMask=Save->LunarChampionPaidMask;
  RespawnCheckpointLocation = ResolvedCheckpoint;
  bHasRespawnCheckpointLocation = true;
  ActiveShrineId = Save->Version >= 7 ? Save->ActiveShrineId : NAME_None;
