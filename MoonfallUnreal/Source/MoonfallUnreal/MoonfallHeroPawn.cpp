@@ -6597,14 +6597,18 @@ void AMoonfallHeroPawn::ToggleQuestLog() {
 void AMoonfallHeroPawn::ToggleJourneyPage(){
  if(!bAtlasOpen||!bQuestLogOpen||bOptionsOpen||IsActorBeingDestroyed()||Health<=0.f||!FMath::IsFinite(Health))return;
  bJourneyPageOpen=!bJourneyPageOpen;
- JourneyMenuSelection=0;
+ JourneyMenuSelection=bJourneyPageOpen?MoonfallJourneyUI::FirstAvailable(GetJourneyAvailableMask()):0;
  JourneyMenuFeedback.Reset();
 }
 void AMoonfallHeroPawn::ConfirmJourneySelection(){
  if(!bJourneyPageOpen||!bAtlasOpen||!bQuestLogOpen)return;
  JourneyMenuSelection=FMath::Clamp(JourneyMenuSelection,0,8);
+ if(!GetJourneyRewardCode(JourneyMenuSelection/3,JourneyMenuSelection%3)){
+  JourneyMenuFeedback=TEXT("Milestone locked or already claimed");return;
+ }
+ if(!HasBagRoom()){JourneyMenuFeedback=TEXT("Bag full - free a slot");return;}
  JourneyMenuFeedback=ClaimJourneyReward(JourneyMenuSelection/3,JourneyMenuSelection%3)
-  ?TEXT("Reward saved to bag"):TEXT("Unavailable or bag full / save failed");
+  ?TEXT("Reward saved to bag"):TEXT("Claim unavailable - no reward spent");
 }
 void AMoonfallHeroPawn::StepQuestLog(int32 Direction) {
  if(!bAtlasOpen||!bQuestLogOpen||(Direction!=1&&Direction!=-1)) return;
@@ -13394,11 +13398,9 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
      const float X=MouseX-PanelL,Y=MouseY-PanelT;
      if(MoonfallJourneyUI::Toggle(PanelW,PanelH).Hit(X,Y)){ToggleJourneyPage();return;}
      if(bJourneyPageOpen){
+      if(MoonfallJourneyUI::Claim(PanelW,PanelH).Hit(X,Y)){ConfirmJourneySelection();return;}
       const int32 Hit=MoonfallJourneyUI::Hit(PanelW,PanelH,X,Y);
-      if(Hit>=0){
-       if(Hit==JourneyMenuSelection)ConfirmJourneySelection();
-       else {JourneyMenuSelection=Hit;JourneyMenuFeedback.Reset();}
-      }
+      if(Hit>=0){JourneyMenuSelection=Hit;JourneyMenuFeedback.Reset();}
       return;
      }
     }
