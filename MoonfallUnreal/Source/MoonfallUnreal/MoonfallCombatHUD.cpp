@@ -5335,6 +5335,13 @@ void AMoonfallCombatHUD::DrawHUD()
      const int Bit=MoonfallChampionLegacy::Bit(Region);
      if(Bit&&(Hero->GetLunarChampionWonMask()&Bit)&&!(Hero->GetLunarChampionPaidMask()&Bit))
       Context=TEXT("Lunar reward pending | Free bag space");
+     else if(MoonfallSanctuarySeal::BeaconOnline(Region,Hero->GetLunarSanctuarySealMask(),Hero->GetLunarChampionPaidMask())){
+      const int WarningPhase=MoonfallLivingSimulation::Phase(GetWorld()->GetTimeSeconds(),360.f);
+      if(MoonfallSanctuarySeal::IncomingSurge(Region,WarningPhase))
+       Context=TEXT("Lunar beacon: surge within six minutes");
+      else if(MoonfallLivingSimulation::LunarSurgeActive(Region,WarningPhase))
+       Context=TEXT("Lunar beacon: regional protection active");
+     }
      else if(Bit&&MoonfallChampionLegacy::HuntReady(Hero->Level,Hero->GetDefeatedDungeonBossCount(Region),Hero->GetLunarChampionWonMask(),Region)){
       const int Phase=MoonfallLivingSimulation::Phase(GetWorld()->GetTimeSeconds(),360.f);
       Context=MoonfallChampionLegacy::HuntOpportunity(Hero->Level,Hero->GetDefeatedDungeonBossCount(Region),Hero->GetLunarChampionWonMask(),Region,Phase,MoonfallLivingSimulation::WeatherFor(Region,Phase))
