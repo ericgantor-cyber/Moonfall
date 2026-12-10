@@ -108,6 +108,33 @@ static_assert(HunterProtectionRegression(),"Local beacon suppresses aftershock u
 constexpr bool IncomingSurge(int Region,int Phase){
  return Phase>=0&&MoonfallLivingSimulation::LunarSurgeActive(Region,(Phase%MoonfallLivingSimulation::LunarSurgeCycle+1)%MoonfallLivingSimulation::LunarSurgeCycle);
 }
+// Exact warning countdown uses the same world-time phase as WeatherFor.
+// Never advertise a future surge outside the existing six-minute warning window.
+inline int SurgeWarningSeconds(int Region,float WorldSeconds){
+ using namespace MoonfallLivingSimulation;
+ if(!std::isfinite(WorldSeconds)||WorldSeconds<0.f)return -1;
+ const int P=Phase(WorldSeconds,360.f);
+ if(P>=10000000||!IncomingSurge(Region,P))return -1;
+ const double Remaining=(static_cast<double>(P)+1.0)*360.0-static_cast<double>(WorldSeconds);
+ if(Remaining<=0.0||Remaining>360.0)return -1;
+ return static_cast<int>(std::ceil(Remaining));
+}
+enum class ERestorationHint { None, RewardPending, ShrineRiddle, BeaconOnline };
+constexpr ERestorationHint RestorationHint(int Region,int Won,int Paid,int Seals){
+ const int Bit=MoonfallChampionLegacy::Bit(Region);
+ if(!Bit||!MoonfallChampionLegacy::Valid(Won,Paid)||!Valid(Seals,Paid))return ERestorationHint::None;
+ if(BeaconOnline(Region,Seals,Paid))return ERestorationHint::BeaconOnline;
+ if(Paid&Bit)return ERestorationHint::ShrineRiddle;
+ if(Won&Bit)return ERestorationHint::RewardPending;
+ return ERestorationHint::None;
+}
+static_assert(RestorationHint(0,0,0,0)==ERestorationHint::None);
+static_assert(RestorationHint(0,1,0,0)==ERestorationHint::RewardPending);
+static_assert(RestorationHint(0,1,1,0)==ERestorationHint::ShrineRiddle);
+static_assert(RestorationHint(0,1,1,1)==ERestorationHint::BeaconOnline);
+static_assert(RestorationHint(0,0,1,1)==ERestorationHint::None);
+static_assert(RestorationHint(5,1,1,1)==ERestorationHint::None);
+static_assert(RestorationHint(-1,63,63,63)==ERestorationHint::None);
 constexpr int NetworkPressure(int Pressure,int Region,int Phase,int Seals,int Paid,bool LocalCombat){
  using namespace MoonfallLivingSimulation;
  const int Base=ClampPressure(Pressure);
