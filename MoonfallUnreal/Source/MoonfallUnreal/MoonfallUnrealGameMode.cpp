@@ -1418,7 +1418,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const bool bHeroReady=bHeroActive && !HeroLocation.ContainsNaN();
  const bool bCombatNearby=bHeroReady && Hero->IsRecentlyInCombatForAmbientAI();
  if(bHeroReady&&!bCombatNearby&&Hero->IsCompanionPartyRestoreReady()){
-  if(!Hero->TryDeliverLunarChampionReward())Hero->TryRecordLunarDiscovery();
+  // At most one lunar reward transaction per existing safe world pulse.
+  if(!Hero->TryDeliverLunarChampionReward()&&!Hero->TryAttuneNearbyLunarSanctuary())
+   Hero->TryRecordLunarDiscovery();
  }
  // Six small ledgers on the existing world pulse; no actor scans or save fields.
  if(bEnableReactiveRegionalDanger){
