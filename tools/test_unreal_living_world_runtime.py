@@ -3088,7 +3088,13 @@ int main(){
         visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("\n}",1)[0]
         self.assertIn("AppliedWaystationSupply[6]",header)
         self.assertIn("for(int32& Tier:AppliedWaystationSupply)Tier=INDEX_NONE;",arena)
-        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households)continue;",visual)
+        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier&&AppliedWaystationHouseholds[Zone]==Households&&AppliedWaystationCivicReserves[Zone]==CivicReserves)continue;",visual)
+        self.assertIn("AppliedWaystationCivicReserves[6]",header)
+        self.assertIn("for(int32& Reserves:AppliedWaystationCivicReserves)Reserves=INDEX_NONE;",arena)
+        self.assertIn("GetRegionalCivicReserves(Zone)",visual)
+        self.assertIn("GetCivicTerritoryHealth(Zone)",visual)
+        self.assertIn("RESERVES %d/100",visual)
+        self.assertIn("AppliedWaystationCivicReserves[Zone]=CivicReserves;",visual)
         geometry=visual.split("if(!bGeometryCurrent){",1)[1].split("// A supply-only change",1)[0]
         sign=visual.split("// A supply-only change",1)[1]
         self.assertIn("UpdateInstanceTransform",geometry)
