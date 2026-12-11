@@ -225,6 +225,16 @@ constexpr FCivicGrowth VacancyDecay(FCivicGrowth R,EWeather Weather,int Danger){
  return R;
 }
 // Read-only settlement health: stable values for UI, map and NPC consumers.
+// Visual-only tier: abandoned lots retain foundations but lose occupied structures.
+constexpr int ConstructionVisualState(int Development,int Households){
+ const int Tier=CivicGrowthTier(Development);
+ if(Tier<0||Households<0||Households>CivicHouseholdsMax)return -1;
+ return Households==0?Tier+4:Tier;
+}
+constexpr bool ConstructionPieceVisible(int State,int Lot,int Piece){
+ if(State<0||State>7||Lot<0||Lot>=CivicConstructionLots||Piece<0||Piece>=CivicPiecesPerLot)return false;
+ return Lot<CivicLotCount(State%4)&&(State<4||Piece==0);
+}
 enum class ECivicHealth : unsigned char { Unknown, Vacant, Crisis, Strained, Stable, Flourishing };
 constexpr ECivicHealth Health(FCivicGrowth R){
  if(!ValidCivicGrowth(R))return ECivicHealth::Unknown;
