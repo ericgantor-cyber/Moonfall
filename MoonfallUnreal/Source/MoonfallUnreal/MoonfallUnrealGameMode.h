@@ -66,6 +66,14 @@ public:
  int64 GetCivicSaveTimestamp(int64 NowUtc) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  int32 GetLastOfflineCivicHours() const {return LastOfflineCivicHours;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ FString GetCivicIndustry(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ FString GetOfflineCivicSummary() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetOfflineCivicTradeUnits() const {return OfflineCivicReport.TradeUnits;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetOfflineCivicMigratedHouseholds() const {return OfflineCivicReport.Migrated;}
  // Default remains two layouts per timer pulse. Designers may tune startup
  // throughput without removing the elapsed-time or hard slot ceiling.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Dungeon|World", meta=(ClampMin="1", ClampMax="8"))
@@ -159,6 +167,7 @@ private:
  bool bCivicGrowthInitialized=false;
  int64 CivicTimestampWatermark=0;
  int32 LastOfflineCivicHours=0;
+ MoonfallWorldCivic::FOfflineReport OfflineCivicReport{};
  MoonfallWorldCivic::FNetwork WorldCivic{};
  int32 LastCivicGrowthPhase=-1;
  int32 RegionalBossVictories[DungeonZoneCount]{};
