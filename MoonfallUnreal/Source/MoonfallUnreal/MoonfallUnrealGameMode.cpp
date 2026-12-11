@@ -1787,9 +1787,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     PlannedEvent==MoonfallLivingSimulation::EEvent::Dispute);
  const auto Market=MoonfallLivingSimulation::MarketSupply(Region,Regime,Danger,
     Regime?Hero->RegionalTreatyMask:0,GetRegionalTradeStrain(Region));
- const auto Event=MoonfallLivingSimulation::ReliefEncounter(SecurityEvent,CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
+ const auto MarketEvent=MoonfallLivingSimulation::ReliefEncounter(SecurityEvent,CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
+ const bool bCivicRelief=bEnableLivingWorldPulse&&MoonfallWorldCivic::ValidTerritory(Region)&&
+    MoonfallWorldCivic::CivicReliefNeeded(WorldCivic.Regions[Region],CurrentWeather,Danger);
+ const auto Event=bCivicRelief?MoonfallWorldCivic::CivicReliefEncounter(MarketEvent,WorldCivic.Regions[Region],CurrentWeather,Danger):MarketEvent;
  const bool bReliefCaravan=Event==MoonfallLivingSimulation::EEvent::Merchant
-    &&MoonfallLivingSimulation::NeedsReliefCargo(CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
+    &&(bCivicRelief||MoonfallLivingSimulation::NeedsReliefCargo(CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region)));
  const auto Territory=MoonfallLivingSimulation::TerritoryControl(Regime,Region,Security,Hero->RegionalTreatyMask,
     MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
  AActor* Spawned=nullptr;

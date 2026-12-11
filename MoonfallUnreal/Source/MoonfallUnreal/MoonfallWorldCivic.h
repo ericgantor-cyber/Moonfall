@@ -244,6 +244,14 @@ constexpr ECivicHealth Health(FCivicGrowth R){
  if(R.Development>=85&&R.Reserves>=70)return ECivicHealth::Flourishing;
  return ECivicHealth::Stable;
 }
+// Civic shortages can request relief through the existing ambient encounter budget.
+constexpr bool CivicReliefNeeded(FCivicGrowth R,EWeather Weather,int Danger){
+ return ValidCivicGrowth(R)&&R.Households>0&&R.Reserves<15&&ValidWeather(Weather)&&
+  !Severe(Weather)&&Weather!=EWeather::Ash&&Danger>=0&&Danger<50;
+}
+constexpr EEvent CivicReliefEncounter(EEvent Planned,FCivicGrowth R,EWeather Weather,int Danger){
+ return Planned==EEvent::Dispute&&CivicReliefNeeded(R,Weather,Danger)?EEvent::Merchant:Planned;
+}
 constexpr const char* HealthName(ECivicHealth H){
  switch(H){
  case ECivicHealth::Vacant:return "Abandoned";
