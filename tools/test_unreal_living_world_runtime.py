@@ -186,6 +186,20 @@ int main(){
   W::FConditions C{};
   W::FNetwork S{};
   {
+   assert(W::ReserveFloor({85,90,8},60)==60);
+   assert(W::ReserveFloor({85,90,16},60)==68);
+   assert(W::ReserveFloor({85,90,24},45)==61);
+   W::FNetwork Pop{};
+   Pop.Regions[15]={85,70,16};Pop.Regions[0]={20,20,4};
+   assert(W::Trade(Pop,C).Regions[15].Reserves==68);
+   Pop.Regions[15]={85,55,16};Pop.Regions[0].Reserves=10;
+   assert(W::Relief(Pop,C).Regions[15].Reserves==53);
+   Pop.Regions[15]={85,73,16};Pop.Regions[0]={20,0,0};
+   assert(W::PrepareResettlement(Pop,C).Regions[15].Reserves==68);
+   Pop.Regions[15].Reserves=67;Pop.Regions[0].Reserves=40;
+   assert(W::Resettle(Pop,C).Regions[0].Households==0);
+  }
+  {
    W::FNetwork Cache{};
    Cache.Regions[15]={10,0,0};
    Cache.Regions[0]={85,90,8};
