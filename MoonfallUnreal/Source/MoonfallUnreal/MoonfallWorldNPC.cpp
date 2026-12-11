@@ -1,4 +1,5 @@
 #include "MoonfallWorldNPC.h"
+#include "MoonfallResidentNames.h"
 #include "MoonfallActorRigComponent.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
@@ -96,6 +97,14 @@ void AMoonfallWorldNPC::RestoreRecordedResidentDeath(const AMoonfallHeroPawn* He
  SetActorEnableCollision(false);
  SetActorHiddenInGame(true);
  Destroy();
+}
+void AMoonfallWorldNPC::ApplyAuthoredFamilyName(){
+ if(bAmbientVisitor||ResidentId.IsNone())return;
+ const FTCHARToUTF8 Id(*ResidentId.ToString());
+ const auto* Record=MoonfallResidentNames::Find(Id.Get());
+ if(!Record)return;
+ FamilyName=FText::FromString(UTF8_TO_TCHAR(Record->Surname));
+ DisplayName=FText::FromString(UTF8_TO_TCHAR(Record->FullName));
 }
 void AMoonfallWorldNPC::BeginPlay() {
  Super::BeginPlay();
