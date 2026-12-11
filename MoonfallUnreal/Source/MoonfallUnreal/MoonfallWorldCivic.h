@@ -124,6 +124,23 @@ constexpr FCivicGrowth Reconstruct(FCivicGrowth R,EWeather Weather,int Danger,in
  R.Reserves-=Work;
  return R;
 }
+// Reopen vacant settlements using existing households, never spontaneous population.
+constexpr FNetwork Resettle(FNetwork S,const FConditions& C){
+ if(!Valid(S,C))return S;
+ const FNetwork Before=S;
+ for(int B=0;B<TerritoryCount;++B){
+  if(Before.Regions[B].Households!=0||S.Regions[B].Households!=0||
+     S.Regions[B].Reserves<40||C.Danger[B]>=35||C.Strain[B]>=50)continue;
+  int Best=-1;
+  for(int A=0;A<TerritoryCount;++A){
+   if(!OpenRoute(C,A,B)||C.Danger[A]>=35||C.Strain[A]>=50||
+      Before.Regions[A].Households<5||S.Regions[A].Households<5||S.Regions[A].Reserves<60)continue;
+   if(Best<0||S.Regions[A].Households>S.Regions[Best].Households)Best=A;
+  }
+  if(Best>=0){--S.Regions[Best].Households;++S.Regions[B].Households;S.Regions[B].Reserves-=5;}
+ }
+ return S;
+}
 constexpr FNetwork Step(FNetwork S,const FConditions& C){
  if(!Valid(S,C))return S;
  for(int I=0;I<TerritoryCount;++I)S.Regions[I]=StepCivicGrowth(S.Regions[I],C.Weather[I],C.Danger[I],C.Strain[I]);
@@ -133,10 +150,10 @@ constexpr FNetwork Step(FNetwork S,const FConditions& C){
  for(int I=0;I<TerritoryCount;++I){
   auto& R=S.Regions[I];
   R=Reconstruct(R,C.Weather[I],C.Danger[I],C.Strain[I]);
-  if(R.Households<CivicHouseholdCapacity(CivicGrowthTier(R.Development))&&R.Reserves>=70&&
+  if(R.Households>0&&R.Households<CivicHouseholdCapacity(CivicGrowthTier(R.Development))&&R.Reserves>=70&&
      C.Danger[I]<35&&!Severe(C.Weather[I])&&C.Weather[I]!=EWeather::Ash){++R.Households;R.Reserves-=10;}
  }
- return Migrate(S,C);
+ return Resettle(Migrate(S,C),C);
 }
 constexpr FOfflineCivicConditions Conditions(int Id,long long Hour){
  if(!ValidTerritory(Id)||Hour<0||Hour>CivicMaxUtc/3600)return {};
