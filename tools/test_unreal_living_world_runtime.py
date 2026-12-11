@@ -27,7 +27,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         visual=arena.split("void AMoonfallArena::UpdateCivicConstruction(",1)[1].split("void AMoonfallArena::UpdateWaystationWelfare(",1)[0]
-        for token in ("CivicPieceIndex", "CivicConstructionPose", "AppliedCivicConstruction[Zone]==Tier", "UpdateInstanceTransform", "CivicLotCount(Tier)"):
+        for token in ("CivicPieceIndex", "CivicConstructionPose", "AppliedCivicConstruction[Zone]==Tier", "UpdateInstanceTransform", "ConstructionPieceVisible(Tier,Lot,Piece)"):
             self.assertIn(token,visual)
         for forbidden in ("SpawnActor","NewObject","SetTimer","Hero->","AddInstance","RemoveInstance"):
             self.assertNotIn(forbidden,visual)
@@ -185,6 +185,18 @@ int main(){
   assert(W::Linked(0,15)&&W::Linked(15,6)&&W::Linked(6,7)&&!W::Linked(5,6));
   W::FConditions C{};
   W::FNetwork S{};
+  {
+   assert(W::ConstructionVisualState(85,4)==3);
+   assert(W::ConstructionVisualState(85,0)==7);
+   assert(W::ConstructionVisualState(85,-1)==-1);
+   assert(W::ConstructionPieceVisible(3,2,2));
+   assert(W::ConstructionPieceVisible(7,2,0));
+   assert(!W::ConstructionPieceVisible(7,2,1));
+   assert(!W::ConstructionPieceVisible(7,2,2));
+   assert(!W::ConstructionPieceVisible(5,1,0));
+   assert(!W::ConstructionPieceVisible(-1,0,0));
+   assert(!W::ConstructionPieceVisible(7,3,0));
+  }
   {
    using H=W::ECivicHealth;
    assert(W::Health({20,50,0})==H::Vacant);
