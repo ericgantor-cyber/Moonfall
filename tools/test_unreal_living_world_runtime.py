@@ -186,6 +186,27 @@ int main(){
   W::FConditions C{};
   W::FNetwork S{};
   {
+   W::FNetwork Vacant{};
+   Vacant.Regions[15]={20,40,0};
+   Vacant.Regions[0]={50,60,5};
+   const auto Settled=W::Resettle(Vacant,C);
+   assert(Settled.Regions[15].Households==1&&Settled.Regions[15].Reserves==35);
+   assert(Settled.Regions[0].Households==4);
+   int BeforeTotal=0,AfterTotal=0;
+   for(int I=0;I<W::TerritoryCount;++I){
+    BeforeTotal+=Vacant.Regions[I].Households;AfterTotal+=Settled.Regions[I].Households;
+   }
+   assert(BeforeTotal==AfterTotal);
+   auto Unsafe=C;Unsafe.Danger[15]=35;
+   assert(W::Resettle(Vacant,Unsafe).Regions[15].Households==0);
+   Unsafe=C;Unsafe.Weather[15]=EWeather::Ash;
+   assert(W::Resettle(Vacant,Unsafe).Regions[15].Households==0);
+   Vacant.Regions[0].Households=4;
+   assert(W::Resettle(Vacant,C).Regions[15].Households==0);
+   Vacant.Regions[15].Reserves=100;
+   assert(W::Step(Vacant,C).Regions[15].Households==0);
+  }
+  {
    const auto Rebuilt=W::Reconstruct({20,45,4},EWeather::Clear,20,20);
    assert(Rebuilt.Development==22&&Rebuilt.Reserves==43&&Rebuilt.Households==4);
    const auto Near=W::Reconstruct({34,45,4},EWeather::Clear,20,20);
