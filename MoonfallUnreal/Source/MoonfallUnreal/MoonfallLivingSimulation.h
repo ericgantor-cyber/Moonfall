@@ -157,9 +157,12 @@ constexpr FCivicGrowth StepCivicGrowth(FCivicGrowth S,EWeather Weather,int Dange
  S.Reserves=CivicClamp(S.Reserves+Income-Expense);
  if(Danger>=65||S.Reserves<15)S.Development=CivicClamp(S.Development-2);
  else if(!Harsh&&Danger<50&&S.Reserves>=35){
-  const int Build=S.Reserves>=70?4:2;
-  S.Development=CivicClamp(S.Development+Build);
-  S.Reserves=CivicClamp(S.Reserves-Build);
+  // Spend only on development actually delivered, including at the cap.
+  const int Budget=S.Reserves>=70?4:2;
+  const int Room=100-S.Development;
+  const int Build=Budget<Room?Budget:Room;
+  S.Development+=Build;
+  S.Reserves-=Build;
  }
  return S;
 }
