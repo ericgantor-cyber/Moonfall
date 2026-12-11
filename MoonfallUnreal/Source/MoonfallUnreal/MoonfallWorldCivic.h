@@ -50,6 +50,11 @@ constexpr bool OpenRoute(const FConditions& C,int A,int B){
  return Linked(A,B)&&C.Danger[A]<65&&C.Danger[B]<65&&C.Strain[A]<80&&C.Strain[B]<80&&!Severe(C.Weather[A])&&!Severe(C.Weather[B])&&
   C.Weather[A]!=EWeather::Ash&&C.Weather[B]!=EWeather::Ash;
 }
+// Larger communities retain additional reserves to cover household upkeep.
+constexpr int ReserveFloor(FCivicGrowth R,int Base){
+ const int Extra=R.Households>8?R.Households-8:0;
+ return CivicClamp(Base+Extra);
+}
 constexpr FNetwork Trade(FNetwork S,const FConditions& C){
  if(!Valid(S,C))return S;
  const FNetwork Before=S;
@@ -59,7 +64,7 @@ constexpr FNetwork Trade(FNetwork S,const FConditions& C){
   const int Donor=X>=65&&Y<=35&&Before.Regions[A].Households>0?A:Y>=65&&X<=35&&Before.Regions[B].Households>0?B:-1;
   if(Donor<0)continue;
   const int Recipient=Donor==A?B:A;
-  const int Available=S.Regions[Donor].Reserves-60,Need=40-S.Regions[Recipient].Reserves;
+  const int Available=S.Regions[Donor].Reserves-ReserveFloor(S.Regions[Donor],60),Need=40-S.Regions[Recipient].Reserves;
   const int Units=Available<Need?Available:Need;
   const int Transfer=Units<0?0:Units>5?5:Units;
   S.Regions[Donor].Reserves-=Transfer;S.Regions[Recipient].Reserves+=Transfer;
@@ -71,14 +76,14 @@ constexpr FNetwork Relief(FNetwork S,const FConditions& C){
  if(!Valid(S,C))return S;
  const FNetwork Before=S;
  for(int A=0;A<TerritoryCount;++A){
-  if(Before.Regions[A].Households==0||Before.Regions[A].Reserves<50||S.Regions[A].Reserves<=45)continue;
+  if(Before.Regions[A].Households==0||Before.Regions[A].Reserves<50||S.Regions[A].Reserves<=ReserveFloor(S.Regions[A],45))continue;
   int Best=-1;
   for(int B=0;B<TerritoryCount;++B){
    if(!OpenRoute(C,A,B)||Before.Regions[B].Reserves>=15||S.Regions[B].Reserves>=20)continue;
    if(Best<0||S.Regions[B].Reserves<S.Regions[Best].Reserves)Best=B;
   }
   if(Best<0)continue;
-  const int Available=S.Regions[A].Reserves-45,Need=20-S.Regions[Best].Reserves;
+  const int Available=S.Regions[A].Reserves-ReserveFloor(S.Regions[A],45),Need=20-S.Regions[Best].Reserves;
   const int Units=Available<Need?Available:Need;
   const int Transfer=Units>4?4:Units;
   S.Regions[A].Reserves-=Transfer;S.Regions[Best].Reserves+=Transfer;
@@ -138,11 +143,11 @@ constexpr FNetwork PrepareResettlement(FNetwork S,const FConditions& C){
   int Best=-1;
   for(int A=0;A<TerritoryCount;++A){
    if(!OpenRoute(C,A,B)||C.Danger[A]>=35||C.Strain[A]>=50||
-      Before.Regions[A].Households<5||S.Regions[A].Reserves<65)continue;
+      Before.Regions[A].Households<5||S.Regions[A].Reserves<ReserveFloor(S.Regions[A],60)+5)continue;
    if(Best<0||S.Regions[A].Reserves>S.Regions[Best].Reserves)Best=A;
   }
   if(Best<0)continue;
-  const int Available=S.Regions[Best].Reserves-60;
+  const int Available=S.Regions[Best].Reserves-ReserveFloor(S.Regions[Best],60);
   const int Need=40-S.Regions[B].Reserves;
   const int Units=Available<Need?Available:Need;
   const int Transfer=Units<8?Units:8;
@@ -160,7 +165,7 @@ constexpr FNetwork Resettle(FNetwork S,const FConditions& C){
   int Best=-1;
   for(int A=0;A<TerritoryCount;++A){
    if(!OpenRoute(C,A,B)||C.Danger[A]>=35||C.Strain[A]>=50||
-      Before.Regions[A].Households<5||S.Regions[A].Households<5||S.Regions[A].Reserves<60)continue;
+      Before.Regions[A].Households<5||S.Regions[A].Households<5||S.Regions[A].Reserves<ReserveFloor(S.Regions[A],60))continue;
    if(Best<0||S.Regions[A].Households>S.Regions[Best].Households)Best=A;
   }
   if(Best>=0){--S.Regions[Best].Households;++S.Regions[B].Households;S.Regions[B].Reserves-=5;}
