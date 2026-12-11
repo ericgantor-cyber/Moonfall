@@ -188,12 +188,23 @@ int main(){
   S.Regions[15]={85,85,8};S.Regions[6]={20,20,4};
   const auto Trade=W::Trade(S,C);
   assert(Trade.Regions[15].Reserves==80&&Trade.Regions[6].Reserves==25);
+  C.Strain[15]=80;
+  assert(W::Trade(S,C).Regions[15].Reserves==85);
+  C.Strain[15]=79;
+  assert(W::Trade(S,C).Regions[15].Reserves==80);
+  C.Strain[15]=0;
   C.Weather[15]=EWeather::Storm;
   assert(W::Trade(S,C).Regions[15].Reserves==85);
   C.Weather[15]=EWeather::Clear;
   S.Regions[6]={20,10,6};S.Regions[15]={85,85,8};C.Danger[6]=65;
   const auto Migrated=W::Migrate(S,C);
   assert(Migrated.Regions[6].Households==5&&Migrated.Regions[15].Households==9);
+  C.Weather[6]=EWeather::Ash;
+  assert(W::Migrate(S,C).Regions[6].Households==6);
+  C.Weather[6]=EWeather::Clear;
+  C.Strain[15]=80;
+  assert(W::Migrate(S,C).Regions[15].Households==8);
+  C.Strain[15]=0;
   int TotalBefore=0,TotalAfter=0;
   for(int I=0;I<W::TerritoryCount;++I){TotalBefore+=S.Regions[I].Households;TotalAfter+=Migrated.Regions[I].Households;}
   assert(TotalBefore==TotalAfter);

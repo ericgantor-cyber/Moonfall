@@ -47,7 +47,7 @@ constexpr bool Valid(const FNetwork& S,const FConditions& C){
  return true;
 }
 constexpr bool OpenRoute(const FConditions& C,int A,int B){
- return Linked(A,B)&&C.Danger[A]<65&&C.Danger[B]<65&&!Severe(C.Weather[A])&&!Severe(C.Weather[B])&&
+ return Linked(A,B)&&C.Danger[A]<65&&C.Danger[B]<65&&C.Strain[A]<80&&C.Strain[B]<80&&!Severe(C.Weather[A])&&!Severe(C.Weather[B])&&
   C.Weather[A]!=EWeather::Ash&&C.Weather[B]!=EWeather::Ash;
 }
 constexpr FNetwork Trade(FNetwork S,const FConditions& C){
@@ -71,11 +71,11 @@ constexpr FNetwork Migrate(FNetwork S,const FConditions& C){
  const FNetwork Before=S;
  for(int A=0;A<TerritoryCount;++A){
   const auto Src=Before.Regions[A];
-  if(Src.Households<=1||Severe(C.Weather[A])||
+  if(Src.Households<=1||Severe(C.Weather[A])||C.Weather[A]==EWeather::Ash||
    !(C.Danger[A]>=65||Src.Reserves<20||Src.Households>CivicHouseholdCapacity(CivicGrowthTier(Src.Development))))continue;
   int Best=-1,Score=-1;
   for(int B=0;B<TerritoryCount;++B){
-   if(!Linked(A,B)||C.Danger[B]>=50||Severe(C.Weather[B])||C.Weather[B]==EWeather::Ash)continue;
+   if(!Linked(A,B)||C.Danger[B]>=50||C.Strain[B]>=80||Severe(C.Weather[B])||C.Weather[B]==EWeather::Ash)continue;
    const auto Dest=Before.Regions[B];
    const int Capacity=CivicHouseholdCapacity(CivicGrowthTier(Dest.Development));
    if(Dest.Reserves<35||Dest.Households>=Capacity||S.Regions[B].Households>=Capacity)continue;
