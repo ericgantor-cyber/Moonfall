@@ -939,11 +939,23 @@ namespace MoonfallOceanCrafting
         const FSupplyItinerary& Route,const MoonfallOceanGathering::FCollection& C,double Now,unsigned Visited){
         FSupplyRenewal P{};
         if(!Need.Valid||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return P;
+        // Validate the entire route before crediting its immediate stock.
+        // A malformed route must not hide an impossible material requirement.
+        int Requested=0,PlannedReady=0;
+        for(int Type=0;Type<4;++Type){
+            const int NeedUnits=Need.Missing[Type],Remaining=Route.Remaining[Type];
+            if(NeedUnits<0||NeedUnits>MaxBatchCrafts*ExpandedRadix||Remaining<0||Remaining>NeedUnits)return {};
+            const int Ready=NeedUnits-Remaining;
+            if(Ready>MoonfallOceanGathering::MaxMaterialPerType-C.Material(Type))return {};
+            Requested+=NeedUnits;
+            PlannedReady+=Ready;
+        }
+        if(Route.Count<0||Route.Count>10||Route.MissingUnits!=Requested||Route.ReadyUnits!=PlannedReady||
+            (Route.Count==0)!=(PlannedReady==0))return {};
         bool Complete=true;
         double Latest=0.0;
         for(int Type=0;Type<4;++Type){
             const int Missing=Route.Remaining[Type];
-            if(Missing<0||Missing>Need.Missing[Type]||Missing>MaxBatchCrafts*ExpandedRadix)return {};
             P.MissingUnits+=Missing;
             if(Missing==0)continue;
             double Delays[MoonfallOceanGathering::NodeCount]{};
