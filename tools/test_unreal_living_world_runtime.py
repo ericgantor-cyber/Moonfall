@@ -7,7 +7,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         arena=(SRC/"MoonfallArena.cpp").read_text()
         header=(SRC/"MoonfallArena.h").read_text()
-        civic=mode.split("const int32 CivicPhase=",1)[1].split("// Retire old ambient actors",1)[0]
+        civic=mode.split("const int32 CivicPhase=",1)[1].split("// Apply regional atmosphere",1)[0]
         for token in ("ShouldAdvanceCivicGrowth", "Z<DungeonZoneCount", "StepCivicGrowth", "RegionalCivicDevelopment[Z]=Next.Development", "LastCivicGrowthPhase=CivicPhase"):
             self.assertIn(token,civic)
         for forbidden in ("Hero->","bHeroReady","bCampaignReady","SpawnActor","SetTimer"):
