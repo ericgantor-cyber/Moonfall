@@ -83,6 +83,13 @@ int main(){
   Hostile=StepCivicGrowth(Hostile,EWeather::Storm,80,100);
  }
  assert(Peaceful.Development==100&&Hostile.Development==0);
+ // Completed settlements retain unused construction reserves.
+ const auto AtCap=StepCivicGrowth({100,50},EWeather::Clear,40,0);
+ assert(AtCap.Development==100&&AtCap.Reserves==54);
+ const auto NearCap=StepCivicGrowth({99,70},EWeather::Clear,40,0);
+ assert(NearCap.Development==100&&NearCap.Reserves==73);
+ const auto FullCap=StepCivicGrowth({100,100},EWeather::Clear,40,0);
+ assert(FullCap.Development==100&&FullCap.Reserves==100);
  assert(StepCivicGrowth({20,50},EWeather::Clear,-1,0).Development==20);
  assert(StepCivicGrowth({20,50},static_cast<EWeather>(99),0,0).Reserves==50);
  assert(!ShouldAdvanceCivicGrowth(8,8)&&!ShouldAdvanceCivicGrowth(8,7));
