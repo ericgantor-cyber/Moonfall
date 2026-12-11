@@ -51,6 +51,8 @@ public:
  int32 GetRegionalCivicDevelopment(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  int32 GetRegionalCivicReserves(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetRegionalCivicHouseholdCapacity(int32 Region) const;
  bool CaptureCivicGrowth(TArray<int32>& Records) const;
  void RestoreCivicGrowth(const TArray<int32>& Records,int64 SavedUtc,int64 NowUtc);
  void MarkCivicGrowthInitialized(){bCivicGrowthInitialized=true;}
