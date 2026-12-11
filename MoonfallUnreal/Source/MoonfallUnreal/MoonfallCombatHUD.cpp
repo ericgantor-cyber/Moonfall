@@ -1576,7 +1576,14 @@ void AMoonfallCombatHUD::DrawHUD()
      const int Development=Mode->GetRegionalCivicDevelopment(Id),Reserves=Mode->GetRegionalCivicReserves(Id);
      const int Households=Mode->GetRegionalCivicHouseholds(Id),Capacity=Mode->GetRegionalCivicHouseholdCapacity(Id);
      const FString State=Mode->GetCivicTerritoryHealth(Id);
-     const FString Detail=FString::Printf(TEXT("%s | H %d/%d | R %d | D %d"),*State,Households,Capacity,Reserves,Development);
+     FString Detail=FString::Printf(TEXT("%s | H %d/%d | R %d | D %d"),*State,Households,Capacity,Reserves,Development);
+     if(W>=580.f){
+      const int Construction=Mode->GetCivicTerritoryConstructionState(Id);
+      int Links=0;
+      for(int Other=0;Other<Civic::TerritoryCount;++Other)if(Mode->AreCivicTerritoriesLinked(Id,Other))++Links;
+      if(Construction>=0)Detail+=FString::Printf(TEXT(" | Lots %d | Links %d"),MoonfallLivingSimulation::CivicLotCount(Construction%4),Links);
+      if(Mode->IsCivicTerritoryReliefNeeded(Id))Detail+=TEXT(" | Relief needed");
+     }
      const FLinearColor Ink=Households==0||Reserves<15?FLinearColor(.99f,.66f,.56f):FLinearColor(.76f,.89f,.80f);
      DrawText(Detail,Ink,L+18,Y+FMath::Min(17.f,RowH*.48f),nullptr,FMath::Min(TextScale*.74f,RowH*.039f));
     }
