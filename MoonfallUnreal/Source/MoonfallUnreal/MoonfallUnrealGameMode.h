@@ -53,8 +53,10 @@ public:
  int32 GetRegionalCivicReserves(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  int32 GetRegionalCivicHouseholdCapacity(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetRegionalCivicHouseholds(int32 Region) const;
  bool CaptureCivicGrowth(TArray<int32>& Records) const;
- void RestoreCivicGrowth(const TArray<int32>& Records,int64 SavedUtc,int64 NowUtc);
+ void RestoreCivicGrowth(const TArray<int32>& Records,int32 Version,int64 SavedUtc,int64 NowUtc);
  void MarkCivicGrowthInitialized(int64 SavedUtc=0);
  int64 GetCivicSaveTimestamp(int64 NowUtc) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
@@ -154,6 +156,7 @@ private:
  int32 LastOfflineCivicHours=0;
  int32 RegionalCivicDevelopment[DungeonZoneCount]={20,20,20,20,20,20};
  int32 RegionalCivicReserves[DungeonZoneCount]={50,50,50,50,50,50};
+ int32 RegionalCivicHouseholds[DungeonZoneCount]={4,4,4,4,4,4};
  int32 LastCivicGrowthPhase=-1;
  int32 RegionalBossVictories[DungeonZoneCount]{};
  bool bRegionalDangerReady=false;
