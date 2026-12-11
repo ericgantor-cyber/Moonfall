@@ -59,6 +59,7 @@ public:
  int32 AppliedWaystationSupply[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
  int32 AppliedWaystationCivic[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
  int32 AppliedWaystationHouseholds[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
+ int32 AppliedWaystationCivicReserves[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
  void UpdateRegionWeather(float WorldTime,double CelestialTime=0.0,const int32* RegionalVictories=nullptr,int32 VictoryCount=0);
  void UpdateCelestialGlobalLighting(double CelestialTime);
  // A unique movable directional light must also carry the MoonfallCelestial actor tag.
