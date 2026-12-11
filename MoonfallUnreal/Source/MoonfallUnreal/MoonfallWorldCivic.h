@@ -105,9 +105,19 @@ constexpr FNetwork Migrate(FNetwork S,const FConditions& C){
  }
  return S;
 }
+// Household labor and upkeep supplement the existing civic economy.
+constexpr FCivicGrowth HouseholdEconomy(FCivicGrowth R,EWeather Weather,int Danger,int Strain){
+ if(!ValidCivicGrowth(R)||!ValidWeather(Weather)||Danger<0||Danger>100||Strain<0||Strain>100)return R;
+ const int Upkeep=R.Households/4;
+ const bool Productive=!Severe(Weather)&&Weather!=EWeather::Ash&&Danger<50&&Strain<65;
+ const int Labor=Productive?R.Households/3:0;
+ R.Reserves=CivicClamp(R.Reserves+Labor-Upkeep);
+ return R;
+}
 constexpr FNetwork Step(FNetwork S,const FConditions& C){
  if(!Valid(S,C))return S;
  for(int I=0;I<TerritoryCount;++I)S.Regions[I]=StepCivicGrowth(S.Regions[I],C.Weather[I],C.Danger[I],C.Strain[I]);
+ for(int I=0;I<TerritoryCount;++I)S.Regions[I]=HouseholdEconomy(S.Regions[I],C.Weather[I],C.Danger[I],C.Strain[I]);
  S=Relief(S,C);
  S=Trade(S,C);
  for(int I=0;I<TerritoryCount;++I){
