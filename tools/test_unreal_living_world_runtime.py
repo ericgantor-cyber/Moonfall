@@ -23,6 +23,13 @@ class LivingWorldPolicyTests(unittest.TestCase):
         self.assertIn("LastCivicGrowthPhase=",restore)
         self.assertIn("bCivicGrowthInitialized=true",restore)
 
+    def test_offline_civic_report_is_read_only_and_atlas_bounded(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("CatchUp(Network,SavedUtc,NowUtc,&OfflineCivicReport)",mode)
+        self.assertIn("Width>=620.f&&Height>=300.f",hud)
+        self.assertIn("DangerMode->GetOfflineCivicSummary()",hud)
+
     def test_civic_construction_is_bounded_and_independent(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -202,6 +209,38 @@ int main(){
    assert(ValidCivicGrowth(Month.Regions[I]));
    assert(PackCivicGrowthV2(Month.Regions[I])==PackCivicGrowthV2(Capped.Regions[I]));
   }
+  // Regional production respects climate and danger; households consume reserves.
+  assert(W::Industry(15)==W::EIndustry::Harbor);
+  assert(W::Industry(6)==W::EIndustry::Harbor);
+  assert(W::Production(15,{85,50,8},EWeather::Clear,30)==3);
+  assert(W::Production(15,{85,50,8},EWeather::Storm,30)==0);
+  assert(W::Production(15,{85,50,8},EWeather::Clear,65)==0);
+  assert(W::Upkeep({85,50,8})==2&&W::Upkeep({85,50,0})==0);
+  int TradeUnits=0,Moved=0;
+  W::FNetwork TradeFixture{};W::FConditions Clear{};
+  TradeFixture.Regions[15]={85,85,8};TradeFixture.Regions[6]={20,20,4};
+  const auto ReportedTrade=W::Trade(TradeFixture,Clear,&TradeUnits);
+  assert(TradeUnits==5&&ReportedTrade.Regions[6].Reserves==25);
+  Clear.Danger[6]=65;TradeFixture.Regions[6]={20,10,6};
+  const auto ReportedMigration=W::Migrate(TradeFixture,Clear,&Moved);
+  assert(Moved==1&&ReportedMigration.Regions[15].Households==9);
+  W::FOfflineReport Report{};
+  const auto Recorded=W::CatchUp(S,3600,9999999,&Report);
+  assert(Report.Hours==720&&Report.Capped);
+  assert(Report.TradeUnits>=0&&Report.Migrated>=0&&Report.Formed>=0);
+  int Delta=0,Dev=0,Reserve=0,Expanded=0,Declined=0;
+  for(int I=0;I<W::TerritoryCount;++I){
+   assert(PackCivicGrowthV2(Recorded.Regions[I])==PackCivicGrowthV2(Capped.Regions[I]));
+   Delta+=Recorded.Regions[I].Households-S.Regions[I].Households;
+   Dev+=Recorded.Regions[I].Development-S.Regions[I].Development;
+   Reserve+=Recorded.Regions[I].Reserves-S.Regions[I].Reserves;
+   Expanded+=Recorded.Regions[I].Development>S.Regions[I].Development;
+   Declined+=Recorded.Regions[I].Development<S.Regions[I].Development;
+  }
+  assert(Report.HouseholdDelta==Delta&&Report.Formed==Delta&&Report.DevelopmentDelta==Dev&&Report.ReserveDelta==Reserve);
+  assert(Report.Expanded==Expanded&&Report.Declined==Declined);
+  W::CatchUp(S,7200,3600,&Report);
+  assert(Report.Hours==0&&!Report.Capped&&Report.TradeUnits==0&&Report.Migrated==0);
   auto Invalid=S;Invalid.Regions[15].Households=25;
   assert(W::CatchUp(Invalid,3600,2595600).Regions[15].Households==25);
  }
