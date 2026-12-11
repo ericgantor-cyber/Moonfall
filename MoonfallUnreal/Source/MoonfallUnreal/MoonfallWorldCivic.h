@@ -12,6 +12,15 @@ inline constexpr int TerritoryCount=CampaignCount+MoonfallNorth::ZoneCount+1;
 inline constexpr int SaveVersion=3;
 inline constexpr int FirstWorldRecordCount=16;
 constexpr bool ValidTerritory(int Id){return Id>=0&&Id<TerritoryCount;}
+inline constexpr int AtlasRows=4;
+inline constexpr int AtlasPages=(TerritoryCount+AtlasRows-1)/AtlasRows;
+constexpr int ClampAtlasPage(int Page){return Page<0?0:Page>=AtlasPages?AtlasPages-1:Page;}
+constexpr int StepAtlasPage(int Page,int Direction){return ClampAtlasPage(ClampAtlasPage(Page)+(Direction==-1?-1:Direction==1?1:0));}
+constexpr int AtlasTerritory(int Page,int Row){
+ if(Page<0||Page>=AtlasPages||Row<0||Row>=AtlasRows)return -1;
+ const int Id=Page*AtlasRows+Row;return ValidTerritory(Id)?Id:-1;
+}
+constexpr bool AtlasToggleHit(float X,float Y){return X>=18.f&&X<126.f&&Y>=84.f&&Y<102.f;}
 constexpr int NorthIndex(int Id){return !ValidTerritory(Id)||Id<NorthFirst||Id==IslandId?-1:Id-NorthFirst-(Id>IslandId?1:0);}
 constexpr int RecordCount(int Version){return Version==1||Version==2?CampaignCount:Version==SaveVersion?TerritoryCount:0;}
 constexpr bool ValidRecordCount(int Version,int Count){

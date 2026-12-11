@@ -63,6 +63,12 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  FString GetCivicTerritoryHealth(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetCivicTerritoryConstructionState(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ bool IsCivicTerritoryReliefNeeded(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ bool AreCivicTerritoriesLinked(int32 From, int32 To) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  int32 GetWorldCivicHouseholds() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  int32 GetWorldCivicOccupiedTerritories() const;

@@ -2673,6 +2673,7 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("MasterMenuNext"), IE_Pressed, this, &AMoonfallHeroPawn::NextMasterMenuPage);
  Input->BindAction(TEXT("Atlas"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleAtlas);
  Input->BindAction(TEXT("ChronicleFocus"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleAtlasChronicleFocus);
+ Input->BindAction(TEXT("CivicAtlas"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleCivicAtlas);
  Input->BindAction(TEXT("QuestLog"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleQuestLog);
  Input->BindAction(TEXT("Inventory"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleInventory);
  Input->BindAction(TEXT("InventorySearch"), IE_Pressed, this, &AMoonfallHeroPawn::OpenInventorySearch);
@@ -3458,6 +3459,7 @@ void AMoonfallHeroPawn::ControllerRightShoulder()
  if(HasRingNavigationFocus())return;
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bAtlasOpen && bQuestLogOpen && !bOptionsOpen && !bResidentContextOpen && !FocusedResident.IsValid()) { StepQuestLogPage(1); return; }
+ if(bAtlasOpen&&!bOptionsOpen&&!bResidentContextOpen&&!FocusedResident.IsValid()){ToggleCivicAtlas();return;}
  if (bOptionsOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bTalentWebOpen) { TalentNextBranch(); return; }
  if (bInventoryOpen && bCharacterStatsOpen && !bSpellBookOpen
@@ -3548,6 +3550,7 @@ void AMoonfallHeroPawn::ControllerConfirm()
  if (bTalentWebOpen) { TalentSpendSelected(); return; }
  if (bOptionsOpen) { ConfirmCelestialWait(); return; }
  if (bAtlasOpen&&bQuestLogOpen) { ToggleSelectedQuestTracking(); return; }
+ if (bAtlasOpen&&bCivicAtlasOpen) return;
  if (bAtlasOpen&&!bAtlasChronicleFocus&&!HasWaterProfessionsPage()&&IsStrongholdTravelUnlocked(AtlasSelectedRegion)){RequestStrongholdTravel();return;}
  if (bResidentContextOpen) { TryJump(); return; }
  if (bOptionsOpen || bAtlasOpen || FocusedResident.IsValid()) return;
@@ -6401,7 +6404,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bSpellBookOpen = false;
   bOptionsOpen = false;
   bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
-  bAtlasOpen = false;
+  bAtlasOpen = false;bCivicAtlasOpen=false;
   bQuestLogOpen = false;
   QuestLogSelection = 0;
   bInventoryScrollbarDragging = false;
@@ -6652,6 +6655,7 @@ void AMoonfallHeroPawn::ToggleQuestLog() {
   if(!bAtlasOpen) return;
   bQuestLogOpen=true;
  } else bQuestLogOpen=!bQuestLogOpen;
+ bCivicAtlasOpen=false;
  QuestLogSelection=0;
 }
 void AMoonfallHeroPawn::StepQuestLog(int32 Direction) {
@@ -6693,6 +6697,19 @@ void AMoonfallHeroPawn::ResetQuestTracking() {
  bManualQuestTracking=false;
  ManualQuestMask={};
 }
+void AMoonfallHeroPawn::ToggleCivicAtlas(){
+ if(GetMasterMenuFocusPage()!=INDEX_NONE||!bAtlasOpen||bQuestLogOpen||bOptionsOpen||HasWaterProfessionsPage()||
+    IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!GetWorld())return;
+ if(!IsValid(GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()))return;
+ ResetStrongholdTravelSelection();
+ bCivicAtlasOpen=!bCivicAtlasOpen;
+ CivicAtlasPage=MoonfallWorldCivic::ClampAtlasPage(CivicAtlasPage);
+ if(bCivicAtlasOpen)bAtlasChronicleFocus=false;
+}
+void AMoonfallHeroPawn::StepCivicAtlas(int32 Direction){
+ if(bAtlasOpen&&bCivicAtlasOpen&&!bQuestLogOpen)
+  CivicAtlasPage=MoonfallWorldCivic::StepAtlasPage(CivicAtlasPage,Direction);
+}
 void AMoonfallHeroPawn::ToggleAtlasChronicleFocus() {
  if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(bInventoryOpen&&!bCharacterStatsOpen&&!bSpellBookOpen){CycleInventoryRarityFilter();return;}
@@ -6702,6 +6719,7 @@ void AMoonfallHeroPawn::ToggleAtlasChronicleFocus() {
  if (!bAtlasOpen || Health <= 0.f || bOptionsOpen) return;
  if (bQuestLogOpen) return;
  ResetStrongholdTravelSelection();
+ bCivicAtlasOpen=false;
  bAtlasChronicleFocus = !bAtlasChronicleFocus;
  // An untouched selection follows the recommended revealed chapter. Once a
  // chapter tab is selected, it stays readable until the region changes.
@@ -6741,7 +6759,7 @@ bool AMoonfallHeroPawn::CanRequestStrongholdTravel(int32 Zone) const {
  const auto* Movement=GetCharacterMovement();
  return !(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsLocallyControlled()
     ||GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this
-    ||!bAtlasOpen||bAtlasChronicleFocus||HasWaterProfessionsPage()||bQuestLogOpen||bOptionsOpen||bInventoryOpen||bTalentWebOpen||bResidentContextOpen
+    ||!bAtlasOpen||bAtlasChronicleFocus||bCivicAtlasOpen||HasWaterProfessionsPage()||bQuestLogOpen||bOptionsOpen||bInventoryOpen||bTalentWebOpen||bResidentContextOpen
     ||FocusedResident.IsValid()||bWaterSwimming||bPersistentSaveWritesBlocked
     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bMerchantSaleInProgress
     ||bRespawnInProgress||bCelestialWaitOpen||bCelestialWaitInProgress||bSpellBookOpen
@@ -6900,6 +6918,7 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  }
  if(!bAtlasOpen)ReleaseBackpackPointer();
  bAtlasOpen = !bAtlasOpen;
+ bCivicAtlasOpen=false;
  if(bAtlasOpen)NotifyGuardModalEntry(this);
  bQuestLogOpen=false;
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
@@ -6909,7 +6928,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
- if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
+ if (bAtlasOpen) { bAtlasOpen = false;bCivicAtlasOpen=false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
  if (FocusedResident.IsValid()) CloseResidentContext();
  if (bOptionsOpen || !FMath::IsFinite(Health) || Health < 0.f) return;
  if (!bInventoryOpen) {
@@ -7484,6 +7503,7 @@ void AMoonfallHeroPawn::OptionsUp() {
  if(IsRunePanelOpen()){StepRunePanelChoice(-1);return;}
  if(HasRingNavigationFocus()){ArmOrCancelRingNavigationSwap();return;}
  if (bAtlasOpen&&bQuestLogOpen) { StepQuestLog(-1); return; }
+ if(bAtlasOpen&&bCivicAtlasOpen){StepCivicAtlas(-1);return;}
  if (bTalentWebOpen) { TalentMove(0,-1); return; }
  if (bAtlasOpen) {
   const int32 PreviousRegion = AtlasSelectedRegion;
@@ -7536,6 +7556,7 @@ void AMoonfallHeroPawn::OptionsDown() {
  if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
  if(HasRingNavigationFocus()){ClearRingNavigationFocus();return;}
  if (bAtlasOpen&&bQuestLogOpen) { StepQuestLog(1); return; }
+ if(bAtlasOpen&&bCivicAtlasOpen){StepCivicAtlas(1);return;}
  if (bTalentWebOpen) { TalentMove(0,1); return; }
  if (bAtlasOpen) {
   const int32 PreviousRegion = AtlasSelectedRegion;
@@ -7583,6 +7604,7 @@ void AMoonfallHeroPawn::OptionsLeft() {
  if(IsRunePanelOpen()){StepRunePanelSocket(-1);return;}
  if(HasRingNavigationFocus()){RingNavigationIndex=FMath::Max(0,RingNavigationIndex-1);return;}
  if (bAtlasOpen&&bQuestLogOpen) { ResetQuestTracking(); return; }
+ if(bAtlasOpen&&bCivicAtlasOpen){StepCivicAtlas(-1);return;}
  if (bTalentWebOpen) { TalentMove(-1,0); return; }
  if(bResidentContextOpen){NavigateResidentContextHorizontal(-1);return;}
  if (bCharacterStatsOpen && bInventoryOpen) { StepCharacterPage(-1); return; }
@@ -7614,6 +7636,7 @@ void AMoonfallHeroPawn::OptionsRight() {
   return;
  }
  if (bAtlasOpen&&bQuestLogOpen) { ToggleSelectedQuestTracking(); return; }
+ if(bAtlasOpen&&bCivicAtlasOpen){StepCivicAtlas(1);return;}
  if (bTalentWebOpen) { TalentMove(1,0); return; }
  if(bResidentContextOpen){NavigateResidentContextHorizontal(1);return;}
  if (bCharacterStatsOpen && bInventoryOpen) { StepCharacterPage(1); return; }
@@ -11390,7 +11413,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentWebOpen = false;
  bTalentRespecArmed = false;
  if (bQuestLogOpen) {
-  bAtlasOpen = false;
+  bAtlasOpen = false;bCivicAtlasOpen=false;
   bQuestLogOpen = false;
   QuestLogSelection = 0;
   if (APlayerController* PC=Cast<APlayerController>(Controller)) PC->bShowMouseCursor=false;
@@ -11445,7 +11468,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  // Clear transient UI directly: ToggleInventory may be blocked by another panel.
  CloseResidentContext();
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Health<=0.f)return;
- bInventoryOpen=false;bOptionsOpen=false;bAtlasOpen=false;
+ bInventoryOpen=false;bOptionsOpen=false;bAtlasOpen=false;bCivicAtlasOpen=false;
  bTalentWebOpen = false;bTalentRespecArmed=false;
  bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
  bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
@@ -13391,6 +13414,13 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
      const int32 Id=MoonfallRegionalAtlas::Hit(MouseX-PanelL,MouseY-PanelT,PanelW,PanelH);
      if(Id>=0) SelectRegionalWaypoint(Id==RegionalWaypoint?-1:Id);
      return;
+    }
+    if(!bQuestLogOpen&&MoonfallWorldCivic::AtlasToggleHit(MouseX-PanelL,MouseY-PanelT)){
+     ToggleCivicAtlas();return;
+    }
+    if(bCivicAtlasOpen&&!bQuestLogOpen){
+     const auto Buttons=MoonfallQuestJournal::PageButtons(PanelW,PanelH);
+     StepCivicAtlas(Buttons.Hit(MouseX-PanelL,MouseY-PanelT));return;
     }
     const auto QuestButtons=MoonfallQuestJournal::HeaderButtons(PanelW);
     if (QuestButtons.HitMap(MouseX-PanelL,MouseY-PanelT)) {

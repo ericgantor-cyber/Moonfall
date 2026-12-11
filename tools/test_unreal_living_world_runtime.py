@@ -101,6 +101,21 @@ class LivingWorldPolicyTests(unittest.TestCase):
                     self.assertEqual(result.returncode,0,result.stdout+"\n"+result.stderr)
                     self.assertIn("PASS",result.stdout)
 
+    def test_civic_atlas_all_territories_and_modal_isolation(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("Civic::AtlasTerritory(Page,Row)",hud)
+        self.assertIn("GetRegionalCivicHouseholds(Id)",hud)
+        self.assertIn("GetCivicTerritoryHealth(Id)",hud)
+        self.assertIn("GetCivicTerritoryConstructionState(Id)",hud)
+        self.assertIn("IsCivicTerritoryReliefNeeded(Id)",hud)
+        self.assertIn("MoonfallWorldCivic::AtlasToggleHit(MouseX-PanelL,MouseY-PanelT)",hero)
+        self.assertIn("||bAtlasChronicleFocus||bCivicAtlasOpen||HasWaterProfessionsPage()",hero)
+        self.assertIn("if (bAtlasOpen&&bCivicAtlasOpen) return;",hero)
+        self.assertIn("MoonfallWorldCivic::Conditions(Region,Utc/3600)",mode)
+        self.assertIn("MoonfallWorldCivic::Linked(From,To)",mode)
+
     def test_compiled_six_region_rules(self):
         compiler=shutil.which("g++") or shutil.which("clang++")
         if not compiler:self.skipTest("C++17 compiler unavailable")
@@ -185,6 +200,23 @@ int main(){
   assert(W::Linked(0,15)&&W::Linked(15,6)&&W::Linked(6,7)&&!W::Linked(5,6));
   W::FConditions C{};
   W::FNetwork S{};
+  {
+   bool Seen[W::TerritoryCount]{};
+   for(int Page=0;Page<W::AtlasPages;++Page)
+    for(int Row=0;Row<W::AtlasRows;++Row){
+     const int Id=W::AtlasTerritory(Page,Row);
+     if(Id<0)continue;
+     assert(!Seen[Id]);Seen[Id]=true;
+     assert(W::Name(Id)[0]!='\0');
+    }
+   for(int I=0;I<W::TerritoryCount;++I)assert(Seen[I]);
+   assert(W::AtlasTerritory(3,3)==15);
+   assert(W::AtlasTerritory(-1,0)==-1);
+   assert(W::AtlasTerritory(0,4)==-1);
+   assert(W::StepAtlasPage(0,-1)==0);
+   assert(W::StepAtlasPage(W::AtlasPages-1,1)==W::AtlasPages-1);
+   assert(W::AtlasToggleHit(18.f,84.f)&&!W::AtlasToggleHit(18.f,102.f));
+  }
   {
    const auto Normal=W::ReceiveRoadCargo({20,10,4},false);
    assert(Normal.Reserves==14&&Normal.Development==20&&Normal.Households==4);

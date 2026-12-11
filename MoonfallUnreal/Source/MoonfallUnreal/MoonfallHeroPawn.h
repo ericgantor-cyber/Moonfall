@@ -1160,6 +1160,8 @@ public:
  // -1 follows the region's automatically featured discovered chapter.
  UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas|Chronicle") int32 AtlasChronicleChapter = -1;
  UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas|Chronicle") bool bAtlasChronicleFocus = false;
+ UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas") bool bCivicAtlasOpen = false;
+ UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas") int32 CivicAtlasPage = 0;
  // Quest log reuses Atlas input and modal safety. Tracking preferences are session-only.
  bool bQuestLogOpen = false;
  bool bManualQuestTracking = false;
@@ -1175,6 +1177,8 @@ public:
  void ToggleSelectedQuestTracking();
  void ResetQuestTracking();
  void ToggleAtlasChronicleFocus();
+ void ToggleCivicAtlas();
+ void StepCivicAtlas(int32 Direction);
  void StepAtlasChronicle(int32 Direction);
  bool IsStrongholdTravelUnlocked(int32 Zone) const;
  bool CanRequestStrongholdTravel(int32 Zone) const;
