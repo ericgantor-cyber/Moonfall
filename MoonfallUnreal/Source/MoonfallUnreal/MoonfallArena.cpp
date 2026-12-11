@@ -443,7 +443,7 @@ void AMoonfallArena::UpdateCivicConstruction(const AMoonfallUnrealGameMode* Mode
     ||Mode->GetWorld()!=GetWorld()||!IsValid(RegionalCivicConstruction)
     ||RegionalCivicConstruction->GetInstanceCount()!=RegionCount*CivicConstructionLots*CivicPiecesPerLot)return;
  for(int32 Zone=0;Zone<RegionCount;++Zone){
-  const int32 Tier=CivicGrowthTier(Mode->GetRegionalCivicDevelopment(Zone));
+  const int32 Tier=MoonfallWorldCivic::ConstructionVisualState(Mode->GetRegionalCivicDevelopment(Zone),Mode->GetRegionalCivicHouseholds(Zone));
   if(AppliedCivicConstruction[Zone]==Tier)continue;
   const float Center=(static_cast<float>(Zone*5+2)-14.5f)*1350.f;
   bool bUpdated=true;
@@ -451,7 +451,7 @@ void AMoonfallArena::UpdateCivicConstruction(const AMoonfallUnrealGameMode* Mode
    for(int32 Piece=0;Piece<CivicPiecesPerLot;++Piece){
     const int32 Index=CivicPieceIndex(Zone,Lot,Piece);
     bUpdated=RegionalCivicConstruction->UpdateInstanceTransform(Index,
-       CivicConstructionPose(Center,Lot,Piece,Lot<CivicLotCount(Tier)),false,
+       CivicConstructionPose(Center,Lot,Piece,MoonfallWorldCivic::ConstructionPieceVisible(Tier,Lot,Piece)),false,
        Lot==CivicConstructionLots-1&&Piece==CivicPiecesPerLot-1,false)&&bUpdated;
    }
   }
