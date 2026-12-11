@@ -1777,6 +1777,12 @@ void AMoonfallCombatHUD::DrawHUD()
   const float AtlasSideTextScale = FMath::Clamp(AtlasSidebarWidth / 230.f, 0.50f, 1.f);
   const int32 Selected = FMath::Clamp(Hero->AtlasSelectedRegion, 0, 5);
   const auto* DangerMode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+  // Offline summary fits the reserved header space, without replacing map controls.
+  if(IsValid(DangerMode)&&Width>=620.f&&Height>=300.f){
+   const FString OfflineSummary=DangerMode->GetOfflineCivicSummary();
+   if(!OfflineSummary.IsEmpty())DrawText(OfflineSummary,FLinearColor(0.79f,0.87f,0.75f),
+      Left+18.f,Top+86.f,nullptr,FMath::Min(0.68f,Scale*0.68f));
+  }
   DrawRect(FLinearColor(0.09f, 0.08f, 0.08f, 0.95f),
       Left + 10.f, Top + 102.f, AtlasSidebarWidth - 16.f, Height - 132.f);
   for (int32 Zone = 0; Zone < 6; ++Zone) {
