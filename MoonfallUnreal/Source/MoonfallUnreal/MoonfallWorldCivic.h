@@ -245,6 +245,12 @@ constexpr ECivicHealth Health(FCivicGrowth R){
  return ECivicHealth::Stable;
 }
 // Civic shortages can request relief through the existing ambient encounter budget.
+// Authored road cargo is an external supply inflow, separate from ledger-to-ledger transfers.
+constexpr FCivicGrowth ReceiveRoadCargo(FCivicGrowth R,bool Relief){
+ if(!ValidCivicGrowth(R))return R;
+ R.Reserves=CivicClamp(R.Reserves+(Relief?8:4));
+ return R;
+}
 constexpr bool CivicReliefNeeded(FCivicGrowth R,EWeather Weather,int Danger){
  return ValidCivicGrowth(R)&&R.Households>0&&R.Reserves<15&&ValidWeather(Weather)&&
   !Severe(Weather)&&Weather!=EWeather::Ash&&Danger>=0&&Danger<50;
