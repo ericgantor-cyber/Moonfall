@@ -1511,6 +1511,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        RegionalTradeStrain[DeliveredRegion]=bRelief
          ?MoonfallLivingSimulation::TradeStrainAfterReliefDelivery(RegionalTradeStrain[DeliveredRegion],bEscortComplete)
          :MoonfallLivingSimulation::TradeStrainAfterDelivery(RegionalTradeStrain[DeliveredRegion],bEscortComplete);
+       // The active region token was consumed above: credit each verified arrival once.
+       if(HasAuthority()&&bEnableLivingWorldPulse&&MoonfallWorldCivic::ValidTerritory(DeliveredRegion))
+        WorldCivic.Regions[DeliveredRegion]=MoonfallWorldCivic::ReceiveRoadCargo(WorldCivic.Regions[DeliveredRegion],bRelief);
        SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
        SupplyEscortLastNearbyAt=-1.f;
        if(bEscortComplete)RegionalPressure[DeliveredRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[DeliveredRegion]);
