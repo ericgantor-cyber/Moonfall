@@ -1207,13 +1207,25 @@ bool AMoonfallUnrealGameMode::CaptureCivicGrowth(TArray<int32>& Records) const {
  Records=MoveTemp(Candidate);
  return true;
 }
+int64 AMoonfallUnrealGameMode::GetCivicSaveTimestamp(int64 NowUtc) const {
+ return MoonfallLivingSimulation::CivicSaveTimestamp(CivicTimestampWatermark,NowUtc);
+}
+void AMoonfallUnrealGameMode::MarkCivicGrowthInitialized(int64 SavedUtc){
+ if(!HasAuthority())return;
+ if(MoonfallLivingSimulation::ValidCivicUtc(SavedUtc))CivicTimestampWatermark=FMath::Max(CivicTimestampWatermark,SavedUtc);
+ bCivicGrowthInitialized=true;
+}
 void AMoonfallUnrealGameMode::RestoreCivicGrowth(const TArray<int32>& Records,int64 SavedUtc,int64 NowUtc){
  if(!HasAuthority()||bCivicGrowthInitialized||!GetWorld())return;
  if(Records.Num()!=DungeonZoneCount||!MoonfallLivingSimulation::ValidCivicUtc(SavedUtc))return;
  for(const int32 Record:Records)if(!MoonfallLivingSimulation::ValidCivicRecord(Record))return;
  MoonfallLivingSimulation::FCivicNetwork Network{};
  for(int32 Z=0;Z<DungeonZoneCount;++Z)Network.Regions[Z]=MoonfallLivingSimulation::UnpackCivicGrowth(Records[Z]);
- if(bEnableLivingWorldPulse)Network=MoonfallLivingSimulation::CatchUpCivicGrowthNetwork(Network,SavedUtc,NowUtc);
+ if(bEnableLivingWorldPulse){
+  Network=MoonfallLivingSimulation::CatchUpCivicGrowthNetwork(Network,SavedUtc,NowUtc);
+  LastOfflineCivicHours=MoonfallLivingSimulation::OfflineCivicSteps(SavedUtc,NowUtc);
+ }
+ CivicTimestampWatermark=FMath::Max(SavedUtc,MoonfallLivingSimulation::CivicSaveTimestamp(SavedUtc,NowUtc));
  for(int32 Z=0;Z<DungeonZoneCount;++Z){
   const auto State=Network.Regions[Z];
   RegionalCivicDevelopment[Z]=State.Development;
