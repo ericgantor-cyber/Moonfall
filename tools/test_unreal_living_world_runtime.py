@@ -186,6 +186,14 @@ int main(){
   W::FConditions C{};
   W::FNetwork S{};
   {
+   const auto Normal=W::ReceiveRoadCargo({20,10,4},false);
+   assert(Normal.Reserves==14&&Normal.Development==20&&Normal.Households==4);
+   assert(W::ReceiveRoadCargo({20,10,4},true).Reserves==18);
+   assert(W::ReceiveRoadCargo({20,98,4},true).Reserves==100);
+   assert(W::ReceiveRoadCargo({20,100,4},false).Reserves==100);
+   assert(W::ReceiveRoadCargo({101,10,4},true).Reserves==10);
+  }
+  {
    const FCivicGrowth Shortage{20,14,4};
    assert(W::CivicReliefNeeded(Shortage,EWeather::Clear,30));
    assert(!W::CivicReliefNeeded({20,15,4},EWeather::Clear,30));
