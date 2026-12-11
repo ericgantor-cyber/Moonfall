@@ -186,6 +186,34 @@ int main(){
   W::FConditions C{};
   W::FNetwork S{};
   {
+   W::FNetwork VacantDonor{};
+   VacantDonor.Regions[15]={50,90,0};
+   VacantDonor.Regions[0]={20,10,4};
+   assert(W::Trade(VacantDonor,C).Regions[15].Reserves==90);
+   assert(W::Relief(VacantDonor,C).Regions[15].Reserves==90);
+   VacantDonor.Regions[15].Households=1;
+   assert(W::Trade(VacantDonor,C).Regions[15].Reserves<90);
+   VacantDonor.Regions[15]={20,10,0};
+   VacantDonor.Regions[0]={50,90,4};
+   assert(W::Trade(VacantDonor,C).Regions[15].Reserves>10);
+   assert(W::Relief(VacantDonor,C).Regions[15].Reserves>10);
+  }
+  {
+   const auto Quiet=W::VacancyDecay({50,40,0},EWeather::Clear,20);
+   assert(Quiet.Development==49&&Quiet.Reserves==39&&Quiet.Households==0);
+   const auto Storm=W::VacancyDecay({50,40,0},EWeather::Storm,20);
+   assert(Storm.Development==48&&Storm.Reserves==38);
+   assert(W::VacancyDecay({50,40,0},EWeather::Clear,65).Development==48);
+   const auto Empty=W::VacancyDecay({0,0,0},EWeather::Ash,80);
+   assert(Empty.Development==0&&Empty.Reserves==0);
+   assert(W::VacancyDecay({50,40,1},EWeather::Clear,20).Development==50);
+   W::FNetwork VacantWorld{};
+   for(int I=0;I<W::TerritoryCount;++I)VacantWorld.Regions[I]={50,40,0};
+   const auto Next=W::Step(VacantWorld,C);
+   for(int I=0;I<W::TerritoryCount;++I)
+    assert(Next.Regions[I].Development==49&&Next.Regions[I].Reserves==39&&Next.Regions[I].Households==0);
+  }
+  {
    W::FNetwork Evac{};
    Evac.Regions[15]={20,0,1};
    Evac.Regions[0]={85,80,8};
