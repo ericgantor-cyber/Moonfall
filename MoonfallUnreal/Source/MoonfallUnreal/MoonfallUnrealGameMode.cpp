@@ -1225,7 +1225,7 @@ void AMoonfallUnrealGameMode::RestoreCivicGrowth(const TArray<int32>& Records,in
   Network=MoonfallLivingSimulation::CatchUpCivicGrowthNetwork(Network,SavedUtc,NowUtc);
   LastOfflineCivicHours=MoonfallLivingSimulation::OfflineCivicSteps(SavedUtc,NowUtc);
  }
- CivicTimestampWatermark=FMath::Max(SavedUtc,MoonfallLivingSimulation::CivicSaveTimestamp(SavedUtc,NowUtc));
+ CivicTimestampWatermark=FMath::Max<int64>(SavedUtc,MoonfallLivingSimulation::CivicSaveTimestamp(SavedUtc,NowUtc));
  for(int32 Z=0;Z<DungeonZoneCount;++Z){
   const auto State=Network.Regions[Z];
   RegionalCivicDevelopment[Z]=State.Development;
