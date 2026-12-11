@@ -185,6 +185,18 @@ int main(){
   assert(W::Linked(0,15)&&W::Linked(15,6)&&W::Linked(6,7)&&!W::Linked(5,6));
   W::FConditions C{};
   W::FNetwork S{};
+  {
+   const auto Rebuilt=W::Reconstruct({20,45,4},EWeather::Clear,20,20);
+   assert(Rebuilt.Development==22&&Rebuilt.Reserves==43&&Rebuilt.Households==4);
+   const auto Near=W::Reconstruct({34,45,4},EWeather::Clear,20,20);
+   assert(Near.Development==35&&Near.Reserves==44);
+   assert(W::Reconstruct({20,44,4},EWeather::Clear,20,20).Development==20);
+   assert(W::Reconstruct({20,45,1},EWeather::Clear,20,20).Development==20);
+   assert(W::Reconstruct({20,45,4},EWeather::Storm,20,20).Development==20);
+   assert(W::Reconstruct({20,45,4},EWeather::Clear,35,20).Development==20);
+   assert(W::Reconstruct({20,45,4},EWeather::Clear,20,50).Development==20);
+   assert(W::Reconstruct({35,100,4},EWeather::Clear,20,20).Reserves==100);
+  }
   assert(W::HouseholdEconomy({50,50,12},EWeather::Clear,30,20).Reserves==51);
   assert(W::HouseholdEconomy({50,50,12},EWeather::Storm,30,20).Reserves==47);
   assert(W::HouseholdEconomy({50,50,12},EWeather::Clear,50,20).Reserves==47);
