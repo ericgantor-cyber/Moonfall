@@ -1201,6 +1201,19 @@ int32 AMoonfallUnrealGameMode::GetRegionalCivicHouseholdCapacity(int32 Region) c
 int32 AMoonfallUnrealGameMode::GetRegionalCivicHouseholds(int32 Region) const {
  return bEnableLivingWorldPulse&&MoonfallWorldCivic::ValidTerritory(Region)?WorldCivic.Regions[Region].Households:-1;
 }
+FString AMoonfallUnrealGameMode::GetCivicTerritoryHealth(int32 Region) const {
+ if(!bEnableLivingWorldPulse||!MoonfallWorldCivic::ValidTerritory(Region))return TEXT("Unknown");
+ return UTF8_TO_TCHAR(MoonfallWorldCivic::HealthName(MoonfallWorldCivic::Health(WorldCivic.Regions[Region])));
+}
+int32 AMoonfallUnrealGameMode::GetWorldCivicHouseholds() const {
+ return bEnableLivingWorldPulse?MoonfallWorldCivic::Summarize(WorldCivic).Households:-1;
+}
+int32 AMoonfallUnrealGameMode::GetWorldCivicOccupiedTerritories() const {
+ return bEnableLivingWorldPulse?MoonfallWorldCivic::Summarize(WorldCivic).Occupied:-1;
+}
+int32 AMoonfallUnrealGameMode::GetWorldCivicCrisisTerritories() const {
+ return bEnableLivingWorldPulse?MoonfallWorldCivic::Summarize(WorldCivic).Crisis:-1;
+}
 bool AMoonfallUnrealGameMode::CaptureCivicGrowth(TArray<int32>& Records) const {
  if(!HasAuthority())return false;
  TArray<int32> Candidate;

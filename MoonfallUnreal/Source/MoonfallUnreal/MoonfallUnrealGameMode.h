@@ -60,6 +60,14 @@ public:
  int32 GetRegionalCivicHouseholdCapacity(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  int32 GetRegionalCivicHouseholds(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ FString GetCivicTerritoryHealth(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetWorldCivicHouseholds() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetWorldCivicOccupiedTerritories() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetWorldCivicCrisisTerritories() const;
  bool CaptureCivicGrowth(TArray<int32>& Records) const;
  void RestoreCivicGrowth(const TArray<int32>& Records,int32 Version,int64 SavedUtc,int64 NowUtc);
  void MarkCivicGrowthInitialized(int64 SavedUtc=0);

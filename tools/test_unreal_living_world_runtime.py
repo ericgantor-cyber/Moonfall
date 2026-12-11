@@ -186,6 +186,42 @@ int main(){
   W::FConditions C{};
   W::FNetwork S{};
   {
+   using H=W::ECivicHealth;
+   assert(W::Health({20,50,0})==H::Vacant);
+   assert(W::Health({20,14,4})==H::Crisis);
+   assert(W::Health({20,34,4})==H::Strained);
+   assert(W::Health({20,50,5})==H::Strained);
+   assert(W::Health({20,50,4})==H::Stable);
+   assert(W::Health({85,70,16})==H::Flourishing);
+   assert(W::Health({101,50,4})==H::Unknown);
+   W::FNetwork Ledger{};
+   Ledger.Regions[0]={20,0,4};Ledger.Regions[1]={85,80,8};
+   Ledger.Regions[15]={20,0,0};
+   const auto Totals=W::Summarize(Ledger);
+   assert(Totals.Households==4*W::TerritoryCount);
+   assert(Totals.Reserves==50*(W::TerritoryCount-3)+80);
+   assert(Totals.Occupied==W::TerritoryCount-1&&Totals.Crisis==1&&Totals.Prosperous==1);
+  }
+  {
+   W::FNetwork Corridor{};
+   Corridor.Regions[0]={85,90,8};
+   Corridor.Regions[2]={20,3,4};
+   assert(W::ReliefDistance(Corridor,C,0,2)==2);
+   assert(W::ReliefDistance(Corridor,C,0,3)==3);
+   assert(W::ReliefDistance(Corridor,C,0,4)==-1);
+   assert(W::ReliefDistance(Corridor,C,-1,2)==-1);
+   const auto Aid=W::CorridorRelief(Corridor,C);
+   assert(Aid.Regions[0].Reserves==87&&Aid.Regions[2].Reserves==6);
+   assert(Aid.Regions[1].Reserves==50);
+   auto Blocked=C;Blocked.Weather[1]=EWeather::Storm;
+   assert(W::CorridorRelief(Corridor,Blocked).Regions[2].Reserves==3);
+   Corridor.Regions[1].Households=0;
+   assert(W::CorridorRelief(Corridor,C).Regions[2].Reserves==3);
+   Corridor.Regions[1].Households=4;Corridor.Regions[0].Households=24;
+   Corridor.Regions[0].Reserves=82;
+   assert(W::CorridorRelief(Corridor,C).Regions[0].Reserves==81);
+  }
+  {
    assert(W::ReserveFloor({85,90,8},60)==60);
    assert(W::ReserveFloor({85,90,16},60)==68);
    assert(W::ReserveFloor({85,90,24},45)==61);

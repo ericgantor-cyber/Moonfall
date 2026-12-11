@@ -90,6 +90,50 @@ constexpr FNetwork Relief(FNetwork S,const FConditions& C){
  }
  return S;
 }
+// Emergency regional corridors reach isolated shortages through inhabited transit hubs.
+// Only original donors export; transit hubs neither create nor consume cargo.
+constexpr int ReliefDistance(const FNetwork& S,const FConditions& C,int A,int B){
+ if(!ValidTerritory(A)||!ValidTerritory(B)||A==B)return -1;
+ int Distance[TerritoryCount]{},Queue[TerritoryCount]{};
+ for(int I=0;I<TerritoryCount;++I)Distance[I]=-1;
+ int Head=0,Tail=0;Distance[A]=0;Queue[Tail++]=A;
+ while(Head<Tail){
+  const int From=Queue[Head++];
+  if(Distance[From]>=3)continue;
+  for(int To=0;To<TerritoryCount;++To){
+   if(Distance[To]>=0||!OpenRoute(C,From,To))continue;
+   if(To!=B&&(S.Regions[To].Households==0||S.Regions[To].Reserves<20))continue;
+   Distance[To]=Distance[From]+1;
+   if(To==B)return Distance[To];
+   Queue[Tail++]=To;
+  }
+ }
+ return -1;
+}
+constexpr FNetwork CorridorRelief(FNetwork S,const FConditions& C){
+ if(!Valid(S,C))return S;
+ const FNetwork Before=S;
+ for(int B=0;B<TerritoryCount;++B){
+  if(Before.Regions[B].Households==0||S.Regions[B].Reserves>=10)continue;
+  int Best=-1,BestDistance=4,BestSurplus=0;
+  for(int A=0;A<TerritoryCount;++A){
+   if(Before.Regions[A].Households==0||Before.Regions[A].Reserves<75)continue;
+   const int Surplus=S.Regions[A].Reserves-ReserveFloor(S.Regions[A],65);
+   if(Surplus<=0)continue;
+   const int Distance=ReliefDistance(Before,C,A,B);
+   if(Distance<2||Distance>3)continue;
+   if(Distance<BestDistance||(Distance==BestDistance&&Surplus>BestSurplus)){
+    Best=A;BestDistance=Distance;BestSurplus=Surplus;
+   }
+  }
+  if(Best<0)continue;
+  const int Need=15-S.Regions[B].Reserves;
+  const int Units=Need<BestSurplus?Need:BestSurplus;
+  const int Transfer=Units<3?Units:3;
+  S.Regions[Best].Reserves-=Transfer;S.Regions[B].Reserves+=Transfer;
+ }
+ return S;
+}
 constexpr FNetwork Migrate(FNetwork S,const FConditions& C){
  if(!Valid(S,C))return S;
  const FNetwork Before=S;
@@ -180,6 +224,40 @@ constexpr FCivicGrowth VacancyDecay(FCivicGrowth R,EWeather Weather,int Danger){
  R.Reserves=CivicClamp(R.Reserves-(Harsh?2:1));
  return R;
 }
+// Read-only settlement health: stable values for UI, map and NPC consumers.
+enum class ECivicHealth : unsigned char { Unknown, Vacant, Crisis, Strained, Stable, Flourishing };
+constexpr ECivicHealth Health(FCivicGrowth R){
+ if(!ValidCivicGrowth(R))return ECivicHealth::Unknown;
+ if(R.Households==0)return ECivicHealth::Vacant;
+ if(R.Reserves<15)return ECivicHealth::Crisis;
+ if(R.Reserves<35||R.Households>CivicHouseholdCapacity(CivicGrowthTier(R.Development)))return ECivicHealth::Strained;
+ if(R.Development>=85&&R.Reserves>=70)return ECivicHealth::Flourishing;
+ return ECivicHealth::Stable;
+}
+constexpr const char* HealthName(ECivicHealth H){
+ switch(H){
+ case ECivicHealth::Vacant:return "Abandoned";
+ case ECivicHealth::Crisis:return "Critical shortage";
+ case ECivicHealth::Strained:return "Struggling";
+ case ECivicHealth::Stable:return "Stable";
+ case ECivicHealth::Flourishing:return "Prosperous";
+ default:return "Unknown";
+ }
+}
+struct FSummary { int Households=0,Reserves=0,Occupied=0,Crisis=0,Prosperous=0; };
+constexpr FSummary Summarize(const FNetwork& S){
+ FSummary R{};
+ for(int I=0;I<TerritoryCount;++I){
+  const auto V=S.Regions[I];
+  if(!ValidCivicGrowth(V))return {};
+  R.Households+=V.Households;R.Reserves+=V.Reserves;
+  if(V.Households>0)++R.Occupied;
+  const auto H=Health(V);
+  if(H==ECivicHealth::Crisis)++R.Crisis;
+  if(H==ECivicHealth::Flourishing)++R.Prosperous;
+ }
+ return R;
+}
 constexpr FNetwork Step(FNetwork S,const FConditions& C){
  if(!Valid(S,C))return S;
  for(int I=0;I<TerritoryCount;++I){
@@ -189,6 +267,7 @@ constexpr FNetwork Step(FNetwork S,const FConditions& C){
  for(int I=0;I<TerritoryCount;++I)S.Regions[I]=HouseholdEconomy(S.Regions[I],C.Weather[I],C.Danger[I],C.Strain[I]);
  S=Relief(S,C);
  S=Trade(S,C);
+ S=CorridorRelief(S,C);
  for(int I=0;I<TerritoryCount;++I){
   auto& R=S.Regions[I];
   R=Reconstruct(R,C.Weather[I],C.Danger[I],C.Strain[I]);
