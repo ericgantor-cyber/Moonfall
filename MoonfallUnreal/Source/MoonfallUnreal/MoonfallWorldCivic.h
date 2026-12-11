@@ -56,7 +56,7 @@ constexpr FNetwork Trade(FNetwork S,const FConditions& C){
  for(int A=0;A<TerritoryCount;++A)for(int B=A+1;B<TerritoryCount;++B){
   if(!OpenRoute(C,A,B))continue;
   const int X=Before.Regions[A].Reserves,Y=Before.Regions[B].Reserves;
-  const int Donor=X>=65&&Y<=35?A:Y>=65&&X<=35?B:-1;
+  const int Donor=X>=65&&Y<=35&&Before.Regions[A].Households>0?A:Y>=65&&X<=35&&Before.Regions[B].Households>0?B:-1;
   if(Donor<0)continue;
   const int Recipient=Donor==A?B:A;
   const int Available=S.Regions[Donor].Reserves-60,Need=40-S.Regions[Recipient].Reserves;
@@ -71,7 +71,7 @@ constexpr FNetwork Relief(FNetwork S,const FConditions& C){
  if(!Valid(S,C))return S;
  const FNetwork Before=S;
  for(int A=0;A<TerritoryCount;++A){
-  if(Before.Regions[A].Reserves<50||S.Regions[A].Reserves<=45)continue;
+  if(Before.Regions[A].Households==0||Before.Regions[A].Reserves<50||S.Regions[A].Reserves<=45)continue;
   int Best=-1;
   for(int B=0;B<TerritoryCount;++B){
    if(!OpenRoute(C,A,B)||Before.Regions[B].Reserves>=15||S.Regions[B].Reserves>=20)continue;
