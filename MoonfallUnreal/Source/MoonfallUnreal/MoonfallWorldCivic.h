@@ -66,6 +66,25 @@ constexpr FNetwork Trade(FNetwork S,const FConditions& C){
  }
  return S;
 }
+// Emergency relief moves existing supplies, prioritizing the most depleted neighbor.
+constexpr FNetwork Relief(FNetwork S,const FConditions& C){
+ if(!Valid(S,C))return S;
+ const FNetwork Before=S;
+ for(int A=0;A<TerritoryCount;++A){
+  if(Before.Regions[A].Reserves<50||S.Regions[A].Reserves<=45)continue;
+  int Best=-1;
+  for(int B=0;B<TerritoryCount;++B){
+   if(!OpenRoute(C,A,B)||Before.Regions[B].Reserves>=15||S.Regions[B].Reserves>=20)continue;
+   if(Best<0||S.Regions[B].Reserves<S.Regions[Best].Reserves)Best=B;
+  }
+  if(Best<0)continue;
+  const int Available=S.Regions[A].Reserves-45,Need=20-S.Regions[Best].Reserves;
+  const int Units=Available<Need?Available:Need;
+  const int Transfer=Units>4?4:Units;
+  S.Regions[A].Reserves-=Transfer;S.Regions[Best].Reserves+=Transfer;
+ }
+ return S;
+}
 constexpr FNetwork Migrate(FNetwork S,const FConditions& C){
  if(!Valid(S,C))return S;
  const FNetwork Before=S;
@@ -89,6 +108,7 @@ constexpr FNetwork Migrate(FNetwork S,const FConditions& C){
 constexpr FNetwork Step(FNetwork S,const FConditions& C){
  if(!Valid(S,C))return S;
  for(int I=0;I<TerritoryCount;++I)S.Regions[I]=StepCivicGrowth(S.Regions[I],C.Weather[I],C.Danger[I],C.Strain[I]);
+ S=Relief(S,C);
  S=Trade(S,C);
  for(int I=0;I<TerritoryCount;++I){
   auto& R=S.Regions[I];
