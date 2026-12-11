@@ -196,6 +196,18 @@ int main(){
    const auto Renewal=O::ForecastSupplyRenewal(RenewalNeed,Route,RenewalStock,0,0u);
    assert(Route.ReadyUnits==2&&Renewal.FutureUnits==3&&Renewal.MissingUnits==3);
    assert(Renewal.NextSeconds==10&&Renewal.CompleteSeconds==20);
+   // A malformed plan cannot manufacture immediate units or hide a shortfall.
+   auto InvalidRoute=Route;
+   ++InvalidRoute.ReadyUnits;
+   assert(O::ForecastSupplyRenewal(RenewalNeed,InvalidRoute,RenewalStock,0,0u).NextSeconds<0);
+   InvalidRoute=Route;InvalidRoute.Count=0;
+   assert(O::ForecastSupplyRenewal(RenewalNeed,InvalidRoute,RenewalStock,0,0u).FutureUnits==0);
+   auto InvalidNeed=RenewalNeed;
+   InvalidNeed.Missing[1]=O::MaxBatchCrafts*O::ExpandedRadix+1;
+   assert(O::ForecastSupplyRenewal(InvalidNeed,Route,RenewalStock,0,0u).FutureUnits==0);
+   auto Depleted=RenewalStock;
+   Depleted.Harvested[0]=MoonfallOceanGathering::MaxMaterialPerType;
+   assert(O::ForecastSupplyRenewal(RenewalNeed,Route,Depleted,0,0u).FutureUnits==0);
    RenewalNeed.Missing[0]=5;
    const auto PartialRoute=O::PlanSupplyItinerary(RenewalNeed,RenewalStock,0,0u);
    const auto Partial=O::ForecastSupplyRenewal(RenewalNeed,PartialRoute,RenewalStock,0,0u);
