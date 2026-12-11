@@ -12,7 +12,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
         for token in ("CivicGrowthVersion=0","CivicGrowthRecords","CivicGrowthSavedUtc=0"):
             self.assertIn(token,save)
         self.assertLess(writer.index("CaptureCivicGrowth"),writer.index("SaveGameToSlot"))
-        self.assertIn("if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized()",writer)
+        self.assertIn("if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized(Save->CivicGrowthSavedUtc)",writer)
         self.assertLess(reader.index("ValidCivicRecord(Record)"),reader.index("TeleportTo(SavedCheckpoint"))
         self.assertLess(reader.index("OnHealthChanged(Health, MaxHealth)"),reader.index("CivicMode->RestoreCivicGrowth"))
         self.assertIn("if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone)",reader)
@@ -155,8 +155,8 @@ int main(){
  assert(ExchangeCivicReserves(Surplus,CivicDanger,CivicWeather).Regions[1].Reserves==65);
  CivicWeather[1]=EWeather::Clear;
  assert(ValidCivicGrowth(StepCivicNetwork(Surplus,CivicDanger,CivicWeather,CivicStrain).Regions[1]));
- const auto OfflineNet=CatchUpCivicGrowthNetwork(Surplus,3600,90000);
- const auto CappedNet=CatchUpCivicGrowthNetwork(Surplus,3600,999999);
+ const auto OfflineNet=CatchUpCivicGrowthNetwork(Surplus,3600,2595600);
+ const auto CappedNet=CatchUpCivicGrowthNetwork(Surplus,3600,9999999);
  for(int Z=0;Z<RegionCount;++Z){
   assert(ValidCivicGrowth(OfflineNet.Regions[Z]));
   assert(OfflineNet.Regions[Z].Development==CappedNet.Regions[Z].Development);
@@ -170,11 +170,25 @@ int main(){
  }
  assert(!ValidCivicRecord(-1)&&!ValidCivicRecord(10201));
  assert(!ValidCivicUtc(0)&&!ValidCivicUtc(CivicMaxUtc+1));
- assert(OfflineCivicSteps(3600,7199)==0&&OfflineCivicSteps(3600,7200)==1);
- assert(OfflineCivicSteps(7200,3600)==0&&OfflineCivicSteps(3600,360000)==24);
+ assert(CivicSaveTimestamp(7200,3600)==7200&&CivicSaveTimestamp(7200,10800)==10800);
+ assert(CivicSaveTimestamp(0,0)==0&&CivicSaveTimestamp(-1,3600)==0);
+ assert(OfflineCivicSteps(3600,2595599)==719&&OfflineCivicSteps(3600,2595600)==720);
+ for(int Z=0;Z<RegionCount;++Z)for(int H=0;H<720;++H){
+  const auto C=OfflineCivicConditions(Z,H);
+  assert(ValidWeather(C.Weather)&&C.Danger>=0&&C.Danger<=100&&C.Strain>=0&&C.Strain<=100);
+ }
+ FCivicNetwork Corrupt=Surplus;
+ Corrupt.Regions[2].Reserves=-1;
+ const auto Rejected=CatchUpCivicGrowthNetwork(Corrupt,3600,2595600);
  for(int Z=0;Z<RegionCount;++Z){
-  const auto A=CatchUpCivicGrowth({20,50},Z,3600,90000);
-  const auto B=CatchUpCivicGrowth({20,50},Z,3600,999999);
+  assert(Rejected.Regions[Z].Development==Corrupt.Regions[Z].Development);
+  assert(Rejected.Regions[Z].Reserves==Corrupt.Regions[Z].Reserves);
+ }
+ assert(OfflineCivicSteps(3600,7199)==0&&OfflineCivicSteps(3600,7200)==1);
+ assert(OfflineCivicSteps(7200,3600)==0&&OfflineCivicSteps(3600,360000)==99&&OfflineCivicSteps(3600,9999999)==OfflineCivicHourCap);
+ for(int Z=0;Z<RegionCount;++Z){
+  const auto A=CatchUpCivicGrowth({20,50},Z,3600,2595600);
+  const auto B=CatchUpCivicGrowth({20,50},Z,3600,9999999);
   assert(ValidCivicGrowth(A)&&A.Development==B.Development&&A.Reserves==B.Reserves);
   const auto Unchanged=CatchUpCivicGrowth({20,50},Z,7200,3600);
   assert(Unchanged.Development==20&&Unchanged.Reserves==50);
