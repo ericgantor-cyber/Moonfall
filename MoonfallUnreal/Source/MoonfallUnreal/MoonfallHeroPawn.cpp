@@ -3550,7 +3550,6 @@ void AMoonfallHeroPawn::ControllerConfirm()
  if (bTalentWebOpen) { TalentSpendSelected(); return; }
  if (bOptionsOpen) { ConfirmCelestialWait(); return; }
  if (bAtlasOpen&&bQuestLogOpen) { ToggleSelectedQuestTracking(); return; }
- if(bAtlasOpen&&bCivicAtlasOpen){StepCivicAtlas(1);return;}
  if (bAtlasOpen&&bCivicAtlasOpen) return;
  if (bAtlasOpen&&!bAtlasChronicleFocus&&!HasWaterProfessionsPage()&&IsStrongholdTravelUnlocked(AtlasSelectedRegion)){RequestStrongholdTravel();return;}
  if (bResidentContextOpen) { TryJump(); return; }
@@ -6405,7 +6404,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bSpellBookOpen = false;
   bOptionsOpen = false;
   bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
-  bAtlasOpen = false;
+  bAtlasOpen = false;bCivicAtlasOpen=false;
   bQuestLogOpen = false;
   QuestLogSelection = 0;
   bInventoryScrollbarDragging = false;
@@ -6929,7 +6928,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
- if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
+ if (bAtlasOpen) { bAtlasOpen = false;bCivicAtlasOpen=false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
  if (FocusedResident.IsValid()) CloseResidentContext();
  if (bOptionsOpen || !FMath::IsFinite(Health) || Health < 0.f) return;
  if (!bInventoryOpen) {
@@ -7637,6 +7636,7 @@ void AMoonfallHeroPawn::OptionsRight() {
   return;
  }
  if (bAtlasOpen&&bQuestLogOpen) { ToggleSelectedQuestTracking(); return; }
+ if(bAtlasOpen&&bCivicAtlasOpen){StepCivicAtlas(1);return;}
  if (bTalentWebOpen) { TalentMove(1,0); return; }
  if(bResidentContextOpen){NavigateResidentContextHorizontal(1);return;}
  if (bCharacterStatsOpen && bInventoryOpen) { StepCharacterPage(1); return; }
@@ -11413,7 +11413,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentWebOpen = false;
  bTalentRespecArmed = false;
  if (bQuestLogOpen) {
-  bAtlasOpen = false;
+  bAtlasOpen = false;bCivicAtlasOpen=false;
   bQuestLogOpen = false;
   QuestLogSelection = 0;
   if (APlayerController* PC=Cast<APlayerController>(Controller)) PC->bShowMouseCursor=false;
@@ -11468,7 +11468,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  // Clear transient UI directly: ToggleInventory may be blocked by another panel.
  CloseResidentContext();
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Health<=0.f)return;
- bInventoryOpen=false;bOptionsOpen=false;bAtlasOpen=false;
+ bInventoryOpen=false;bOptionsOpen=false;bAtlasOpen=false;bCivicAtlasOpen=false;
  bTalentWebOpen = false;bTalentRespecArmed=false;
  bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
  bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
