@@ -86,16 +86,73 @@ constexpr FNetwork Migrate(FNetwork S,const FConditions& C){
  }
  return S;
 }
-constexpr FNetwork Step(FNetwork S,const FConditions& C){
+// Local production and upkeep use aggregate reserve units only.
+// A larger population is productive in safe conditions but also consumes supplies.
+enum class EIndustry : unsigned char { Farming, Forestry, Mining, Harbor, Craft };
+constexpr EIndustry Industry(int Id){
+ if(Id==IslandId)return EIndustry::Harbor;
+ if(Id<CampaignCount){
+  return Id==1?EIndustry::Forestry:Id==2||Id==4?EIndustry::Mining:
+      Id==3?EIndustry::Craft:EIndustry::Farming;
+ }
+ const int N=NorthIndex(Id);
+ if(N<0)return EIndustry::Farming;
+ using B=MoonfallNorth::EBiome;
+ switch(MoonfallNorth::Zones[N].Biome){
+  case B::GlacialCoast:return EIndustry::Harbor;
+  case B::PineForest:return EIndustry::Forestry;
+  case B::Tundra:case B::HighMountains:case B::CrystalValley:return EIndustry::Mining;
+  case B::RuinedCity:case B::EclipseCitadel:return EIndustry::Craft;
+  default:return EIndustry::Farming;
+ }
+}
+constexpr const char* IndustryName(EIndustry I){
+ switch(I){case EIndustry::Farming:return "Farming";case EIndustry::Forestry:return "Forestry";
+ case EIndustry::Mining:return "Mining";case EIndustry::Harbor:return "Harbor";
+ case EIndustry::Craft:return "Crafts";}
+ return "";
+}
+constexpr int Production(int Id,FCivicGrowth R,EWeather W,int Danger){
+ if(!ValidTerritory(Id)||!ValidCivicGrowth(R)||!ValidWeather(W)||Danger<0||Danger>=65||
+    W==EWeather::Ash||W==EWeather::Storm)return 0;
+ const auto Type=Industry(Id);
+ if(W==EWeather::Snow&&Type!=EIndustry::Mining)return 0;
+ const bool Favorable=(Type==EIndustry::Farming&&(W==EWeather::Clear||W==EWeather::Rain))||
+   (Type==EIndustry::Forestry&&(W==EWeather::Rain||W==EWeather::Fog))||
+   (Type==EIndustry::Mining&&(W==EWeather::Snow||W==EWeather::Clear))||
+   (Type==EIndustry::Harbor&&W==EWeather::Clear)||Type==EIndustry::Craft;
+ return R.Households==0?0:(R.Households/4)+(Favorable?1:0);
+}
+constexpr int Upkeep(FCivicGrowth R){
+ return ValidCivicGrowth(R)?(R.Households+3)/4:0;
+}
+struct FOfflineReport {
+ int Hours=0,DevelopmentDelta=0,ReserveDelta=0,HouseholdDelta=0;
+ int Expanded=0,Declined=0,Formed=0,Migrated=0,TradeUnits=0;
+ bool Capped=false;
+};
+constexpr FNetwork Step(FNetwork S,const FConditions& C,FOfflineReport* Report=nullptr){
  if(!Valid(S,C))return S;
- for(int I=0;I<TerritoryCount;++I)S.Regions[I]=StepCivicGrowth(S.Regions[I],C.Weather[I],C.Danger[I],C.Strain[I]);
+ for(int I=0;I<TerritoryCount;++I){
+  auto& R=S.Regions[I];
+  R.Reserves=CivicClamp(R.Reserves+Production(I,R,C.Weather[I],C.Danger[I])-Upkeep(R));
+  R=StepCivicGrowth(R,C.Weather[I],C.Danger[I],C.Strain[I]);
+ }
+ const FNetwork BeforeTrade=S;
  S=Trade(S,C);
+ if(Report)for(int I=0;I<TerritoryCount;++I){
+  const int Gain=S.Regions[I].Reserves-BeforeTrade.Regions[I].Reserves;
+  if(Gain>0)Report->TradeUnits+=Gain;
+ }
  for(int I=0;I<TerritoryCount;++I){
   auto& R=S.Regions[I];
   if(R.Households<CivicHouseholdCapacity(CivicGrowthTier(R.Development))&&R.Reserves>=70&&
-     C.Danger[I]<35&&!Severe(C.Weather[I])&&C.Weather[I]!=EWeather::Ash){++R.Households;R.Reserves-=10;}
+     C.Danger[I]<35&&!Severe(C.Weather[I])&&C.Weather[I]!=EWeather::Ash){++R.Households;R.Reserves-=10;if(Report)++Report->Formed;}
  }
- return Migrate(S,C);
+ const FNetwork BeforeMigration=S;
+ S=Migrate(S,C);
+ if(Report)for(int I=0;I<TerritoryCount;++I){const int Gain=S.Regions[I].Households-BeforeMigration.Regions[I].Households;if(Gain>0)Report->Migrated+=Gain;}
+ return S;
 }
 constexpr FOfflineCivicConditions Conditions(int Id,long long Hour){
  if(!ValidTerritory(Id)||Hour<0||Hour>CivicMaxUtc/3600)return {};
@@ -115,13 +172,22 @@ constexpr FOfflineCivicConditions Conditions(int Id,long long Hour){
  return {W,Disruption?65:30+((Day+Id)%5)*5,
   Disruption?65:15+((Day+Id*2)%5)*5+(Severe(W)?10:0)};
 }
-constexpr FNetwork CatchUp(FNetwork S,long long Saved,long long Now){
+constexpr FNetwork CatchUp(FNetwork S,long long Saved,long long Now,FOfflineReport* Report=nullptr){
+ if(Report)*Report={};
  for(int I=0;I<TerritoryCount;++I)if(!ValidCivicGrowth(S.Regions[I]))return S;
+ const FNetwork Before=S;
  const int Steps=OfflineCivicSteps(Saved,Now);
+ if(Report){Report->Hours=Steps;Report->Capped=ValidCivicUtc(Saved)&&ValidCivicUtc(Now)&&Now>Saved&&(Now-Saved)/3600>OfflineCivicHourCap;}
  for(int H=0;H<Steps;++H){
   FConditions C{};
   for(int I=0;I<TerritoryCount;++I){const auto V=Conditions(I,Saved/3600+H+1);C.Weather[I]=V.Weather;C.Danger[I]=V.Danger;C.Strain[I]=V.Strain;}
-  S=Step(S,C);
+  S=Step(S,C,Report);
+ }
+ if(Report)for(int I=0;I<TerritoryCount;++I){
+  const auto A=Before.Regions[I],B=S.Regions[I];
+  Report->DevelopmentDelta+=B.Development-A.Development;Report->ReserveDelta+=B.Reserves-A.Reserves;
+  Report->HouseholdDelta+=B.Households-A.Households;
+  Report->Expanded+=B.Development>A.Development;Report->Declined+=B.Development<A.Development;
  }
  return S;
 }
