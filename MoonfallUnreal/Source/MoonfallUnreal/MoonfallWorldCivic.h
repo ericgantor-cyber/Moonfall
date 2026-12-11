@@ -224,6 +224,40 @@ constexpr FCivicGrowth VacancyDecay(FCivicGrowth R,EWeather Weather,int Danger){
  R.Reserves=CivicClamp(R.Reserves-(Harsh?2:1));
  return R;
 }
+// Read-only settlement health: stable values for UI, map and NPC consumers.
+enum class ECivicHealth : unsigned char { Unknown, Vacant, Crisis, Strained, Stable, Flourishing };
+constexpr ECivicHealth Health(FCivicGrowth R){
+ if(!ValidCivicGrowth(R))return ECivicHealth::Unknown;
+ if(R.Households==0)return ECivicHealth::Vacant;
+ if(R.Reserves<15)return ECivicHealth::Crisis;
+ if(R.Reserves<35||R.Households>CivicHouseholdCapacity(CivicGrowthTier(R.Development)))return ECivicHealth::Strained;
+ if(R.Development>=85&&R.Reserves>=70)return ECivicHealth::Flourishing;
+ return ECivicHealth::Stable;
+}
+constexpr const char* HealthName(ECivicHealth H){
+ switch(H){
+ case ECivicHealth::Vacant:return "Abandoned";
+ case ECivicHealth::Crisis:return "Critical shortage";
+ case ECivicHealth::Strained:return "Struggling";
+ case ECivicHealth::Stable:return "Stable";
+ case ECivicHealth::Flourishing:return "Prosperous";
+ default:return "Unknown";
+ }
+}
+struct FSummary { int Households=0,Reserves=0,Occupied=0,Crisis=0,Prosperous=0; };
+constexpr FSummary Summarize(const FNetwork& S){
+ FSummary R{};
+ for(int I=0;I<TerritoryCount;++I){
+  const auto V=S.Regions[I];
+  if(!ValidCivicGrowth(V))return {};
+  R.Households+=V.Households;R.Reserves+=V.Reserves;
+  if(V.Households>0)++R.Occupied;
+  const auto H=Health(V);
+  if(H==ECivicHealth::Crisis)++R.Crisis;
+  if(H==ECivicHealth::Flourishing)++R.Prosperous;
+ }
+ return R;
+}
 constexpr FNetwork Step(FNetwork S,const FConditions& C){
  if(!Valid(S,C))return S;
  for(int I=0;I<TerritoryCount;++I){
