@@ -186,6 +186,23 @@ int main(){
   W::FConditions C{};
   W::FNetwork S{};
   {
+   using H=W::ECivicHealth;
+   assert(W::Health({20,50,0})==H::Vacant);
+   assert(W::Health({20,14,4})==H::Crisis);
+   assert(W::Health({20,34,4})==H::Strained);
+   assert(W::Health({20,50,5})==H::Strained);
+   assert(W::Health({20,50,4})==H::Stable);
+   assert(W::Health({85,70,16})==H::Flourishing);
+   assert(W::Health({101,50,4})==H::Unknown);
+   W::FNetwork Ledger{};
+   Ledger.Regions[0]={20,0,4};Ledger.Regions[1]={85,80,8};
+   Ledger.Regions[15]={20,0,0};
+   const auto Totals=W::Summarize(Ledger);
+   assert(Totals.Households==4*W::TerritoryCount);
+   assert(Totals.Reserves==50*(W::TerritoryCount-3)+80);
+   assert(Totals.Occupied==W::TerritoryCount-1&&Totals.Crisis==1&&Totals.Prosperous==1);
+  }
+  {
    W::FNetwork Corridor{};
    Corridor.Regions[0]={85,90,8};
    Corridor.Regions[2]={20,3,4};
