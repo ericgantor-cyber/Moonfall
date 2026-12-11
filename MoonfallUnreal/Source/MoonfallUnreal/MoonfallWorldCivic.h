@@ -114,6 +114,16 @@ constexpr FCivicGrowth HouseholdEconomy(FCivicGrowth R,EWeather Weather,int Dang
  R.Reserves=CivicClamp(R.Reserves+Labor-Upkeep);
  return R;
 }
+// Invest surplus in reconstruction only where residents can safely work.
+constexpr FCivicGrowth Reconstruct(FCivicGrowth R,EWeather Weather,int Danger,int Strain){
+ if(!ValidCivicGrowth(R)||!ValidWeather(Weather)||Danger<0||Danger>=35||Strain<0||Strain>=50||
+    Severe(Weather)||Weather==EWeather::Ash||R.Households<2||R.Development>=35||R.Reserves<45)return R;
+ const int Room=35-R.Development;
+ const int Work=Room<2?Room:2;
+ R.Development+=Work;
+ R.Reserves-=Work;
+ return R;
+}
 constexpr FNetwork Step(FNetwork S,const FConditions& C){
  if(!Valid(S,C))return S;
  for(int I=0;I<TerritoryCount;++I)S.Regions[I]=StepCivicGrowth(S.Regions[I],C.Weather[I],C.Danger[I],C.Strain[I]);
@@ -122,6 +132,7 @@ constexpr FNetwork Step(FNetwork S,const FConditions& C){
  S=Trade(S,C);
  for(int I=0;I<TerritoryCount;++I){
   auto& R=S.Regions[I];
+  R=Reconstruct(R,C.Weather[I],C.Danger[I],C.Strain[I]);
   if(R.Households<CivicHouseholdCapacity(CivicGrowthTier(R.Development))&&R.Reserves>=70&&
      C.Danger[I]<35&&!Severe(C.Weather[I])&&C.Weather[I]!=EWeather::Ash){++R.Households;R.Reserves-=10;}
  }
