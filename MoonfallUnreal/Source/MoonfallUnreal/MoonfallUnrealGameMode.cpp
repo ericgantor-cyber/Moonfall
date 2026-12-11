@@ -1186,6 +1186,15 @@ int32 AMoonfallUnrealGameMode::GetRegionalTradeStrain(int32 Region) const {
  return Region>=0&&Region<DungeonZoneCount&&GetRegionalDanger(Region)>=0
      ?RegionalTradeStrain[Region]:0;
 }
+FString AMoonfallUnrealGameMode::GetCivicIndustry(int32 Region) const {
+ return MoonfallWorldCivic::ValidTerritory(Region)?FString(UTF8_TO_TCHAR(MoonfallWorldCivic::IndustryName(MoonfallWorldCivic::Industry(Region)))):FString();
+}
+FString AMoonfallUnrealGameMode::GetOfflineCivicSummary() const {
+ const auto& R=OfflineCivicReport;
+ if(!bEnableLivingWorldPulse||R.Hours==0)return FString();
+ return FString::Printf(TEXT("Offline %dh | %d expanded | %d declined | households %+d | trade %d%s"),
+  R.Hours,R.Expanded,R.Declined,R.HouseholdDelta,R.TradeUnits,R.Capped?TEXT(" | capped"):TEXT(""));
+}
 FString AMoonfallUnrealGameMode::GetCivicTerritoryName(int32 Region) const {
  return UTF8_TO_TCHAR(MoonfallWorldCivic::Name(Region));
 }
@@ -1228,7 +1237,7 @@ void AMoonfallUnrealGameMode::RestoreCivicGrowth(const TArray<int32>& Records,in
  MoonfallWorldCivic::FNetwork Network{};
  for(int32 Z=0;Z<Records.Num();++Z)Network.Regions[Z]=MoonfallWorldCivic::Decode(Records[Z],Version);
  if(bEnableLivingWorldPulse){
-  Network=MoonfallWorldCivic::CatchUp(Network,SavedUtc,NowUtc);
+  Network=MoonfallWorldCivic::CatchUp(Network,SavedUtc,NowUtc,&OfflineCivicReport);
   LastOfflineCivicHours=MoonfallLivingSimulation::OfflineCivicSteps(SavedUtc,NowUtc);
  }
  CivicTimestampWatermark=FMath::Max<int64>(SavedUtc,MoonfallLivingSimulation::CivicSaveTimestamp(SavedUtc,NowUtc));
