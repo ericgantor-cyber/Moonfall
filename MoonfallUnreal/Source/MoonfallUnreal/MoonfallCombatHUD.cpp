@@ -1543,6 +1543,55 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawLiveMenuHitCue();
    return;
   }
+  if(Hero->bCivicAtlasOpen&&!Hero->bQuestLogOpen&&!Hero->HasWaterProfessionsPage()){
+   namespace Civic=MoonfallWorldCivic;
+   const float W=FMath::Min(900.f,AtlasViewport.Width-24.f),H=FMath::Min(650.f,AtlasViewport.Height-24.f);
+   const float L=(AtlasViewport.Width-W)*.5f,T=(AtlasViewport.Height-H)*.5f;
+   const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+   const bool bAvailable=IsValid(Mode)&&Mode->GetWorldCivicHouseholds()>=0;
+   const int Page=Civic::ClampAtlasPage(Hero->CivicAtlasPage);
+   const float TextScale=FMath::Clamp(W/650.f,.48f,1.f);
+   DrawRect(FLinearColor(.045f,.055f,.075f,.98f),L,T,W,H);
+   DrawModalChrome(L,T,W,H,FLinearColor(.55f,.46f,.30f,.98f));
+   DrawText(TEXT("WORLD CIVIC ATLAS"),FLinearColor(.95f,.82f,.58f),L+18,T+12,nullptr,TextScale);
+   DrawRect(FLinearColor(.37f,.16f,.22f),L+W-42,T+12,28,28);
+   DrawHoverFrame(L+W-42,T+12,28,28);
+   DrawText(TEXT("X"),FLinearColor::White,L+W-33,T+16,nullptr,.9f);
+   const FString Summary=bAvailable?FString::Printf(TEXT("%d/%d occupied | %d households | %d in crisis"),
+      Mode->GetWorldCivicOccupiedTerritories(),Civic::TerritoryCount,Mode->GetWorldCivicHouseholds(),Mode->GetWorldCivicCrisisTerritories()):TEXT("Civic simulation unavailable");
+   DrawText(Summary,FLinearColor::White,L+18,T+40,nullptr,TextScale*.82f);
+   DrawText(TEXT("Arrows: page | 3 / RB: map"),FLinearColor(.72f,.80f,.87f),L+18,T+62,nullptr,TextScale*.75f);
+   DrawRect(FLinearColor(.20f,.24f,.30f),L+18,T+84,108,18);
+   DrawHoverFrame(L+18,T+84,108,18);
+   DrawText(TEXT("MAP [3]"),FLinearColor::White,L+24,T+86,nullptr,.62f);
+   const float RowH=(H-142.f)/Civic::AtlasRows;
+   for(int Row=0;Row<Civic::AtlasRows;++Row){
+    const int Id=Civic::AtlasTerritory(Page,Row);
+    if(Id<0)continue;
+    const float Y=T+108.f+Row*RowH;
+    DrawRect(FLinearColor(.08f,.11f,.15f,.96f),L+12,Y,W-24,RowH-2.f);
+    const FString Name=UTF8_TO_TCHAR(Civic::Name(Id));
+    DrawText(Name,FLinearColor(.95f,.86f,.68f),L+18,Y+1.f,nullptr,FMath::Min(TextScale,.86f));
+    if(bAvailable){
+     const int Development=Mode->GetRegionalCivicDevelopment(Id),Reserves=Mode->GetRegionalCivicReserves(Id);
+     const int Households=Mode->GetRegionalCivicHouseholds(Id),Capacity=Mode->GetRegionalCivicHouseholdCapacity(Id);
+     const FString State=Mode->GetCivicTerritoryHealth(Id);
+     const FString Detail=FString::Printf(TEXT("%s | H %d/%d | R %d | D %d"),*State,Households,Capacity,Reserves,Development);
+     const FLinearColor Ink=Households==0||Reserves<15?FLinearColor(.99f,.66f,.56f):FLinearColor(.76f,.89f,.80f);
+     DrawText(Detail,Ink,L+18,Y+FMath::Min(17.f,RowH*.48f),nullptr,FMath::Min(TextScale*.74f,RowH*.039f));
+    }
+   }
+   const auto Buttons=MoonfallQuestJournal::PageButtons(W,H);
+   DrawRect(FLinearColor(.20f,.24f,.30f),L+Buttons.PrevX,T+Buttons.Y,Buttons.Width,22);
+   DrawRect(FLinearColor(.20f,.24f,.30f),L+Buttons.NextX,T+Buttons.Y,Buttons.Width,22);
+   DrawHoverFrame(L+Buttons.PrevX,T+Buttons.Y,Buttons.Width,22);
+   DrawHoverFrame(L+Buttons.NextX,T+Buttons.Y,Buttons.Width,22);
+   DrawText(TEXT("PREV"),FLinearColor::White,L+Buttons.PrevX+8,T+Buttons.Y+3,nullptr,.65f);
+   DrawText(TEXT("NEXT"),FLinearColor::White,L+Buttons.NextX+8,T+Buttons.Y+3,nullptr,.65f);
+   DrawText(FString::Printf(TEXT("%d/%d"),Page+1,Civic::AtlasPages),FLinearColor::White,L+W*.5f-18,T+Buttons.Y+3,nullptr,.65f);
+   DrawLiveMenuHitCue();
+   return;
+  }
   if(!Hero->bQuestLogOpen && Hero->HasWaterProfessionsPage()) {
    const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
    if(IsValid(Preview)) {
@@ -1765,6 +1814,11 @@ void AMoonfallCombatHUD::DrawHUD()
       : TEXT("Mouse: select a region or pan the chart | Tab / R3: read"),
     FLinearColor(0.71f, 0.69f, 0.62f), Left + 18.f, Top + 70.f,
     nullptr, Scale * 0.72f);
+  if(IsValid(GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())){
+   DrawRect(FLinearColor(.20f,.24f,.30f),Left+18,Top+84,108,18);
+   DrawHoverFrame(Left+18,Top+84,108,18);
+   DrawText(TEXT("CIVIC [3 / RB]"),FLinearColor::White,Left+24,Top+86,nullptr,.60f);
+  }
   const auto QuestButtons=MoonfallQuestJournal::HeaderButtons(Width);
   if(QuestButtons.Width>0.f) {
    DrawRect(FLinearColor(0.20f,0.24f,0.30f),Left+QuestButtons.MapX,Top+46.f,QuestButtons.Width,20.f);
