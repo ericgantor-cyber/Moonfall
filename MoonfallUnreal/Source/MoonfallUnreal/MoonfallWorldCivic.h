@@ -144,9 +144,20 @@ constexpr FNetwork Resettle(FNetwork S,const FConditions& C){
  }
  return S;
 }
+// Unoccupied infrastructure deteriorates; supplies can still arrive via the network.
+constexpr FCivicGrowth VacancyDecay(FCivicGrowth R,EWeather Weather,int Danger){
+ if(!ValidCivicGrowth(R)||R.Households!=0||!ValidWeather(Weather)||Danger<0||Danger>100)return R;
+ const bool Harsh=Severe(Weather)||Weather==EWeather::Ash;
+ R.Development=CivicClamp(R.Development-(Harsh||Danger>=65?2:1));
+ R.Reserves=CivicClamp(R.Reserves-(Harsh?2:1));
+ return R;
+}
 constexpr FNetwork Step(FNetwork S,const FConditions& C){
  if(!Valid(S,C))return S;
- for(int I=0;I<TerritoryCount;++I)S.Regions[I]=StepCivicGrowth(S.Regions[I],C.Weather[I],C.Danger[I],C.Strain[I]);
+ for(int I=0;I<TerritoryCount;++I){
+  auto& R=S.Regions[I];
+  R=R.Households==0?VacancyDecay(R,C.Weather[I],C.Danger[I]):StepCivicGrowth(R,C.Weather[I],C.Danger[I],C.Strain[I]);
+ }
  for(int I=0;I<TerritoryCount;++I)S.Regions[I]=HouseholdEconomy(S.Regions[I],C.Weather[I],C.Danger[I],C.Strain[I]);
  S=Relief(S,C);
  S=Trade(S,C);
