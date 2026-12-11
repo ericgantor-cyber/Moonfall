@@ -1186,24 +1186,27 @@ int32 AMoonfallUnrealGameMode::GetRegionalTradeStrain(int32 Region) const {
  return Region>=0&&Region<DungeonZoneCount&&GetRegionalDanger(Region)>=0
      ?RegionalTradeStrain[Region]:0;
 }
+FString AMoonfallUnrealGameMode::GetCivicTerritoryName(int32 Region) const {
+ return UTF8_TO_TCHAR(MoonfallWorldCivic::Name(Region));
+}
 int32 AMoonfallUnrealGameMode::GetRegionalCivicDevelopment(int32 Region) const {
- return bEnableLivingWorldPulse&&Region>=0&&Region<DungeonZoneCount?RegionalCivicDevelopment[Region]:-1;
+ return bEnableLivingWorldPulse&&MoonfallWorldCivic::ValidTerritory(Region)?WorldCivic.Regions[Region].Development:-1;
 }
 int32 AMoonfallUnrealGameMode::GetRegionalCivicReserves(int32 Region) const {
- return bEnableLivingWorldPulse&&Region>=0&&Region<DungeonZoneCount?RegionalCivicReserves[Region]:-1;
+ return bEnableLivingWorldPulse&&MoonfallWorldCivic::ValidTerritory(Region)?WorldCivic.Regions[Region].Reserves:-1;
 }
 int32 AMoonfallUnrealGameMode::GetRegionalCivicHouseholdCapacity(int32 Region) const {
  return MoonfallLivingSimulation::CivicHouseholdCapacity(MoonfallLivingSimulation::CivicGrowthTier(GetRegionalCivicDevelopment(Region)));
 }
 int32 AMoonfallUnrealGameMode::GetRegionalCivicHouseholds(int32 Region) const {
- return bEnableLivingWorldPulse&&Region>=0&&Region<DungeonZoneCount?RegionalCivicHouseholds[Region]:-1;
+ return bEnableLivingWorldPulse&&MoonfallWorldCivic::ValidTerritory(Region)?WorldCivic.Regions[Region].Households:-1;
 }
 bool AMoonfallUnrealGameMode::CaptureCivicGrowth(TArray<int32>& Records) const {
  if(!HasAuthority())return false;
  TArray<int32> Candidate;
- Candidate.Reserve(DungeonZoneCount);
- for(int32 Z=0;Z<DungeonZoneCount;++Z){
-  const int32 Record=MoonfallLivingSimulation::PackCivicGrowthV2({RegionalCivicDevelopment[Z],RegionalCivicReserves[Z],RegionalCivicHouseholds[Z]});
+ Candidate.Reserve(MoonfallWorldCivic::TerritoryCount);
+ for(int32 Z=0;Z<MoonfallWorldCivic::TerritoryCount;++Z){
+  const int32 Record=MoonfallLivingSimulation::PackCivicGrowthV2(WorldCivic.Regions[Z]);
   if(!MoonfallLivingSimulation::ValidCivicRecordVersion(Record,2))return false;
   Candidate.Add(Record);
  }
@@ -1220,21 +1223,16 @@ void AMoonfallUnrealGameMode::MarkCivicGrowthInitialized(int64 SavedUtc){
 }
 void AMoonfallUnrealGameMode::RestoreCivicGrowth(const TArray<int32>& Records,int32 Version,int64 SavedUtc,int64 NowUtc){
  if(!HasAuthority()||bCivicGrowthInitialized||!GetWorld())return;
- if(Records.Num()!=DungeonZoneCount||!MoonfallLivingSimulation::ValidCivicUtc(SavedUtc))return;
- for(const int32 Record:Records)if(!MoonfallLivingSimulation::ValidCivicRecordVersion(Record,Version))return;
- MoonfallLivingSimulation::FCivicNetwork Network{};
- for(int32 Z=0;Z<DungeonZoneCount;++Z)Network.Regions[Z]=MoonfallLivingSimulation::UnpackCivicGrowthVersion(Records[Z],Version);
+ if(!MoonfallWorldCivic::ValidRecordCount(Version,Records.Num())||!MoonfallLivingSimulation::ValidCivicUtc(SavedUtc))return;
+ for(const int32 Record:Records)if(!MoonfallWorldCivic::ValidRecord(Record,Version))return;
+ MoonfallWorldCivic::FNetwork Network{};
+ for(int32 Z=0;Z<Records.Num();++Z)Network.Regions[Z]=MoonfallWorldCivic::Decode(Records[Z],Version);
  if(bEnableLivingWorldPulse){
-  Network=MoonfallLivingSimulation::CatchUpCivicGrowthNetwork(Network,SavedUtc,NowUtc);
+  Network=MoonfallWorldCivic::CatchUp(Network,SavedUtc,NowUtc);
   LastOfflineCivicHours=MoonfallLivingSimulation::OfflineCivicSteps(SavedUtc,NowUtc);
  }
  CivicTimestampWatermark=FMath::Max<int64>(SavedUtc,MoonfallLivingSimulation::CivicSaveTimestamp(SavedUtc,NowUtc));
- for(int32 Z=0;Z<DungeonZoneCount;++Z){
-  const auto State=Network.Regions[Z];
-  RegionalCivicDevelopment[Z]=State.Development;
-  RegionalCivicReserves[Z]=State.Reserves;
-  RegionalCivicHouseholds[Z]=State.Households;
- }
+ WorldCivic=Network;
  LastCivicGrowthPhase=MoonfallLivingSimulation::Phase(GetWorld()->GetTimeSeconds(),MoonfallLivingSimulation::CivicGrowthPeriod);
  bCivicGrowthInitialized=true;
 }
@@ -1321,22 +1319,21 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const int32 CivicPhase=MoonfallLivingSimulation::Phase(Now,MoonfallLivingSimulation::CivicGrowthPeriod);
  if(MoonfallLivingSimulation::ShouldAdvanceCivicGrowth(LastCivicGrowthPhase,CivicPhase)){
   using namespace MoonfallLivingSimulation;
-  FCivicNetwork Network{};
-  int Danger[RegionCount]{},Strain[RegionCount]{};
-  EWeather Weather[RegionCount]{};
-  for(int32 Z=0;Z<DungeonZoneCount;++Z){
-   Network.Regions[Z]={RegionalCivicDevelopment[Z],RegionalCivicReserves[Z],RegionalCivicHouseholds[Z]};
-   Danger[Z]=bEnableReactiveRegionalDanger?RegionalDanger(RegionalPressure[Z],RegionalBossVictories[Z]):40;
-   Weather[Z]=WeatherFor(Z,Phase(Now,360.f));
-   Strain[Z]=bEnableReactiveRegionalDanger?FMath::Clamp(RegionalTradeStrain[Z],0,100):0;
+  MoonfallWorldCivic::FConditions Conditions{};
+  // Campaign hazards use the live ledger; remote territories use bounded climate/economy cycles.
+  const int64 Utc=FDateTime::UtcNow().ToUnixTimestamp();
+  const int64 Hour=Utc>0?Utc/3600:0;
+  for(int32 Z=0;Z<MoonfallWorldCivic::TerritoryCount;++Z){
+   if(Z<DungeonZoneCount){
+    Conditions.Danger[Z]=bEnableReactiveRegionalDanger?RegionalDanger(RegionalPressure[Z],RegionalBossVictories[Z]):40;
+    Conditions.Weather[Z]=WeatherFor(Z,Phase(Now,360.f));
+    Conditions.Strain[Z]=bEnableReactiveRegionalDanger?FMath::Clamp(RegionalTradeStrain[Z],0,100):0;
+   }else{
+    const auto C=MoonfallWorldCivic::Conditions(Z,Hour);
+    Conditions.Danger[Z]=C.Danger;Conditions.Weather[Z]=C.Weather;Conditions.Strain[Z]=C.Strain;
+   }
   }
-  Network=StepCivicNetwork(Network,Danger,Weather,Strain);
-  for(int32 Z=0;Z<DungeonZoneCount;++Z){
-   const auto Next=Network.Regions[Z];
-   RegionalCivicDevelopment[Z]=Next.Development;
-   RegionalCivicReserves[Z]=Next.Reserves;
-   RegionalCivicHouseholds[Z]=Next.Households;
-  }
+  WorldCivic=MoonfallWorldCivic::Step(WorldCivic,Conditions);
  }
  LastCivicGrowthPhase=CivicPhase;
  if(LivingArena.IsValid())LivingArena->UpdateCivicConstruction(this);

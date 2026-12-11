@@ -13,13 +13,13 @@ class LivingWorldPolicyTests(unittest.TestCase):
             self.assertIn(token,save)
         self.assertLess(writer.index("CaptureCivicGrowth"),writer.index("SaveGameToSlot"))
         self.assertIn("if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized(Save->CivicGrowthSavedUtc)",writer)
-        self.assertLess(reader.index("ValidCivicRecordVersion(Record,Save->CivicGrowthVersion)"),reader.index("TeleportTo(SavedCheckpoint"))
+        self.assertLess(reader.index("MoonfallWorldCivic::ValidRecord(Record,Save->CivicGrowthVersion)"),reader.index("TeleportTo(SavedCheckpoint"))
         self.assertLess(reader.index("OnHealthChanged(Health, MaxHealth)"),reader.index("CivicMode->RestoreCivicGrowth"))
         self.assertIn("if(!bWorldProgressInitialized&&!IsMasteryCheckpointPreview()&&GetNetMode()==NM_Standalone)",reader)
         restore=mode.split("void AMoonfallUnrealGameMode::RestoreCivicGrowth(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
         self.assertIn("bCivicGrowthInitialized",restore)
-        self.assertIn("CatchUpCivicGrowth",restore)
-        self.assertLess(restore.index("ValidCivicRecordVersion(Record,Version)"),restore.index("RegionalCivicDevelopment[Z]=State.Development"))
+        self.assertIn("MoonfallWorldCivic::CatchUp",restore)
+        self.assertLess(restore.index("MoonfallWorldCivic::ValidRecord(Record,Version)"),restore.index("WorldCivic=Network;"))
         self.assertIn("LastCivicGrowthPhase=",restore)
         self.assertIn("bCivicGrowthInitialized=true",restore)
 
@@ -40,11 +40,11 @@ class LivingWorldPolicyTests(unittest.TestCase):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         arena=(SRC/"MoonfallArena.cpp").read_text()
-        self.assertIn("RegionalCivicHouseholds[Z]=State.Households",mode)
-        self.assertIn("RegionalCivicHouseholds[Z]=Next.Households",mode)
-        self.assertIn("Save->CivicGrowthVersion=2",hero)
-        self.assertIn("Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2",hero)
-        self.assertIn("UnpackCivicGrowthVersion(Records[Z],Version)",mode)
+        self.assertIn("WorldCivic=Network;",mode)
+        self.assertIn("WorldCivic=MoonfallWorldCivic::Step(WorldCivic,Conditions)",mode)
+        self.assertIn("Save->CivicGrowthVersion=MoonfallWorldCivic::SaveVersion",hero)
+        self.assertIn("MoonfallWorldCivic::ValidRecordCount(Save->CivicGrowthVersion,Save->CivicGrowthRecords.Num())",hero)
+        self.assertIn("MoonfallWorldCivic::Decode(Records[Z],Version)",mode)
         self.assertIn("AppliedWaystationHouseholds[Zone]==Households",arena)
         self.assertIn("AppliedWaystationHouseholds[Zone]=Households",arena)
 
@@ -53,7 +53,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         header=(SRC/"MoonfallArena.h").read_text()
         civic=mode.split("const int32 CivicPhase=",1)[1].split("// Apply regional atmosphere",1)[0]
-        for token in ("ShouldAdvanceCivicGrowth", "Z<DungeonZoneCount", "StepCivicNetwork", "RegionalCivicDevelopment[Z]=Next.Development", "LastCivicGrowthPhase=CivicPhase"):
+        for token in ("ShouldAdvanceCivicGrowth", "Z<MoonfallWorldCivic::TerritoryCount", "MoonfallWorldCivic::Step", "WorldCivic=MoonfallWorldCivic::Step", "LastCivicGrowthPhase=CivicPhase"):
             self.assertIn(token,civic)
         for forbidden in ("Hero->","bHeroReady","bCampaignReady","SpawnActor","SetTimer"):
             self.assertNotIn(forbidden,civic)
@@ -106,6 +106,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
         if not compiler:self.skipTest("C++17 compiler unavailable")
         code=r'''
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallWorldCivic.h"
 #include "MoonfallNpcDecisionPolicy.h"
 #include "MoonfallPackTactics.h"
 #include "MoonfallLivingWorldPolicy.h"
@@ -173,6 +174,37 @@ int main(){
  Family.Regions[0]={20,10,6};
  assert(MigrateCivicHouseholds(Family,MigrationDanger,MigrationWeather).Regions[0].Households==6);
 
+ // Worldwide graph: campaign, nine northern provinces, and island.
+ {
+  namespace W=MoonfallWorldCivic;
+  assert(W::TerritoryCount==16&&W::NorthIndex(15)==-1&&W::NorthIndex(14)==8);
+  assert(W::ValidRecordCount(1,6)&&W::ValidRecordCount(2,6)&&W::ValidRecordCount(3,16));
+  assert(!W::ValidRecordCount(3,15)&&!W::ValidRecordCount(3,17)&&!W::ValidRecordCount(4,16));
+  assert(W::Decode(PackCivicGrowth({87,65}),1).Households==4);
+  assert(W::Decode(PackCivicGrowthV2({87,65,12}),3).Households==12);
+  assert(W::Linked(0,15)&&W::Linked(15,6)&&W::Linked(6,7)&&!W::Linked(5,6));
+  W::FConditions C{};
+  W::FNetwork S{};
+  S.Regions[15]={85,85,8};S.Regions[6]={20,20,4};
+  const auto Trade=W::Trade(S,C);
+  assert(Trade.Regions[15].Reserves==80&&Trade.Regions[6].Reserves==25);
+  C.Weather[15]=EWeather::Storm;
+  assert(W::Trade(S,C).Regions[15].Reserves==85);
+  C.Weather[15]=EWeather::Clear;
+  S.Regions[6]={20,10,6};S.Regions[15]={85,85,8};C.Danger[6]=65;
+  const auto Migrated=W::Migrate(S,C);
+  assert(Migrated.Regions[6].Households==5&&Migrated.Regions[15].Households==9);
+  int TotalBefore=0,TotalAfter=0;
+  for(int I=0;I<W::TerritoryCount;++I){TotalBefore+=S.Regions[I].Households;TotalAfter+=Migrated.Regions[I].Households;}
+  assert(TotalBefore==TotalAfter);
+  const auto Month=W::CatchUp(S,3600,2595600),Capped=W::CatchUp(S,3600,9999999);
+  for(int I=0;I<W::TerritoryCount;++I){
+   assert(ValidCivicGrowth(Month.Regions[I]));
+   assert(PackCivicGrowthV2(Month.Regions[I])==PackCivicGrowthV2(Capped.Regions[I]));
+  }
+  auto Invalid=S;Invalid.Regions[15].Households=25;
+  assert(W::CatchUp(Invalid,3600,2595600).Regions[15].Households==25);
+ }
  assert(StepCivicGrowth({100,70},EWeather::Clear,40,0).Reserves==74);
  for(int Z=0;Z<RegionCount;++Z)for(int L=0;L<CivicConstructionLots;++L)
   for(int P=0;P<CivicPiecesPerLot;++P)assert(CivicPieceIndex(Z,L,P)==Z*9+L*3+P);

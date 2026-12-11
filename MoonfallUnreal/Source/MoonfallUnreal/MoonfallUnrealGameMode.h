@@ -8,6 +8,7 @@ class AMoonfallWorldNPC;
 class AMoonfallHeroPawn;
 class AMoonfallEnemy;
 #include "MoonfallSkillMastery.h"
+#include "MoonfallWorldCivic.h"
 #include "MoonfallUnrealGameMode.generated.h"
 
 UENUM(BlueprintType)
@@ -49,6 +50,10 @@ public:
  int32 GetRegionalTradeStrain(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  int32 GetRegionalCivicDevelopment(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetCivicTerritoryCount() const {return MoonfallWorldCivic::TerritoryCount;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ FString GetCivicTerritoryName(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
  int32 GetRegionalCivicReserves(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
@@ -154,9 +159,7 @@ private:
  bool bCivicGrowthInitialized=false;
  int64 CivicTimestampWatermark=0;
  int32 LastOfflineCivicHours=0;
- int32 RegionalCivicDevelopment[DungeonZoneCount]={20,20,20,20,20,20};
- int32 RegionalCivicReserves[DungeonZoneCount]={50,50,50,50,50,50};
- int32 RegionalCivicHouseholds[DungeonZoneCount]={4,4,4,4,4,4};
+ MoonfallWorldCivic::FNetwork WorldCivic{};
  int32 LastCivicGrowthPhase=-1;
  int32 RegionalBossVictories[DungeonZoneCount]{};
  bool bRegionalDangerReady=false;

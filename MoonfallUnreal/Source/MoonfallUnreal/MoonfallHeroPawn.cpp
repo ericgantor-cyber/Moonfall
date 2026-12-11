@@ -10464,7 +10464,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   if(UGameplayStatics::GetPlayerPawn(this,0)!=this)return false;
   const int64 Utc=CivicMode->GetCivicSaveTimestamp(FDateTime::UtcNow().ToUnixTimestamp());
   if(!MoonfallLivingSimulation::ValidCivicUtc(Utc)||!CivicMode->CaptureCivicGrowth(Save->CivicGrowthRecords))return false;
-  Save->CivicGrowthVersion=2;Save->CivicGrowthSavedUtc=Utc;
+  Save->CivicGrowthVersion=MoonfallWorldCivic::SaveVersion;Save->CivicGrowthSavedUtc=Utc;
  }
  // Never overwrite the shrine checkpoint with the hero's current position.
  Save->CheckpointLocation = RespawnCheckpointLocation;
@@ -10683,14 +10683,13 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if(Save->CivicGrowthVersion==0){
   if(!Save->CivicGrowthRecords.IsEmpty()||Save->CivicGrowthSavedUtc!=0){bPersistentSaveWritesBlocked=true;return false;}
  }else{
-  if((Save->CivicGrowthVersion!=1&&Save->CivicGrowthVersion!=2)||IsMasteryCheckpointPreview()||GetNetMode()!=NM_Standalone
+  if(!MoonfallWorldCivic::ValidRecordCount(Save->CivicGrowthVersion,Save->CivicGrowthRecords.Num())||IsMasteryCheckpointPreview()||GetNetMode()!=NM_Standalone
      ||!IsValid(GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
-     ||Save->CivicGrowthRecords.Num()!=MoonfallLivingSimulation::RegionCount
      ||!MoonfallLivingSimulation::ValidCivicUtc(Save->CivicGrowthSavedUtc)){
    bPersistentSaveWritesBlocked=true;return false;
   }
   for(const int32 Record:Save->CivicGrowthRecords)
-   if(!MoonfallLivingSimulation::ValidCivicRecordVersion(Record,Save->CivicGrowthVersion)){bPersistentSaveWritesBlocked=true;return false;}
+   if(!MoonfallWorldCivic::ValidRecord(Record,Save->CivicGrowthVersion)){bPersistentSaveWritesBlocked=true;return false;}
  }
  MoonfallSkillMastery::State LoadedMastery{};
  AMoonfallUnrealGameMode* MasteryMode=nullptr;
