@@ -186,6 +186,22 @@ int main(){
   W::FConditions C{};
   W::FNetwork S{};
   {
+   W::FNetwork Cache{};
+   Cache.Regions[15]={10,0,0};
+   Cache.Regions[0]={85,90,8};
+   const auto Prepared=W::PrepareResettlement(Cache,C);
+   assert(Prepared.Regions[15].Reserves==8&&Prepared.Regions[0].Reserves==82);
+   assert(Prepared.Regions[15].Households==0);
+   auto Closed=C;Closed.Weather[15]=EWeather::Storm;
+   assert(W::PrepareResettlement(Cache,Closed).Regions[15].Reserves==0);
+   Cache.Regions[0].Reserves=65;
+   assert(W::PrepareResettlement(Cache,C).Regions[0].Reserves==60);
+   Cache.Regions[0].Reserves=90;Cache.Regions[15].Reserves=39;
+   const auto Ready=W::PrepareResettlement(Cache,C);
+   assert(Ready.Regions[15].Reserves==40&&Ready.Regions[0].Reserves==89);
+   assert(W::Resettle(Ready,C).Regions[15].Households==1);
+  }
+  {
    W::FNetwork VacantDonor{};
    VacantDonor.Regions[15]={50,90,0};
    VacantDonor.Regions[0]={20,10,4};
