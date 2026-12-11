@@ -186,6 +186,18 @@ int main(){
   W::FConditions C{};
   W::FNetwork S{};
   {
+   const FCivicGrowth Shortage{20,14,4};
+   assert(W::CivicReliefNeeded(Shortage,EWeather::Clear,30));
+   assert(!W::CivicReliefNeeded({20,15,4},EWeather::Clear,30));
+   assert(!W::CivicReliefNeeded({20,0,0},EWeather::Clear,30));
+   assert(!W::CivicReliefNeeded(Shortage,EWeather::Storm,30));
+   assert(!W::CivicReliefNeeded(Shortage,EWeather::Ash,30));
+   assert(!W::CivicReliefNeeded(Shortage,EWeather::Clear,50));
+   assert(W::CivicReliefEncounter(EEvent::Dispute,Shortage,EWeather::Clear,30)==EEvent::Merchant);
+   assert(W::CivicReliefEncounter(EEvent::Patrol,Shortage,EWeather::Clear,30)==EEvent::Patrol);
+   assert(W::CivicReliefEncounter(EEvent::Monster,Shortage,EWeather::Clear,30)==EEvent::Monster);
+  }
+  {
    assert(W::ConstructionVisualState(85,4)==3);
    assert(W::ConstructionVisualState(85,0)==7);
    assert(W::ConstructionVisualState(85,-1)==-1);
