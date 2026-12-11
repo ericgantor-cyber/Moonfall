@@ -185,6 +185,14 @@ int main(){
   assert(W::Linked(0,15)&&W::Linked(15,6)&&W::Linked(6,7)&&!W::Linked(5,6));
   W::FConditions C{};
   W::FNetwork S{};
+  assert(W::HouseholdEconomy({50,50,12},EWeather::Clear,30,20).Reserves==51);
+  assert(W::HouseholdEconomy({50,50,12},EWeather::Storm,30,20).Reserves==47);
+  assert(W::HouseholdEconomy({50,50,12},EWeather::Clear,50,20).Reserves==47);
+  assert(W::HouseholdEconomy({50,50,12},EWeather::Clear,30,65).Reserves==47);
+  assert(W::HouseholdEconomy({50,1,12},EWeather::Ash,30,20).Reserves==0);
+  assert(W::HouseholdEconomy({50,100,12},EWeather::Clear,30,20).Reserves==100);
+  assert(W::HouseholdEconomy({50,50,0},EWeather::Clear,30,20).Reserves==50);
+  assert(W::HouseholdEconomy({50,50,12},EWeather::Clear,-1,20).Reserves==50);
   {
    W::FNetwork Aid{};
    Aid.Regions[15].Reserves=50;
