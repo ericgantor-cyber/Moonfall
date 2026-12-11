@@ -186,6 +186,21 @@ int main(){
   W::FConditions C{};
   W::FNetwork S{};
   {
+   W::FNetwork Evac{};
+   Evac.Regions[15]={20,0,1};
+   Evac.Regions[0]={85,80,8};
+   const auto Moved=W::Migrate(Evac,C);
+   assert(Moved.Regions[15].Households==0&&Moved.Regions[0].Households==9);
+   Evac.Regions[15].Reserves=1;
+   assert(W::Migrate(Evac,C).Regions[15].Households==1);
+   auto Crisis=C;Crisis.Danger[15]=85;
+   assert(W::Migrate(Evac,Crisis).Regions[15].Households==0);
+   Crisis.Weather[15]=EWeather::Storm;
+   assert(W::Migrate(Evac,Crisis).Regions[15].Households==1);
+   Crisis=C;Crisis.Danger[15]=85;Crisis.Danger[0]=80;Crisis.Danger[6]=80;
+   assert(W::Migrate(Evac,Crisis).Regions[15].Households==1);
+  }
+  {
    W::FNetwork Vacant{};
    Vacant.Regions[15]={20,40,0};
    Vacant.Regions[0]={50,60,5};

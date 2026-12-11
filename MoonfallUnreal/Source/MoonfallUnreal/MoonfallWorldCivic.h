@@ -90,7 +90,10 @@ constexpr FNetwork Migrate(FNetwork S,const FConditions& C){
  const FNetwork Before=S;
  for(int A=0;A<TerritoryCount;++A){
   const auto Src=Before.Regions[A];
-  if(Src.Households<=1||Severe(C.Weather[A])||C.Weather[A]==EWeather::Ash||
+  // A final household can evacuate only when reserves are exhausted or danger is extreme.
+  const bool Critical=Src.Reserves==0||C.Danger[A]>=85;
+  const int Minimum=Critical?0:1;
+  if(Src.Households<=Minimum||Severe(C.Weather[A])||C.Weather[A]==EWeather::Ash||
    !(C.Danger[A]>=65||Src.Reserves<20||Src.Households>CivicHouseholdCapacity(CivicGrowthTier(Src.Development))))continue;
   int Best=-1,Score=-1;
   for(int B=0;B<TerritoryCount;++B){
@@ -101,7 +104,7 @@ constexpr FNetwork Migrate(FNetwork S,const FConditions& C){
    const int Rank=Dest.Development+Dest.Reserves-C.Danger[B];
    if(Rank>Score){Best=B;Score=Rank;}
   }
-  if(Best>=0&&S.Regions[A].Households>1){--S.Regions[A].Households;++S.Regions[Best].Households;}
+  if(Best>=0&&S.Regions[A].Households>Minimum){--S.Regions[A].Households;++S.Regions[Best].Households;}
  }
  return S;
 }
