@@ -185,6 +185,28 @@ int main(){
   assert(W::Linked(0,15)&&W::Linked(15,6)&&W::Linked(6,7)&&!W::Linked(5,6));
   W::FConditions C{};
   W::FNetwork S{};
+  {
+   W::FNetwork Aid{};
+   Aid.Regions[15].Reserves=50;
+   Aid.Regions[0].Reserves=10;
+   Aid.Regions[6].Reserves=5;
+   const auto Help=W::Relief(Aid,C);
+   // Other default-stock neighbors can also contribute, but total supplies remain unchanged.
+   assert(Help.Regions[15].Reserves==46);
+   assert(Help.Regions[6].Reserves>=9);
+   int BeforeTotal=0,AfterTotal=0;
+   for(int I=0;I<W::TerritoryCount;++I){
+    BeforeTotal+=Aid.Regions[I].Reserves;AfterTotal+=Help.Regions[I].Reserves;
+    assert(ValidCivicGrowth(Help.Regions[I]));
+   }
+   assert(BeforeTotal==AfterTotal);
+   auto Closed=C;Closed.Strain[15]=80;
+   assert(W::Relief(Aid,Closed).Regions[15].Reserves==50);
+   Closed=C;Closed.Weather[15]=EWeather::Storm;
+   assert(W::Relief(Aid,Closed).Regions[15].Reserves==50);
+   Aid.Regions[15].Reserves=49;
+   assert(W::Relief(Aid,C).Regions[15].Reserves==49);
+  }
   S.Regions[15]={85,85,8};S.Regions[6]={20,20,4};
   const auto Trade=W::Trade(S,C);
   assert(Trade.Regions[15].Reserves==80&&Trade.Regions[6].Reserves==25);
