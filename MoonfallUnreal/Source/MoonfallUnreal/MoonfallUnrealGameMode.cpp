@@ -1205,6 +1205,25 @@ FString AMoonfallUnrealGameMode::GetCivicTerritoryHealth(int32 Region) const {
  if(!bEnableLivingWorldPulse||!MoonfallWorldCivic::ValidTerritory(Region))return TEXT("Unknown");
  return UTF8_TO_TCHAR(MoonfallWorldCivic::HealthName(MoonfallWorldCivic::Health(WorldCivic.Regions[Region])));
 }
+int32 AMoonfallUnrealGameMode::GetCivicTerritoryConstructionState(int32 Region) const {
+ return MoonfallWorldCivic::ConstructionVisualState(GetRegionalCivicDevelopment(Region),GetRegionalCivicHouseholds(Region));
+}
+bool AMoonfallUnrealGameMode::IsCivicTerritoryReliefNeeded(int32 Region) const {
+ if(!bEnableLivingWorldPulse||!MoonfallWorldCivic::ValidTerritory(Region)||!GetWorld())return false;
+ using namespace MoonfallLivingSimulation;
+ if(Region<DungeonZoneCount){
+  const float Now=GetWorld()->GetTimeSeconds();
+  if(!FMath::IsFinite(Now)||Now<0.f)return false;
+  return MoonfallWorldCivic::CivicReliefNeeded(WorldCivic.Regions[Region],WeatherFor(Region,Phase(Now,360.f)),GetRegionalDanger(Region));
+ }
+ const int64 Utc=FDateTime::UtcNow().ToUnixTimestamp();
+ if(!ValidCivicUtc(Utc))return false;
+ const auto Conditions=MoonfallWorldCivic::Conditions(Region,Utc/3600);
+ return MoonfallWorldCivic::CivicReliefNeeded(WorldCivic.Regions[Region],Conditions.Weather,Conditions.Danger);
+}
+bool AMoonfallUnrealGameMode::AreCivicTerritoriesLinked(int32 From,int32 To) const {
+ return MoonfallWorldCivic::Linked(From,To);
+}
 int32 AMoonfallUnrealGameMode::GetWorldCivicHouseholds() const {
  return bEnableLivingWorldPulse?MoonfallWorldCivic::Summarize(WorldCivic).Households:-1;
 }
