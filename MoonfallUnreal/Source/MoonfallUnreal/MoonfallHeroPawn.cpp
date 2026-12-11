@@ -10462,7 +10462,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
      GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
  if(IsValid(CivicMode)){
   if(UGameplayStatics::GetPlayerPawn(this,0)!=this)return false;
-  const int64 Utc=FDateTime::UtcNow().ToUnixTimestamp();
+  const int64 Utc=CivicMode->GetCivicSaveTimestamp(FDateTime::UtcNow().ToUnixTimestamp());
   if(!MoonfallLivingSimulation::ValidCivicUtc(Utc)||!CivicMode->CaptureCivicGrowth(Save->CivicGrowthRecords))return false;
   Save->CivicGrowthVersion=1;Save->CivicGrowthSavedUtc=Utc;
  }
@@ -10615,7 +10615,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   Save->RightSageTechnique=SavedTechnique(SageTechniques[1],RightSpell);
  }
  const bool bSaved=UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
- if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized();
+ if(bSaved&&IsValid(CivicMode))CivicMode->MarkCivicGrowthInitialized(Save->CivicGrowthSavedUtc);
  return bSaved;
 }
 bool AMoonfallHeroPawn::LoadWorldProgress() {

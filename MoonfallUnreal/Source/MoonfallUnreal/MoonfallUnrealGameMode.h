@@ -55,7 +55,10 @@ public:
  int32 GetRegionalCivicHouseholdCapacity(int32 Region) const;
  bool CaptureCivicGrowth(TArray<int32>& Records) const;
  void RestoreCivicGrowth(const TArray<int32>& Records,int64 SavedUtc,int64 NowUtc);
- void MarkCivicGrowthInitialized(){bCivicGrowthInitialized=true;}
+ void MarkCivicGrowthInitialized(int64 SavedUtc=0);
+ int64 GetCivicSaveTimestamp(int64 NowUtc) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World|Civic Growth")
+ int32 GetLastOfflineCivicHours() const {return LastOfflineCivicHours;}
  // Default remains two layouts per timer pulse. Designers may tune startup
  // throughput without removing the elapsed-time or hard slot ceiling.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Dungeon|World", meta=(ClampMin="1", ClampMax="8"))
@@ -147,6 +150,8 @@ private:
  int32 LastTradeRecoveryPhase=-1;
  // Fixed-size civic ledgers independent of pawn readiness; save via campaign checkpoint.
  bool bCivicGrowthInitialized=false;
+ int64 CivicTimestampWatermark=0;
+ int32 LastOfflineCivicHours=0;
  int32 RegionalCivicDevelopment[DungeonZoneCount]={20,20,20,20,20,20};
  int32 RegionalCivicReserves[DungeonZoneCount]={50,50,50,50,50,50};
  int32 LastCivicGrowthPhase=-1;

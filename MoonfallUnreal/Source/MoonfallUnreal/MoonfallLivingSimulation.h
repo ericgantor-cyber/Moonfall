@@ -219,40 +219,58 @@ constexpr FCivicGrowth UnpackCivicGrowth(int Record){
 }
 constexpr long long CivicMaxUtc=253402300799LL;
 constexpr bool ValidCivicUtc(long long Utc){return Utc>0&&Utc<=CivicMaxUtc;}
-// One simulated step per full offline hour, maximum 24 steps per load.
-// Backward clocks and sub-hour gaps do not generate extra progress.
+// One step per elapsed hour, capped to a month of bounded work.
+constexpr int OfflineCivicHourCap=30*24;
 constexpr int OfflineCivicSteps(long long Saved,long long Now){
  if(!ValidCivicUtc(Saved)||!ValidCivicUtc(Now)||Now<=Saved)return 0;
  const auto Hours=(Now-Saved)/3600;
- return Hours>24?24:static_cast<int>(Hours);
+ return Hours>OfflineCivicHourCap?OfflineCivicHourCap:static_cast<int>(Hours);
+}
+// Never move the durable timestamp backwards when the system clock changes.
+constexpr long long CivicSaveTimestamp(long long Previous,long long Now){
+ if(!ValidCivicUtc(Now)|| (Previous!=0&&!ValidCivicUtc(Previous)))return 0;
+ return Previous>Now?Previous:Now;
+}
+struct FOfflineCivicConditions { EWeather Weather=EWeather::Clear; int Danger=40,Strain=25; };
+constexpr FOfflineCivicConditions OfflineCivicConditions(int Region,long long Hour){
+ if(Region<0||Region>=RegionCount||Hour<0||Hour>CivicMaxUtc/3600)return {};
+ // Repeatable regional cycles, not fabricated combat victories or actual NPC activity.
+ const int Day=static_cast<int>((Hour/24)%7);
+ const int Shift=static_cast<int>(Hour%24);
+ const auto Weather=WeatherFor(Region,static_cast<int>((Hour+Hour/24)%6));
+ const bool Disruption=(Day+Region*2)%7==0&&Shift>=18;
+ const int Danger=Disruption?65:30+((Day+Region)%5)*5;
+ const int Strain=Disruption?65:15+((Day+Region*2)%5)*5+(Severe(Weather)?10:0);
+ return {Weather,Danger,Strain};
 }
 constexpr FCivicGrowth CatchUpCivicGrowth(FCivicGrowth S,int Region,long long Saved,long long Now){
  if(!ValidCivicGrowth(S)||Region<0||Region>=RegionCount)return S;
  const int Steps=OfflineCivicSteps(Saved,Now);
- // Conservative background assumptions: no simulated combat or quest
- // victories, fixed trade strain and deterministic regional weather.
  for(int I=0;I<Steps;++I){
-  const int Phase=static_cast<int>((Saved/3600+I+1)%6);
-  S=StepCivicGrowth(S,WeatherFor(Region,Phase),40,25);
+  const auto C=OfflineCivicConditions(Region,Saved/3600+I+1);
+  S=StepCivicGrowth(S,C.Weather,C.Danger,C.Strain);
  }
  return S;
 }
 constexpr FCivicNetwork CatchUpCivicGrowthNetwork(FCivicNetwork State,long long Saved,long long Now){
+ for(int Z=0;Z<RegionCount;++Z)if(!ValidCivicGrowth(State.Regions[Z]))return State;
  const int Steps=OfflineCivicSteps(Saved,Now);
  for(int I=0;I<Steps;++I){
   int Danger[RegionCount]{},Strain[RegionCount]{};
   EWeather Weather[RegionCount]{};
   for(int Z=0;Z<RegionCount;++Z){
-   Danger[Z]=40;Strain[Z]=25;
-   Weather[Z]=WeatherFor(Z,static_cast<int>((Saved/3600+I+1)%6));
+   const auto C=OfflineCivicConditions(Z,Saved/3600+I+1);
+   Danger[Z]=C.Danger;Strain[Z]=C.Strain;Weather[Z]=C.Weather;
   }
   State=StepCivicNetwork(State,Danger,Weather,Strain);
  }
  return State;
 }
+static_assert(CivicSaveTimestamp(7200,3600)==7200&&CivicSaveTimestamp(0,3600)==3600);
+static_assert(OfflineCivicConditions(0,18).Danger==65);
 static_assert(PackCivicGrowth({100,100})==10200&&UnpackCivicGrowth(10200).Reserves==100);
 static_assert(OfflineCivicSteps(3600,7199)==0&&OfflineCivicSteps(3600,7200)==1);
-static_assert(OfflineCivicSteps(3600,360000)==24&&OfflineCivicSteps(7200,3600)==0);
+static_assert(OfflineCivicSteps(3600,360000)==99&&OfflineCivicSteps(3600,9999999)==OfflineCivicHourCap&&OfflineCivicSteps(7200,3600)==0);
 static_assert(StepCivicGrowth({20,50},EWeather::Clear,40,0).Development==22);
 static_assert(StepCivicGrowth({20,50},EWeather::Storm,80,0).Development==18);
 static_assert(CivicGrowthTier(34)==0&&CivicGrowthTier(35)==1&&CivicGrowthTier(85)==3);
